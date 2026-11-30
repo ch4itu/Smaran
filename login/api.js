@@ -7,6 +7,7 @@ globalThis.Smaran = (() => {
   const S = globalThis.SabhaSol, C = globalThis.SabhaChainKey, nacl = globalThis.nacl, W = globalThis.solanaWeb3;
   if (!S || !C || !nacl || !W) throw new Error('Smaran: a bundled library is missing. Load smaran.js once, as one file.');
   const where = { erUrl: S.DEFAULT_ER, baseUrl: S.DEFAULT_BASE };
+  const CFG = (globalThis.SMARAN_CONFIG && typeof globalThis.SMARAN_CONFIG === 'object') ? globalThis.SMARAN_CONFIG : {};
 
   // The signed-in player. secretKey is the usual 64-byte Solana secret key (seed, then public key). It lives only in
   // this page's memory; forget() overwrites it.
@@ -28,11 +29,14 @@ globalThis.Smaran = (() => {
   }
 
   // Creates the player: a random key, locked with the passphrase in this browser, stored in the registry on
-  // MagicBlock's rollup. onProgress gets { phase: 'encrypt' | 'proof' | 'send', attempts }.
+  // MagicBlock's rollup and settled to finalized Solana state so it can be recovered on any device.
+  // onProgress gets { phase: 'encrypt' | 'proof' | 'send' | 'save', attempts }.
   async function signUp({ name, passphrase, onProgress } = {}) {
     const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress });
-    // ask the rollup to save the registry to Solana; sign-up does not wait for it
-    S.commitShard({ account: made.account, shard: made.shard, erUrl: where.erUrl }).catch(() => {});
+    if (typeof onProgress === 'function') onProgress({ phase: 'save' });
+    // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
+    if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
+      throw new Error('Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
     return player(made.account, made.name);
   }
 
@@ -40,15 +44,6 @@ globalThis.Smaran = (() => {
   async function signIn({ name, passphrase } = {}) {
     const back = await S.restorePlayer({ name, password: passphrase, ...where });
     return player(back.account, back.name);
-  }
-
-  // Locks the same player key with a new passphrase. The current passphrase is needed. The player key does not change,
-  // so the player is the same everywhere; every app on the registry then asks for the new passphrase.
-  // onProgress gets { phase: 'unlock' | 'encrypt' | 'send' }.
-  async function changePassphrase({ name, passphrase, newPassphrase, onProgress } = {}) {
-    const done = await S.changePassword({ name, password: passphrase, newPassword: newPassphrase, ...where, onProgress });
-    S.commitShard({ account: done.account, shard: done.shard, erUrl: where.erUrl }).catch(() => {});
-    return player(done.account, done.name);
   }
 
   async function lookup(name) {
@@ -69,12 +64,12 @@ globalThis.Smaran = (() => {
 
   return Object.freeze({
     version: '1.1.1',
-    network: 'devnet',
+    network: CFG.network || 'devnet',
     registry: S.PROGRAM_ID,
     rollup: where.erUrl,
+    base: where.baseUrl,
     signUp,
     signIn,
-    changePassphrase,
     lookup,
     status,
     checkName: name => C.normalizeName(name), // the stored form of a name; throws with the rule if it is not allowed

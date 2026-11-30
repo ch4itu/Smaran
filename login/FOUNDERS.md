@@ -9,8 +9,10 @@ Players pay nothing for Smaran. Whoever runs the registry (the operator) pays fo
 | Storage for a group of 35 places | 0.0522 SOL, once |
 | MagicBlock's delegation deposit, per group | about 0.003 SOL, once per delegation |
 | Save reserve, per group (suggested) | 0.003 SOL, once |
-| Sign-up, sign-in proof, passphrase change | 0 SOL |
+| Sign-up, sign-in proof | 0 SOL |
 | **Per player** | **about 0.0017 SOL, once** (about 15 US cents at $92 per SOL) |
+
+> **Important:** Smaran accounts are for Smaran app sign-in only. There is no password change and no password reset, and accounts should never be used to store or transact funds, tokens, or NFTs.
 
 MagicBlock's charges, from its [fees page](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics):
 

@@ -6,7 +6,7 @@ Smaran lets a player sign up for a Solana app with a username and a password. Th
 
 It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternalbliss/), SmaranWorld, Ludo Freeflow and Smaran Streaks run (all five: [BLITZ.md](../BLITZ.md)), packaged two ways for other sites: a sign-in window on Smaran's own page, which returns the username, public key and approved signatures to the requesting site, and one file, `smaran.js`, that a page can load.
 
-**Try it:** [ch4itu.github.io/Smaran/login](https://ch4itu.github.io/Smaran/login/). If you already use a Smaran app, sign in there with the same username and password and you get the same key. You can also change your password there.
+**Try it:** [ch4itu.github.io/Smaran/login](https://ch4itu.github.io/Smaran/login/). If you already use a Smaran app, sign in there with the same username and password and you get the same key.
 
 <p align="center"><img src="../media/preview-signin-window.gif" width="760" alt="A demo site opens Smaran's sign-in window; the player signs in and approves a message there, and the site receives the signature"></p>
 
@@ -18,11 +18,11 @@ It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternal
 
 **It is a login.** A player in a game, a member of a community, a voter in a poll: something a person should be able to start using in seconds and carry from app to app. The player never needs a wallet, a seed phrase or SOL, and never pays a fee. The app pays the chain costs, the way it pays for its servers.
 
-**It is not a wallet.** A Smaran account holds no money. The locked copy of the key is public (that is what makes it free and serverless), so its safety depends on the passphrase: fine for a login, not for money. Anything of value belongs in a real wallet, and apps that take payments should do it through a normal payment provider or a licensed partner, never through the Smaran key.
+**It is not a wallet.** A Smaran account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs. The locked copy of the key is public (that is what makes it free and serverless), so its safety depends on the passphrase: fine for a login, not for money. Anything of value belongs in a real wallet, and apps that take payments should do it through a normal payment provider or a licensed partner, never through the Smaran key.
 
-**It can be disposable.** If a player forgets the passphrase, they lose that player and start a new one. Apps should treat the player key like a username they recognise, not like a bank account.
+**No password change and no password reset.** If a player forgets the passphrase, or ever wants a different one, they start a new account. Apps should treat the player key like a username they recognise, not like a bank account.
 
-**It is built to outlive the app.** The login is saved on Solana, not on any login server, and the sign-in page is open source, so anyone can keep and host a copy. If the app that made it shuts down, its players can still sign in with the same name and passphrase and get the same key back. Anyone can keep the registry saving without our key: a group whose save reserve runs low can be handed back to Solana, topped up from the [save fund](../programs/save-fund) (one address anyone can send SOL to) and delegated again, and a small script does it. Nothing is held for players, so there is nothing to withdraw. What it still depends on: Solana itself (this deployment is on Devnet, which can be reset, so this only holds once Smaran is on mainnet), MagicBlock's rollup for new sign-ups and passphrase changes, and our upgrade key, which can still change the registry's rules.
+**It is built to outlive the app.** The login is saved on Solana, not on any login server, and the sign-in page is open source, so anyone can keep and host a copy. If the app that made it shuts down, its players can still sign in with the same name and passphrase and get the same key back. Anyone can keep the registry saving without our key: a group whose save reserve runs low can be handed back to Solana, topped up from the [save fund](../programs/save-fund) (one address anyone can send SOL to) and delegated again, and a small script does it. Nothing is held for players, so there is nothing to withdraw. What it still depends on: Solana itself (this deployment is on Devnet, which can be reset, so this only holds once Smaran is on mainnet), MagicBlock's rollup for new sign-ups, and our upgrade key, which can still change the registry's rules.
 
 ## Who it is for, who pays, how long it lasts
 
@@ -36,11 +36,10 @@ It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternal
 2. **Lock.** Argon2id (64 MiB of memory, three passes) turns the passphrase into a key that locks a copy of the signing key with XChaCha20-Poly1305. Each player gets a random salt, and the locked copy is tied to the player's name, public key and network, so it cannot be moved to another name or network. Registration submits the encrypted signing key, username hash and public key. The page that collects the passphrase has access to it.
 3. **Register.** After a small proof of work, the page stores three things in the player registry on MagicBlock's rollup: a hash of the name, the public key and the locked copy. The player's own new key signs this, with 0 SOL. The rollup then saves the player's registry group to Solana; each group pays for its own saves from a small reserve the sponsor put in it.
 4. **Sign in anywhere.** Another device or app reads the locked copy by the name, unlocks it in the browser with the passphrase, and checks the key matches the registered public key.
-5. **Change the passphrase.** A player who still knows the passphrase can lock the same key with a new one. Only that player's key can replace its locked copy, and the player key never changes.
 
 ## How MagicBlock is used
 
-- **The registry runs on MagicBlock's public rollup** (devnet-as, validator `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`). Its groups were created on Solana once and delegated to the rollup. Sign-up and password changes are rollup transactions, signed by the player's own key with 0 SOL, and they take effect at once.
+- **The registry runs on MagicBlock's public rollup** (devnet-as, validator `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`). Its groups were created on Solana once and delegated to the rollup. Sign-ups are rollup transactions, signed by the player's own key with 0 SOL, and they take effect at once.
 - **Saved to Solana.** After each change, the player's registry group asks MagicBlock to save it to Solana. MagicBlock saves an account 25 times per delegation for free, then charges 0.0001 SOL per save, which the group pays from its own reserve. The [save fund](../programs/save-fund) refills a reserve that runs low.
 - **Sign-in reads either copy.** A page reads the locked key from the rollup, or from the last copy saved on Solana when the rollup cannot be reached.
 - **Each app on Smaran uses MagicBlock for its own play:** see [BLITZ.md](../BLITZ.md#how-magicblock-is-used).
@@ -80,7 +79,7 @@ What the window does:
 - It shows your site's address as the browser reports it, not a name your site sends.
 - It runs only in its own window: not inside another page's frame, and not for sites without https (localhost is allowed for development).
 - It asks the player for every signature, and refuses a transaction passed off as a message.
-- It never signs a sign-up or a passphrase change for a site. Since 5 November 2026 the registry also refuses both when another program calls them, so no transaction a player approves in the window can register a name with their key or replace their locked copy.
+- It never signs registry account writes (such as a sign-up) for a site. Since 5 November 2026 the registry also refuses sign-ups called from another program, so no transaction a player approves in the window can register a name with their key.
 - The key stays in the window's memory. Signing out, closing the window or leaving your site signs the player out and wipes the key.
 
 If your site sends the header `Cross-Origin-Opener-Policy: same-origin`, the browser cuts the window off from your page: use `same-origin-allow-popups`.
@@ -105,9 +104,8 @@ If your site sends the header `Cross-Origin-Opener-Policy: same-origin`, the bro
 
 | Call | What it does |
 | --- | --- |
-| `Smaran.signUp({ name, passphrase, onProgress })` | Creates the player and returns it. Takes a few seconds. `onProgress` gets `{ phase: 'encrypt' \| 'proof' \| 'send' }`. |
+| `Smaran.signUp({ name, passphrase, onProgress })` | Creates the player and waits for Solana finalization. Takes a few seconds. `onProgress` gets `{ phase: 'encrypt' \| 'proof' \| 'send' \| 'save' }`. |
 | `Smaran.signIn({ name, passphrase })` | Returns the same player on any device. Fails on a wrong passphrase. |
-| `Smaran.changePassphrase({ name, passphrase, newPassphrase })` | Locks the same key with a new passphrase. Needs the current one. Every app then uses the new one. |
 | `Smaran.lookup(name)` | `{ name, exists, publicKey, step }`, without a passphrase. |
 | `Smaran.status()` | `{ players, capacity, steps }` of the registry. |
 | `Smaran.checkName(name)` | The stored form of a name (lower case). Throws if the name is not allowed. |
@@ -129,23 +127,21 @@ Either way, the player has 0 SOL. It can sign zero-fee transactions on MagicBloc
 - **Free for players.** Sign-up is a zero-fee rollup transaction signed by the player's own new key, so no fee-paying relay service is needed.
 - **Cheap for the sponsor.** About 0.0017 SOL per player, paid once (storage, MagicBlock's deposit and a small save reserve). No monthly fee.
 - **Grows without moving anyone.** Capacity opens in steps (140, then 280, 560 and so on, up to 8,820 names) and a name never moves once stored.
-- **Passphrase can change.** Because the key is random rather than made from the passphrase, a player can change the passphrase and stay the same player.
 - **Standard, careful crypto.** Argon2id with 64 MiB per guess, XChaCha20-Poly1305, a random salt per player, and the locked copy tied to name, key and network.
 - **Small to adopt.** One file, a handful of calls, and the same code Magic Over runs every day.
 
 ## Cons
 
 - **The locked copy is public, so passphrases can be guessed offline.** Anyone can download a player's locked copy and try passphrases on their own computers, as fast as they can, with no limit on tries. A strong passphrase makes this hopeless. A weak one can fall. See the numbers below. This is the main weakness.
-- **No reset.** A forgotten passphrase means a lost player. Nobody, including us, can recover it.
-- **Changing a passphrase does not undo a leak.** Old locked copies stay readable in the chain's history, so someone who already has an old copy and its passphrase can still unlock the key. If a passphrase leaked, make a new player.
+- **No passphrase change and no reset.** A forgotten passphrase means a lost player. Nobody, including us, can change or recover it. Passphrase changes were intentionally removed because old encrypted envelopes remain in Solana history forever (so changing a passphrase gave a false sense of security if a passphrase leaked) and repeated changes could drain a group's save reserve. If a passphrase leaks, make a new player. The pages no longer offer a change. The deployed registry program still has its UpdateEnvelope instruction (6) until its next upgrade, and its source in `programs/registry` matches what is deployed.
+- **For Smaran app sign-in only.** Never use a Smaran account to store or transact funds, tokens, or NFTs.
 - **smaran.js puts the key in the site's page.** A site that loads it unlocks the key inside its own page, and a bad site could keep it. The sign-in window avoids this.
 - **A look-alike window can still ask for the passphrase.** A bad site can open its own copy of the sign-in window. Players should check that the address bar shows ch4itu.github.io before typing a passphrase.
 - **The window asks for every signature.** That suits signing in and occasional actions, not a game that signs every move.
 - **On phones the window opens as a new tab.** The player switches to it to sign in or approve, then back.
 - **Names are first come, first served.** Anyone can take a name before you, and names are shared by every app on the registry.
 - **Bots can fill an open step.** The proof of work slows them down but cannot stop a determined bot. Because capacity opens one paid step at a time, a flood can only fill the step that is open.
-- **A player can spend their group's save reserve.** Each passphrase change is a real change, so someone who changes theirs over and over makes their group pay for saves after the 25th. The loss is capped at the group's reserve, the copy on the rollup is not affected, and anyone can refill a reserve from the save fund once it runs low, up to the fund's 0.1 SOL a day (see Costs).
-- **Sign-ups need MagicBlock's rollup.** If it is down, new sign-ups and passphrase changes fail until it is back. Signing in still works from the copy saved on Solana.
+- **Sign-ups need MagicBlock's rollup.** If it is down, new sign-ups fail until it is back. Signing in still works from the copy saved on Solana.
 - **Devnet only today.** The registry address, the rollup and the network are fixed in `smaran.js`, and Devnet itself can be reset.
 - **Size and speed.** The file is about 560 KB, because the standard Solana web3.js library is inside. Sign-up takes a few seconds, and longer on older phones, because Argon2id is meant to be slow.
 

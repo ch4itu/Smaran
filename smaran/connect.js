@@ -12,14 +12,27 @@
  */
 globalThis.SmaranConnect = (() => {
   'use strict';
-  const SIGNIN_URL = 'https://ch4itu.github.io/Smaran/login/signin.html';
+  const FALLBACK_SIGNIN_URL = 'https://ch4itu.github.io/Smaran/login/signin.html';
+  // Sunset-proof default: resolve signin.html next to whichever host served connect.js
+  // (e.g. a mirror or localhost). Falls back to the reference host when copied standalone.
+  const SIGNIN_URL = (() => {
+    try {
+      const cfg = globalThis.SMARAN_CONFIG;
+      if (cfg && typeof cfg.signinUrl === 'string' && cfg.signinUrl) return new URL(cfg.signinUrl, location.href).href;
+      const src = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
+      if (src) return new URL('signin.html', src.replace(/\/smaran\/connect\.js(?=$|[?#])/, '/login/connect.js')).href;
+    } catch (e) { /* fall back */ }
+    return FALLBACK_SIGNIN_URL;
+  })();
   let current = null; // one sign-in window at a time
 
   const fail = (message, code) => Object.assign(new Error('Smaran: ' + message), { code });
 
   function connect({ signinUrl = SIGNIN_URL } = {}) {
     const url = new URL(signinUrl, location.href);
+    const isFile = url.protocol === 'file:';
     const origin = url.origin;
+    const targetOrigin = isFile ? '*' : origin;
     if (current) current('replaced');
     const w = 420, h = 640;
     const left = Math.round(Math.max(0, (window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
@@ -37,7 +50,7 @@ globalThis.SmaranConnect = (() => {
         const id = ++seq;
         return new Promise((res, rej) => {
           pending.set(id, { res, rej });
-          popup.postMessage({ smaran: 1, type, id, ...body }, origin);
+          popup.postMessage({ smaran: 1, type, id, ...body }, targetOrigin);
           try { popup.focus(); } catch (e) { /* the browser may not allow it */ }
         });
       }
@@ -80,7 +93,7 @@ globalThis.SmaranConnect = (() => {
         window.removeEventListener('pagehide', onLeave);
         clearInterval(watch);
         if (current === end) current = null;
-        if (tell) { try { popup.postMessage({ smaran: 1, type: 'disconnect' }, origin); } catch (e) { /* already gone */ } }
+        if (tell) { try { popup.postMessage({ smaran: 1, type: 'disconnect' }, targetOrigin); } catch (e) { /* already gone */ } }
         try { popup.close(); } catch (e) { /* already gone */ }
         for (const p of pending.values()) p.rej(fail('the player signed out.', 'signed-out'));
         pending.clear();
@@ -89,12 +102,12 @@ globalThis.SmaranConnect = (() => {
       }
 
       function onMessage(e) {
-        if (e.source !== popup || e.origin !== origin) return;
+        if (e.source !== popup || (!isFile && e.origin !== origin)) return;
         const m = e.data;
         if (!m || typeof m !== 'object' || m.smaran !== 1) return;
         if (m.type === 'ready') {
           if (player) return end('reloaded', false); // the window started over, so the player is signed out
-          popup.postMessage({ smaran: 1, type: 'connect' }, origin);
+          popup.postMessage({ smaran: 1, type: 'connect' }, targetOrigin);
         } else if (m.type === 'connected' && !player) {
           player = Object.freeze({
             name: m.name,

@@ -119,6 +119,9 @@
     12
   ]
 };
+  if (document.readyState === 'loading') {
+    await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  }
   const labels = Array.from(document.querySelectorAll('[data-smaran-total]'));
   async function read(groups, endpoint, source) {
     if (!groups.length) return;
@@ -151,8 +154,11 @@
       }
     } catch { /* A failed read leaves the available source on screen. */ }
   }
+  const cfg = (globalThis.SMARAN_CONFIG && typeof globalThis.SMARAN_CONFIG === 'object') ? globalThis.SMARAN_CONFIG : {};
+  const baseRpc = cfg.baseUrl || 'https://api.devnet.solana.com';
+  const erRpc = cfg.erUrl || 'https://devnet-as.magicblock.app';
   await Promise.all([
-    read(labels, 'https://api.devnet.solana.com', 'last Solana save'),
-    read(labels.filter(label => label.dataset.smaranTotal !== 'magic-over'), 'https://devnet-as.magicblock.app', 'live rollup')
+    read(labels, baseRpc, 'last Solana save'),
+    read(labels.filter(label => label.dataset.smaranTotal !== 'magic-over'), erRpc, 'live rollup')
   ]);
 })();

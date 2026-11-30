@@ -21,7 +21,7 @@ People pay 0 SOL to use the featured apps on Devnet. Account reserves cover paid
 
 | App | On MagicBlock |
 | --- | --- |
-| Smaran login | The registry of usernames lives on the public rollup. Sign-up and password changes are rollup transactions signed with 0 SOL, then saved to Solana. |
+| Smaran login | The registry of usernames lives on the public rollup. Sign-ups are rollup transactions signed with 0 SOL, then saved to Solana. |
 | Magic Over | Every match runs on the private rollup, so the bowler's hidden variation stays hidden from the batter until the ball is played. VRF picks the AI's choices. |
 | Relics and achievements | On the private rollup. The program reads the finished match from Magic Over's table there, and VRF draws which relic a player gets. |
 | EternalBliss | Shared worlds, duels and character books on the public rollup, saved to Solana every few minutes. |
@@ -153,7 +153,7 @@ Almost all of it is held as rent deposits (SOL that Solana keeps in an account s
 | MagicBlock delegation deposits for the new accounts | 0.3 to 3 |
 | **Total** | **about 15 to 18** |
 
-Running cost on top: 0.0001 SOL per save to Solana once an account passes its 25 free saves in a delegation. The apps save on sign-ups, password changes, relic claims and gifts. So the cost follows those events, not hours played: 10,000 of them cost roughly 1 to 2 SOL.
+Running cost on top: 0.0001 SOL per save to Solana once an account passes its 25 free saves in a delegation. The apps save on sign-ups, relic claims and gifts. So the cost follows those events, not hours played: 10,000 of them cost roughly 1 to 2 SOL.
 
 ## Programs on Solana Devnet
 
@@ -178,9 +178,9 @@ No server: the pages are static files on GitHub Pages and talk straight to Solan
 - **A streak shows a check-in, not the habit.** Streaks run on trust, the same as any habit app.
 - **One person can make many usernames.** A small proof of work slows sign-up bots but cannot stop them. A login tied to a key is not proof of a unique person.
 - **The programs check what they can see,** such as a boundary in the match's own count. That is not the same as cheat-proof: a modified page can still play badly or skip recording a result.
-- **No password reset.** The locked copy of each key is public, so a weak password can be guessed offline. Smaran accounts hold no money.
+- **No password change and no password reset.** Choose a password you will remember. The locked copy of each key is public, so a weak password can be guessed offline. Smaran accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs.
 - **Our upgrade key** can still change the programs' rules.
-- **The save fund can be used up by abuse, at most 0.1 SOL a day.** Someone who makes many real saves (many sign-ups, password changes or relic gifts) empties reserves, which the fund then refills, up to its daily limit. Play goes on; saves to Solana wait for the next day.
+- **The save fund can be used up by abuse, at most 0.1 SOL a day.** Someone who makes many real saves (many sign-ups or relic gifts) empties reserves, which the fund then refills, up to its daily limit. Play goes on; saves to Solana wait for the next day.
 - **Built to outlive us, not promised to.** See [Built to outlive us](#built-to-outlive-us): today our upgrade key still ties the apps to us, and saving needs someone to run the refill script.
 
 ## Next (designed, not built)
