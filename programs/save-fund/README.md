@@ -51,7 +51,7 @@ Whoever runs it needs a little SOL for fees and deposits: about 0.000005 SOL a S
 ## Honest limits
 
 - **Someone has to run the script.** A Solana program runs only when a transaction calls it, so the fund cannot act on its own. While no one runs the script, play goes on on the rollups and only the copies on Solana wait.
-- **Abuse can use up a day's refills.** Someone who makes many real saves (many sign-ups, password changes or relic gifts) empties reserves, which the fund then refills, up to 0.1 SOL a day. Play is not affected. Saves to Solana wait for the next day.
+- **Abuse can use up a day's refills.** Someone who makes many real saves (many sign-ups or relic gifts) empties reserves, which the fund then refills, up to 0.1 SOL a day. Play is not affected. Saves to Solana wait for the next day.
 - **Our upgrade key can still change this program,** and the others. We plan to give it up at mainnet. Until then this rests on trusting us not to.
 - **Devnet can be reset.**
 

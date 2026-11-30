@@ -176,7 +176,7 @@ Each app's README has its own "How MagicBlock is used" section.
 | A fee on every action | 0 SOL for people, for every action on the rollups |
 | Progress in one app's database | Relics and records on Solana, under the person's own key |
 
-**What Smaran is not:** a wallet (its accounts hold no money) or proof of a unique person (one person can make many usernames). A forgotten password cannot be reset: that account is lost and the person starts a new one. More: [what Smaran is, and what it is not](login/README.md#what-smaran-is-and-what-it-is-not).
+**What Smaran is not:** a wallet (its accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs) or proof of a unique person (one person can make many usernames). There is no password change and no password reset: choose a password you will remember; a forgotten password means that account is lost and the person starts a new one. More: [what Smaran is, and what it is not](login/README.md#what-smaran-is-and-what-it-is-not).
 
 ---
 
@@ -245,12 +245,12 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 - The standard sign-in code uses the password locally. An app embedding the library directly has access to the password and unlocked key.
 - Argon2id (64 MiB, three passes) makes each password guess slow; XChaCha20-Poly1305 locks the key.
 - A small proof of work slows sign-up bots.
-- Smaran's sign-in window shows the real address of the site asking, asks the person for every signature, and never signs a sign-up or password change for a site.
+- Smaran's sign-in window shows the real address of the site asking, asks the person for every signature, and never signs registry account writes for a site.
 - The programs check what they can see, such as a four or a six in the match's own count.
 
 ### Honest limits
 - **Devnet prototype.** Devnet can be reset and erase test data.
-- **No password reset.** The locked copy is public, so a weak password can be guessed offline. Smaran accounts hold no money.
+- **No password change and no password reset.** Choose a password you will remember. The locked copy is public, so a weak password can be guessed offline. Smaran accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs.
 - **One person can make many usernames.** A login tied to a key is not proof of a unique person.
 - **Not cheat-proof.** A modified page can still play badly or skip recording a result.
 - **Our upgrade key** can still change the programs' rules until we give it up at mainnet.
