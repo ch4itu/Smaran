@@ -1,7 +1,7 @@
 # Magic Over
 ### A 3D cricket duel on MagicBlock's private rollup. Smaran, the login, started here.
 
-[Play it](https://ch4itu.github.io/Smaran/magic-over/) · [Smaran apps version, with relics](https://ch4itu.github.io/Smaran/magic-over/) · [Onboarding demo, 37 s](https://ch4itu.github.io/Smaran/media/onboarding.mp4) · [Pitch and gameplay](https://cdn.jsdelivr.net/gh/ch4itu/Smaran@main/media/pitch.mp4)
+[Play it](https://ch4itu.github.io/Smaran/magic-over/) · [Onboarding demo, 37 s](https://ch4itu.github.io/Smaran/media/onboarding.mp4) · [Pitch and gameplay](https://cdn.jsdelivr.net/gh/ch4itu/Smaran@main/media/pitch.mp4)
 
 The overview of Smaran and all five apps is in the [main README](README.md). This page is about the cricket game.
 
