@@ -70,6 +70,10 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 .relic-dialog table { border-collapse: collapse; width: 100%; }
 .relic-dialog th { font-family: var(--px-head); font-weight: 400; font-size: 8px; text-transform: uppercase; color: var(--px-paper); background: var(--px-ink); padding: 6px; text-align: left; }
 .relic-dialog td { padding: 4px 6px; border-bottom: 2px solid var(--px-paper-2); }
+
+/* Press feedback for every button (added by the press-feedback script in each page): a button sinks while held. */
+.px-press { transform: translate(2px, 2px) !important; box-shadow: none !important; filter: brightness(0.9); }
+.px-press-soft { filter: brightness(0.82); }
 </style>
 <style>
   * { box-sizing: border-box; }
@@ -1288,6 +1292,31 @@ globalThis.Smaran = (() => {
 
   refresh();
   setInterval(() => { if (!busy) refresh(); }, 20000);
+})();
+</script>
+<script data-source="press-feedback">
+/* Press feedback: any button sinks while held (or darkens, if it is already moved by a transform), and on a phone
+   that allows it a 8 ms tap of vibration, so a press never feels like tapping the air. Visual only: it never changes
+   what a button does. */
+(() => {
+  let SEL = 'button, [role="button"], summary, a.px-btn';
+  try { document.querySelector('a:has(img)'); SEL += ', a:has(img)'; } catch {} // picture tiles, where supported
+  addEventListener('pointerdown', ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest(SEL) : null;
+    if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+    const cls = getComputedStyle(b).transform === 'none' ? 'px-press' : 'px-press-soft';
+    b.classList.add(cls);
+    const t0 = performance.now();
+    if (ev.pointerType === 'touch' && navigator.vibrate) { try { navigator.vibrate(8); } catch {} }
+    let done = false;
+    const off = () => {
+      if (done) return; done = true;
+      removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true);
+      setTimeout(() => b.classList.remove(cls), Math.max(0, 110 - (performance.now() - t0)));
+    };
+    addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true);
+    setTimeout(off, 3000);
+  }, true);
 })();
 </script>
 </body>

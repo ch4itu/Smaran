@@ -62,3 +62,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 .relic-dialog table { border-collapse: collapse; width: 100%; }
 .relic-dialog th { font-family: var(--px-head); font-weight: 400; font-size: 8px; text-transform: uppercase; color: var(--px-paper); background: var(--px-ink); padding: 6px; text-align: left; }
 .relic-dialog td { padding: 4px 6px; border-bottom: 2px solid var(--px-paper-2); }
+
+/* Press feedback for every button (added by the press-feedback script in each page): a button sinks while held. */
+.px-press { transform: translate(2px, 2px) !important; box-shadow: none !important; filter: brightness(0.9); }
+.px-press-soft { filter: brightness(0.82); }
