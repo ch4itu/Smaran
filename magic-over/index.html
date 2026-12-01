@@ -1129,8 +1129,8 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 .relic-dialog td { padding: 4px 6px; border-bottom: 2px solid var(--px-paper-2); }
 
 /* Press feedback for every button (added by the press-feedback script in each page): a button sinks while held. */
-.px-press { transform: translate(2px, 2px) !important; box-shadow: none !important; filter: brightness(0.9); }
-.px-press-soft { filter: brightness(0.82); }
+.px-press { transform: scale(0.94) !important; box-shadow: none !important; filter: brightness(0.82); transition: transform 40ms ease-out, filter 40ms ease-out; }
+.px-press-soft { filter: brightness(0.72); }
 </style>
 <style id="smaran-arcade">
   /* Smaran arcade look: paper panels, pixel type and ink borders over the 3D stadium. The stadium itself is unchanged. */
