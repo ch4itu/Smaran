@@ -168,13 +168,13 @@ fn sol_sent_before_the_fund_exists_is_kept() {
 }
 
 #[test]
-fn a_low_listed_account_is_topped_up_to_one_hundred_saves() {
+fn a_low_listed_account_is_topped_up_to_twenty_five_saves() {
     let mut w = world(1_000_000_000);
-    let t = add_target(&mut w, 3, 2, 0, PLAY, 10_240, 100_000);
+    let t = add_target(&mut w, 3, 2, 0, PLAY, 10_240, SAVE_FEE);
     let fund_before = w[FUND].lamports;
     assert_eq!(refill(&mut w, t, 3, 2, 0), 0);
     assert_eq!(w[t].lamports, rent_minimum(10_240) + TOP_UP);
-    let paid = TOP_UP - 100_000;
+    let paid = TOP_UP - SAVE_FEE;
     assert_eq!(w[FUND].lamports, fund_before - paid);
     let d = &w[FUND].data;
     assert_eq!(rd64(d, F_DAY), (T0 / 86_400) as u64);
@@ -242,7 +242,7 @@ fn every_list_entry_derives_its_programs_address() {
 fn at_most_a_tenth_of_a_sol_a_day() {
     let mut w = world(5_000_000_000);
     let per = TOP_UP; // each target is at rent exactly
-    let n = (DAILY_CAP / per) as u8; // 10
+    let n = (DAILY_CAP / per) as u8; // 4
     let mut ts = Vec::new();
     for i in 0..n + 1 {
         ts.push(add_target(&mut w, 1, 1, i, REGISTRY, 10_144, 0));

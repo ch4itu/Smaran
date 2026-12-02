@@ -67,13 +67,14 @@ const LIST: [(&[u8; 32], &[u8], u8); 9] = [
     (&ETERNAL, b"eb-book", 1),         // 8 EternalBliss character books: a = book
 ];
 
-/// MagicBlock's charge per save once a delegation's free saves are used.
-const SAVE_FEE: u64 = 100_000;
+/// MagicBlock's charge per save once a delegation's free saves are used, set to the announced higher fee
+/// (0.001 SOL; it is 0.0001 SOL today) so a fee rise cannot leave an account short. The same value each program uses.
+const SAVE_FEE: u64 = 1_000_000;
 /// An account is low below rent plus this: fewer than ten paid saves left. The same line each program uses for its
 /// hand-back to Solana.
 const LOW: u64 = 10 * SAVE_FEE;
-/// A refill brings an account to rent plus this: one hundred paid saves.
-const TOP_UP: u64 = 100 * SAVE_FEE;
+/// A refill brings an account to rent plus this: twenty-five paid saves, so four refills fill a day's cap.
+const TOP_UP: u64 = 25 * SAVE_FEE;
 /// The most the fund pays in one UTC day, in all.
 const DAILY_CAP: u64 = 100_000_000;
 const DAY_SECS: u64 = 86_400;

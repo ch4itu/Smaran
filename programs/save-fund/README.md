@@ -17,7 +17,7 @@ The save fund is the one part that does not run on a rollup: it lives on Solana.
 
 ## What it can do, and nothing else
 
-- **Top up one listed account,** only while that account is on Solana (not on a rollup) and low: under 0.001 SOL above rent, which means fewer than 10 paid saves left. It tops the account up to 0.01 SOL above rent, which is 100 paid saves.
+- **Top up one listed account,** only while that account is on Solana (not on a rollup) and low: under 0.01 SOL above rent, which means fewer than 10 paid saves left. It tops the account up to 0.025 SOL above rent, which is 25 paid saves. These counts use 0.001 SOL a save, MagicBlock's announced higher fee, not today's 0.0001 SOL, so a fee rise cannot leave an account short. At today's fee the same SOL pays for ten times as many saves.
 - **Pay at most 0.1 SOL a day** (UTC) in all, and always keep its own rent.
 - **Nothing else.** There is no withdraw, no admin and no other instruction. Its SOL can only go into the accounts below.
 
@@ -57,12 +57,12 @@ Whoever runs it needs a little SOL for fees and deposits: about 0.000005 SOL a S
 
 ## Checked
 
-- **Host tests, 10 of 10:** the fund is created once at its own address, and SOL sent before that is kept; a low listed account is topped up to 100 saves; exactly 10 saves left is not low; only the listed address, and only while it is on Solana; every list entry derives its program's address; at most 0.1 SOL a day, starting again the next day; the fund keeps its rent; only the real fund pays; there is no other way out. Every successful call is also checked for the runtime's rules: lamports are conserved, and only the fund or a signing payer loses any.
+- **Host tests, 10 of 10:** the fund is created once at its own address, and SOL sent before that is kept; a low listed account is topped up to 25 saves; exactly 10 saves left is not low; only the listed address, and only while it is on Solana; every list entry derives its program's address; at most 0.1 SOL a day, starting again the next day; the fund keeps its rent; only the real fund pays; there is no other way out. Every successful call is also checked for the runtime's rules: lamports are conserved, and only the fund or a signing payer loses any.
 - **Live on Devnet, 24 November 2026.** A key that is not ours ran the refill script. All 9 relic and achievement accounts were down to 1 paid save. Each was handed back, refilled to 100 paid saves and put back on the private rollup, and its rollup copy matched its Solana copy. A save after the refill reached Solana. The fund refused a delegated account (error 3), seeds naming another account (9), an unknown entry (40), a healthy account on Solana (41) and any other instruction (11). The same key put a registry group, a Streaks group and a leaderboard back on their rollups after our key handed them back, and was refused other settings (16, 22 and 2).
 
 ## Build and test
 
-- **Build:** `cargo build-bpf` in this folder. It uses `programs/.cargo/config.toml`, the pinned toolchain and `sbpf-linker 0.2.5`. The build has sha256 `6530dd487a90c26e8b7bc14840a2aeee3238e710810b32e54311bf4f79305039`. The deployed program (`solana program dump -u devnet PRU4HhX5x3Kf5wpTCt7amrjTbwXZ88NxU3DwwnHrcuo onchain.so`) is the same bytes plus zero padding: with trailing zeros removed, both hash to `33f0b331d5b249463396a18378d28c5e7a76691bc1e836aae0d428552028e66f`.
+- **Build:** `cargo build-bpf` in this folder. It uses `programs/.cargo/config.toml`, the pinned toolchain and `sbpf-linker 0.2.5`. The build has sha256 `e3ecdc9a22e1a16e432bf248b0e9669aef700c8861eb8b739fe1bb61c8b4fa51`. The deployed program (`solana program dump -u devnet PRU4HhX5x3Kf5wpTCt7amrjTbwXZ88NxU3DwwnHrcuo onchain.so`) is the same bytes plus zero padding: with trailing zeros removed, both hash to `33f0b331d5b249463396a18378d28c5e7a76691bc1e836aae0d428552028e66f`.
 - **Tests:** run from outside `programs/`, for example `cd /tmp && cargo test --manifest-path <repo>/programs/save-fund/Cargo.toml`.
 
 Project code: [MIT](../../LICENSE).
