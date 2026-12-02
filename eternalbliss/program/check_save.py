@@ -50,7 +50,7 @@ else:
 svm.add_program_from_file(MAGIC, Path(sys.argv[1]).resolve())
 assert isinstance(svm.airdrop(admin.pubkey(), 1_000_000_000), TransactionMetadata)
 RENT = svm.minimum_balance_for_rent_exemption(w.SIZE)
-FEE = 100_000
+FEE = 1_000_000  # must match LIVE_COMMIT_FEE in src/shared.rs
 LOW = 10 * FEE
 
 
@@ -148,6 +148,7 @@ ok("After 120 seconds the next save goes through", header()[1:] == (header()[0],
 save(admin)
 ok("The admin may save at any time, even with nothing new", header()[2] == 5120)
 
+set_lamports(RENT + 5 * LOW)  # a healthy world: well above ten paid saves
 save(outsider, 30, error=38)
 set_lamports(RENT + LOW)
 save(outsider, 30, error=38)

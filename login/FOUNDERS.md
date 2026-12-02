@@ -8,9 +8,9 @@ Players pay nothing for Smaran. Whoever runs the registry (the operator) pays fo
 | --- | --- |
 | Storage for a group of 35 places | 0.0522 SOL, once |
 | MagicBlock's delegation deposit, per group | about 0.003 SOL, once per delegation |
-| Save reserve, per group (suggested) | 0.003 SOL, once |
+| Save reserve, per group (suggested) | 0.025 SOL, once (25 saves at MagicBlock's announced 0.001 SOL fee) |
 | Sign-up, sign-in proof | 0 SOL |
-| **Per player** | **about 0.0017 SOL, once** (about 15 US cents at $92 per SOL) |
+| **Per player** | **about 0.0023 SOL, once** (about 18 US cents at $80 per SOL) |
 
 > **Important:** Smaran accounts are for Smaran app sign-in only. There is no password change and no password reset, and accounts should never be used to store or transact funds, tokens, or NFTs.
 
@@ -18,7 +18,7 @@ MagicBlock's charges, from its [fees page](https://docs.magicblock.gg/pages/ephe
 
 - Rollup transactions: 0 SOL in the current release.
 - 0.003 SOL per delegation, plus 0.001 SOL per save to Solana after the first. Both are taken from the delegation deposit when a group leaves the rollup, and never more than the deposit.
-- From a group's 26th save in a delegation, 0.0001 SOL per save from its reserve. A group that did not pay for its own saves would be refused its 11th. Both measured.
+- From a group's 26th save in a delegation, 0.0001 SOL per save from its reserve (MagicBlock has announced 0.001 SOL; the programs already count saves at 0.001 SOL so a rise cannot leave a group short). A group that did not pay for its own saves would be refused its 11th. Both measured.
 - Smaran uses only the public rollup. The private rollup, which Magic Over's matches use, has no published price.
 
 A registry program costs about 0.15 SOL once. Room opens in steps: 140 places for 0.23 SOL, 420 for 0.70 SOL, 2,100 for 3.49 SOL, up to 8,820 for 14.66 SOL. A bot flood can only fill the step that is open.

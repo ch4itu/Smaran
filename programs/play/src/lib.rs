@@ -149,7 +149,7 @@ const REPLACE_AFTER_SECS: i64 = 8;
 const RESAVE_AFTER_SECS: i64 = 30;
 const DRAW_LIMIT: u32 = 60_000;
 const ODDS_TOTAL: u32 = 10_000;
-const SPONSOR_MARGIN: u64 = 100_000;
+const SPONSOR_MARGIN: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 /// Below rent plus this (fewer than ten paid saves left) anyone may hand an account back to Solana, where anyone can
 /// refill it and delegate it again. Above it only the operator can.
 const LOW_RESERVE: u64 = 10 * SPONSOR_MARGIN;

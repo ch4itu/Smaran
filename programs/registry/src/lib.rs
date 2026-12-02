@@ -153,7 +153,7 @@ const ENVELOPE: usize = 212;
 const POW_BITS: u32 = 16;
 const MAGIC: &[u8; 8] = b"SABREG01";
 const UNSAVED: usize = 20; // header byte: 1 while the shard has changes that no save has been scheduled for
-const LIVE_COMMIT_FEE: u64 = 100_000; // MagicBlock's charge per committed account to a delegated fee payer
+const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE; // below this above rent, anyone may take a shard off the rollup to refill it
 const POW_DOMAIN: &[u8] = b"SABHA-SOL-POW-V1";
 

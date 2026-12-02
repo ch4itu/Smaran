@@ -94,7 +94,7 @@ const TEE_VALIDATOR: [u8;32] = [5, 61, 71, 26, 133, 158, 115, 46, 104, 11, 201, 
 const ERR_SPONSOR_LOW: u32 = 17;
 // MagicBlock's charge per save once a delegation's free saves are used. Below rent plus ten of these anyone may hand a
 // board back to Solana, where anyone can refill it and delegate it again; above it only the board's authority can.
-const LIVE_COMMIT_FEE: u64 = 100_000;
+const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE;
 // The commit setting anyone but the authority must delegate with: no timed commits, the authority's setting.
 const OPEN_COMMIT_MS: u32 = u32::MAX;
@@ -769,7 +769,7 @@ mod tests {
         assert!(may_hand_back(true,rent+50_000_000,rent));
         assert!(!may_hand_back(false,rent+LOW_RESERVE,rent));
         assert!(may_hand_back(false,rent+LOW_RESERVE-1,rent));
-        assert_eq!(LOW_RESERVE,1_000_000);
+        assert_eq!(LOW_RESERVE,10_000_000); // ten saves at the announced 0.001 SOL fee
     }
     #[test]fn repeat_is_idempotent(){let(mut d,s)=fixture();apply_result(&mut d,&s,0,1).unwrap();let old=d.clone();apply_result(&mut d,&s,0,1).unwrap();assert_eq!(d,old);assert_eq!(rd32(&d,12),1);assert_eq!(rd16(&d,HEADER+R_WINS),1);assert_eq!(rd16(&d,HEADER+ROW+R_LOSSES),1);}
     #[test]fn rematch_and_reversed_sides(){let(mut d,mut s)=fixture();apply_result(&mut d,&s,0,1).unwrap();wr32(&mut s,80,2);s[14]=2;apply_result(&mut d,&s,0,2).unwrap();assert_eq!(rd16(&d,10),2);assert_eq!(rd16(&d,HEADER+R_WINS),1);assert_eq!(rd16(&d,HEADER+R_LOSSES),1);assert_eq!(rd16(&d,HEADER+ROW+R_WINS),1);}

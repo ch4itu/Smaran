@@ -39,7 +39,8 @@ const STREAKS = new PublicKey('A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi');
 const BOARD = new PublicKey('BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU');
 const ETERNAL = new PublicKey('6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb');
 
-const SAVE_FEE = 100000;
+// 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today). Must match SAVE_FEE in the program.
+const SAVE_FEE = 1000000;
 const LOW = 10 * SAVE_FEE;
 const NO_TIMED_COMMITS = 0xffffffff;
 

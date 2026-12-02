@@ -114,7 +114,7 @@ const NKINDS: u8 = 16;
 const NAME_MAX: usize = 32;
 const DAY: i64 = 86_400;
 const SAVE_EVERY: i64 = 3_600;
-const LIVE_COMMIT_FEE: u64 = 100_000; // MagicBlock's charge per save once a delegation's free saves are used
+const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 /// Below rent plus this (fewer than ten paid saves left) anyone may hand a group back to Solana, where anyone can
 /// refill it and delegate it again. Above it only the operator can.
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE;
