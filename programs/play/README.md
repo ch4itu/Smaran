@@ -2,7 +2,7 @@
 
 The program behind Magic Over's Boundary Hitter relic, shown in Magic Over, EternalBliss and SmaranWorld. Deployed on Solana Devnet as [`HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B`](https://explorer.solana.com/address/HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B?cluster=devnet). Its accounts run on MagicBlock's private rollup (devnet-tee).
 
-**This folder is the deployed source.** `cargo build-bpf` here gives a file with sha256 `82d04f214807d25307697b86113b3c7b98e1536c2fa6a0bbf7dcbc7a60880105`. The deployed program, read with `solana program dump -u devnet HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B onchain.so`, is the same bytes plus zero padding: with trailing zeros removed, both hash to `f9802020b4c132d2163e4bf4a9fa61ab43403579651b1deaee77f167217e6ece` (upgrade of 24 November 2026).
+**This folder is the deployed source.** `cargo build-bpf` here gives a file with sha256 `4a6fd1453b38a6a578bc8bf6d4c81603c4b4656f8b50cf9608e0fa4dabfe8e4c`. The deployed program, read with `solana program dump -u devnet HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B onchain.so`, is the same bytes plus zero padding: with trailing zeros removed, both hash to `f9802020b4c132d2163e4bf4a9fa61ab43403579651b1deaee77f167217e6ece` (upgrade of 24 November 2026).
 
 ## What it records
 
