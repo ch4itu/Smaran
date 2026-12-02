@@ -4832,6 +4832,7 @@ function releaseMovement() {
 }
 
 let ebHorseMounted = false; // Farlands-only; horse ownership persisted in Farlands save.
+let ebSharedPairDelay = false;
 function repeatMovement() {
     document.body.classList.toggle('eb-shared-movement', sharedWorld.active());
     clearTimeout(movementTimer);
@@ -4877,9 +4878,17 @@ function repeatMovement() {
         } else if (directions.length === 2) {
             // Keep one validated cardinal step per input tick. Alternating axes
             // gives diagonal steering without increasing the movement budget.
+            // Shared world: the program takes straight steps only, so over plain ground a diagonal is
+            // sent as two steps in one go and drawn as one straight glide (no zig-zag). The next move
+            // waits two beats, so the pace and the program's step limit are unchanged.
+            const a = moveDirections[directions[0]], b = moveDirections[directions[1]];
+            const pair = movementBlocked() ? false : sharedWorld.moveDiagonal(a, b);
+            if (pair) ebSharedPairDelay = true;
+            else if (pair === false) {
             const axis = input.step % 2;
             if (movePlayer(...moveDirections[directions[axis]])) input.step++;
             else if (!gameState.inBattle) movePlayer(...moveDirections[directions[1-axis]]);
+            }
         } else if (directions.length) {
             input.step = 0;
             movePlayer(...moveDirections[directions[0]]);
@@ -4899,7 +4908,8 @@ function repeatMovement() {
             if (then && then === ebApproach) setTimeout(() => { if (then === ebApproach) { ebApproach = null; arriveToTalk(then); } }, 0);
         }
     }
-    if (heldMovement.size || walkRoute) movementTimer = setTimeout(repeatMovement, ebHorseMounted && ebFarlands.surface() && !sharedWorld.active() ? 65 : 120);
+    const pairDelay = ebSharedPairDelay; ebSharedPairDelay = false;
+    if (heldMovement.size || walkRoute) movementTimer = setTimeout(repeatMovement, pairDelay ? 240 : ebHorseMounted && ebFarlands.surface() && !sharedWorld.active() ? 65 : 120);
 }
 
 function holdMovement(id, directions, button, keyboard = false) {
@@ -12373,6 +12383,11 @@ window.addEventListener('load', () => {
                 if(!path.points.length)this.localStepPath=null;
             }else{
             if (changed) {
+                if (model === this.hero && sharedWorld.active()) {
+                    // A shared-world diagonal arrives as one tile-to-corner change every 240 ms.
+                    model.sharedStepDiagonal = Math.abs(Math.abs(x-(model.lastX ?? x))-1)<.001 &&
+                        Math.abs(Math.abs(z-(model.lastZ ?? z))-1)<.001;
+                }
                 if (model === this.hero && !sharedWorld.active()) {
                     const stepX = x - (model.lastX ?? x);
                     const stepZ = z - (model.lastZ ?? z);
@@ -12407,7 +12422,7 @@ window.addEventListener('load', () => {
                 // latter can have two nonzero axes even for a cardinal step.
                 const soloSpeed = ebHorseMounted && ebFarlands.surface() ? 15.38 : 8.33;
                 const speed = soloHero ? soloSpeed * (model.soloStepDiagonal ? Math.SQRT2 : 1) :
-                    sharedActor ? 8.33 : 13;
+                    sharedActor ? (model === this.hero && model.sharedStepDiagonal ? 8.33 * Math.SQRT2 / 2 : 8.33) : 13;
                 const distance = Math.hypot(dx, dz);
                 if (model === this.hero && sharedActor && location.search.includes('ebMovementDebug=1')) {
                     window.__ebMoveDiagnostics = {renderGap:distance,frameMs:Math.round(dt*1000),
@@ -19987,6 +20002,31 @@ const sharedWorld = (() => {
         return true;
     }
 
+    // A diagonal over plain ground: two straight steps sent together, the hero drawn straight to the corner.
+    // True when sent, null when it must wait for room in the queue, false when it cannot be a diagonal here.
+    function moveDiagonal(a,b) {
+        const saved = me();
+        const inFlight = sending && sending.seq === saved?.seq ? sending.steps.length : 0;
+        if (!readyToMove() || saved?.room) return false;
+        const room = pending.length+inFlight+2 <= maxQueuedSteps;
+        const {x,y} = gameState.player;
+        const plain = (tx,ty) => { const t = worldMap[ty]?.[tx];
+            return !!t && t !== 'water' && t !== 'mountain' && t !== 'door' && !solidStructure(tx,ty) &&
+                !enemies.some(enemy => Math.round(enemy.x) === tx && Math.round(enemy.y) === ty); };
+        const tx = x+a[0]+b[0], ty = y+a[1]+b[1];
+        if (!plain(tx,ty)) return false;
+        const order = plain(x+a[0],y+a[1]) ? [a,b] : plain(x+b[0],y+b[1]) ? [b,a] : null;
+        if (!order) return false;
+        const codes = order.map(([dx,dy]) => steps.findIndex(([sx,sy]) => sx===dx && sy===dy));
+        if (codes.some(code => code < 0)) return false;
+        if (!room) return null; // a diagonal is possible but the queue is full: wait a beat, do not zig-zag
+        pending.push(...codes);
+        applyPosition(tx,ty);
+        ebSound.step(worldMap[ty][tx]);
+        scheduleSend();
+        return true;
+    }
+
     async function action(op, data = [], refreshed = false) {
         if (!session?.entered || busy || sending || pending.length) return false;
         busy = true;
@@ -20284,7 +20324,7 @@ const sharedWorld = (() => {
     }
 
     return {
-        active:() => Boolean(session?.entered), animate, actorPose, move, readyToMove, fight, setup, enter, leave, selectBuilding, service, stock, nearby,
+        active:() => Boolean(session?.entered), animate, actorPose, move, moveDiagonal, readyToMove, fight, setup, enter, leave, selectBuilding, service, stock, nearby,
         toggleRoom,
         status:() => get('eb-shared-detail').textContent,
         remote:() => remote,
