@@ -10,6 +10,8 @@ more programs, and comes after this.
   mainnet stops with an error until the mainnet addresses are filled in, so nothing can ship with Devnet values.
 - Devnet builds are byte-for-byte unchanged by the network setting (registry and Ludo checked).
 - `setup.js` created and delegated 4 registry groups, the save fund, 8 Ludo tables and the Ludo leaderboard.
+- The rehearsal page set (`launch/pages.js launch/rehearsal.json site-rehearsal`) signed up two new players and played
+  a full online match on the rehearsal programs: 31 of 31 checks in `ludo-browser.js` (3 December 2026).
 - Two players signed up on the rehearsal registry and played a full online match on the rehearsal Ludo: VRF dice,
   reload, moving to another device, game over, leaderboard rows written, zero SOL for players (`ludo-browser.js`, all
   checks but one: see below).
@@ -32,6 +34,8 @@ first, and the game shows CAPTURE! only to the two players involved. Not a game 
 | Private rollup validator (Magic Over, later) | `MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo` at `https://mainnet-tee.magicblock.app` | `getIdentity` |
 | VRF queue on the rollup | `5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc` | exists on mainnet, owned by MagicBlock's delegation program |
 | Delegation, Magic and VRF programs | same addresses as Devnet | MagicBlock docs |
+| Rollup fee vault | `5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ` (same as Devnet) | derived from the validator; exists on mainnet |
+| Genesis hash | `5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d` | `getGenesisHash` on the mainnet RPC |
 
 Check these again on launch day: run `getIdentity` against both endpoints.
 
@@ -72,9 +76,10 @@ comes back when the deploy finishes. Rent is set by the network and can change: 
 All commands run on your computer, from the repository folder. Claude can prepare everything up to the signing.
 
 1. **Write `launch/mainnet.json`** with public addresses only (no private keys), like `launch/rehearsal.json`:
-   `PUBLIC_ROLLUP` and `VRF_QUEUE_PUBLIC` as in the table above, `ADMIN` = your operator address, `REGISTRY`, `LUDO`,
-   `SAVE_FUND` = the three program addresses, `PLAY`, `STREAKS`, `BOARD`, `ETERNAL` = `"none"`, `baseUrl` = your
-   mainnet RPC, `erUrl` = `https://as.magicblock.app`.
+   `"network": "mainnet"`, `genesis` as in the table above, `PUBLIC_ROLLUP` and `VRF_QUEUE_PUBLIC` as in the table,
+   `ADMIN` = your operator address, `REGISTRY`, `LUDO`, `SAVE_FUND` = the three program addresses, `PLAY`, `STREAKS`,
+   `BOARD`, `ETERNAL` = `"none"`, `baseUrl` = your mainnet RPC, `erUrl` = `https://as.magicblock.app`, `siteUrl` = the
+   https address the mainnet pages will be served from, ending in `/`.
 2. **Generate the network file:** `python3 launch/netgen.py launch/mainnet.json mainnet`
 3. **Build** in `programs/registry`, `programs/ludo` and `programs/save-fund`: `cargo build-bpf --features mainnet`
    (toolchain: the pinned Rust nightly and `sbpf-linker 0.2.8`). Check each build is sBPF v3:
@@ -85,8 +90,13 @@ All commands run on your computer, from the repository folder. Claude can prepar
    checks the programs are deployed. Then run it without `--dry-run` (add `--steps 2` for 420 places).
 6. **Seed the save fund:** send SOL to the fund address `setup.js` printed, then
    `node programs/save-fund/refill/refill.js --network launch/mainnet.json` reports every reserve.
-7. **Pages:** the mainnet pages need their own settings (registry, Ludo, RPC, mainnet genesis) and their Devnet wording
-   changed. Not done yet: Claude prepares this as a separate page set before launch day.
+7. **Pages:** `node launch/pages.js launch/mainnet.json site-mainnet` builds the mainnet page set (home, login, sign-in
+   window, Ludo Freeflow) from the Devnet pages: the network's settings at the top of each page, the apps not on
+   mainnet left out, the match counter pointed at the mainnet tables and the Devnet wording changed. It checks the
+   genesis hash and the rollup live, and stops if any "Devnet" is left on a page. Put the folder's contents at
+   `siteUrl`. The Devnet pages stay as they are.
+   Note: the genesis hash is part of every Smaran account key, so Devnet accounts do not carry over; the mainnet login
+   page says so.
 8. **Test before telling anyone:** sign up one player, play one online match, check the leaderboard and the refill report.
 9. **Later:** give up the upgrade key once the programs have run well for a while, as the docs promise.
 
@@ -94,5 +104,4 @@ All commands run on your computer, from the repository folder. Claude can prepar
 
 - Magic Over (private rollup, its game, leaderboard and relics programs) and its mainnet pricing, which MagicBlock has
   not published.
-- The mainnet page set (step 7).
 - A daily refill run (GitHub Actions or similar) for the save fund.
