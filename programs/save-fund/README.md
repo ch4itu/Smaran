@@ -49,6 +49,8 @@ node refill.js --apply --keypair my-key.json   # hand back, refill and put back 
 
 Whoever runs it needs a little SOL for fees and deposits: about 0.000005 SOL a Solana transaction and about 0.003 SOL each time an account goes back on a rollup. We run it today. Anyone can run it, from any computer, as often as they like, without our key or permission.
 
+It also runs once a day on GitHub ([`.github/workflows/save-fund-refill.yml`](../../.github/workflows/save-fund-refill.yml)). Without the `REFILL_KEYPAIR` secret it only reports. To let it refill, make a key only for this job on your own computer (`solana-keygen new -o refill.json`), send it a little SOL (0.1 SOL covers about 30 put-backs), and paste the file's contents as the repository secret `REFILL_KEYPAIR` (Settings, Secrets and variables, Actions). Never use the operator or upgrade key for this. GitHub pauses daily runs in a repository with no new commits for 60 days; a push or a manual run starts them again.
+
 ## Honest limits
 
 - **Someone has to run the script.** A Solana program runs only when a transaction calls it, so the fund cannot act on its own. While no one runs the script, play goes on on the rollups and only the copies on Solana wait.
