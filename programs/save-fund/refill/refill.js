@@ -31,7 +31,7 @@ const id = (key, devnet) => { const v = NETFILE ? NET[key] : devnet; return v &&
 const BASE = process.env.SOLANA_RPC || NET.baseUrl || 'https://api.devnet.solana.com';
 const AS = NET.erUrl || 'https://devnet-as.magicblock.app';
 const TEE = NET.teeUrl || 'https://devnet-tee.magicblock.app';
-const VALIDATOR = { [AS]: NET.PUBLIC_ROLLUP || 'MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57', [TEE]: NET.TEE_ROLLUP || 'MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo' };
+const VALIDATOR = { [AS]: NET.PUBLIC_ROLLUP || 'MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57', [TEE]: NET.PRIVATE_ROLLUP || NET.TEE_ROLLUP || 'MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo' };
 
 const FUND_PROGRAM = id('SAVE_FUND', 'PRU4HhX5x3Kf5wpTCt7amrjTbwXZ88NxU3DwwnHrcuo');
 const FUND = PublicKey.findProgramAddressSync([Buffer.from('smaran-save-fund')], FUND_PROGRAM)[0];

@@ -16,7 +16,7 @@ The program behind Magic Over's Boundary Hitter relic, shown in Magic Over, Eter
 
 A relic records a deed. It has no price, and nothing in the program sells, stakes or wagers it.
 
-`operator.bin` holds the operator's public key, `HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn`. It is a public key, not a secret. To build for another operator, write that operator's 32-byte public key there.
+The operator's public key and the private rollup come from the network setting in [`programs/net`](../net): `HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn` and `MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo` on Devnet. Build with `--features rehearsal` or `--features mainnet` for the other networks.
 
 ## How MagicBlock is used
 

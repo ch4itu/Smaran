@@ -8,6 +8,10 @@ description = "Achievements, MagicBlock VRF relic draws and an owner-signed reli
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+rehearsal = []
+mainnet = []
+
 [dependencies]
 solana-compiler-builtins = "=0.3.0"
 

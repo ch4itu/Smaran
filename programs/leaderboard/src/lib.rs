@@ -74,6 +74,7 @@ fn log(msg: &str) {
     unsafe { sol_log_(msg.as_ptr(), msg.len() as u64) }
 }
 
+include!("../../net/select.rs");
 const SYSTEM_PROGRAM: [u8; 32] = [0u8; 32];
 // DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh
 const DELEGATION_PROGRAM: [u8; 32] = [
@@ -90,7 +91,8 @@ const MAGIC_CONTEXT: [u8; 32] = [
     5, 69, 180, 36, 196, 165, 40, 191, 95, 180, 3, 47, 68, 82, 130, 142, 187, 56, 171, 193, 210,
     220, 151, 247, 63, 139, 148, 84, 128, 0, 0, 0,
 ];
-const TEE_VALIDATOR: [u8;32] = [5, 61, 71, 26, 133, 158, 115, 46, 104, 11, 201, 88, 248, 65, 7, 43, 143, 63, 188, 25, 115, 155, 230, 151, 196, 198, 129, 18, 111, 140, 31, 116];
+// MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo on Devnet: the private rollup the boards live on
+const TEE_VALIDATOR: [u8; 32] = NET_PRIVATE_ROLLUP;
 const ERR_SPONSOR_LOW: u32 = 17;
 // MagicBlock's charge per save once a delegation's free saves are used. Below rent plus ten of these anyone may hand a
 // board back to Solana, where anyone can refill it and delegate it again; above it only the board's authority can.
@@ -124,9 +126,9 @@ const R_WICKETS: usize = 68;
 // learned to keep them); otherwise the result still counts for wins, losses and draws, without totals.
 const S_TOTALS: usize = 304;
 const S_TOTALS_ON: usize = 320;
-// Fixed sponsor and game identities for this Devnet deployment.
-const OPERATOR: [u8; 32] = [240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 245, 248, 117, 196, 199, 238, 238, 219, 127, 236, 6, 3, 251, 190, 108, 86, 112, 232, 229, 213, 0, 49];
-const GAME: [u8; 32] = [251, 179, 49, 100, 143, 53, 186, 149, 42, 91, 247, 113, 222, 82, 52, 122, 187, 41, 20, 155, 65, 117, 249, 17, 90, 26, 19, 193, 242, 82, 135, 190];
+// Sponsor (operator) and game program for this network (programs/net): HDbeKype... and HwXp4A62... on Devnet.
+const OPERATOR: [u8; 32] = NET_ADMIN;
+const GAME: [u8; 32] = NET_GAME;
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
 const MAX_ACCOUNTS: usize = 12;
 

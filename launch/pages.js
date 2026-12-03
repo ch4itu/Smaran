@@ -1,6 +1,7 @@
 'use strict';
 // Builds the page set for another network (the mainnet rehearsal, mainnet) from the Devnet pages in this repository:
-// the home page, the login page, the sign-in window and Ludo Freeflow. The Devnet pages are not changed.
+// the home page, the login page, the sign-in window and Ludo Freeflow, plus Magic Over when the network file names its
+// programs (GAME, BOARD, PLAY; rehearsal only for now). The Devnet pages are not changed.
 //
 // What it does to each copy:
 //   - puts the network's settings (SMARAN_CONFIG) at the top of the page, before Smaran's code reads them
@@ -53,9 +54,28 @@ const config = {
   vrfQueue: new PublicKey(net.VRF_QUEUE_PUBLIC).toBase58(),
 };
 const tables = Array.from({ length: 8 }, (_, i) => pda([Buffer.from('lf-table'), Buffer.from([i])], LUDO));
+// Magic Over: its game, leaderboard and relic programs on the private rollup
+const MO = ['GAME', 'BOARD', 'PLAY'].every(has);
+if (!MO && ['GAME', 'BOARD', 'PLAY'].some(has)) throw new Error('Magic Over needs GAME, BOARD and PLAY together');
+if (MO && M) throw new Error("Magic Over's mainnet page is not ready yet (its Devnet wording and other apps' relics). Set GAME, BOARD and PLAY to \"none\" for now.");
+let moBoard = null;
+if (MO) {
+  for (const k of ['PRIVATE_ROLLUP', 'teeUrl']) if (!has(k)) throw new Error(`${args[0]} has no ${k} (needed for Magic Over)`);
+  moBoard = pda([Buffer.from('mo-board'), Buffer.from([0])], new PublicKey(net.BOARD));
+  Object.assign(config, {
+    magicOverProgram: new PublicKey(net.GAME).toBase58(),
+    leaderboardProgram: new PublicKey(net.BOARD).toBase58(),
+    leaderboardAddress: moBoard,
+    playProgram: new PublicKey(net.PLAY).toBase58(),
+    teeUrl: net.teeUrl,
+    teeValidator: new PublicKey(net.PRIVATE_ROLLUP).toBase58(),
+    teeFeeVault: pda([Buffer.from('magic-fee-vault'), new PublicKey(net.PRIVATE_ROLLUP).toBuffer()], DELEGATION),
+  });
+}
 
 // Apps that need programs this network does not have. Their links and cards are left out.
-const OTHER_APPS = ['magic-over', 'eternalbliss', 'smaranworld', 'streaks'];
+const OTHER_APPS = ['eternalbliss', 'smaranworld', 'streaks', ...(MO ? [] : ['magic-over'])];
+const APP_NAMES = MO ? 'Magic Over and Ludo Freeflow' : 'Ludo Freeflow';
 const NET = M ? 'Solana' : 'Solana Devnet';
 
 // One exact change: `find` must occur `times` times (default once), or the build stops.
@@ -90,7 +110,9 @@ function totals(text, label) {
   if (!metrics['ludo-freeflow']) throw new Error(`${label}: no ludo-freeflow metric`);
   const ludo = metrics['ludo-freeflow'];
   ludo[2] = tables;
-  js = js.replace(m[1], JSON.stringify({ 'ludo-freeflow': ludo }, null, 2));
+  const keep = { 'ludo-freeflow': ludo };
+  if (MO) { if (!metrics['magic-over']) throw new Error(`${label}: no magic-over metric`); keep['magic-over'] = metrics['magic-over']; keep['magic-over'][2] = [moBoard]; }
+  js = js.replace(m[1], JSON.stringify(keep, null, 2));
   js = swap(js, 'latest confirmed Devnet saves', M ? 'latest confirmed saves' : 'latest confirmed Devnet saves', label);
   js = swap(js, "' · Devnet, '", M ? "' · '" : "' · Devnet, '", label);
   return text.slice(0, start) + js + text.slice(end);
@@ -107,11 +129,11 @@ const PAGES = {
   'index.html': (t, L) => {
     t = injectConfig(t, L);
     t = swap(t, 'One username and password for every app here: four games and a daily habit app.',
-      'One username and password for the apps here, starting with Ludo Freeflow.', L);
+      `One username and password for the apps here, starting with ${APP_NAMES}.`, L);
     t = swap(t, 'The Smaran Save Fund helps cover saves to Solana Devnet.">', `The Smaran Save Fund helps cover saves to ${NET}.">`, L);
-    t = t.replace(/<p class="lede">Works today in five apps: [\s\S]*?<\/p>/, () =>
-      '<p class="lede">Works today in <a href="ludo-freeflow/index.html">Ludo Freeflow</a>. More apps will follow, and other apps can add it.</p>');
-    if (!t.includes('Works today in <a href="ludo-freeflow')) throw new Error(`${L}: the "Works today" line was not found`);
+    t = t.replace(/<p class="lede">Works today in five apps: [\s\S]*?<\/p>/, () => '<p class="lede">Works today in ' +
+      (MO ? '<a href="magic-over/index.html">Magic Over</a> and ' : '') + '<a href="ludo-freeflow/index.html">Ludo Freeflow</a>. More apps will follow, and other apps can add it.</p>');
+    if (!t.includes('Works today in <a href="' + (MO ? 'magic-over' : 'ludo-freeflow'))) throw new Error(`${L}: the "Works today" line was not found`);
     t = swap(t, 'Play cricket on your laptop, see the relic you won in another game on your phone, or use the same login to keep a daily habit.',
       'Start a match on your laptop and carry on from your phone with the same account.', L);
     t = swap(t, 'in the featured Devnet apps.', M ? 'in the featured apps.' : 'in the featured Devnet apps.', L);
@@ -124,9 +146,9 @@ const PAGES = {
   'login/index.html': (t, L) => {
     t = injectConfig(t, L);
     t = swap(t, 'sign you in to Magic Over, EternalBliss, SmaranWorld, Ludo Freeflow and Smaran Streaks, on a phone or a computer.',
-      'sign you in to Ludo Freeflow and to every app that adds Smaran, on a phone or a computer.', L);
+      `sign you in to ${APP_NAMES} and to every app that adds Smaran, on a phone or a computer.`, L);
     t = swap(t, 'A relic you win in Magic Over is stored on Solana under that key, so EternalBliss and SmaranWorld show it too.',
-      'Your place on the Ludo leaderboard is kept on Solana under that key.', L);
+      MO ? 'A relic you win in Magic Over is stored on Solana under that key.' : 'Your place on the Ludo leaderboard is kept on Solana under that key.', L);
     t = swap(t, 'helps cover saves to Solana Devnet by', `helps cover saves to ${NET} by`, L);
     t = dropAppItems(t, '../', L);
     if (M) {
@@ -153,7 +175,8 @@ const PAGES = {
     return totals(t, L);
   },
 };
-const COPY = ['login/connect.js', 'media/apps/ludo-freeflow.gif', 'media/apps/ludo-freeflow.png', 'LICENSE', 'THIRD_PARTY_NOTICES.md'];
+if (MO) PAGES['magic-over/index.html'] = (t, L) => totals(injectConfig(t, L), L);
+const COPY = ['login/connect.js', 'media/apps/ludo-freeflow.gif', 'media/apps/ludo-freeflow.png', ...(MO ? ['media/apps/magic-over.gif', 'media/apps/magic-over.png'] : []), 'LICENSE', 'THIRD_PARTY_NOTICES.md'];
 
 // Visible text: the page without its scripts and styles.
 const visible = html => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ');
@@ -196,5 +219,5 @@ async function rpc(url, method, params = []) {
     fs.copyFileSync(path.join(ROOT, rel), path.join(OUT, rel));
   }
   if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
-  console.log(`\n${net.network} pages in ${OUT}\nsettings: ${JSON.stringify(config, null, 2)}\nLudo tables counted: ${tables.length}`);
+  console.log(`\n${net.network} pages in ${OUT}${MO ? ' (with Magic Over)' : ''}\nsettings: ${JSON.stringify(config, null, 2)}\nLudo tables counted: ${tables.length}`);
 })().catch(e => { console.error(e.message || e); process.exit(1); });
