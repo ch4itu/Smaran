@@ -35,6 +35,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 
 // ---------------------------------------------------------------- program and layout constants
+include!("../../net/select.rs");
 const SYSTEM_PROGRAM: [u8; 32] = [0u8; 32];
 // DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh
 const DELEGATION_PROGRAM: [u8; 32] = [
@@ -66,20 +67,15 @@ const SLOT_HASHES: [u8; 32] = [
     6, 167, 213, 23, 25, 47, 10, 175, 198, 242, 101, 227, 251, 119, 204, 122, 218, 130, 197, 41, 208,
     190, 59, 19, 110, 45, 0, 85, 32, 0, 0, 0,
 ];
-// MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo (MagicBlock TEE validator, the one Magic Over's tables live on).
-// If S2 forces the Ludo Freeflow fallback on the public rollup, this is the one constant to change.
-const VALIDATOR: [u8; 32] = [
-    5, 61, 71, 26, 133, 158, 115, 46, 104, 11, 201, 88, 248, 65, 7, 43, 143, 63, 188, 25, 115, 155,
-    230, 151, 196, 198, 129, 18, 111, 140, 31, 116,
-];
+// The private rollup (MagicBlock TEE validator) Magic Over's tables live on: MTEWGuqx... on Devnet (programs/net).
+const VALIDATOR: [u8; 32] = NET_PRIVATE_ROLLUP;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 const VRF_CALLBACK: [u8; 8] = *b"PLAYVRF1";
 const IDENTITY_SEED: &[u8] = b"identity";
 
-/// The operator and deploy key, 32 raw bytes written into operator.bin by scripts/set_operator.ts before a build.
-/// An all-zero file means "not configured": every operator instruction is refused.
+/// The operator and deploy key for this network (programs/net): HDbeKype... on Devnet.
 #[cfg(not(test))]
-const OPERATOR: [u8; 32] = *include_bytes!("../operator.bin");
+const OPERATOR: [u8; 32] = NET_ADMIN;
 #[cfg(test)]
 const OPERATOR: [u8; 32] = [0x0e; 32];
 

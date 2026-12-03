@@ -7,5 +7,9 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+rehearsal = []
+mainnet = []
+
 [dependencies]
 solana-compiler-builtins.workspace = true

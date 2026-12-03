@@ -6,11 +6,14 @@
   "ADMIN": "GdL7XVKTnaXTgarFUnDwkDVBp14RkU7J32jxf1MLy2Rh",
   "REGISTRY": "BdceHNSJ95Vd9TGp9yW3BXZmejDSV2mCnx9ot3rWZENe",
   "LUDO": "GdM9kyyJXXqxzhKY7kSbfugUKYocK2JbP7aJrZKDoKg2",
-  "PLAY": "none",
+  "PLAY": "CpbaW11p3Y2wHFdzdNL6q4swh45LstHvpZyYCxokar9F",
   "STREAKS": "none",
-  "BOARD": "none",
+  "BOARD": "DSyqN77ih3Nz212nKL25swWvnx3PfmnSfL3qAK3pC9f9",
   "ETERNAL": "none",
   "SAVE_FUND": "fwQkYDb1LHRvrva9KuLg468pXtL3xanSdZUcAKfQKWo",
   "baseUrl": "https://api.devnet.solana.com",
-  "erUrl": "https://devnet-as.magicblock.app"
+  "erUrl": "https://devnet-as.magicblock.app",
+  "PRIVATE_ROLLUP": "MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo",
+  "GAME": "AfQzZWjBWQ1SiVTeAuVWhrQPXHPxQHJUz7mg8XZWFPpz",
+  "teeUrl": "https://devnet-tee.magicblock.app"
 }

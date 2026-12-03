@@ -18,3 +18,7 @@ pub const NET_STREAKS: [u8; 32] = [135, 205, 239, 157, 151, 233, 9, 229, 140, 11
 pub const NET_BOARD: [u8; 32] = [157, 168, 125, 106, 106, 12, 16, 51, 35, 166, 234, 75, 117, 131, 142, 95, 221, 100, 166, 153, 46, 204, 136, 66, 9, 160, 175, 237, 210, 205, 175, 25];
 // ETERNAL: 6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb (EternalBliss program)
 pub const NET_ETERNAL: [u8; 32] = [83, 202, 66, 98, 173, 220, 96, 43, 241, 100, 112, 220, 51, 90, 10, 177, 91, 30, 72, 184, 98, 226, 125, 59, 193, 172, 168, 78, 63, 116, 101, 14];
+// PRIVATE_ROLLUP: MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo (MagicBlock private rollup validator (Magic Over tables, leaderboard, relics))
+pub const NET_PRIVATE_ROLLUP: [u8; 32] = [5, 61, 71, 26, 133, 158, 115, 46, 104, 11, 201, 88, 248, 65, 7, 43, 143, 63, 188, 25, 115, 155, 230, 151, 196, 198, 129, 18, 111, 140, 31, 116];
+// GAME: HwXp4A62RG3nBkmxTTaHbSi1wNj8vaVqZ6Kn5VkYBswT (Magic Over's game program (its match tables feed the leaderboard))
+pub const NET_GAME: [u8; 32] = [251, 179, 49, 100, 143, 53, 186, 149, 42, 91, 247, 113, 222, 82, 52, 122, 187, 41, 20, 155, 65, 117, 249, 17, 90, 26, 19, 193, 242, 82, 135, 190];

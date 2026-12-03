@@ -10,11 +10,15 @@ pub const NET_ADMIN: [u8; 32] = [232, 45, 210, 215, 240, 186, 114, 159, 214, 90,
 pub const NET_REGISTRY: [u8; 32] = [157, 246, 20, 111, 179, 184, 55, 117, 229, 169, 242, 166, 152, 71, 250, 25, 200, 2, 230, 210, 163, 9, 131, 247, 95, 39, 20, 180, 155, 96, 137, 43];
 // LUDO: GdM9kyyJXXqxzhKY7kSbfugUKYocK2JbP7aJrZKDoKg2 (Ludo Freeflow program)
 pub const NET_LUDO: [u8; 32] = [232, 46, 255, 114, 53, 217, 255, 225, 51, 184, 130, 150, 1, 92, 152, 140, 18, 7, 224, 201, 98, 100, 197, 7, 221, 156, 126, 104, 199, 130, 232, 15];
-// PLAY: none (relics and achievements program)
-pub const NET_PLAY: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+// PLAY: CpbaW11p3Y2wHFdzdNL6q4swh45LstHvpZyYCxokar9F (relics and achievements program)
+pub const NET_PLAY: [u8; 32] = [175, 161, 243, 131, 3, 91, 167, 61, 118, 38, 183, 114, 118, 48, 234, 28, 71, 42, 135, 190, 122, 182, 91, 90, 102, 148, 6, 125, 158, 39, 27, 154];
 // STREAKS: none (Smaran Streaks program)
 pub const NET_STREAKS: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-// BOARD: none (Magic Over's leaderboard program)
-pub const NET_BOARD: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+// BOARD: DSyqN77ih3Nz212nKL25swWvnx3PfmnSfL3qAK3pC9f9 (Magic Over's leaderboard program)
+pub const NET_BOARD: [u8; 32] = [184, 244, 6, 141, 77, 152, 51, 46, 120, 139, 17, 175, 223, 33, 10, 110, 81, 5, 174, 244, 7, 72, 158, 107, 82, 158, 158, 119, 188, 194, 1, 172];
 // ETERNAL: none (EternalBliss program)
 pub const NET_ETERNAL: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+// PRIVATE_ROLLUP: MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo (MagicBlock private rollup validator (Magic Over tables, leaderboard, relics))
+pub const NET_PRIVATE_ROLLUP: [u8; 32] = [5, 61, 71, 26, 133, 158, 115, 46, 104, 11, 201, 88, 248, 65, 7, 43, 143, 63, 188, 25, 115, 155, 230, 151, 196, 198, 129, 18, 111, 140, 31, 116];
+// GAME: AfQzZWjBWQ1SiVTeAuVWhrQPXHPxQHJUz7mg8XZWFPpz (Magic Over's game program (its match tables feed the leaderboard))
+pub const NET_GAME: [u8; 32] = [143, 144, 97, 163, 139, 19, 158, 137, 247, 199, 159, 70, 19, 24, 112, 33, 142, 183, 32, 169, 113, 97, 68, 254, 89, 234, 117, 70, 136, 46, 92, 247];

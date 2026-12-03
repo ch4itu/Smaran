@@ -1,8 +1,8 @@
 # Mainnet launch: Smaran login, save fund and Ludo Freeflow
 
 This is the launch checklist. Every step was rehearsed on Devnet on 3 December 2026 with fresh keys and fresh program
-addresses, exactly as it will be done on mainnet. Magic Over is not covered yet: it also uses the private rollup and two
-more programs, and comes after this.
+addresses, exactly as it will be done on mainnet. Magic Over was rehearsed the same day, after this: see
+[Magic Over rehearsal](#magic-over-rehearsal-3-december-2026).
 
 ## What the rehearsal showed
 
@@ -78,7 +78,7 @@ All commands run on your computer, from the repository folder. Claude can prepar
 1. **Write `launch/mainnet.json`** with public addresses only (no private keys), like `launch/rehearsal.json`:
    `"network": "mainnet"`, `genesis` as in the table above, `PUBLIC_ROLLUP` and `VRF_QUEUE_PUBLIC` as in the table,
    `ADMIN` = your operator address, `REGISTRY`, `LUDO`, `SAVE_FUND` = the three program addresses, `PLAY`, `STREAKS`,
-   `BOARD`, `ETERNAL` = `"none"`, `baseUrl` = your mainnet RPC, `erUrl` = `https://as.magicblock.app`, `siteUrl` = the
+   `BOARD`, `ETERNAL`, `GAME`, `PRIVATE_ROLLUP` = `"none"` (Magic Over comes later), `baseUrl` = your mainnet RPC, `erUrl` = `https://as.magicblock.app`, `siteUrl` = the
    https address the mainnet pages will be served from, ending in `/`.
 2. **Generate the network file:** `python3 launch/netgen.py launch/mainnet.json mainnet`
 3. **Build** in `programs/registry`, `programs/ludo` and `programs/save-fund`: `cargo build-bpf --features mainnet`
@@ -100,8 +100,53 @@ All commands run on your computer, from the repository folder. Claude can prepar
 8. **Test before telling anyone:** sign up one player, play one online match, check the leaderboard and the refill report.
 9. **Later:** give up the upgrade key once the programs have run well for a while, as the docs promise.
 
+## Magic Over rehearsal (3 December 2026)
+
+Magic Over's three programs were rehearsed on Devnet with fresh program keys and the rehearsal operator, like the rest.
+
+- **Network setting.** The leaderboard and relics programs now take their operator, private rollup and (leaderboard)
+  game program from `programs/net`, with `--features rehearsal` and `--features mainnet` like the others. The relics
+  program's `operator.bin` is gone: its operator is `ADMIN`. The game program has no network addresses at all, so one
+  build serves every network. New keys in the network files: `PRIVATE_ROLLUP` and `GAME`. Devnet builds of all six
+  programs are byte-for-byte unchanged.
+- **Deployed** (sBPF v3): game `AfQzZWjBWQ1SiVTeAuVWhrQPXHPxQHJUz7mg8XZWFPpz`, leaderboard
+  `DSyqN77ih3Nz212nKL25swWvnx3PfmnSfL3qAK3pC9f9`, relics `CpbaW11p3Y2wHFdzdNL6q4swh45LstHvpZyYCxokar9F`. Each on-chain
+  copy matches the local build byte for byte. (The live Devnet game, leaderboard and relics programs are older, pre-v3
+  builds; this was also the first run of the current code built as v3.)
+- **Setup:** `setup.js` now also creates and delegates to the private rollup the 8 match tables (state and private
+  ball), sets up each ball's permission and secret, the friend leaderboard, and the relic ledger (registry, 4
+  achievement and 4 relic shards), then registers Magic Over and sets and freezes the Devnet odds. Run again, it skips
+  what is done. The public Devnet RPC rate-limits a full setup: it needed three runs. A provider RPC avoids this.
+- **Pages:** `pages.js` adds Magic Over to a non-mainnet page set when the network file names `GAME`, `BOARD` and
+  `PLAY` (plus `teeUrl`). The Magic Over page now derives its tables from `SMARAN_CONFIG.magicOverProgram`; with the
+  Devnet program it gives exactly the addresses it had.
+- **Played** with `magic-over/tests/magic-over-browser.js` on the rehearsal pages: a guest Bat vs AI match, a friend
+  match between two signed-in players (desktop and phone) to a result, the friend leaderboard recording it for both
+  and saving it to Solana, and a Boundary Hitter relic: claimed after a four, drawn by VRF and saved to Solana under
+  the player's key (checked on chain). No JavaScript errors. The test machine's ping to the private rollup was about
+  1 second, so its taps were timed with `MO_LEAD_MS=190`.
+- **Refill:** `refill.js --network launch/rehearsal.json` reports the new leaderboard and relic accounts too.
+- **Cost on Devnet:** 1.04 SOL in all (Devnet rent is now half of mainnet's). Deploy buffers left by failed attempts
+  were closed and their SOL returned.
+
+Estimated mainnet cost for Magic Over, at today's mainnet rent:
+
+| Item | SOL |
+| --- | --- |
+| Game program (53,096 bytes) | about 0.27 |
+| Leaderboard program (29,008 bytes) | about 0.15 |
+| Relics program (80,728 bytes) | about 0.41 |
+| 8 match tables (state, ball, a small reserve each) | about 0.06 |
+| Leaderboard (rent and 25 saves) | about 0.08 |
+| Relic ledger: registry and 8 shards (rent and 25 saves each) | about 0.65 |
+| MagicBlock delegation deposits, 26 accounts | about 0.08 |
+| **Total** | **about 1.7** |
+
+Plus the upload buffer for a moment (up to 0.41, returned). Not covered yet for mainnet: the Magic Over page's Devnet
+wording and its relic display of apps that are not on mainnet (`pages.js` stops a mainnet build that includes Magic
+Over), and MagicBlock's private rollup pricing on mainnet, which is not published.
+
 ## Not covered yet
 
-- Magic Over (private rollup, its game, leaderboard and relics programs) and its mainnet pricing, which MagicBlock has
-  not published.
+- Magic Over on mainnet: see above.
 - A daily refill run (GitHub Actions or similar) for the save fund.
