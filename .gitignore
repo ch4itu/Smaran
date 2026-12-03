@@ -17,3 +17,5 @@ __pycache__/
 *.pyc
 .DS_Store
 *.zip
+# Page sets built by launch/pages.js
+site-*/
