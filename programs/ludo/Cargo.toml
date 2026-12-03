@@ -9,3 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 solana-compiler-builtins.workspace = true
+
+[features]
+rehearsal = []
+mainnet = []

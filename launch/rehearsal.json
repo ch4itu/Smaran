@@ -1,0 +1,14 @@
+{
+  "PUBLIC_ROLLUP": "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57",
+  "VRF_QUEUE_PUBLIC": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc",
+  "ADMIN": "GdL7XVKTnaXTgarFUnDwkDVBp14RkU7J32jxf1MLy2Rh",
+  "REGISTRY": "BdceHNSJ95Vd9TGp9yW3BXZmejDSV2mCnx9ot3rWZENe",
+  "LUDO": "GdM9kyyJXXqxzhKY7kSbfugUKYocK2JbP7aJrZKDoKg2",
+  "PLAY": "none",
+  "STREAKS": "none",
+  "BOARD": "none",
+  "ETERNAL": "none",
+  "SAVE_FUND": "fwQkYDb1LHRvrva9KuLg468pXtL3xanSdZUcAKfQKWo",
+  "baseUrl": "https://api.devnet.solana.com",
+  "erUrl": "https://devnet-as.magicblock.app"
+}

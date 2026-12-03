@@ -1,0 +1,109 @@
+'use strict';
+// Sets up a fresh Smaran deployment after its programs are deployed: the registry's first groups, the save fund and
+// Ludo Freeflow's tables and leaderboard, each delegated to the network's public rollup. Safe to run again: steps
+// already done are skipped. Used for the mainnet rehearsal on Devnet and for mainnet itself.
+//
+// usage: node setup.js <network.json> <operator keypair json> [--steps 1] [--dry-run]
+//   network.json: the same file netgen.py reads, plus "baseUrl" and "erUrl" (see MAINNET.md)
+//   --steps N: open registry steps 0..N-1 (step 0 = 140 places, steps 0-1 = 420). Default 1.
+//   --dry-run: print what would be done and what it costs, send nothing.
+const fs = require('fs');
+const web3 = require('@solana/web3.js');
+const { PublicKey, Keypair, Connection, Transaction, TransactionInstruction, SystemProgram } = web3;
+
+const args = process.argv.slice(2);
+const net = JSON.parse(fs.readFileSync(args[0], 'utf8'));
+const op = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(args[1], 'utf8'))));
+const STEPS = Number(args.includes('--steps') ? args[args.indexOf('--steps') + 1] : 1);
+const DRY = args.includes('--dry-run');
+for (const k of ['baseUrl', 'erUrl', 'PUBLIC_ROLLUP', 'ADMIN', 'REGISTRY', 'LUDO']) if (!net[k]) throw new Error(`${args[0]} has no ${k}`);
+if (net.ADMIN !== op.publicKey.toBase58()) throw new Error(`the keypair is ${op.publicKey.toBase58()}, but the programs were built for operator ${net.ADMIN}`);
+
+const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+const VALIDATOR = new PublicKey(net.PUBLIC_ROLLUP), REGISTRY = new PublicKey(net.REGISTRY), LUDO = new PublicKey(net.LUDO);
+const SAVE_FUND = net.SAVE_FUND ? new PublicKey(net.SAVE_FUND) : null;
+const base = new Connection(net.baseUrl, 'confirmed'), er = new Connection(net.erUrl, 'confirmed');
+const NO_TIMED_COMMITS = 0xffffffff;
+const SHARD_SIZE = 64 + 35 * 288, RESERVE = 25 * 1_000_000; // 25 saves at MagicBlock's announced 0.001 SOL
+const TABLE_SIZE = 512, BOARD_SIZE = 16 + 160 * 56, BOARD_IDX = 255, NTABLES = 8;
+const u32 = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return b; };
+const u64 = v => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
+const pda = (seeds, program) => PublicKey.findProgramAddressSync(seeds, program)[0];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable });
+let spent = 0;
+
+async function send(label, ixs) {
+  if (DRY) { console.log(`  would send: ${label}`); return; }
+  const before = await base.getBalance(op.publicKey);
+  const tx = new Transaction().add(web3.ComputeBudgetProgram.setComputeUnitLimit({ units: 200000 }), ...ixs);
+  const sig = await web3.sendAndConfirmTransaction(base, tx, [op], { commitment: 'confirmed' });
+  const cost = (before - await base.getBalance(op.publicKey)) / 1e9;
+  spent += cost;
+  console.log(`  ${label}: ${sig} (${cost.toFixed(4)} SOL)`);
+}
+function delegateKeys(account, program) {
+  return [k(op.publicKey, true, true), k(account, false, true), k(program, false, false),
+    k(pda([Buffer.from('buffer'), account.toBuffer()], program), false, true),
+    k(pda([Buffer.from('delegation'), account.toBuffer()], DELEGATION), false, true),
+    k(pda([Buffer.from('delegation-metadata'), account.toBuffer()], DELEGATION), false, true),
+    k(DELEGATION, false, false), k(SystemProgram.programId, false, false)];
+}
+async function onRollup(account, owner) {
+  if (DRY) return true;
+  for (let t = 0; t < 30; t++) {
+    const a = await er.getAccountInfo(account).catch(() => null);
+    if (a && a.owner.equals(owner)) return true;
+    await sleep(2000);
+  }
+  return false;
+}
+// create (if missing) and delegate (if still on Solana) one account
+async function place(label, account, program, init, delegate) {
+  let info = await base.getAccountInfo(account);
+  if (!info) { await send(`${label} created`, [init()]); info = DRY ? { owner: program } : await base.getAccountInfo(account); }
+  if (info.owner.equals(program)) await send(`${label} delegated`, [delegate()]);
+  else if (!info.owner.equals(DELEGATION)) throw new Error(`${label} ${account.toBase58()} is owned by ${info.owner.toBase58()}`);
+  console.log(`${label} ${account.toBase58()} ${DRY ? '(dry run)' : await onRollup(account, program) ? 'is on the rollup' : 'is NOT on the rollup yet'}`);
+}
+
+(async () => {
+  const shardRent = await base.getMinimumBalanceForRentExemption(SHARD_SIZE);
+  const tableRent = await base.getMinimumBalanceForRentExemption(TABLE_SIZE);
+  const boardRent = await base.getMinimumBalanceForRentExemption(BOARD_SIZE);
+  console.log(`operator ${op.publicKey.toBase58()}, balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL${DRY ? ' (dry run)' : ''}`);
+  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND]]) {
+    if (!id) continue;
+    const a = await base.getAccountInfo(id);
+    if (!a || !a.executable) throw new Error(`${name} program ${id.toBase58()} is not deployed on ${net.baseUrl}`);
+  }
+  // 1. registry groups: step 0 has 4, step g has 4 << g
+  for (let g = 0; g < STEPS; g++) {
+    for (let i = 0; i < (4 << g); i++) {
+      const seeds = g === 0 ? [Buffer.from('sabha-reg'), Buffer.from([i])] : [Buffer.from('sabha-reg'), Buffer.from([g]), Buffer.from([i])];
+      const shard = pda(seeds, REGISTRY);
+      await place(`registry ${g}.${i}`, shard, REGISTRY,
+        () => new TransactionInstruction({ programId: REGISTRY, keys: [k(op.publicKey, true, true), k(shard, false, true), k(SystemProgram.programId, false, false)],
+          data: Buffer.concat([Buffer.from([0, i]), u64(shardRent + RESERVE), ...(g ? [Buffer.from([g])] : [])]) }),
+        () => new TransactionInstruction({ programId: REGISTRY, keys: delegateKeys(shard, REGISTRY),
+          data: Buffer.concat([Buffer.from([3, i, 1]), VALIDATOR.toBuffer(), u32(NO_TIMED_COMMITS)]) }));
+    }
+  }
+  // 2. the save fund (lives on Solana, never delegated)
+  if (SAVE_FUND) {
+    const fund = pda([Buffer.from('smaran-save-fund')], SAVE_FUND);
+    if (await base.getAccountInfo(fund)) console.log(`save fund ${fund.toBase58()} exists`);
+    else await send(`save fund ${fund.toBase58()} created`, [new TransactionInstruction({ programId: SAVE_FUND,
+      keys: [k(op.publicKey, true, true), k(fund, false, true), k(SystemProgram.programId, false, false)], data: Buffer.from([0]) })]);
+  }
+  // 3. Ludo tables 0..7 and the leaderboard (index 255)
+  for (const i of [...Array(NTABLES).keys(), BOARD_IDX]) {
+    const table = pda([Buffer.from('lf-table'), Buffer.from([i])], LUDO);
+    const rent = i === BOARD_IDX ? boardRent : tableRent;
+    await place(i === BOARD_IDX ? 'ludo leaderboard' : `ludo table ${i}`, table, LUDO,
+      () => new TransactionInstruction({ programId: LUDO, keys: [k(op.publicKey, true, true), k(table, false, true), k(SystemProgram.programId, false, false)],
+        data: Buffer.concat([Buffer.from([0, i]), u64(rent)]) }),
+      () => new TransactionInstruction({ programId: LUDO, keys: delegateKeys(table, LUDO), data: Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS)]) }));
+  }
+  console.log(`done. spent ${spent.toFixed(4)} SOL, operator balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL`);
+})().catch(e => { console.error('STOPPED:', e.message, (e.logs || []).join('\n')); process.exit(1); });
