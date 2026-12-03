@@ -19,7 +19,9 @@
 //!   0 InitShard        [payer s w, shard w, system]                     data: shard u8, lamports u64 [, step u8]
 //!   1 Register         [owner s, step-0 shard, ..., target shard w]     data: name_hash 32, pow_nonce u64, envelope 212
 //!                      (the name's shard in every step up to the target; all but the target must be full;
-//!                      only as a transaction's own instruction, not from another program: error 18)
+//!                      only as a transaction's own instruction, not from another program: error 18;
+//!                      each shard takes at most 10 new names per 10 minutes and 40 per day, by the rollup's clock:
+//!                      error 19 when it is busy, so a script cannot fill the registry in minutes)
 //!   2 Touch            [owner s, shard w]                               data: name_hash 32
 //!   3 Delegate         [payer s w, shard w, this program, buffer w, delegation_record w,
 //!                       delegation_metadata w, delegation program, system]  data: shard u8, 1, ER validator 32, frequency u32
@@ -105,6 +107,7 @@ extern "C" {
         signers_seeds_len: u64,
     ) -> u64;
     fn sol_get_rent_sysvar(addr: *mut u8) -> u64;
+    fn sol_get_clock_sysvar(addr: *mut u8) -> u64;
     fn sol_get_stack_height() -> u64;
     fn abort() -> !;
 }
@@ -156,6 +159,14 @@ const UNSAVED: usize = 20; // header byte: 1 while the shard has changes that no
 const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE; // below this above rent, anyone may take a shard off the rollup to refill it
 const POW_DOMAIN: &[u8] = b"SABHA-SOL-POW-V1";
+// Speed limit on new names, per shard, kept in header bytes nothing else uses (zero in shards made before it):
+// 24..32 start of the short window (unix seconds), 32..34 names in it; 40..48 start of the day window, 48..50 names in it.
+const SHORT_WINDOW: i64 = 600;
+const SHORT_MAX: u16 = 10;
+const DAY_WINDOW: i64 = 86_400;
+const DAY_MAX: u16 = 40;
+const SHORT_AT: usize = 24;
+const DAY_AT: usize = 40;
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
 const MAX_ACCOUNTS: usize = 10;
@@ -182,6 +193,7 @@ const ERR_ADMIN: u32 = 15;
 const ERR_VALIDATOR: u32 = 16;
 const ERR_UNCHANGED: u32 = 17;
 const ERR_NESTED: u32 = 18;
+const ERR_BUSY: u32 = 19;
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -491,6 +503,45 @@ fn group_ok(shard: &Acc, program_id: &[u8; 32]) -> Result<(), u32> {
 }
 
 /// Number of shards in a capacity step.
+/// Counts one new name against a window kept at header offset `at`. A window that ended (or a clock that went back)
+/// starts again at `now`. Errors with ERR_BUSY, changing nothing, when the window already has `max` names.
+fn window_take(d: &mut [u8], at: usize, now: i64, len: i64, max: u16) -> Result<(), u32> {
+    let mut start = [0u8; 8];
+    start.copy_from_slice(&d[at..at + 8]);
+    let start = i64::from_le_bytes(start);
+    let mut count = u16::from_le_bytes([d[at + 8], d[at + 9]]);
+    if now < start || now - start >= len {
+        d[at..at + 8].copy_from_slice(&now.to_le_bytes());
+        count = 0;
+    }
+    if count >= max {
+        return Err(ERR_BUSY);
+    }
+    d[at + 8..at + 10].copy_from_slice(&(count + 1).to_le_bytes());
+    Ok(())
+}
+
+/// Both windows must have room; checked before either is changed, so a busy shard records nothing.
+fn rate_take(d: &mut [u8], now: i64) -> Result<(), u32> {
+    let mut probe = [0u8; HEADER];
+    probe.copy_from_slice(&d[..HEADER]);
+    window_take(&mut probe, SHORT_AT, now, SHORT_WINDOW, SHORT_MAX)?;
+    window_take(&mut probe, DAY_AT, now, DAY_WINDOW, DAY_MAX)?;
+    d[..HEADER].copy_from_slice(&probe);
+    Ok(())
+}
+
+fn unix_now() -> Result<i64, u32> {
+    // Clock: slot u64, epoch_start_timestamp i64, epoch u64, leader_schedule_epoch u64, unix_timestamp i64
+    let mut clock = [0u8; 40];
+    if unsafe { sol_get_clock_sysvar(clock.as_mut_ptr()) } != 0 {
+        return Err(ERR_DATA);
+    }
+    let mut t = [0u8; 8];
+    t.copy_from_slice(&clock[32..40]);
+    Ok(i64::from_le_bytes(t))
+}
+
 fn step_size(gen: u8) -> usize {
     (NSHARDS as usize) << gen
 }
@@ -633,6 +684,7 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
     if pr & FREE == 0 {
         return Err(ERR_FULL);
     }
+    rate_take(d, unix_now()?)?;
     let s = (pr & 0xff) as usize;
     let e = HEADER + s * ENTRY;
     d[e] = 1; // used
@@ -1033,6 +1085,60 @@ mod tests {
         d[3..35].copy_from_slice(&ER_VALIDATOR);
         d[35..39].copy_from_slice(&freq.to_le_bytes());
         d
+    }
+    #[test]
+    fn a_shard_takes_ten_names_per_ten_minutes() {
+        let mut d = [0u8; HEADER];
+        let t = 1_800_000_000;
+        for _ in 0..10 {
+            assert!(rate_take(&mut d, t).is_ok());
+        }
+        assert_eq!(rate_take(&mut d, t + 599), Err(ERR_BUSY));
+        assert!(rate_take(&mut d, t + 600).is_ok());
+    }
+    #[test]
+    fn a_shard_takes_forty_names_per_day() {
+        let mut d = [0u8; HEADER];
+        let t = 1_800_000_000;
+        for i in 0..40 {
+            assert!(rate_take(&mut d, t + (i / 10) * 600).is_ok());
+        }
+        assert_eq!(rate_take(&mut d, t + 4 * 600), Err(ERR_BUSY));
+        assert_eq!(rate_take(&mut d, t + 86_399), Err(ERR_BUSY));
+        assert!(rate_take(&mut d, t + 86_400).is_ok());
+    }
+    #[test]
+    fn a_busy_shard_records_nothing() {
+        let mut d = [0u8; HEADER];
+        let t = 1_800_000_000;
+        for i in 0..40 {
+            rate_take(&mut d, t + (i / 10) * 600).unwrap();
+        }
+        let before = d;
+        assert_eq!(rate_take(&mut d, t + 5 * 600), Err(ERR_BUSY)); // short window free, day full
+        assert_eq!(d, before);
+    }
+    #[test]
+    fn older_shards_start_with_room() {
+        // shards made before the limit have zeros here; other header bytes are not touched
+        let mut d = [0u8; HEADER];
+        d[0..8].copy_from_slice(MAGIC);
+        d[16..20].copy_from_slice(&78u32.to_le_bytes());
+        d[UNSAVED] = 1;
+        rate_take(&mut d, 1_800_000_000).unwrap();
+        assert_eq!(&d[0..8], MAGIC);
+        assert_eq!(u32::from_le_bytes([d[16], d[17], d[18], d[19]]), 78);
+        assert_eq!(d[UNSAVED], 1);
+        assert_eq!(u16::from_le_bytes([d[32], d[33]]), 1);
+        assert_eq!(u16::from_le_bytes([d[48], d[49]]), 1);
+    }
+    #[test]
+    fn a_clock_that_goes_back_starts_a_new_window() {
+        let mut d = [0u8; HEADER];
+        for _ in 0..10 {
+            rate_take(&mut d, 1_800_000_000).unwrap();
+        }
+        assert!(rate_take(&mut d, 1_700_000_000).is_ok());
     }
     #[test]
     fn only_the_admin_may_ask_for_timed_commits() {

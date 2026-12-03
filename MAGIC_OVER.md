@@ -108,7 +108,7 @@ The leaderboard refreshes every five seconds while it is open and catches up whe
 - `media/preview-*`: the pictures in these guides, taken from the live site on 5 and 6 November 2026.
 - `LICENSE` and `THIRD_PARTY_NOTICES.md`: project and bundled dependency licences.
 
-No package installation or login server is needed. The game talks directly to Solana and MagicBlock. To build the programs, use the pinned toolchain and `sbpf-linker 0.2.5`, then run `cargo build-bpf` from `programs/`.
+No package installation or login server is needed. The game talks directly to Solana and MagicBlock. To build the programs, use the pinned toolchain and `sbpf-linker 0.2.8` (`cargo install --locked sbpf-linker --version 0.2.8`), then run `cargo build-bpf` from `programs/`. Builds are sBPF v3, the only format Solana accepts for new deploys and upgrades (on Devnet since early December 2026). Programs deployed before 3 December 2026 were built in the older sBPF v0 format with `sbpf-linker 0.2.5`, `target-cpu=v2` and `--arch=v0`; use those settings to reproduce their exact bytes.
 
 ## Limits
 
