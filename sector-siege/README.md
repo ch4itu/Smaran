@@ -1,0 +1,130 @@
+# Sector Siege
+
+A 3D mech battle game. Your mech walks or transforms into a hovercraft. You capture outposts and turrets, send squads of hovertanks, gunships and dreadnoughts down the lanes, and break the enemy core. It is one HTML file that opens straight from disk, no server needed.
+
+- **Single player** (no sign-in): you against the AI, in your browser, as the game always was.
+- **Blockchain rooms** (sign in with Smaran): 2 to 4 pilots. **The whole match runs on MagicBlock's rollup.** Nobody hosts it, and every page is just a window on the arena.
+- **Direct rooms** (no sign-in): the game's own browser-to-browser mode with copy-paste invites. It works on a LAN or offline.
+
+Nobody needs SOL, a wallet or a seed phrase.
+
+## What runs on chain
+
+Everything in a Blockchain room match runs in the arena program on the rollup. The page only draws the arena account and sends your controls.
+
+- **Mechs:** walker and hover modes, throttle, turn, strafe, jinks, nitro and jumps. Heat, armour, shields and respawns.
+- **Weapons:** gatling, plasma and concussion guns; missiles, rockets and mortar.
+- **Specials:**
+  - the sweeping laser
+  - mines
+  - the strike drone, which orbits you for 18 seconds and shoots the nearest enemy
+- **Squads:** tanks, gunships and dreadnoughts follow their lanes, pick targets and can breach a core.
+- **The map:**
+  - Turrets and outposts can be captured, upgraded (plasma, flak) and destroyed.
+  - Crates can be picked up.
+  - Roadblocks can be destroyed.
+  - Barrels, ammo pallets and sub-silos explode when shot and come back 35 seconds later.
+- **Arena hazards:** hold a pad for 0.8 s or shoot its switch to set one off for your side.
+  - Thermal vents burn enemies in the pit.
+  - The spillway pushes enemies back and hurts them.
+  - Floodgate bollards stop hovertanks.
+  - A radar jammer halves enemy turret fire and AI sight.
+- **Economy:** points from income, crates and bounties, spent on squads and upgrades.
+- **The AI:** fills empty seats and takes over a mech whose pilot leaves. The room's AI level (1 to 10) sets its speed, fire rate, aim and how often it sends squads, on the game's own curve.
+- **Modes:**
+  - 1v1 Sector Assault.
+  - 4-base Open Sector War: a breached base is out, and the last core standing wins.
+  - 2-player Co-op: blue and a wingman against red.
+- **The result screen:** points, squads deployed and destroyed, turrets, outposts, shots, hits and damage, all from the arena's own tallies.
+
+**Not on chain:** single player and Direct rooms run in the browser as before. Looks stay in the page: time of day, weather, camera, sounds and music.
+
+## How a Blockchain room works
+
+| Part | What it is |
+|---|---|
+| Program | `5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k` on Solana Devnet (source: `programs/siege`) |
+| Rollup | MagicBlock devnet rollup `devnet-as.magicblock.app` |
+| Arenas | 8 accounts of 8,552 bytes, PDA `["ss-arena2", i]`, delegated to the rollup |
+
+**Opening and joining.** "Create" opens a free arena with the player's Smaran key. "Join" takes a free base with the player's Smaran key. Either way the page makes a session key for the match, and that key signs every control.
+
+**Lobby settings.** The creator can change mode, map, AI level and AI fill in the lobby. The change goes to the rollup as Configure and clears everyone's ready mark. A change that would leave a seated pilot without a base is refused.
+
+**Starting.** The countdown starts when everyone seated is ready.
+
+**The clock.**
+- At the countdown, the page asks MagicBlock to run the arena's Tick every 50 ms. This is a crank (ScheduleTask), sponsored by the validator.
+- Every pilot's controls also move the clock on, so the match keeps time in a busy fight.
+- If ticks stop arriving for 0.4 s, any pilot's page sends Tick itself.
+
+**Time on chain.** The arena counts time from the rollup's slots (10 ms each), not from how often it is ticked. A missed tick is caught up, up to 200 ms at once.
+
+**Controls.**
+- The game's own input message is packed into 20 bytes.
+- It is sent when it changes, at most one every 50 ms, plus one every 2.5 s to say the pilot is still there.
+- A seat with no word for a minute can be taken over.
+
+**What you see.**
+- The page follows the arena over the rollup's websocket, about 20 updates a second, and reads it directly if updates pause.
+- It turns each update into the snapshot the game's guest code already knew how to draw.
+
+**Leaving.** A pilot who leaves hands the mech to the AI. When nobody is left, the match ends and the arena is free again.
+
+## Limits we measured (Devnet, 3 Dec 2026)
+
+These numbers come from a script that talks straight to the rollup, not from a browser:
+
+- **Four pilots sending 58 controls a second in total, for 25 s:**
+  - All controls went through.
+  - Ticks ran at 19.5 a second.
+  - The match clock kept 98% of real time.
+  - A watcher got about 68 updates a second.
+  - From sending a control to seeing it on chain took 34 ms (median) and 71 ms (90th percentile), measured from our test machine.
+- **Two pilots and two AI for 150 s:** squads built up and the AI won.
+  - The busiest single control used 234,439 compute units.
+  - Ticks averaged 18.7 a second.
+
+**What we hit on the way:**
+- With the default 200,000 compute units, a busy moment ran out of compute and the arena froze. Every arena transaction now asks for 1.4 million, which is free on the rollup.
+- Before controls also moved the clock, a flood of controls starved the crank.
+
+**In a browser here:** our test machine draws 3D in software at about 5 frames a second. Since controls are read once per frame, key-to-screen times in our browser test (1.4 to 4.3 s) say more about that machine than about the rollup. On a normal computer or phone it should be far quicker, but we have not measured that yet.
+
+**Capacity:** 8 arenas, so up to 32 pilots at once.
+
+## Files
+
+- `source/sector-siege-hybrid.html`: the game as supplied.
+- `build.py`: makes `index.html` from it. It:
+  - exposes the game's network object, data and lobby settings;
+  - lets a blue pilot be a guest;
+  - lets the arena creator change settings;
+  - silences the hover turbine drone;
+  - swaps in our music;
+  - inlines Smaran sign-in and `onchain.js`.
+  
+  Each patch must match exactly once, or the build stops.
+- `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.
+- `music.js`: the background music, an original epic combat loop made in the browser (no audio files).
+- `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
+- `data/`: the game's maps and tables, and `genmaps.py`, which writes `programs/siege/src/maps.rs` from them.
+- `tests/siege-browser.js`: two signed-in players in real browsers, from `file://`. It covers:
+  - creating a room and changing its settings;
+  - loadouts, joining and getting ready;
+  - the crank;
+  - driving, firing and the strike drone;
+  - a pilot leaving and the AI taking over;
+  - finishing the match and the result screen;
+  - a co-op room;
+  - that players spend 0 SOL.
+- `programs/siege`: the arena program. Its host tests cover:
+  - AI matches on every map and mode;
+  - co-op, the drone, roadblocks, barrels and hazards;
+  - lobby settings and the AI level;
+  - four pilots firing;
+  - the match ending when everyone leaves.
+
+## Credits
+
+The game, its 3D look and its sounds are by its original author, supplied for this build. The arena program, `onchain.js`, the music and the build patches are new.
