@@ -14,6 +14,8 @@
 //   node refill.js --apply --keypair FILE  hand back, refill and delegate where needed
 //   node refill.js --create-fund --keypair FILE   create the save fund account (once, on a new cluster)
 //   --only TEXT                            only accounts whose name contains TEXT
+//   --network FILE                         another deployment (the mainnet rehearsal, mainnet): a JSON file like
+//                                          launch/rehearsal.json. Apps marked "none" there are skipped.
 'use strict';
 const fs = require('fs');
 const nacl = require('tweetnacl');
@@ -23,21 +25,24 @@ const {
   Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction,
 } = require('@solana/web3.js');
 
-const BASE = process.env.SOLANA_RPC || 'https://api.devnet.solana.com';
-const AS = 'https://devnet-as.magicblock.app';
-const TEE = 'https://devnet-tee.magicblock.app';
-const VALIDATOR = { [AS]: 'MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57', [TEE]: 'MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo' };
+const NETFILE = process.argv.includes('--network') ? process.argv[process.argv.indexOf('--network') + 1] : null;
+const NET = NETFILE ? JSON.parse(fs.readFileSync(NETFILE, 'utf8')) : {};
+const id = (key, devnet) => { const v = NETFILE ? NET[key] : devnet; return v && v !== 'none' ? new PublicKey(v) : null; };
+const BASE = process.env.SOLANA_RPC || NET.baseUrl || 'https://api.devnet.solana.com';
+const AS = NET.erUrl || 'https://devnet-as.magicblock.app';
+const TEE = NET.teeUrl || 'https://devnet-tee.magicblock.app';
+const VALIDATOR = { [AS]: NET.PUBLIC_ROLLUP || 'MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57', [TEE]: NET.TEE_ROLLUP || 'MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo' };
 
-const FUND_PROGRAM = new PublicKey('PRU4HhX5x3Kf5wpTCt7amrjTbwXZ88NxU3DwwnHrcuo');
+const FUND_PROGRAM = id('SAVE_FUND', 'PRU4HhX5x3Kf5wpTCt7amrjTbwXZ88NxU3DwwnHrcuo');
 const FUND = PublicKey.findProgramAddressSync([Buffer.from('smaran-save-fund')], FUND_PROGRAM)[0];
 const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
 const MAGIC_PROGRAM = new PublicKey('Magic11111111111111111111111111111111111111');
 const MAGIC_CONTEXT = new PublicKey('MagicContext1111111111111111111111111111111');
-const REGISTRY = new PublicKey('CW9AQnTKvTnBfsdUChQiYKfCPhWb7FWkUWyVxv1iaN5P');
-const PLAY = new PublicKey('HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B');
-const STREAKS = new PublicKey('A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi');
-const BOARD = new PublicKey('BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU');
-const ETERNAL = new PublicKey('6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb');
+const REGISTRY = id('REGISTRY', 'CW9AQnTKvTnBfsdUChQiYKfCPhWb7FWkUWyVxv1iaN5P');
+const PLAY = id('PLAY', 'HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B');
+const STREAKS = id('STREAKS', 'A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi');
+const BOARD = id('BOARD', 'BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU');
+const ETERNAL = id('ETERNAL', '6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb');
 
 // 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today). Must match SAVE_FEE in the program.
 const SAVE_FEE = 1000000;
@@ -53,7 +58,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // to Solana and delegates it again (the arguments anyone may use).
 function accounts() {
   const list = [];
-  const add = (name, program, seeds, er, entry, a, b, handBack, delegate) =>
+  const add = (name, program, seeds, er, entry, a, b, handBack, delegate) => program &&
     list.push({ name, program, address: pda(seeds, program), er, entry, a, b, handBack: Buffer.from(handBack), delegate: Buffer.from(delegate) });
   const mas1 = new PublicKey(VALIDATOR[AS]).toBuffer();
   const tee = new PublicKey(VALIDATOR[TEE]).toBuffer();

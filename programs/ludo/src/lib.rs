@@ -123,6 +123,7 @@ fn log(msg: &str) {
 }
 
 // ---------------------------------------------------------------- program ids
+include!("../../net/select.rs");
 const SYSTEM_PROGRAM: [u8; 32] = [0u8; 32];
 // DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh
 const DELEGATION_PROGRAM: [u8; 32] = [
@@ -145,25 +146,16 @@ const VRF_PROGRAM: [u8; 32] = [
     7, 181, 101, 242, 27, 167, 177, 39, 172, 247, 127,
 ];
 // 5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc (VRF oracle queue on the rollup)
-const VRF_QUEUE: [u8; 32] = [
-    69, 185, 193, 160, 226, 118, 43, 231, 240, 17, 186, 10, 117, 95, 214, 26, 143, 3, 61, 185, 132,
-    75, 237, 89, 242, 59, 5, 128, 136, 40, 202, 167,
-];
+const VRF_QUEUE: [u8; 32] = NET_VRF_QUEUE_PUBLIC;
 // SysvarS1otHashes111111111111111111111111111
 const SLOT_HASHES: [u8; 32] = [
     6, 167, 213, 23, 25, 47, 10, 175, 198, 242, 101, 227, 251, 119, 204, 122, 218, 130, 197, 41, 208,
     190, 59, 19, 110, 45, 0, 85, 32, 0, 0, 0,
 ];
 // MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57: MagicBlock's devnet rollup (devnet-as.magicblock.app)
-const VALIDATOR: [u8; 32] = [
-    5, 42, 71, 171, 131, 122, 182, 12, 61, 216, 159, 196, 200, 74, 97, 158, 42, 140, 82, 47, 63, 129,
-    136, 254, 226, 67, 138, 88, 169, 118, 23, 178,
-];
+const VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
 // HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn: the devnet operator (creates, delegates and returns tables)
-const OPERATOR: [u8; 32] = [
-    240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 245, 248, 117, 196, 199, 238, 238, 219, 127, 236, 6,
-    3, 251, 190, 108, 86, 112, 232, 229, 213, 0, 49,
-];
+const OPERATOR: [u8; 32] = NET_ADMIN;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 const VRF_CALLBACK: [u8; 8] = *b"LFVRFCB1";
 

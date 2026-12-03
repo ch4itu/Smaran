@@ -117,6 +117,7 @@ fn log(msg: &str) {
 }
 
 // ---------------------------------------------------------------- constants
+include!("../../net/select.rs");
 const SYSTEM_PROGRAM: [u8; 32] = [0u8; 32];
 // DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh
 const DELEGATION_PROGRAM: [u8; 32] = [
@@ -135,15 +136,9 @@ const MAGIC_CONTEXT: [u8; 32] = [
 ];
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 // MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57: the MagicBlock ER validator that holds the registry
-const ER_VALIDATOR: [u8; 32] = [
-    5, 42, 71, 171, 131, 122, 182, 12, 61, 216, 159, 196, 200, 74, 97, 158, 42, 140, 82, 47, 63,
-    129, 136, 254, 226, 67, 138, 88, 169, 118, 23, 178,
-];
+const ER_VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
 // HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn: registry admin (Devnet), the only key that may undelegate
-const ADMIN: [u8; 32] = [
-    240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 245, 248, 117, 196, 199, 238, 238, 219, 127, 236,
-    6, 3, 251, 190, 108, 86, 112, 232, 229, 213, 0, 49,
-];
+const ADMIN: [u8; 32] = NET_ADMIN;
 
 const SHARD_SEED: &[u8] = b"sabha-reg";
 const NSHARDS: u8 = 4;

@@ -27,32 +27,18 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 
 // ---------------------------------------------------------------- the accounts the fund may pay
+include!("../../net/select.rs");
 const SYSTEM_PROGRAM: [u8; 32] = [0u8; 32];
 // CW9AQnTKvTnBfsdUChQiYKfCPhWb7FWkUWyVxv1iaN5P: Smaran's username registry
-const REGISTRY: [u8; 32] = [
-    170, 231, 160, 244, 115, 185, 145, 46, 33, 18, 198, 117, 183, 167, 8, 38, 234, 143, 9, 10, 45, 116, 91, 253, 130, 232,
-    127, 183, 140, 34, 0, 106,
-];
+const REGISTRY: [u8; 32] = NET_REGISTRY;
 // HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B: achievements and relics
-const PLAY: [u8; 32] = [
-    244, 194, 0, 234, 130, 224, 7, 68, 147, 99, 27, 17, 179, 124, 95, 142, 200, 3, 116, 94, 19, 166, 91, 92, 146, 238, 128,
-    200, 144, 248, 154, 254,
-];
+const PLAY: [u8; 32] = NET_PLAY;
 // A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi: Smaran Streaks
-const STREAKS: [u8; 32] = [
-    135, 205, 239, 157, 151, 233, 9, 229, 140, 119, 195, 6, 63, 246, 43, 144, 216, 39, 122, 251, 160, 227, 110, 156, 17,
-    171, 52, 19, 153, 32, 139, 73,
-];
+const STREAKS: [u8; 32] = NET_STREAKS;
 // BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU: Magic Over's leaderboard
-const BOARD: [u8; 32] = [
-    157, 168, 125, 106, 106, 12, 16, 51, 35, 166, 234, 75, 117, 131, 142, 95, 221, 100, 166, 153, 46, 204, 136, 66, 9, 160,
-    175, 237, 210, 205, 175, 25,
-];
+const BOARD: [u8; 32] = NET_BOARD;
 // 6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb: EternalBliss
-const ETERNAL: [u8; 32] = [
-    83, 202, 66, 98, 173, 220, 96, 43, 241, 100, 112, 220, 51, 90, 10, 177, 91, 30, 72, 184, 98, 226, 125, 59, 193, 172,
-    168, 78, 63, 116, 101, 14,
-];
+const ETERNAL: [u8; 32] = NET_ETERNAL;
 
 /// (program, seed, form). Form 0: the address is [seed]; 1: [seed, a]; 2: [seed, a, b].
 const LIST: [(&[u8; 32], &[u8], u8); 9] = [
@@ -414,6 +400,10 @@ struct Ctx<'a> {
 /// The address a list entry names, or an error for an unknown entry or seeds the entry does not use.
 fn listed_address(entry: u8, a: u8, b: u8) -> Result<([u8; 32], &'static [u8; 32]), u32> {
     let (program, seed, form) = *LIST.get(entry as usize).ok_or(ERR_ENTRY)?;
+    // an app that is not on this network has an all-zero address in programs/net
+    if *program == [0u8; 32] {
+        return Err(ERR_ENTRY);
+    }
     let (a_b, b_b) = ([a], [b]);
     let key = match form {
         0 if a == 0 && b == 0 => find_pda(&[seed], program).0,

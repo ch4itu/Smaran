@@ -19,6 +19,7 @@ The save fund is the one part that does not run on a rollup: it lives on Solana.
 
 - **Top up one listed account,** only while that account is on Solana (not on a rollup) and low: under 0.01 SOL above rent, which means fewer than 10 paid saves left. It tops the account up to 0.025 SOL above rent, which is 25 paid saves. These counts use 0.001 SOL a save, MagicBlock's announced higher fee, not today's 0.0001 SOL, so a fee rise cannot leave an account short. At today's fee the same SOL pays for ten times as many saves.
 - **Pay at most 0.1 SOL a day** (UTC) in all, and always keep its own rent.
+- **Only apps on its own network.** The addresses come from `programs/net` at build time (Devnet by default, see [launch/MAINNET.md](../../launch/MAINNET.md)). An app that is not deployed on that network has no address there, and the fund refuses its accounts.
 - **Nothing else.** There is no withdraw, no admin and no other instruction. Its SOL can only go into the accounts below.
 
 | App | Accounts the fund may top up |
