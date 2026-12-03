@@ -27,7 +27,7 @@ A relic records a deed. It has no price, and nothing in the program sells, stake
 
 ## Build and test
 
-- **Build:** run `cargo build-bpf` in this folder. It uses `programs/.cargo/config.toml`, the pinned nightly toolchain and `sbpf-linker 0.2.5`.
+- **Build:** run `cargo build-bpf` in this folder. It uses `programs/.cargo/config.toml`, the pinned nightly toolchain and `sbpf-linker 0.2.8`, and builds sBPF v3. Programs deployed before 3 December 2026 were built in the older sBPF v0 format with `sbpf-linker 0.2.5`, `target-cpu=v2` and `--arch=v0`; use those settings to reproduce their exact bytes.
 - **Tests:** run from outside `programs/` so the on-chain build settings are not picked up, for example `cd /tmp && cargo test --manifest-path <repo>/programs/play/Cargo.toml`. There are 63 host tests, including the claim rules (`claim_is_personal_to_a_player_who_hit_a_boundary`, `a_four_alone_is_a_boundary`, `claim_is_lifetime_and_once_per_player`) and the refill rules (`anyone_can_hand_back_an_account_whose_reserve_is_low`, `a_stranger_can_delegate_an_account_back_to_the_same_validator`, `forced_commit_is_idempotent_rate_limited_and_permissionless`).
 
 Project code: [MIT](../../LICENSE).

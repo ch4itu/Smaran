@@ -21,7 +21,7 @@ MagicBlock's charges, from its [fees page](https://docs.magicblock.gg/pages/ephe
 - From a group's 26th save in a delegation, 0.0001 SOL per save from its reserve (MagicBlock has announced 0.001 SOL; the programs already count saves at 0.001 SOL so a rise cannot leave a group short). A group that did not pay for its own saves would be refused its 11th. Both measured.
 - Smaran uses only the public rollup. The private rollup, which Magic Over's matches use, has no published price.
 
-A registry program costs about 0.15 SOL once. Room opens in steps: 140 places for 0.23 SOL, 420 for 0.70 SOL, 2,100 for 3.49 SOL, up to 8,820 for 14.66 SOL. A bot flood can only fill the step that is open.
+A registry program costs about 0.15 SOL once. Room opens in steps: 140 places for 0.23 SOL, 420 for 0.70 SOL, 2,100 for 3.49 SOL, up to 8,820 for 14.66 SOL. A bot flood can only fill the step that is open, and only slowly: each group takes at most 10 new names per 10 minutes and 40 per day, so filling the 420 places open today would take a script more than a day, not minutes.
 
 ## Who controls what
 

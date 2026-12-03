@@ -140,7 +140,7 @@ Either way, the player has 0 SOL. It can sign zero-fee transactions on MagicBloc
 - **The window asks for every signature.** That suits signing in and occasional actions, not a game that signs every move.
 - **On phones the window opens as a new tab.** The player switches to it to sign in or approve, then back.
 - **Names are first come, first served.** Anyone can take a name before you, and names are shared by every app on the registry.
-- **Bots can fill an open step.** The proof of work slows them down but cannot stop a determined bot. Because capacity opens one paid step at a time, a flood can only fill the step that is open.
+- **Bots can fill an open step, slowly.** The registry program itself limits each group to 10 new names per 10 minutes and 40 per day, by the rollup's clock, so a script cannot fill the registry in minutes. Changing the page does not get around it. A patient bot can still fill places over days, and because capacity opens one paid step at a time, it can only fill the step that is open. When a group is busy, sign-up says to try again in a few minutes.
 - **Sign-ups need MagicBlock's rollup.** If it is down, new sign-ups fail until it is back. Signing in still works from the copy saved on Solana.
 - **Devnet only today.** The registry address, the rollup and the network are fixed in `smaran.js`, and Devnet itself can be reset.
 - **Size and speed.** The file is about 560 KB, because the standard Solana web3.js library is inside. Sign-up takes a few seconds, and longer on older phones, because Argon2id is meant to be slow.

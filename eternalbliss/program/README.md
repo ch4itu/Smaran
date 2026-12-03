@@ -87,7 +87,7 @@ On Devnet and the rollup: an admin save paid by the world reached Solana byte fo
 
 The R10 sBPF binary passed the world, duel, room collision and R4 migration checks in LiteSVM. In the local capacity check, 32 signed players each moved eight times and the 33rd new character was rejected. The previous release tested four live Devnet clients over six rounds of simultaneous moves. R10 was compared against R9 with two live clients on isolated moves and a continuous walking route. The live duel check covered proximity, accepting and declining an invitation, resuming a match and seeing its result. It also passed with the receiving client limited to HTTP. Full-capacity live latency remains unmeasured.
 
-Rebuild using the pinned Rust toolchain and sbpf-linker 0.2.5. Run these commands from this directory with solders available for the checks (R11 used 0.29.0). A clean build of this folder gives sha256 `0a1ccaf1c9783671ad1d90afe9dd863e7bc38d5f28ac4068c007ba31951671dd`, the bytes deployed on Devnet (R13, third upgrade).
+New builds use sbpf-linker 0.2.8 and the sBPF v3 format, the only format Solana accepts for new deploys and upgrades. To reproduce the deployed bytes below, use the pinned Rust toolchain, sbpf-linker 0.2.5 and the older settings in `.cargo/config.toml` (`target-cpu=v2`, `--arch=v0`). Run these commands from this directory with solders available for the checks (R11 used 0.29.0). A clean build of this folder gives sha256 `0a1ccaf1c9783671ad1d90afe9dd863e7bc38d5f28ac4068c007ba31951671dd`, the bytes deployed on Devnet (R13, third upgrade).
 
     cargo install --locked sbpf-linker --version 0.2.5
     cargo build-bpf
