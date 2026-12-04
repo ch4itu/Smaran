@@ -6,6 +6,7 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - makes the MagicBlock rollup the online backend (in place of the public MQTT brokers, torrent trackers and Worker)
   - lets the Smaran username become the pilot's callsign
   - lets a blue pilot be a guest (there is no host: the match runs in the arena program on the rollup)
+  - swaps the background music (music.js) and the weapon and explosion sounds (sfx.js) for richer ones
   - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
 Every patch must match exactly once, so a new version of the game stops the build instead of half-patching it.
 The result is one file that runs from disk (file://) or any static host, with no server.
@@ -67,6 +68,37 @@ def music():
     return body
 
 
+# the game's weapon and explosion sounds, pointed at sfx.js (name in sfx.js, the game's own cooldown key)
+SFX = {
+    'playMinigunChatter()': '{globalThis.SS_SFX?.play(this,"gatling","minigun")}',
+    'playGunshotBlast()': '{globalThis.SS_SFX?.play(this,"cannon","gunshot")}',
+    'playArcadeLaser()': '{globalThis.SS_SFX?.play(this,"plasma","laser")}',
+    'playMissileLaunch()': '{globalThis.SS_SFX?.play(this,"missile","missile")}',
+    'playBoomExplosion(e=!1)': '{globalThis.SS_SFX?.play(this,e?"bigBoom":"boom",e?"big_boom":"boom")}',
+    'playChainBlast()': '{globalThis.SS_SFX?.play(this,"chain")}',
+    'playChiptuneExplosion()': '{globalThis.SS_SFX?.play(this,"boom","chiptune_exp")}',
+    'playKillCrunch()': '{globalThis.SS_SFX?.play(this,"kill","kill_crunch")}',
+}
+
+
+def sounds(html):
+    """replaces each method's whole body (found by matching braces) with a call into sfx.js"""
+    for head, body in SFX.items():
+        sig = '}' + head + '{'
+        if html.count(sig) != 1:
+            sys.exit(f'build: expected 1 method {head}, found {html.count(sig)}')
+        i = html.index(sig) + len(sig) - 1
+        depth, j = 0, i
+        while True:
+            c = html[j]
+            depth += (c == '{') - (c == '}')
+            j += 1
+            if depth == 0:
+                break
+        html = html[:i] + body + html[j:]
+    return html
+
+
 def build():
     html = SRC.read_text(encoding='utf-8')
     start = html.find('function Ite(t){')
@@ -74,6 +106,7 @@ def build():
     if html.count('function Ite(t){') != 1 or end < start:
         sys.exit('build: expected one function Ite (the music loop)')
     html = html[:start] + music() + html[end:]
+    html = sounds(html)
     for old, new in PATCHES:
         n = html.count(old)
         if n != 1:
@@ -81,13 +114,14 @@ def build():
         html = html.replace(old, new)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('onchain.js', net)):
+    sfx = (HERE / 'sfx.js').read_text(encoding='utf-8')
+    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('sfx.js', sfx)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')
-    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
+    html = html.replace(tail, f'<script data-source="sfx.js">\n{sfx}\n</script>\n<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
     return html
 
 

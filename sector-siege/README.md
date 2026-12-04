@@ -106,7 +106,8 @@ These numbers come from a script that talks straight to the rollup, not from a b
   
   Each patch must match exactly once, or the build stops.
 - `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.
-- `music.js`: the background music, an original epic combat loop made in the browser (no audio files).
+- `music.js`: the background music, an original epic combat loop made in the browser (no audio files): breakbeat, string ostinato, choir, low brass, taiko and a brass theme.
+- `sfx.js`: the weapon and explosion sounds, rendered in the browser into short layered takes (no audio files).
 - `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
 - `data/`: the game's maps and tables, and `genmaps.py`, which writes `programs/siege/src/maps.rs` from them.
 - `tests/siege-browser.js`: two signed-in players in real browsers, from `file://`. It covers:
@@ -127,4 +128,4 @@ These numbers come from a script that talks straight to the rollup, not from a b
 
 ## Credits
 
-The game, its 3D look and its sounds are by its original author, supplied for this build. The arena program, `onchain.js`, the music and the build patches are new.
+The game, its 3D look and its sounds are by its original author, supplied for this build. The arena program, `onchain.js`, the music, the weapon and explosion sounds and the build patches are new.

@@ -1,6 +1,7 @@
 // Sector Siege background music: an original epic combat loop, made in the browser (no audio files).
-// Late-90s breakbeat and a deep gliding bass under cinematic strings, a brass theme, war drums and a big hall, in
-// E minor at 118 BPM. 16 bars (32.5 s): the first 8 build, the second 8 carry the theme; it loops seamlessly.
+// Late-90s breakbeat and a deep gliding bass under a driving string ostinato, a choir, low brass swells, a taiko
+// ensemble and a brass theme, in a big hall. E minor at 118 BPM. 16 bars (32.5 s): the first 8 build, the second 8
+// carry the theme and end on a timpani roll into the loop's first boom; it loops seamlessly.
 // Smooth by design: no white-noise hats or wind, every note fades in, drums are dark and round, a soft limiter on top.
 // It replaces the game's own loop (function Ite) at build time; the game plays whatever buffer Ite returns.
 function Ite(t) {
@@ -68,6 +69,7 @@ function Ite(t) {
     const p = pat[b % 2], fill = b % 8 === 7, intro = b < 2;
     for (let k = 0; k < 16; k++) {
       const s0 = Math.round((b * 16 + k) * step * SR), c = p[k], swing = k % 2 ? Math.round(step * 0.12 * SR) : 0;
+      if (fill && k >= 8 && b === bars - 1) continue; // the last bar ends on a timpani roll instead (below)
       if (fill && k >= 8) { if (k % 2 === 0) tom(s0, 0.6 + (k - 8) * 0.06, [98, 82, 73, 65][(k - 8) / 2]); continue; }
       if (c === 'K') kick(s0, k === 0 ? 1 : 0.85);
       if (intro) continue;
@@ -106,10 +108,14 @@ function Ite(t) {
         const f = hz(m) * (1 + d);
         let ph = (k * 0.29 + c * 0.17 + pan) % 1;
         const s0 = Math.floor(start * SR), s1 = Math.ceil((start + len + rel) * SR);
+        let e = 0, inc = 0;
         for (let s = s0; s < s1; s++) {
-          const x = s / SR - start, e = cos01(x, 1.2) * (x > len ? 1 - cos01(x - len, rel) : 1);
-          ph += f * (1 + 0.002 * Math.sin(TAU * 5.3 * x + k)) / SR;
-          const y = wave(ph) * e * 0.04 * lvl;
+          if (((s - s0) & 15) === 0) { // envelope and vibrato move slowly: work them out every 16 samples
+            const x = s / SR - start; e = cos01(x, 1.2) * (x > len ? 1 - cos01(x - len, rel) : 1) * 0.04 * lvl;
+            inc = f * (1 + 0.002 * Math.sin(TAU * 5.3 * x + k)) / SR;
+          }
+          ph += inc;
+          const y = wave(ph) * e;
           put(s, y * (1 - pan) * 2, y * pan * 2, 0.7);
         }
       }
@@ -144,6 +150,104 @@ function Ite(t) {
         const y = (Math.sin(TAU * f * x) + Math.sin(TAU * f * 2 * x) * 0.2) * e * 0.035 * (0.6 + b * 0.06);
         put(s0 + i, y * 1.1, y * 0.9, 0.9);
       }
+    }
+  }
+
+  // ---- a wavetable for any harmonic recipe (index 1 = fundamental), normalised
+  const mkTable = amps => {
+    const t = new Float32Array(TN + 1); let pk = 0;
+    for (let i = 0; i <= TN; i++) { const p = i / TN * TAU; let v = 0; for (let h = 1; h < amps.length; h++) if (amps[h]) v += Math.sin(h * p) * amps[h]; t[i] = v; pk = Math.max(pk, Math.abs(v)); }
+    for (let i = 0; i <= TN; i++) t[i] /= pk;
+    return t;
+  };
+  const look = (t, ph) => { const x = (ph - Math.floor(ph)) * TN, i = x | 0; return t[i] + (t[i + 1] - t[i]) * (x - i); };
+
+  // ---- string ostinato: short, low, driving sixteenths on the chord root, from bar 2 to the end
+  const ost = [0, 0, 12, 0, 7, 0, 12, 0, 0, 0, 12, 0, 10, 0, 7, 3];
+  for (let b = 2; b < bars; b++) {
+    const lvl = b < 8 ? 0.45 + (b - 2) * 0.07 : 1;
+    for (let k = 0; k < 16; k++) {
+      const s0 = Math.round((b * 16 + k) * step * SR), f = hz(rootAt(b) + 12 + ost[k]), acc = k % 4 === 0 ? 1 : 0.72, dur = 0.16;
+      for (const [d, pan] of [[-0.003, 0.35], [0.003, 0.65]]) {
+        let ph = pan;
+        for (let i = 0; i < SR * dur; i++) {
+          const x = i / SR; ph += f * (1 + d) / SR;
+          const y = wave(ph) * Math.exp(-x * 22) * cos01(x, 0.006) * 0.14 * acc * lvl;
+          put(s0 + i, y * (1 - pan) * 2, y * pan * 2, 0.35);
+        }
+      }
+    }
+  }
+
+  // ---- choir: a soft "aah" on the chords, entering at bar 4 and full under the theme
+  const formants = [[800, 80, 1], [1150, 90, 0.5], [2900, 120, 0.06]];
+  const choirTable = f => { const a = [0]; for (let h = 1; h * f < 3400; h++) { let v = 0; for (const [F, bw, g] of formants) v += g / (1 + ((h * f - F) / bw) ** 2); a.push((v + 0.02) / Math.sqrt(h)); } return mkTable(a); };
+  for (let c = 2; c < bars / 2; c++) {
+    const start = c * 2 * barLen - 0.6, len = 2 * barLen + 0.2, rel = 1.4, lvl = c < 4 ? 0.5 : 1;
+    const notes = [...chordAt(c * 2).slice(1), chordAt(c * 2)[0] + 12];
+    notes.forEach((m, k) => {
+      const f0 = hz(m), tb = choirTable(f0);
+      for (const [d, pan, vr] of [[-0.004, 0.2, 5.1], [0, 0.5, 5.6], [0.0045, 0.8, 4.8]]) {
+        let ph = (k * 0.31 + pan) % 1;
+        const s0 = Math.floor(start * SR), s1 = Math.ceil((start + len + rel) * SR);
+        let e = 0, inc = 0;
+        for (let s = s0; s < s1; s++) {
+          if (((s - s0) & 15) === 0) {
+            const x = s / SR - start; e = cos01(x, 0.9) * (x > len ? 1 - cos01(x - len, rel) : 1) * 0.022 * lvl;
+            inc = f0 * (1 + d + 0.005 * Math.sin(TAU * vr * x + k + pan * 3) * cos01(x, 1)) / SR;
+          }
+          ph += inc;
+          const y = look(tb, ph) * e;
+          put(s, y * (1 - pan) * 2, y * pan * 2, 0.9);
+        }
+      }
+    });
+  }
+
+  // ---- low brass swells at each chord change of the theme: root, fifth and octave, opening up as they swell
+  const dark = mkTable([0, 1, 0.45, 0.15, 0.05]);
+  const bright = mkTable([0, 1, 0.7, 0.55, 0.42, 0.33, 0.26, 0.2, 0.15, 0.11, 0.08, 0.06, 0.04]);
+  for (const b of [8, 10, 12, 14]) {
+    const r = rootAt(b) - 12, start = b * barLen, len = 1.5, rel = 1.2;
+    for (const [m, g] of [[r, 1], [r + 7, 0.7], [r + 12, 0.6]]) {
+      for (const d of [-0.003, 0.003]) {
+        const f = hz(m) * (1 + d); let ph = d > 0 ? 0.5 : 0;
+        const s0 = Math.floor(start * SR), s1 = Math.ceil((start + len + rel) * SR);
+        for (let s = s0; s < s1; s++) {
+          const x = s / SR - start, sw = cos01(x, 0.35), e = sw * (x > len ? 1 - cos01(x - len, rel) : 1), open = sw * Math.exp(-Math.max(0, x - 0.35) * 1.2);
+          ph += f / SR;
+          const y = (look(dark, ph) * (1 - open) + look(bright, ph) * open) * e * 0.07 * g;
+          put(s, y * (d < 0 ? 1.1 : 0.9), y * (d < 0 ? 0.9 : 1.1), 0.5);
+        }
+      }
+    }
+  }
+
+  // ---- taiko ensemble: deep drums with a skin slap, on the beat in the build, a full rhythm under the theme
+  const taiko = (s0, vel) => {
+    let ph = 0, a = 0, a2 = 0;
+    for (let i = 0; i < SR * 1.1; i++) {
+      const x = i / SR; ph += (52 + 46 * Math.exp(-x * 26)) / SR; a += (rnd() - a) * 0.09; a2 += (a - a2) * 0.09;
+      const y = (Math.sin(TAU * ph) * Math.exp(-x * 4.2) * 0.45 + a2 * Math.exp(-x * 30) * 2.2) * Math.min(1, x / 0.0015) * vel;
+      put(s0 + i, y, y, 0.55);
+    }
+  };
+  const taikoPat = [[0, 1], [3, 0.55], [6, 0.75], [8, 0.9], [12, 0.65], [14, 0.8], [16, 1], [19, 0.55], [22, 0.75], [24, 0.9], [26, 0.6], [28, 0.75], [30, 0.85]];
+  for (let b = 4; b < bars; b += 2) {
+    for (const [k, v] of taikoPat) {
+      if (b < 8 && k % 8) continue;
+      if (b === bars - 2 && k >= 24) continue; // room for the timpani roll
+      taiko(Math.round((b * 16 + k) * step * SR), (b < 8 ? 0.6 : 1) * v);
+    }
+  }
+
+  // ---- a timpani roll on E that swells through the last two beats and lands on the loop's first boom
+  for (let j = 0; j < 16; j++) {
+    const s0 = Math.round(((bars - 1) * 16 + 8 + j / 2) * step * SR), vel = 0.15 + 0.85 * (j / 15) ** 1.6;
+    for (let i = 0; i < SR * 0.9; i++) {
+      const x = i / SR, e = Math.exp(-x * 3.2) * Math.min(1, x / 0.003);
+      const y = (Math.sin(TAU * 82.4 * x) + Math.sin(TAU * 123.6 * x) * 0.45 + Math.sin(TAU * 163.1 * x) * 0.25 * Math.exp(-x * 4)) * e * 0.16 * vel;
+      put(s0 + i, y, y, 0.5);
     }
   }
 
