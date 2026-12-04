@@ -1,7 +1,7 @@
 // Sector Siege background music: an original epic combat loop, made in the browser (no audio files).
 // Late-90s breakbeat and a deep gliding bass under a driving string ostinato, a choir, low brass swells, a taiko
-// ensemble and a brass theme, in a big hall. E minor at 118 BPM. 16 bars (32.5 s): the first 8 build, the second 8
-// carry the theme and end on a timpani roll into the loop's first boom; it loops seamlessly.
+// ensemble and a rising brass theme, in a big hall. Em, C, G, D at 118 BPM: heroic, not gloomy.
+// 16 bars (32.5 s): the first 8 build, the second 8 carry the theme and end on a timpani roll into the loop's first boom; it loops seamlessly.
 // Smooth by design: no white-noise hats or wind, every note fades in, drums are dark and round, a soft limiter on top.
 // It replaces the game's own loop (function Ite) at build time; the game plays whatever buffer Ite returns.
 function Ite(t) {
@@ -13,9 +13,9 @@ function Ite(t) {
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 * 2 - 1; };
   const put = (s, l, r, fx) => { const i = ((s % n) + n) % n; dry[i * 2] += l; dry[i * 2 + 1] += r; if (fx) { send[i * 2] += l * fx; send[i * 2 + 1] += r * fx; } };
   const cos01 = (x, a) => x <= 0 ? 0 : x >= a ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * x / a);
-  // Em, Cmaj7, Am, B (two bars each), twice
-  const prog = [[52, 59, 64, 67], [48, 55, 59, 64], [45, 52, 57, 60], [47, 51, 54, 59]];
-  const roots = [40, 36, 33, 35];
+  // Em, C, G, D (two bars each), twice: the heroic minor progression, rising back into Em
+  const prog = [[52, 59, 64, 67], [48, 55, 60, 64], [55, 59, 62, 67], [50, 57, 62, 66]];
+  const roots = [40, 36, 43, 38];
   const chordAt = b => prog[Math.floor(b / 2) % 4], rootAt = b => roots[Math.floor(b / 2) % 4];
   // a continuous voice runs round the loop twice; its end crossfades into its start over 60 ms so the seam is silent
   const XF = Math.round(SR * 0.06);
@@ -82,12 +82,12 @@ function Ite(t) {
   for (const b of [0, 8]) tom(Math.round(b * barLen * SR), 1.3, 48);
 
   // ---- bass: legato, gliding, low-passed: a rolling line, never a buzz
-  const riff = [0, null, null, 0, null, 7, null, 0, 10, null, 7, null, 5, null, 3, null];
+  const riff = [0, null, null, 0, null, 7, null, 0, 12, null, 7, null, 5, null, 7, null];
   {
     let ph = 0, f = hz(rootAt(0) - 12), lp = 0, lp2 = 0, target = f;
     stem(i => {
       const pos = i / SR, b = Math.floor(pos / barLen), k = Math.floor(pos / step) % 16, off = riff[k];
-      if (off !== null) target = hz(rootAt(b) - 12 + (b % 4 === 3 && off === 10 ? 12 : off));
+      if (off !== null) target = hz(rootAt(b) - 12 + off);
       f += (target - f) * 0.004;
       ph += f / SR; ph -= Math.floor(ph);
       lp += (Math.sin(TAU * ph) + Math.sin(TAU * ph * 2) * 0.25 + Math.sin(TAU * ph * 3) * 0.06 - lp) * 0.08; lp2 += (lp - lp2) * 0.08;
@@ -123,8 +123,10 @@ function Ite(t) {
   }
 
   // ---- brass theme over the second half (MIDI note, start in beats from bar 8, length in beats), an octave doubled
-  const theme = [[76, 0, 2], [79, 2, 1], [78, 3, 1], [76, 4, 4], [72, 8, 2], [74, 10, 1], [76, 11, 1], [71, 12, 4],
-    [69, 16, 2], [72, 18, 2], [76, 20, 2], [74, 22, 2], [71, 24, 2], [75, 26, 2], [78, 28, 4]];
+  const theme = [[71, 0, 1], [76, 1, 1], [78, 2, 1], [79, 3, 3], [78, 6, 1], [76, 7, 1],
+    [76, 8, 2], [72, 10, 1], [76, 11, 1], [79, 12, 4],
+    [79, 16, 2], [81, 18, 1], [83, 19, 1], [86, 20, 3], [83, 23, 1],
+    [81, 24, 3], [78, 27, 1], [81, 28, 2], [83, 30, 2]];
   for (const [m, b0, beats] of theme) {
     for (const [oct, g] of [[0, 1], [-12, 0.55]]) {
       const f = hz(m + oct), start = (32 + b0) * beat, len = beats * beat - 0.08;
@@ -134,7 +136,7 @@ function Ite(t) {
         const x = s / SR - start, e = cos01(x, 0.12) * (x > len ? 1 - cos01(x - len, 0.7) : 1), vib = 1 + 0.004 * Math.sin(TAU * 5 * x) * cos01(x, 0.6);
         ph += f * vib / SR;
         const p = TAU * ph, br = 0.4 + 0.6 * e;
-        const y = (Math.sin(p) + Math.sin(2 * p) * 0.5 * br + Math.sin(3 * p) * 0.28 * br * br + Math.sin(4 * p) * 0.1 * br * br) * e * 0.06 * g;
+        const y = (Math.sin(p) + Math.sin(2 * p) * 0.5 * br + Math.sin(3 * p) * 0.28 * br * br + Math.sin(4 * p) * 0.1 * br * br) * e * 0.11 * g;
         put(s, y * 0.55, y * 0.45, 0.6);
       }
     }
@@ -163,7 +165,7 @@ function Ite(t) {
   const look = (t, ph) => { const x = (ph - Math.floor(ph)) * TN, i = x | 0; return t[i] + (t[i + 1] - t[i]) * (x - i); };
 
   // ---- string ostinato: short, low, driving sixteenths on the chord root, from bar 2 to the end
-  const ost = [0, 0, 12, 0, 7, 0, 12, 0, 0, 0, 12, 0, 10, 0, 7, 3];
+  const ost = [0, 0, 12, 0, 7, 0, 12, 0, 0, 0, 12, 0, 7, 0, 12, 7];
   for (let b = 2; b < bars; b++) {
     const lvl = b < 8 ? 0.45 + (b - 2) * 0.07 : 1;
     for (let k = 0; k < 16; k++) {
@@ -241,12 +243,12 @@ function Ite(t) {
     }
   }
 
-  // ---- a timpani roll on E that swells through the last two beats and lands on the loop's first boom
+  // ---- a timpani roll on D that swells through the last two beats and lands on the loop's first boom
   for (let j = 0; j < 16; j++) {
     const s0 = Math.round(((bars - 1) * 16 + 8 + j / 2) * step * SR), vel = 0.15 + 0.85 * (j / 15) ** 1.6;
     for (let i = 0; i < SR * 0.9; i++) {
       const x = i / SR, e = Math.exp(-x * 3.2) * Math.min(1, x / 0.003);
-      const y = (Math.sin(TAU * 82.4 * x) + Math.sin(TAU * 123.6 * x) * 0.45 + Math.sin(TAU * 163.1 * x) * 0.25 * Math.exp(-x * 4)) * e * 0.16 * vel;
+      const y = (Math.sin(TAU * 73.4 * x) + Math.sin(TAU * 110.1 * x) * 0.45 + Math.sin(TAU * 145.3 * x) * 0.25 * Math.exp(-x * 4)) * e * 0.16 * vel;
       put(s0 + i, y, y, 0.5);
     }
   }
@@ -265,7 +267,7 @@ function Ite(t) {
       if (++ei === dl) ei = 0;
       const into = (sl + sr) * 0.5;
       let hall = 0;
-      for (let k = 0; k < 6; k++) { const y = cb[k][ci[k]]; cf[k] = y * 0.45 + cf[k] * 0.55; cb[k][ci[k]] = into + cf[k] * 0.88; if (++ci[k] === cb[k].length) ci[k] = 0; hall += y; }
+      for (let k = 0; k < 6; k++) { const y = cb[k][ci[k]]; cf[k] = y * 0.6 + cf[k] * 0.4; cb[k][ci[k]] = into + cf[k] * 0.88; if (++ci[k] === cb[k].length) ci[k] = 0; hall += y; }
       hall *= 0.12;
       for (let k = 0; k < 2; k++) { const y = ab[k][ai[k]], v = hall + y * 0.5; ab[k][ai[k]] = v; if (++ai[k] === ab[k].length) ai[k] = 0; hall = y - v * 0.5; }
       if (pass === 1) {
