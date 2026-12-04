@@ -1,6 +1,6 @@
 // Sector Siege background music: an original epic combat loop, made in the browser (no audio files).
 // Late-90s breakbeat and a deep gliding bass under a driving string ostinato, a choir, low brass swells, a taiko
-// ensemble and a rising brass theme, in a big hall. Em, C, G, D at 118 BPM: heroic, not gloomy.
+// ensemble, a marching snare and a horn fanfare, in a big hall. Em, C, G, D at 118 BPM: heroic, not gloomy.
 // 16 bars (32.5 s): the first 8 build, the second 8 carry the theme and end on a timpani roll into the loop's first boom; it loops seamlessly.
 // Smooth by design: no white-noise hats or wind, every note fades in, drums are dark and round, a soft limiter on top.
 // It replaces the game's own loop (function Ite) at build time; the game plays whatever buffer Ite returns.
@@ -78,6 +78,15 @@ function Ite(t) {
       if (c === 'h' || (c === '.' && k % 2 === 1)) shaker(s0 + swing, c === 'h' ? 1 : 0.5);
     }
   }
+  // a marching snare under the theme: soft sixteenths with accents, a roll into each phrase
+  const march = 'A.ssA.s.A.ssA.ss';
+  for (let b = 8; b < bars - 1; b++) {
+    for (let k = 0; k < 16; k++) {
+      const c = b % 2 && k >= 12 ? 's' : march[k];
+      if (c === '.') continue;
+      snare(Math.round((b * 16 + k) * step * SR), c === 'A' ? 0.42 : 0.2);
+    }
+  }
   // war drums: a big low boom at the start of each half
   for (const b of [0, 8]) tom(Math.round(b * barLen * SR), 1.3, 48);
 
@@ -122,13 +131,17 @@ function Ite(t) {
     });
   }
 
-  // ---- brass theme over the second half (MIDI note, start in beats from bar 8, length in beats), an octave doubled
-  const theme = [[71, 0, 1], [76, 1, 1], [78, 2, 1], [79, 3, 3], [78, 6, 1], [76, 7, 1],
-    [76, 8, 2], [72, 10, 1], [76, 11, 1], [79, 12, 4],
-    [79, 16, 2], [81, 18, 1], [83, 19, 1], [86, 20, 3], [83, 23, 1],
-    [81, 24, 3], [78, 27, 1], [81, 28, 2], [83, 30, 2]];
+  // ---- brass theme over the second half (MIDI note, start in beats from bar 8, length in beats)
+  // a horn fanfare: a short pickup, a leap up, a long held note; each phrase starts higher than the last
+  const theme = [[64, 0, 1.5], [71, 1.5, 0.5], [76, 2, 4], [74, 6, 1], [71, 7, 1],
+    [72, 8, 1.5], [76, 9.5, 0.5], [79, 10, 3], [76, 13, 1], [72, 14, 2],
+    [74, 16, 1.5], [79, 17.5, 0.5], [83, 18, 4], [81, 22, 1], [79, 23, 1],
+    [78, 24, 1.5], [81, 25.5, 0.5], [86, 26, 4], [83, 30, 2]];
   for (const [m, b0, beats] of theme) {
-    for (const [oct, g] of [[0, 1], [-12, 0.55]]) {
+    // horns, low horns an octave down, and trumpets an octave up joining for the last two phrases
+    for (const [oct, g] of [[0, 1], [-12, 0.6], [12, b0 >= 16 ? 0.22 : 0]]) {
+      if (!g) continue;
+      const top = oct > 0 ? 0.25 : 1; // the trumpets an octave up keep their upper harmonics soft, so they shine without glare
       const f = hz(m + oct), start = (32 + b0) * beat, len = beats * beat - 0.08;
       let ph = 0;
       const s0 = Math.floor(start * SR), s1 = Math.ceil((start + len + 0.7) * SR);
@@ -136,7 +149,7 @@ function Ite(t) {
         const x = s / SR - start, e = cos01(x, 0.12) * (x > len ? 1 - cos01(x - len, 0.7) : 1), vib = 1 + 0.004 * Math.sin(TAU * 5 * x) * cos01(x, 0.6);
         ph += f * vib / SR;
         const p = TAU * ph, br = 0.4 + 0.6 * e;
-        const y = (Math.sin(p) + Math.sin(2 * p) * 0.5 * br + Math.sin(3 * p) * 0.28 * br * br + Math.sin(4 * p) * 0.1 * br * br) * e * 0.11 * g;
+        const y = (Math.sin(p) + Math.sin(2 * p) * 0.5 * br + (Math.sin(3 * p) * 0.28 + Math.sin(4 * p) * 0.1) * br * br * top) * e * 0.11 * g;
         put(s, y * 0.55, y * 0.45, 0.6);
       }
     }
@@ -167,7 +180,7 @@ function Ite(t) {
   // ---- string ostinato: short, low, driving sixteenths on the chord root, from bar 2 to the end
   const ost = [0, 0, 12, 0, 7, 0, 12, 0, 0, 0, 12, 0, 7, 0, 12, 7];
   for (let b = 2; b < bars; b++) {
-    const lvl = b < 8 ? 0.45 + (b - 2) * 0.07 : 1;
+    const lvl = b < 8 ? 0.45 + (b - 2) * 0.07 : 1.25;
     for (let k = 0; k < 16; k++) {
       const s0 = Math.round((b * 16 + k) * step * SR), f = hz(rootAt(b) + 12 + ost[k]), acc = k % 4 === 0 ? 1 : 0.72, dur = 0.16;
       for (const [d, pan] of [[-0.003, 0.35], [0.003, 0.65]]) {
