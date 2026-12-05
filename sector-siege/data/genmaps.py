@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes programs/siege/src/maps.rs from game-data.json (dumped from the game itself by build.py's SS_DATA hook).
+"""Writes programs/siege/src/maps.rs from game-data.json (dumped from the game itself by build.py's SS_DATA hook)
+and cover.json (the new cover from gencover.py).
 
 Positions are fixed point: 64 units to the metre. Shields and armor are in hundredths. Angles: 65536 to a turn.
 usage: python3 sector-siege/data/genmaps.py
@@ -7,6 +8,7 @@ usage: python3 sector-siege/data/genmaps.py
 import json, math, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 D = json.loads((HERE / 'game-data.json').read_text())
+COVER = json.loads((HERE / 'cover.json').read_text())
 OUT = HERE.parent.parent / 'programs' / 'siege' / 'src' / 'maps.rs'
 M = lambda v: int(round(v * 64))
 FAC = {'blue': 0, 'red': 1, 'amber': 2, 'violet': 3, 'neutral': 4}
@@ -31,7 +33,8 @@ defs = []
 for mid in MAPS:
     m = D['maps'][mid]
     N = mid.upper()
-    blocks = [r for r in m['obstacles']]
+    # the game's own obstacles, then the new cover from cover.json (gencover.py); the page adds the same pieces
+    blocks = [r for r in m['obstacles'] if not str(r.get('id', '')).startswith('cv-')] + COVER.get(mid, [])
     o.append(f'static {N}_OBST: [Obst; {len(blocks)}] = [{", ".join(rect(r) for r in blocks)}];')
     # roadblocks are destructible: kept apart from the solid obstacles
     o.append(f'static {N}_BLOCKS: [Obst; {len(m["roadblocks"])}] = [{", ".join(rect(r) for r in m["roadblocks"])}];')

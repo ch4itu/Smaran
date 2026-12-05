@@ -7,6 +7,7 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - lets the Smaran username become the pilot's callsign
   - lets a blue pilot be a guest (there is no host: the match runs in the arena program on the rollup)
   - embeds the game's three music tracks (music/*.mp3) with a Music button in the game menu; the sounds are the game's own
+  - gives each map its new cover (data/cover.json, the same pieces as the arena program)
   - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
   - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
 Every patch must match exactly once (or the stated number of times), so a new version of the game stops the build instead of half-patching it.
@@ -25,13 +26,13 @@ PATCHES = [
     ('<title>Sector Siege — 4P Multiplayer (Hybrid Zero-Deploy Edition)</title>',
      '<title>Sector Siege — 4P Multiplayer (Smaran + MagicBlock Edition)</title>'),
     ('var fl="hybrid",', 'var fl="magicblock",'),
-    ('},tn=new Q_;', '},tn=new Q_;globalThis.SS_NET=tn;globalThis.SS_DATA={Hn,Rn,$r,v0,br,H4,qu,Fr,Bh,wa,Pi,D1,Qc,P1,k1,z1,N1,Ua,Oh};'),
+    ('},tn=new Q_;', '},tn=new Q_;globalThis.SS_NET=tn;globalThis.SS_DATA={Hn,Rn,$r,v0,br,H4,qu,Fr,Bh,wa,Pi,D1,Qc,P1,k1,z1,N1,Ua,Oh};globalThis.SS_PREP&&globalThis.SS_PREP(Hn);'),
     ('[at,Ft]=(0,ut.useState)(()=>`PILOT-${Math.floor(10+Math.random()*89)}`)',
      '[at,Ft]=(0,ut.useState)(()=>globalThis.SS_CALLSIGN||`PILOT-${Math.floor(10+Math.random()*89)}`)'),
     ('let Xa=(0,ut.useRef)(at);Xa.current=at;', 'let Xa=(0,ut.useRef)(at);Xa.current=at;globalThis.SS_SET_CALLSIGN=Ft;'),
     ('rt=e==="mqtt"?"MQTT-WSS LIVE":', 'rt=e==="magicblock"?"MAGICBLOCK ROLLUP":e==="mqtt"?"MQTT-WSS LIVE":'),
     ('"HYBRID MQTT + BITTORRENT TRACKERS \\xB7 4 BASES \\xB7 ZERO SERVER NEEDED"',
-     '"BLOCKCHAIN ROOMS RUN ON THE MAGICBLOCK ROLLUP \\xB7 DIRECT ROOMS GO BROWSER TO BROWSER \\xB7 4 BASES"'),
+     '"PICK A ROOM TYPE, THEN CREATE A ROOM OR JOIN ONE"'),
     # Rookie (level 1) is the default AI level
     ('aiTier:5,timeOfDay:"default"', 'aiTier:1,timeOfDay:"default"'),
     ('[I,S]=(0,ut.useState)(()=>({...Dne,aiTier:g>=3?10:5}))', '[I,S]=(0,ut.useState)(()=>({...Dne,aiTier:g>=3?10:1}))'),
@@ -98,6 +99,13 @@ PATCHES = [
     # on a tall phone and filled the screen at the spawn
     ('children:[(0,T.jsxs)("mesh",{position:[0,5,0],castShadow:!0,children:[(0,T.jsx)("cylinderGeometry",{args:[.22,.38,10,8]}),(0,T.jsx)("meshLambertMaterial",{color:"#475569"})]}),(0,T.jsxs)("mesh",{position:[0,10.1,0],children:[(0,T.jsx)("boxGeometry",{args:[2.8,.85,.8]})',
      'children:[(0,T.jsxs)("mesh",{position:[0,3,0],castShadow:!0,children:[(0,T.jsx)("cylinderGeometry",{args:[.22,.38,6,8]}),(0,T.jsx)("meshLambertMaterial",{color:"#475569"})]}),(0,T.jsxs)("mesh",{position:[0,6.1,0],children:[(0,T.jsx)("boxGeometry",{args:[2.8,.85,.8]})'),
+    # plainer words on the start menu and the online lobby
+    ('Lt?"OPEN MULTIPLAYER LOBBY":"SINGLEPLAYER DEPLOY"', 'Lt?"BACK TO MY ONLINE ROOM":"PLAY SOLO VS AI"'),
+    ('"MULTIPLAYER \\xB7 4P BASE WAR LOBBY"', '"PLAY ONLINE \\xB7 UP TO 4 PILOTS"'),
+    ('4-PLAYER BASE WAR LOBBY', 'PLAY ONLINE'),
+    # the camera stops drawing at 380 m instead of 480 m: past 270 m the fog hides everything anyway (the sky dome is
+    # 360 m out), so across the map a phone skips buildings and squads it could not show
+    ('Ine={fov:un("fov"),near:1.2,far:480,', 'Ine={fov:un("fov"),near:1.2,far:380,'),
     # what the buttons do: touch buttons carry their action name (options.js captions them TRANSFORM, SPECIAL,
     # MISSILES, FIRE), the squad strip gets a heading, and a squad's cost reads in points
     ('function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{type:"button",',
@@ -112,12 +120,15 @@ PATCHES = [
     # like Future Cop: when a wall stands between the chase camera and the mech, the camera rises over it (up to ~31 m
     # higher) instead of pulling in close; it only pulls in when even the highest view is blocked (under an overpass)
     (',bn=J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt,p.camSafeDistFrac);',
-     ',ssT=0;if(J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId)<.98)for(let ssK=1;ssK<=7;ssK++)if(J9(p.px,Ln,p.pz,Pn,nn+ssK*4.5,Kt,i.mapId)>=.98){ssT=ssK*4.5;break}'
-     'p.ssLift=hn(p.ssLift||0,ssT,ssT>(p.ssLift||0)?8:2.5,N);'
+     ',ssT=0;if(J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId)<.98)for(let ssK=1;ssK<=10;ssK++)if(J9(p.px,Ln,p.pz,Pn,nn+ssK*3,Kt,i.mapId)>=.98){ssT=ssK*3;break}'
+     # hold the height for a moment after the wall is passed, so grazing a wall's edge does not bob the camera
+     'ssT>0?(p.ssKeep=Math.max(p.ssKeep||0,ssT),p.ssHold=.7):(p.ssHold=(p.ssHold||0)-N,p.ssHold<=0&&(p.ssKeep=0));'
+     'p.ssLift=hn(p.ssLift||0,p.ssKeep||0,(p.ssKeep||0)>(p.ssLift||0)?7:1.8,N);'
      'let bn=J9(p.px,Ln,p.pz,Pn,nn+p.ssLift,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt+p.ssLift,p.camSafeDistFrac);'),
     (',ue=t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke,Me.z+Ft*je,t.matchConfig.mapId);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke,n.camSafeFrac);',
-     ',ssT=0,ssC=ssH=>t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke+ssH,Me.z+Ft*je,t.matchConfig.mapId);if(ssC(0)<.98)for(let ssK=1;ssK<=7;ssK++)if(ssC(ssK*4.5)>=.98){ssT=ssK*4.5;break}'
-     'n.ssLift=hn(n.ssLift||0,ssT,ssT>(n.ssLift||0)?8:2.5,e);'
+     ',ssT=0,ssC=ssH=>t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke+ssH,Me.z+Ft*je,t.matchConfig.mapId);if(ssC(0)<.98)for(let ssK=1;ssK<=10;ssK++)if(ssC(ssK*3)>=.98){ssT=ssK*3;break}'
+     'ssT>0?(n.ssKeep=Math.max(n.ssKeep||0,ssT),n.ssHold=.7):(n.ssHold=(n.ssHold||0)-e,n.ssHold<=0&&(n.ssKeep=0));'
+     'n.ssLift=hn(n.ssLift||0,n.ssKeep||0,(n.ssKeep||0)>(n.ssLift||0)?7:1.8,e);'
      'let ue=ssC(n.ssLift);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke+n.ssLift,n.camSafeFrac);'),
     # in the cockpit view the pilot's own mech is not drawn: its swinging arms and legs would cut across the view
     ('if(St){if(St.position.set(Qe.x,Qe.y,Qe.z),',
@@ -171,7 +182,8 @@ def build():
     if html.count(head) != 1:
         sys.exit('build: expected one </head>')
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
-    html = html.replace(head, f'<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
+    cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
+    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')

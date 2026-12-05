@@ -23,6 +23,20 @@ fn settings(mode: u8, map: u8, faction: u8) -> [u8; 14] {
 }
 
 #[test]
+fn each_map_has_its_new_cover_and_it_is_solid() {
+    // the original maps hold 16 to 24 pieces; cover.json adds 44 to each (the page draws the same pieces)
+    for (i, m) in crate::maps::MAPS.iter().enumerate() {
+        assert!(m.obst.len() >= 60, "map {} has {} pieces", i, m.obst.len());
+        let mut w = fresh();
+        w.map = i as u8;
+        let c = &m.obst[m.obst.len() - 1]; // the last piece is new cover
+        assert!(w.blocked(c.x, c.z, 32, true), "a mech can not stand inside cover");
+        assert!(w.blocked(c.x, c.z, 0, false), "a shot is stopped by cover");
+        assert!(!w.blocked(c.x + c.hw + 32 * 3, c.z, 32, true) || !w.blocked(c.x - c.hw - 32 * 3, c.z, 32, true), "there is room beside it");
+    }
+}
+
+#[test]
 fn world_fits_one_account() {
     assert!(WORLD_SIZE <= 10_240, "{}", WORLD_SIZE);
 }

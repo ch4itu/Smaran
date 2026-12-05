@@ -158,6 +158,7 @@
     <h2 id="ssTitle">Sign in</h2>
     <p class="ss-sub">One username and password for every app with Smaran login. No wallet. No seed phrase. No crypto to buy or acquire.</p>
     <div class="ss-tabs" role="tablist"><button type="button" id="ssTabIn" role="tab" aria-selected="true">Sign in</button><button type="button" id="ssTabNew" role="tab" aria-selected="false">Create account</button></div>
+    <p id="ssHint" class="ss-hint">First time here? Tap <b>Create account</b>. It takes a few seconds.</p>
     <label for="ssName">Username</label>
     <input id="ssName" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" placeholder="Letters, digits, _ -">
     <label for="ssPass">Password</label>
@@ -168,21 +169,24 @@
     <p id="ssAlert" class="ss-alert" role="alert"></p>
   </form>`;
   const css = document.createElement('style');
-  css.textContent = `#ssSmaran{border:1px solid rgba(34,211,238,.45);border-radius:18px;background:rgba(15,23,42,.97);color:#e2e8f0;padding:24px 24px 18px;width:min(520px,92vw);font:16px/1.45 system-ui,sans-serif;box-shadow:0 0 40px rgba(34,211,238,.15),0 20px 60px rgba(0,0,0,.6)}
-#ssSmaran::backdrop{background:rgba(2,6,23,.78)}#ssSmaran [hidden]{display:none!important}
-#ssSmaran h2{margin:0 0 6px;font-size:24px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#fff}
-#ssSmaran .ss-sub{color:#94a3b8;font-size:14px;margin:0 0 14px}#ssSmaran .ss-note{color:#fcd34d;font-size:13px;margin:10px 0 0}
-#ssSmaran label{display:block;margin:14px 0 6px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#67e8f9}
-#ssSmaran input{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #334155;background:#020617;color:#f8fafc;font:600 17px system-ui,sans-serif}
-#ssSmaran input:focus{outline:none;border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.25)}
-#ssSmaran .ss-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border:1px solid #334155;border-radius:12px;background:#0f172a}
-#ssSmaran button{border:1px solid #475569;background:#1e293b;color:#e2e8f0;border-radius:12px;padding:12px 14px;font:900 15px system-ui,sans-serif;letter-spacing:.06em;cursor:pointer;min-height:46px}
-#ssSmaran .ss-tabs button{border-color:transparent;background:transparent;color:#94a3b8;min-height:40px;padding:8px}
-#ssSmaran .ss-tabs button[aria-selected="true"]{background:rgba(6,182,212,.25);border-color:#22d3ee;color:#fff}
-#ssSmaran .ss-stack{display:grid;gap:10px;margin-top:20px}#ssSmaran .go{background:#22d3ee;border-color:#67e8f9;color:#020617}
-#ssSmaran .ss-alert{min-height:1.3em;color:#fca5a5;font-size:14px;margin:12px 0 0}#ssSmaran button:disabled{opacity:.5}
-.ss-bar[hidden]{display:none!important}.ss-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid #334155;border-radius:12px;background:#0f172a;color:#cbd5e1;font:13px system-ui,sans-serif}
-.ss-bar b{color:#f8fafc}.ss-bar button{border:1px solid #475569;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:6px 12px;font-weight:800;cursor:pointer;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
+  // field-ops colours (warm charcoal, sand text, amber action), the same as the game's menus (options.js)
+  css.textContent = `#ssSmaran{border:1px solid #4a443a;border-radius:14px;background:#1e1c19;color:#efe7da;padding:22px 22px 16px;width:min(480px,92vw);font:16px/1.45 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#ssSmaran::backdrop{background:rgba(10,9,8,.72)}#ssSmaran [hidden]{display:none!important}
+#ssSmaran h2{margin:0 0 6px;font-size:22px;font-weight:900;letter-spacing:.04em;color:#fff}
+#ssSmaran .ss-sub{color:#b9ad9b;font-size:14px;margin:0 0 14px}#ssSmaran .ss-hint{color:#b9ad9b;font-size:13px;margin:10px 2px 0}#ssSmaran .ss-hint b{color:#f0b45a}#ssSmaran .ss-note{color:#e9c27a;font-size:13px;margin:10px 0 0}
+#ssSmaran label{display:block;margin:14px 0 6px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#e9a23b}
+#ssSmaran input{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #4a443a;background:#141311;color:#f7f1e7;font:600 17px system-ui,sans-serif}
+#ssSmaran input:focus{outline:none;border-color:#e9a23b;box-shadow:0 0 0 3px rgba(233,162,59,.22)}
+#ssSmaran .ss-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border:1px solid #3d3830;border-radius:12px;background:#161513}
+#ssSmaran button{border:1px solid #4a443a;background:#2a2722;color:#efe7da;border-radius:10px;padding:12px 14px;font:800 15px system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;min-height:46px}
+#ssSmaran .ss-tabs button{border-color:transparent;background:transparent;color:#b9ad9b;min-height:40px;padding:8px}
+#ssSmaran .ss-tabs button[aria-selected="true"]{background:#3a342b;border-color:#e9a23b;color:#fff}
+#ssSmaran .ss-stack{display:grid;gap:10px;margin-top:20px}#ssSmaran .go{background:#e9a23b;border-color:#f3b65a;color:#1b1916}
+#ssSmaran .ss-alert{min-height:1.3em;color:#f0a08c;font-size:14px;margin:12px 0 0}#ssSmaran button:disabled{opacity:.5}
+.ss-bar[hidden]{display:none!important}.ss-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 12px;border:1px solid #4a443a;border-radius:10px;background:#1e1c19;color:#d9cfc0;font:13px/1.3 system-ui,sans-serif}
+.ss-bar span{flex:1;min-width:0}.ss-bar b{color:#fff}
+.ss-bar button{flex:none;border:1px solid #f3b65a;background:#e9a23b;color:#1b1916;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-bar.in button{border-color:#4a443a;background:#2a2722;color:#efe7da}`;
   document.head.append(css);
   let creating = false;
   const $ = id => dlg.querySelector('#' + id);
@@ -191,6 +195,7 @@
     $('ssTitle').textContent = c ? 'Create an account' : 'Sign in';
     $('ssTabIn').setAttribute('aria-selected', String(!c)); $('ssTabNew').setAttribute('aria-selected', String(c));
     $('ssConfirmRow').hidden = $('ssNote').hidden = !c;
+    $('ssHint').hidden = c;
     $('ssConfirm').required = c; $('ssConfirm').value = '';
     $('ssGo').textContent = c ? 'Create account' : 'Sign in';
     $('ssPass').autocomplete = c ? 'new-password' : 'current-password';
@@ -236,8 +241,9 @@
   };
   function paintBars() {
     for (const bar of document.querySelectorAll('.ss-bar')) {
-      bar.querySelector('span').textContent = P.player ? 'Online play ready' : 'Guest · sign in to create or join a blockchain room';
-      bar.querySelector('button').textContent = P.player ? 'Sign out · ' + P.player.name : 'Sign in';
+      bar.classList.toggle('in', !!P.player);
+      bar.querySelector('span').textContent = P.player ? `Signed in as ${P.player.name}` : 'Step 1: sign in to create or join a blockchain room';
+      bar.querySelector('button').textContent = P.player ? 'Sign out' : 'Sign in';
       bar.querySelector('button').title = 'Your username and password from any app with Smaran login';
     }
   }
@@ -248,9 +254,10 @@
     // the sign-in bar belongs to blockchain rooms; direct rooms need no sign-in
     const direct = (net()?._backend === 'direct' && net()?._role !== 'none') || [...document.querySelectorAll('button')].some(x => /^DIRECT ROOMS/.test(x.textContent) && x.className.includes('bg-amber-500/25'));
     for (const bar of document.querySelectorAll('.ss-bar')) if (bar.hidden !== direct) bar.hidden = direct;
-    for (const h of document.querySelectorAll('h2')) {
-      if (!/BASE WAR LOBBY/.test(h.textContent)) continue;
-      const head = h.closest('.border-b');
+    // it sits right under the two room types, so the steps read in order: pick a room type, sign in, create or join
+    for (const tab of document.querySelectorAll('button')) {
+      if (!/^BLOCKCHAIN ROOMS/.test(tab.textContent)) continue;
+      const head = tab.parentElement && tab.parentElement.parentElement === tab.closest('[data-playground-modal] *') ? tab.parentElement : tab.parentElement;
       if (!head || head.nextElementSibling?.classList.contains('ss-bar')) continue;
       const bar = document.createElement('div');
       bar.className = 'ss-bar';

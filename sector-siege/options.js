@@ -64,7 +64,7 @@
   globalThis.SS_TRACKS = { load, next, label: () => current().label, list: TRACKS };
 
   // ---- clearer, warmer light for each arena: a cleaner sky, a higher sun and stronger fill light, so walls and
-  // ground read in colour instead of dark brown. Natural tones, no neon. The game reads these when a match starts.
+  // ground read in colour instead of dark brown. Natural tones, no neon.
   const PALETTES = {
     ironworks: { zenithColor: '#2a66b0', midSkyColor: '#74ade0', horizonColor: '#cfe0ec', skirtColor: '#7a7468', backdropColor: '#8d9caa',
       bgColor: '#cddbe6', fogColor: '#cddbe6', fogNear: 120, fogFar: 270, groundTint: '#f6e6d0', sunColor: '#ffe6bd', sunIntensity: 5.4,
@@ -75,13 +75,40 @@
       ambientColor: '#f8ece0', ambientIntensity: 2.0, hemiSkyColor: '#e4d6cc', hemiGroundColor: '#6e665e', sunOffset: [38, 40, -24] },
     canyon: { fogNear: 120, fogFar: 270, ambientIntensity: 2.15, sunOffset: [16, 52, 12] },
   };
-  (function paint(tries) {
-    const maps = globalThis.SS_DATA && globalThis.SS_DATA.Hn;
-    if (!maps) { if (tries < 400) setTimeout(() => paint(tries + 1), 25); return; }
+  // build.py calls this the moment the game has made its maps, before anything is drawn: it sets each arena's light
+  // and adds its new cover (SS_COVER, from data/cover.json; the arena program has the same pieces)
+  globalThis.SS_PREP = maps => {
     for (const [id, p] of Object.entries(PALETTES)) if (maps[id] && maps[id].atmosphere) Object.assign(maps[id].atmosphere, p);
-  })(0);
+    for (const [id, list] of Object.entries(globalThis.SS_COVER || {})) if (maps[id]) maps[id].obstacles.push(...list.map(o => ({ ...o })));
+  };
 
   if (typeof document === 'undefined') return;
+
+  // ---- menus in field-ops colours: warm charcoal panels, sand text, amber for the main action, muted green for
+  // online, brick red for joining; no glow and no purple gradient. Only inside the game's menus (they carry
+  // data-playground-modal); the in-match HUD keeps its own colours.
+  const M = '[data-playground-modal]';
+  const menus = document.createElement('style');
+  menus.textContent = `
+${M} [class*="bg-slate-9"]{background-color:rgba(30,28,25,.95)!important}
+${M} [class*="bg-slate-950"]{background-color:#161513!important}
+${M} [class*="bg-slate-8"]{background-color:#2a2722!important}
+${M} [class*="hover:bg-slate-"]:hover{background-color:#36322b!important}
+${M} [class*="border-cyan"],${M} [class*="border-amber"],${M} [class*="border-slate"],${M} [class*="border-sky"]{border-color:#4a443a!important}
+${M} .border-cyan-400,${M} [class~="border-cyan-400"]{border-color:#e9a23b!important}
+${M} [class*="bg-cyan-500/"],${M} [class*="bg-amber-500/"]{background-color:#3a342b!important}
+${M} [class*="text-cyan"],${M} [class*="text-sky"]{color:#f0b45a!important}
+${M} [class*="text-amber"]{color:#d4b98a!important}
+${M} [class*="text-rose"]{color:#e59a87!important}
+${M} [class*="bg-cyan-400"]{background-color:#e9a23b!important;color:#1b1916!important}
+${M} [class*="hover:bg-cyan-300"]:hover{background-color:#f3b65a!important}
+${M} [class*="from-indigo"]{background-image:none!important;background-color:#3f5c4c!important;border-color:#5f8a73!important;color:#eef5f0!important}
+${M} [class*="from-indigo"]:hover{background-color:#4a6b59!important}
+${M} [class*="bg-rose-500"]{background-color:#b5523f!important}
+${M} [class*="border-rose"]{border-color:#6e3a2f!important}
+${M} [class*="shadow-[0_0"],${M} [class*="drop-shadow"]{box-shadow:0 4px 14px rgba(0,0,0,.35)!important;filter:none!important}
+${M} input:focus{border-color:#e9a23b!important}
+${M} :is(h1,h2,h3)[class*="text-cyan"],${M} :is(h1,h2,h3){color:#fff!important}`;
 
   // ---- what each round button does, written under it (touch buttons by their action, desktop dials by their title)
   const caps = document.createElement('style');
@@ -103,7 +130,7 @@ ${cap('[data-ss=heavy],[title$="(V / Alt / Right-Click)"]', 'MISSILES')}${cap('[
 #ssCross i{position:absolute;left:15px;top:15px;width:4px;height:4px;border-radius:50%;background:#f8d34a;box-shadow:0 0 3px rgba(0,0,0,.8)}`;
   const cross = document.createElement('div');
   cross.id = 'ssCross'; cross.innerHTML = '<i></i>';
-  const mount = () => { document.head.appendChild(caps); document.head.appendChild(css); document.body.appendChild(cross); };
+  const mount = () => { document.head.appendChild(menus); document.head.appendChild(caps); document.head.appendChild(css); document.body.appendChild(cross); };
   if (document.body) mount(); else addEventListener('DOMContentLoaded', mount);
   let shown = false;
   (function frame() {
