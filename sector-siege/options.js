@@ -402,6 +402,45 @@
     return geo;
   };
 
+  // ---- distance culling for phones: the game draws hundreds of small separate objects (turrets, crates, posts,
+  // labels), each a draw call, and on a phone that is what drops frames. Four times a second, small static objects far
+  // from the camera are left out of the frame (under 1.6 m beyond 170 m, under 4.5 m beyond 240 m), where fog already
+  // hides most of them. Anything that has moved (mechs, units, shots, drones) is never left out. Measured on
+  // Spaceport from the player's camera: about 440 draw calls down to about 200.
+  let cullAt = 0;
+  const moved = new WeakMap();
+  globalThis.SS_FRAME = (scene, cam) => {
+    if (!scene || !cam || !scene.isScene || !cam.isPerspectiveCamera) return;
+    const now = performance.now();
+    if (now - cullAt < 250) return;
+    cullAt = now;
+    const cx = cam.position.x, cz = cam.position.z;
+    scene.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || o.frustumCulled === false || !o.geometry) return;
+      const e = o.matrixWorld.elements, m = moved.get(o);
+      if (m === true) { if (o.layers.mask !== 1) o.layers.mask = 1; return; }
+      if (m && (Math.abs(m[0] - e[12]) > .05 || Math.abs(m[1] - e[14]) > .05)) { moved.set(o, true); if (o.layers.mask !== 1) o.layers.mask = 1; return; }
+      if (!m) moved.set(o, [e[12], e[14]]);
+      let r = o.userData.ssR;
+      if (r === undefined) {
+        const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+        const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+        r = o.userData.ssR = (g.boundingSphere ? g.boundingSphere.radius : 99) * sc;
+      }
+      const d = Math.hypot(e[12] - cx, e[14] - cz);
+      const mask = (r < 1.6 && d > 170) || (r < 4.5 && d > 240) ? 2 : 1;
+      if (o.layers.mask !== mask) o.layers.mask = mask;
+    });
+  };
+
+  // is the mech or its chase camera under an overpass deck? (then the camera must not rise over walls: it would end up
+  // inside the deck). A 3 m margin around each deck.
+  globalThis.SS_UNDER = (mapId, mx, mz, cx, cz) => {
+    const ov = (globalThis.SS_DATA && globalThis.SS_DATA.Hn && globalThis.SS_DATA.Hn[mapId] && globalThis.SS_DATA.Hn[mapId].overpasses) || [];
+    const inside = (x, z) => ov.some(o => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3);
+    return inside(mx, mz) || inside(cx, cz);
+  };
+
   // each map's own wall colour: plain concrete, harbour blue-grey, hangar white, sandstone
   const WALLS = { ironworks: '#ece7df', canals: '#d6e0e8', spaceport: '#f6f6f3', canyon: '#efcfa6' };
   globalThis.SS_WALL = obstacles => {

@@ -115,6 +115,15 @@ PATCHES = [
     # the game's own menu, which stays underneath, hidden)
     ('onClick:()=>{Te.playConfirmSelect(),Lt?G(!0):Hi()},className:"w-full min-h-[50px]', '"data-ss":"solo",onClick:()=>{Te.playConfirmSelect(),Lt?G(!0):Hi()},className:"w-full min-h-[50px]'),
     ('onClick:()=>{Te.playConfirmSelect(),Hi()},className:"shrink-0 min-h-[48px] bg-cyan-400', '"data-ss":"launch",onClick:()=>{Te.playConfirmSelect(),Hi()},className:"shrink-0 min-h-[48px] bg-cyan-400'),
+    # the mech collides with walls at its body's size, not a 1.45 m circle: 1.9 m walking, 2.3 m in hover (the hover
+    # body is about 3 m wide and longer), so it stops at a wall instead of sinking a metre into it. The same in solo,
+    # in the online prediction and in the arena program (MECH_R), so online stays in agreement.
+    ('Pb(kr,1.45,i.mapId', 'Pb(kr,p.pMode==="walker"?1.9:2.3,i.mapId'),
+    ('t.resolveSolidCollisions(Pe,1.45,t.matchConfig.mapId', 't.resolveSolidCollisions(Pe,i.mode==="walker"?1.9:2.3,t.matchConfig.mapId'),
+    ('Pb(Pa,1.55,', 'Pb(Pa,2.1,'),
+    ('Pb(vn,1.55,', 'Pb(vn,2.1,'),
+    # distance culling for phones (options.js SS_FRAME): called at the start of each render
+    ('this.render=function(W,ve){', 'this.render=function(W,ve){globalThis.SS_FRAME&&globalThis.SS_FRAME(W,ve);'),
     # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
     ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
     ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
@@ -158,15 +167,16 @@ PATCHES = [
     # like Future Cop: when a wall stands between the chase camera and the mech, the camera rises over it (up to ~31 m
     # higher) instead of pulling in close; it only pulls in when even the highest view is blocked (under an overpass)
     (',bn=J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt,p.camSafeDistFrac);',
-     ',ssT=0;if(J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId)<.98)for(let ssK=1;ssK<=10;ssK++)if(J9(p.px,Ln,p.pz,Pn,nn+ssK*3,Kt,i.mapId)>=.98){ssT=ssK*3;break}'
+     # never under an overpass: there the camera stays low (rising would put it inside the deck) and drops back fast
+     ',ssT=0,ssU=!!(globalThis.SS_UNDER&&globalThis.SS_UNDER(i.mapId,p.px,p.pz,Pn,Kt));if(!ssU&&J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId)<.98)for(let ssK=1;ssK<=10;ssK++)if(J9(p.px,Ln,p.pz,Pn,nn+ssK*3,Kt,i.mapId)>=.98){ssT=ssK*3;break}'
      # hold the height for a moment after the wall is passed, so grazing a wall's edge does not bob the camera
-     'ssT>0?(p.ssKeep=Math.max(p.ssKeep||0,ssT),p.ssHold=.7):(p.ssHold=(p.ssHold||0)-N,p.ssHold<=0&&(p.ssKeep=0));'
-     'p.ssLift=hn(p.ssLift||0,p.ssKeep||0,(p.ssKeep||0)>(p.ssLift||0)?7:1.8,N);'
+     'ssT>0?(p.ssKeep=Math.max(p.ssKeep||0,ssT),p.ssHold=.7):(p.ssHold=(p.ssHold||0)-N,(p.ssHold<=0||ssU)&&(p.ssKeep=0));'
+     'p.ssLift=hn(p.ssLift||0,p.ssKeep||0,(p.ssKeep||0)>(p.ssLift||0)?7:ssU?14:1.8,N);'
      'let bn=J9(p.px,Ln,p.pz,Pn,nn+p.ssLift,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt+p.ssLift,p.camSafeDistFrac);'),
     (',ue=t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke,Me.z+Ft*je,t.matchConfig.mapId);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke,n.camSafeFrac);',
-     ',ssT=0,ssC=ssH=>t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke+ssH,Me.z+Ft*je,t.matchConfig.mapId);if(ssC(0)<.98)for(let ssK=1;ssK<=10;ssK++)if(ssC(ssK*3)>=.98){ssT=ssK*3;break}'
-     'ssT>0?(n.ssKeep=Math.max(n.ssKeep||0,ssT),n.ssHold=.7):(n.ssHold=(n.ssHold||0)-e,n.ssHold<=0&&(n.ssKeep=0));'
-     'n.ssLift=hn(n.ssLift||0,n.ssKeep||0,(n.ssKeep||0)>(n.ssLift||0)?7:1.8,e);'
+     ',ssT=0,ssU=!!(globalThis.SS_UNDER&&globalThis.SS_UNDER(t.matchConfig.mapId,Me.x,Me.z,Me.x+at*je,Me.z+Ft*je)),ssC=ssH=>t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke+ssH,Me.z+Ft*je,t.matchConfig.mapId);if(!ssU&&ssC(0)<.98)for(let ssK=1;ssK<=10;ssK++)if(ssC(ssK*3)>=.98){ssT=ssK*3;break}'
+     'ssT>0?(n.ssKeep=Math.max(n.ssKeep||0,ssT),n.ssHold=.7):(n.ssHold=(n.ssHold||0)-e,(n.ssHold<=0||ssU)&&(n.ssKeep=0));'
+     'n.ssLift=hn(n.ssLift||0,n.ssKeep||0,(n.ssKeep||0)>(n.ssLift||0)?7:ssU?14:1.8,e);'
      'let ue=ssC(n.ssLift);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke+n.ssLift,n.camSafeFrac);'),
     # in the cockpit view the pilot's own mech is not drawn: its swinging arms and legs would cut across the view
     ('if(St){if(St.position.set(Qe.x,Qe.y,Qe.z),',

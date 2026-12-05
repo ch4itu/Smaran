@@ -346,7 +346,8 @@ pub const AI_RESPAWN_MS: i32 = 8000;
 pub const COUNTDOWN_MS: i32 = 3000;
 pub const FINALE_MS: i32 = 2500;
 pub const ARENA_HALF: i32 = 240 * M;
-const MECH_R: i32 = 93; // 1.45 m
+const MECH_R: i32 = 122; // 1.9 m walking: the mech's body, so it stops at a wall instead of sinking into it
+const HOVER_R: i32 = 147; // 2.3 m in hover (the hover body is about 3 m wide and longer)
 const PICKUP_R: i32 = 230; // 3.6 m
 const CRATE_RESPAWN: i32 = 22000;
 
@@ -991,7 +992,7 @@ impl World {
             (m.x, m.z, m.vx, m.vz, m.mode == 0)
         };
         let (dx, dz) = ((vx * dt).dv(1000), (vz * dt).dv(1000));
-        let moved = self.slide(&mut x, &mut z, dx, dz, MECH_R, walker);
+        let moved = self.slide(&mut x, &mut z, dx, dz, if walker { MECH_R } else { HOVER_R }, walker);
         let m = &mut self.mechs[f];
         if !moved {
             m.vx = (m.vx).dv(4);
@@ -2051,7 +2052,7 @@ impl World {
                 let back = if CORE[self.side(e)].1 > z { 1 } else { -1 };
                 let (mut nx, mut nz) = (x, z);
                 let walker = self.mechs[e].mode == 0;
-                self.slide(&mut nx, &mut nz, 0, back * (22 * M * dt).dv(1000), MECH_R, walker);
+                self.slide(&mut nx, &mut nz, 0, back * (22 * M * dt).dv(1000), if walker { MECH_R } else { HOVER_R }, walker);
                 self.mechs[e].x = nx;
                 self.mechs[e].z = nz;
             }
