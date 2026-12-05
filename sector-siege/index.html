@@ -4745,8 +4745,17 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
 [data-ssh=arc] [data-ssh=heat]{position:absolute!important;left:6px;bottom:54px}
 [data-ssh=arc] [data-slot=diag][data-ssh=pill]{display:flex!important;flex-direction:column;align-items:center;justify-content:center;font-size:13px!important;background:rgba(28,26,23,.92)!important;border:2px solid #e9a23b!important;color:#f0d9a8!important;overflow:visible!important}
 [data-ss=squads] button{min-height:44px!important}
-@media (orientation:portrait){[data-ssh=arc]{--arc-w:200px;--arc-h:226px;--main:78px;--btn:60px;--r:96px}
-  [data-ssh=arc] [data-ssh=auto]{left:auto;right:52px;top:2px;bottom:auto}[data-ssh=arc] [data-ssh=heat]{left:auto;right:0;top:0;bottom:auto}}`;
+[data-ssh=arc] [data-ssh=auto]{width:54px!important;height:54px!important;min-height:0!important;border-radius:50%!important;padding:0 4px!important;white-space:normal!important;font-size:9px!important;line-height:1.15!important;text-align:center;display:flex!important;align-items:center;justify-content:center}
+@media (orientation:portrait){[data-ssh=arc]{--arc-w:200px;--arc-h:290px;--main:78px;--btn:60px;--r:96px}
+  [data-ssh=arc] [data-ssh=auto]{left:auto;right:4px;top:auto;bottom:178px}
+  [data-ssh=arc] [data-ssh=heat]{left:auto;right:9px;top:auto;bottom:240px}
+  [data-ss=squads]{top:auto!important;bottom:calc(46% - 60px)!important;gap:8px!important}
+  [data-ss=squads] button{width:72px!important;min-height:66px!important;padding:6px 4px!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:3px!important;text-align:center}
+  [data-ss=squads] button > div{flex-direction:column!important;gap:2px!important}
+  [data-ss=squads] button > div > div{align-items:center!important}
+  [data-ss=squads] button > div > div > span:nth-child(2){display:none!important}
+  [data-ss=squads] button > span{font-size:10px!important;padding:1px 5px!important}
+  [data-ss=squads]::before{font-size:9px!important}}`;
   (document.head || document.documentElement).appendChild(hud);
   function tagArc() {
     const heavy = document.querySelector('[data-ss=heavy]');
