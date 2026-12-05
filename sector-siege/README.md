@@ -103,15 +103,13 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - lets a blue pilot be a guest;
   - lets the arena creator change settings;
   - silences the hover turbine drone;
-  - swaps in our music;
+  - embeds the game's three music tracks;
   - inlines Smaran sign-in and `onchain.js`.
   
   Each patch must match exactly once, or the build stops.
 - `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.
-- `music/`: the game's three music tracks (grid_runner, acid_bass, nitro_circuit), embedded in the page by the build. The game menu's Music button picks one (or the fanfare); only the chosen track is decoded, so a phone holds one at a time.
-- `music.js`: the fanfare, an original epic loop made in the browser (no audio file), the fourth choice in the Music button.
+- `music/`: the game's three music tracks (grid_runner, acid_bass, nitro_circuit), embedded in the page by the build. The game menu's Music button picks one; only the chosen track is decoded, so a phone holds one at a time.
 - `options.js`: the music picker, each arena's light and colours, the captions under the round buttons, and the crosshair for the cockpit view (the fourth camera view on Y or the CAM button). When a wall blocks the chase camera it rises over the wall instead of pulling in close.
-- `sfx.js`: the weapon and explosion sounds, rendered in the browser into short layered takes (no audio files).
 - `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
 - `data/`: the game's maps and tables, and `genmaps.py`, which writes `programs/siege/src/maps.rs` from them.
 - `tests/siege-browser.js`: two signed-in players in real browsers, from `file://`. It covers:
@@ -132,4 +130,4 @@ These numbers come from a script that talks straight to the rollup, not from a b
 
 ## Credits
 
-The game, its 3D look and its sounds are by its original author, supplied for this build. The arena program, `onchain.js`, the music, the weapon and explosion sounds and the build patches are new.
+The game, its 3D look, its sounds and its three music tracks came with the game as supplied for this build (the tracks from the music library of the tool it was made with). The arena program, `onchain.js`, `options.js` and the build patches are new.

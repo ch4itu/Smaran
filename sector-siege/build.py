@@ -6,14 +6,13 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - makes the MagicBlock rollup the online backend (in place of the public MQTT brokers, torrent trackers and Worker)
   - lets the Smaran username become the pilot's callsign
   - lets a blue pilot be a guest (there is no host: the match runs in the arena program on the rollup)
-  - embeds the game's three music tracks (music/*.mp3) with a Music picker in the game menu, the fanfare (music.js) as a fourth
-  - swaps the weapon and explosion sounds (sfx.js) for richer ones
+  - embeds the game's three music tracks (music/*.mp3) with a Music button in the game menu; the sounds are the game's own
   - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
   - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
 Every patch must match exactly once (or the stated number of times), so a new version of the game stops the build instead of half-patching it.
 The result is one file that runs from disk (file://) or any static host, with no server.
 
-usage: python3 sector-siege/build.py [--check] [--no-tracks] [--out FILE]
+usage: python3 sector-siege/build.py [--check] [--out FILE]
 """
 import pathlib, sys
 
@@ -66,7 +65,7 @@ PATCHES = [
      'globalThis.SS_MUSIC_RELOAD=()=>{ssStop(),ssStop=ssGo()};return()=>{ssStop(),R(),c.current=null}}}catch{}return()=>{R(),c.current=null}}},[t])'),
     # a Music button in the game menu cycles the tracks
     ('children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]})',
-     'children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]}),(0,O.jsxs)("button",{type:"button",onClick:J=>{Te.playCrispClick();let ssL=globalThis.SS_TRACKS?.next();ssL&&(J.currentTarget.lastChild.textContent=ssL)},className:"col-span-2 min-h-[46px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-100 px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5",children:["Music: ",globalThis.SS_TRACKS?.label()||"FANFARE"]})'),
+     'children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]}),(0,O.jsxs)("button",{type:"button",onClick:J=>{Te.playCrispClick();let ssL=globalThis.SS_TRACKS?.next();ssL&&(J.currentTarget.lastChild.textContent=ssL)},className:"col-span-2 min-h-[46px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-100 px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5",children:["Music: ",globalThis.SS_TRACKS?.label()||"GRID RUNNER"]})'),
     # a first-person cockpit view joins the camera views (Y key or the CAM button): chase, high, top-down, cockpit
     ('tactical:{label:"TOP-DOWN",short:"TOP",tps:!1,dist:16.5,height:36,lookAhead:0,lookHeight:1.5,fov:50}},Xc=["tps_chase","tps_high","tactical"]',
      'tactical:{label:"TOP-DOWN",short:"TOP",tps:!1,dist:16.5,height:36,lookAhead:0,lookHeight:1.5,fov:50},cockpit:{label:"COCKPIT",short:"FPS",tps:!0,fps:!0,dist:15.5,height:7.4,lookAhead:13.5,lookHeight:2.8,fov:72}},Xc=["tps_chase","tps_high","tactical","cockpit"]'),
@@ -133,58 +132,21 @@ PATCHES = [
 
 
 def music():
-    """the game's background loop (function Ite): now the chosen track (options.js), with music.js's fanfare as one choice"""
-    js = (HERE / 'music.js').read_text(encoding='utf-8')
-    body = js[js.index('function Ite('):js.index('module.exports')].strip()
-    fanfare = body.replace('function Ite(', 'function SS_FANFARE(', 1)
-    return fanfare + 'function Ite(t){return globalThis.SS_TRACKS?globalThis.SS_TRACKS.load(t,SS_FANFARE):Promise.resolve((b=>({buffer:b,loopStartSec:0,loopEndSec:b.duration}))(SS_FANFARE(t)))}'
+    """the game's background loop (function Ite): the track picked with the Music button (options.js)"""
+    return 'function Ite(t){return globalThis.SS_TRACKS?globalThis.SS_TRACKS.load(t):Promise.resolve(null)}'
 
 
 TRACKS = ('grid_runner', 'acid_bass', 'nitro_circuit')
 
 
 def track_data():
-    """the game's three music tracks (sector-siege/music/*.mp3), embedded as base64 so the page needs no server.
-    With --no-tracks none are embedded and the music is the fanfare alone (music.js)."""
+    """the game's three music tracks (sector-siege/music/*.mp3), embedded as base64 so the page needs no server"""
     import base64
-    if '--no-tracks' in sys.argv:
-        return 'globalThis.SS_TRACK_DATA={};'
     parts = []
     for name in TRACKS:
         b = (HERE / 'music' / f'{name}.mp3').read_bytes()
         parts.append(f'{name}:"{base64.b64encode(b).decode()}"')
     return 'globalThis.SS_TRACK_DATA={' + ','.join(parts) + '};'
-
-
-# the game's weapon and explosion sounds, pointed at sfx.js (name in sfx.js, the game's own cooldown key)
-SFX = {
-    'playMinigunChatter()': '{globalThis.SS_SFX?.play(this,"gatling","minigun")}',
-    'playGunshotBlast()': '{globalThis.SS_SFX?.play(this,"cannon","gunshot")}',
-    'playArcadeLaser()': '{globalThis.SS_SFX?.play(this,"plasma","laser")}',
-    'playMissileLaunch()': '{globalThis.SS_SFX?.play(this,"missile","missile")}',
-    'playBoomExplosion(e=!1)': '{globalThis.SS_SFX?.play(this,e?"bigBoom":"boom",e?"big_boom":"boom")}',
-    'playChainBlast()': '{globalThis.SS_SFX?.play(this,"chain")}',
-    'playChiptuneExplosion()': '{globalThis.SS_SFX?.play(this,"boom","chiptune_exp")}',
-    'playKillCrunch()': '{globalThis.SS_SFX?.play(this,"kill","kill_crunch")}',
-}
-
-
-def sounds(html):
-    """replaces each method's whole body (found by matching braces) with a call into sfx.js"""
-    for head, body in SFX.items():
-        sig = '}' + head + '{'
-        if html.count(sig) != 1:
-            sys.exit(f'build: expected 1 method {head}, found {html.count(sig)}')
-        i = html.index(sig) + len(sig) - 1
-        depth, j = 0, i
-        while True:
-            c = html[j]
-            depth += (c == '{') - (c == '}')
-            j += 1
-            if depth == 0:
-                break
-        html = html[:i] + body + html[j:]
-    return html
 
 
 def build():
@@ -194,7 +156,6 @@ def build():
     if html.count('function Ite(t){') != 1 or end < start:
         sys.exit('build: expected one function Ite (the music loop)')
     html = html[:start] + music() + html[end:]
-    html = sounds(html)
     for old, new, *count in PATCHES:
         n, want = html.count(old), (count[0] if count else 1)
         if n != want:
@@ -202,9 +163,8 @@ def build():
         html = html.replace(old, new)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
-    sfx = (HERE / 'sfx.js').read_text(encoding='utf-8')
     opts = (HERE / 'options.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('sfx.js', sfx), ('options.js', opts)):
+    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('options.js', opts)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
     head = '</head>'
@@ -215,7 +175,7 @@ def build():
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')
-    html = html.replace(tail, f'<script data-source="sfx.js">\n{sfx}\n</script>\n<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
+    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
     return html
 
 

@@ -1,8 +1,7 @@
 // Sector Siege options: the background music picker, the arenas' colours, button captions and the cockpit crosshair.
 //
 // Music: the three tracks that came with the game (grid_runner, acid_bass, nitro_circuit) are embedded in the page
-// (build.py puts them in globalThis.SS_TRACK_DATA as base64 MP3), plus the fanfare made in the browser (music.js).
-// Only the chosen track is decoded, and the last one is let go, so a phone holds one track in memory at a time.
+// (build.py puts them in globalThis.SS_TRACK_DATA as base64 MP3). Only the chosen track is decoded, and the last one is let go, so a phone holds one track in memory at a time.
 // Each track is trimmed of the MP3's silent edges and its end is crossfaded into its start, so it loops without a gap.
 // The choice is kept on this device. The game's music player calls Ite(ctx), which build.py points at SS_TRACKS.load.
 //
@@ -13,12 +12,11 @@
     { id: 'grid_runner', label: 'GRID RUNNER' },
     { id: 'acid_bass', label: 'ACID BASS' },
     { id: 'nitro_circuit', label: 'NITRO CIRCUIT' },
-    { id: 'fanfare', label: 'FANFARE' },
   ];
   const KEY = 'ss-music';
   const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: v => { try { localStorage.setItem(KEY, v); } catch {} } };
-  const has = id => id === 'fanfare' || !!(globalThis.SS_TRACK_DATA || {})[id];
-  const current = () => { const id = store.get(); return TRACKS.find(t => t.id === id && has(id)) || TRACKS.find(t => has(t.id)); };
+  const has = id => !!(globalThis.SS_TRACK_DATA || {})[id];
+  const current = () => { const id = store.get(); return TRACKS.find(t => t.id === id && has(id)) || TRACKS.find(t => has(t.id)) || TRACKS[0]; };
 
   let held = null; // { id, ctx, result }: the one decoded track kept for reuse
 
@@ -43,25 +41,16 @@
     return { loopStartSec: (s + cf) / sr, loopEndSec: e / sr };
   }
 
-  async function load(ctx, fanfare) {
+  async function load(ctx) {
     const t = current();
+    if (!has(t.id)) return null;
     if (held && held.id === t.id && held.ctx === ctx) return held.result;
     held = null; // let the previous track go before decoding the next
-    let result;
-    if (t.id === 'fanfare') {
-      const b = fanfare(ctx);
-      result = { buffer: b, loopStartSec: 0, loopEndSec: b.duration };
-    } else {
-      try {
-        const b = await decode(ctx, bytes(globalThis.SS_TRACK_DATA[t.id]));
-        result = { buffer: b, ...seamless(b) };
-      } catch (err) {
-        const b = fanfare(ctx); // a phone that cannot decode MP3 still gets music
-        result = { buffer: b, loopStartSec: 0, loopEndSec: b.duration };
-      }
-    }
-    held = { id: t.id, ctx, result };
-    return result;
+    try {
+      const b = await decode(ctx, bytes(globalThis.SS_TRACK_DATA[t.id]));
+      held = { id: t.id, ctx, result: { buffer: b, ...seamless(b) } };
+      return held.result;
+    } catch (err) { return null; } // a browser that cannot decode the MP3 plays the game without music
   }
 
   function next() {
