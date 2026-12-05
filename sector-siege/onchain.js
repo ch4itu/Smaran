@@ -1,0 +1,688 @@
+/* sector-siege onchain */
+// Sector Siege on MagicBlock: the match runs in the Sector Siege program on MagicBlock's rollup (programs/siege).
+// Nobody hosts. This page is a window on an arena account:
+//   - the lobby lists the 8 arenas; Host opens one, Join takes a faction seat (Smaran sign-in, 0 SOL)
+//   - every pilot is a guest of the rollup: the arena account is turned into the game's own host snapshot ("snap")
+//     and handed to the game, which draws it exactly as it drew a host's snapshot before
+//   - the pilot's controls (the game's own input message) become zero-fee Input transactions signed by a session key
+//   - a MagicBlock crank ticks the arena every 50 ms; if it ever stops, any pilot's page sends Tick itself
+// It plugs into the game's network object (globalThis.SS_NET) behind the calls the lobby already makes.
+(() => {
+  'use strict';
+  const W = globalThis.solanaWeb3, Smaran = globalThis.Smaran;
+  const CFG = Object.assign({
+    program: '5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k',
+    erUrl: (globalThis.SMARAN_CONFIG || {}).erUrl || 'https://devnet-as.magicblock.app',
+  }, globalThis.SIEGE_CONFIG || {});
+  const PROGRAM = new W.PublicKey(CFG.program);
+  const MAGIC = new W.PublicKey('Magic11111111111111111111111111111111111111');
+  const conn = new W.Connection(CFG.erUrl, { commitment: 'confirmed', wsEndpoint: CFG.erUrl.replace(/^http/, 'ws') });
+  const te = new TextEncoder(), td = new TextDecoder();
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const NARENAS = 8, WORLD_SIZE = 8552, SLOT_MS = 10;
+  const arenas = Array.from({ length: NARENAS }, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('ss-arena2'), Uint8Array.of(i)], PROGRAM)[0]);
+  const FACTIONS = ['blue', 'red', 'amber', 'violet'];
+  const MAPS = ['ironworks', 'canals', 'spaceport', 'canyon'];
+  const PRIMARY = ['gatling', 'plasma', 'concussion'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone'];
+  const UNITS = ['tank', 'gunship', 'dreadnought'];
+  const PH = { FREE: 0, LOBBY: 1, COUNTDOWN: 2, PLAYING: 3, FINALE: 4, ENDED: 5 };
+  const ERR = { 5: 'Not possible at this point of the match.', 6: 'That seat is not yours.', 7: 'The arena was opened again. Pick it from the list again.',
+    17: 'Someone else holds that arena or seat right now.', 4: 'The rollup refused the request (bad data).' };
+  const D = () => globalThis.SS_DATA;
+  const matchCfg = () => (globalThis.SS_CFG && globalThis.SS_CFG.current) || {};
+  const RAD = Math.PI * 2 / 65536, MPU = 1 / 64;
+
+  // ---------------------------------------------------------------- reading an arena
+  const i32 = (d, o) => d.getInt32(o, true), u32 = (d, o) => d.getUint32(o, true), u16 = (d, o) => d.getUint16(o, true);
+  function parse(bytes, idx) {
+    if (!bytes || bytes.length < WORLD_SIZE || td.decode(bytes.subarray(0, 8)) !== 'SSARENA2') return null;
+    const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), b = bytes;
+    const w = { idx, phase: b[17], mode: b[18], map: b[19], ai: b[20], flags: b[21], winner: b[22], epoch: u32(d, 24), tick: u32(d, 28),
+      matchMs: u32(d, 32), phaseMs: i32(d, 36), finaleX: i32(d, 44), finaleZ: i32(d, 48), code: td.decode(b.subarray(56, 62)).replace(/\0+$/, ''),
+      lastSlot: Number(d.getBigUint64(8, true)), host: new W.PublicKey(b.subarray(72, 104)).toBase58(), factions: [], seats: [], mechs: [], units: [], shots: [], structs: [], crates: [], mines: [] };
+    for (let f = 0; f < 4; f++) {
+      let o = 104 + f * 28;
+      w.factions.push({ points: i32(d, o), earned: i32(d, o + 4), spent: i32(d, o + 8), coreCap: i32(d, o + 12), kills: u16(d, o + 20), deaths: u16(d, o + 22), coreAlive: b[o + 24], coresTaken: b[o + 26] });
+      o = 216 + f * 108;
+      const flags = b[o + 80];
+      w.seats.push({ seated: !!(flags & 1), ready: !!(flags & 2), smaran: flags & 1 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
+        session: flags & 1 ? new W.PublicKey(b.subarray(o + 32, o + 64)).toBase58() : null, name: td.decode(b.subarray(o + 65, o + 65 + Math.min(15, b[o + 64]))),
+        loadout: [b[o + 81], b[o + 82], b[o + 83]], inputSlot: u32(d, o + 84) });
+      o = 648 + f * 148;
+      const m = { f };
+      ['x', 'y', 'z', 'vx', 'vy', 'vz', 'body', 'torso', 'pitch', 'transform', 'armor', 'maxArmor', 'respawnMs', 'shieldMs', 'heat', 'special', 'nitro',
+        'primaryCd', 'heavyCd', 'specialCd', 'jinkMs', 'jinkCd', 'jumpCd', 'burstMs', 'momentum', 'laserMs', 'laserYaw', 'laserLen', 'coreCap', 'hitMs']
+        .forEach((k, j) => { m[k] = i32(d, o + j * 4); });
+      Object.assign(m, { mode: b[o + 120], alive: b[o + 121], firing: b[o + 122], overheated: b[o + 123], heavyAmmo: b[o + 124], heavyMax: b[o + 125], nitroOn: b[o + 126],
+        lockKind: b[o + 128], lockIdx: b[o + 129], repairing: b[o + 132], ai: b[o + 133], hitKind: b[o + 134], captureStruct: b[o + 144], capturePct: b[o + 145] });
+      w.mechs.push(m);
+    }
+    for (let i = 0; i < 32; i++) {
+      const o = 1240 + i * 56;
+      if (!b[o + 50] && i32(d, o + 40) <= 0) continue;
+      w.units.push({ i, x: i32(d, o), y: i32(d, o + 4), z: i32(d, o + 8), vx: i32(d, o + 12), vz: i32(d, o + 16), yaw: i32(d, o + 20), turret: i32(d, o + 24), hp: i32(d, o + 28),
+        dying: i32(d, o + 40), kind: b[o + 48], faction: b[o + 49], alive: b[o + 50] });
+    }
+    for (let i = 0; i < 84; i++) {
+      const o = 3032 + i * 48;
+      if (!b[o + 36]) continue;
+      w.shots.push({ x: i32(d, o), y: i32(d, o + 4), z: i32(d, o + 8), vx: i32(d, o + 12), vy: i32(d, o + 16), vz: i32(d, o + 20), faction: b[o + 37], kind: b[o + 38], size: b[o + 43] });
+    }
+    for (let i = 0; i < 24; i++) {
+      const o = 7064 + i * 28;
+      w.structs.push({ shield: i32(d, o), max: i32(d, o + 4), yaw: i32(d, o + 8), cap: i32(d, o + 16), hit: i32(d, o + 20), faction: b[o + 24], tier: b[o + 25], capFaction: b[o + 26] });
+    }
+    for (let i = 0; i < 16; i++) w.crates.push(b[7736 + i * 8 + 4]);
+    for (let i = 0; i < 8; i++) {
+      const o = 7864 + i * 16;
+      if (b[o + 12]) w.mines.push({ x: i32(d, o), z: i32(d, o + 4), arm: i32(d, o + 8), faction: b[o + 13] });
+    }
+    w.stats = [];
+    for (let f = 0; f < 4; f++) {
+      const o = 7992 + f * 32;
+      w.stats.push({ deployed: [u16(d, o), u16(d, o + 2), u16(d, o + 4)], killed: [u16(d, o + 6), u16(d, o + 8), u16(d, o + 10)], turretsClaimed: u16(d, o + 12),
+        turretsKilled: u16(d, o + 14), outposts: u16(d, o + 16), shots: u32(d, o + 20), hits: u32(d, o + 24), damage: u32(d, o + 28) });
+    }
+    w.drones = [];
+    for (let i = 0; i < 4; i++) {
+      const o = 8120 + i * 40;
+      if (b[o + 38]) w.drones.push({ x: i32(d, o), y: i32(d, o + 4), z: i32(d, o + 8), angle: i32(d, o + 12), aimYaw: i32(d, o + 16), aimPitch: i32(d, o + 20), dist: i32(d, o + 24),
+        owner: b[o + 36], faction: b[o + 37], flash: b[o + 39] });
+    }
+    w.blocks = Array.from({ length: 8 }, (_, i) => ({ hp: i32(d, 8280 + i * 8), alive: b[8280 + i * 8 + 4] }));
+    w.props = Array.from({ length: 12 }, (_, i) => b[8344 + i * 12 + 8]);
+    w.traps = Array.from({ length: 4 }, (_, i) => { const o = 8488 + i * 16; return { timer: i32(d, o), hold: i32(d, o + 4), hp: i32(d, o + 8), phase: b[o + 12], owner: b[o + 13], hit: b[o + 14] }; });
+    w.live = w.phase !== PH.FREE && w.phase !== PH.ENDED;
+    return w;
+  }
+  async function readAll() {
+    const infos = await conn.getMultipleAccountsInfo(arenas, 'confirmed');
+    return infos.map((a, i) => a && parse(a.data, i)).filter(Boolean);
+  }
+  async function readOne(idx) { const r = await conn.getAccountInfoAndContext(arenas[idx], 'confirmed'); const w = r.value && parse(r.value.data, idx); if (w) w.slot = r.context.slot; return w; }
+
+  // ---------------------------------------------------------------- writing (0 SOL rollup transactions)
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  function b58(bytes) { let n = 0n; for (const x of bytes) n = n * 256n + BigInt(x); let out = ''; while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; } for (const x of bytes) { if (x) break; out = '1' + out; } return out; }
+  const le32 = v => Uint8Array.of(v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255);
+  const cat = (...p) => { const out = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of p) { out.set(x, o); o += x.length; } return out; };
+  const nameBytes = name => { const x = te.encode(name).slice(0, 15); return cat(Uint8Array.of(x.length), x); };
+  let blockhash = { value: null, at: 0 };
+  async function recentBlockhash() {
+    if (!blockhash.value || Date.now() - blockhash.at > 20000) blockhash = { value: (await conn.getLatestBlockhash('confirmed')).blockhash, at: Date.now() };
+    return blockhash.value;
+  }
+  // signer: a web3 Keypair; wait: confirm before returning (lobby actions) or fire and forget (controls)
+  async function send(signer, idx, data, { wait = true, extra = [], noArena = false } = {}) {
+    const keys = noArena ? [{ pubkey: arenas[idx], isSigner: false, isWritable: true }]
+      : [{ pubkey: signer.publicKey, isSigner: true, isWritable: true }, { pubkey: arenas[idx], isSigner: false, isWritable: true }, ...extra];
+    // a match step can be heavy in a big fight: allow the most compute a transaction may use (free on the rollup)
+    const tx = new W.Transaction().add(W.ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), new W.TransactionInstruction({ programId: PROGRAM, data, keys }));
+    tx.feePayer = signer.publicKey;
+    tx.recentBlockhash = await recentBlockhash();
+    tx.sign(signer);
+    const raw = tx.serialize(), sig = b58(tx.signature);
+    const first = conn.sendRawTransaction(raw, { skipPreflight: true }).catch(e => { blockhash.value = null; throw e; });
+    if (!wait) { first.catch(() => {}); return sig; }
+    await first.catch(() => {});
+    const end = Date.now() + 15000;
+    let sentAt = Date.now();
+    while (Date.now() < end) {
+      const st = (await conn.getSignatureStatuses([sig]).catch(() => ({ value: [null] }))).value[0];
+      if (st) {
+        if (st.err) { const c = st.err?.InstructionError?.[1]?.Custom; const e = new Error(ERR[c] || 'The rollup refused it (' + JSON.stringify(st.err) + ').'); e.code = c; throw e; }
+        if (st.confirmationStatus) return sig;
+      }
+      if (Date.now() - sentAt > 2000) { sentAt = Date.now(); conn.sendRawTransaction(raw, { skipPreflight: true }).catch(() => {}); }
+      await sleep(120);
+    }
+    throw new Error('That did not reach the MagicBlock rollup. Check your connection and try again.');
+  }
+  const loadoutBytes = lo => Uint8Array.of(Math.max(0, PRIMARY.indexOf(lo?.primary)), Math.max(0, HEAVY.indexOf(lo?.heavy)), Math.max(0, SPECIAL.indexOf(lo?.special)));
+  const ix = {
+    open: (a, code, mode, map, ai, flags, f, lo, session, name) => cat(Uint8Array.of(2, a), te.encode(code.padEnd(6, '\0')).slice(0, 6), Uint8Array.of(mode, map, ai, flags, f), lo, session, nameBytes(name)),
+    join: (a, epoch, f, lo, session, name) => cat(Uint8Array.of(3, a), le32(epoch), Uint8Array.of(f), lo, session, nameBytes(name)),
+    ready: (a, epoch, f, ready, lo) => cat(Uint8Array.of(4, a), le32(epoch), Uint8Array.of(f, ready ? 1 : 0), lo),
+    configure: (a, epoch, mode, map, ai, flags) => cat(Uint8Array.of(10, a), le32(epoch), Uint8Array.of(mode, map, ai, flags)),
+    input: (a, epoch, f, input) => cat(Uint8Array.of(5, a), le32(epoch), Uint8Array.of(f), input),
+    tick: a => Uint8Array.of(6, a),
+    schedule: (a, epoch, n) => cat(Uint8Array.of(7, a), le32(epoch), le32(n)),
+    leave: (a, epoch, f) => cat(Uint8Array.of(8, a), le32(epoch), Uint8Array.of(f)),
+  };
+
+  // ---------------------------------------------------------------- Smaran sign-in (in the page)
+  const P = { player: null, waiting: [] };
+  const dlg = document.createElement('dialog');
+  dlg.id = 'ssSmaran';
+  dlg.innerHTML = `<form method="dialog" id="ssForm">
+    <h2 id="ssTitle">Sign in</h2>
+    <p class="ss-sub">One username and password for every app with Smaran login. No wallet. No seed phrase. No crypto to buy or acquire.</p>
+    <div class="ss-tabs" role="tablist"><button type="button" id="ssTabIn" role="tab" aria-selected="true">Sign in</button><button type="button" id="ssTabNew" role="tab" aria-selected="false">Create account</button></div>
+    <label for="ssName">Username</label>
+    <input id="ssName" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" placeholder="Letters, digits, _ -">
+    <label for="ssPass">Password</label>
+    <input id="ssPass" type="password" autocomplete="current-password" required placeholder="16+ characters">
+    <div id="ssConfirmRow" hidden><label for="ssConfirm">Confirm password</label><input id="ssConfirm" type="password" autocomplete="new-password"></div>
+    <p id="ssNote" class="ss-note" hidden>No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.</p>
+    <div class="ss-stack"><button type="submit" id="ssGo" class="go">Sign in</button><button type="button" id="ssCancel">Not now</button></div>
+    <p id="ssAlert" class="ss-alert" role="alert"></p>
+  </form>`;
+  const css = document.createElement('style');
+  css.textContent = `#ssSmaran{border:1px solid rgba(34,211,238,.45);border-radius:18px;background:rgba(15,23,42,.97);color:#e2e8f0;padding:24px 24px 18px;width:min(520px,92vw);font:16px/1.45 system-ui,sans-serif;box-shadow:0 0 40px rgba(34,211,238,.15),0 20px 60px rgba(0,0,0,.6)}
+#ssSmaran::backdrop{background:rgba(2,6,23,.78)}#ssSmaran [hidden]{display:none!important}
+#ssSmaran h2{margin:0 0 6px;font-size:24px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#fff}
+#ssSmaran .ss-sub{color:#94a3b8;font-size:14px;margin:0 0 14px}#ssSmaran .ss-note{color:#fcd34d;font-size:13px;margin:10px 0 0}
+#ssSmaran label{display:block;margin:14px 0 6px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#67e8f9}
+#ssSmaran input{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #334155;background:#020617;color:#f8fafc;font:600 17px system-ui,sans-serif}
+#ssSmaran input:focus{outline:none;border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.25)}
+#ssSmaran .ss-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border:1px solid #334155;border-radius:12px;background:#0f172a}
+#ssSmaran button{border:1px solid #475569;background:#1e293b;color:#e2e8f0;border-radius:12px;padding:12px 14px;font:900 15px system-ui,sans-serif;letter-spacing:.06em;cursor:pointer;min-height:46px}
+#ssSmaran .ss-tabs button{border-color:transparent;background:transparent;color:#94a3b8;min-height:40px;padding:8px}
+#ssSmaran .ss-tabs button[aria-selected="true"]{background:rgba(6,182,212,.25);border-color:#22d3ee;color:#fff}
+#ssSmaran .ss-stack{display:grid;gap:10px;margin-top:20px}#ssSmaran .go{background:#22d3ee;border-color:#67e8f9;color:#020617}
+#ssSmaran .ss-alert{min-height:1.3em;color:#fca5a5;font-size:14px;margin:12px 0 0}#ssSmaran button:disabled{opacity:.5}
+.ss-bar[hidden]{display:none!important}.ss-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid #334155;border-radius:12px;background:#0f172a;color:#cbd5e1;font:13px system-ui,sans-serif}
+.ss-bar b{color:#f8fafc}.ss-bar button{border:1px solid #475569;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:6px 12px;font-weight:800;cursor:pointer;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
+  document.head.append(css);
+  let creating = false;
+  const $ = id => dlg.querySelector('#' + id);
+  function mode(c) {
+    creating = c;
+    $('ssTitle').textContent = c ? 'Create an account' : 'Sign in';
+    $('ssTabIn').setAttribute('aria-selected', String(!c)); $('ssTabNew').setAttribute('aria-selected', String(c));
+    $('ssConfirmRow').hidden = $('ssNote').hidden = !c;
+    $('ssConfirm').required = c; $('ssConfirm').value = '';
+    $('ssGo').textContent = c ? 'Create account' : 'Sign in';
+    $('ssPass').autocomplete = c ? 'new-password' : 'current-password';
+    $('ssPass').minLength = c ? 16 : 1;
+    $('ssAlert').textContent = '';
+  }
+  function settle(ok) { const w = P.waiting; P.waiting = []; w.forEach(f => f(ok)); }
+  function signedIn(me) {
+    P.player = me;
+    P.keypair = me.keypair();
+    const call = me.name.toUpperCase().slice(0, 15);
+    globalThis.SS_CALLSIGN = call;
+    if (typeof globalThis.SS_SET_CALLSIGN === 'function') globalThis.SS_SET_CALLSIGN(call);
+    paintBars();
+    settle(true);
+  }
+  function signOut() { if (P.player) P.player.forget(); P.player = null; P.keypair = null; paintBars(); }
+  function openSignIn() {
+    if (!dlg.isConnected) document.body.append(dlg);
+    mode(false); $('ssName').value = ''; $('ssPass').value = ''; $('ssConfirm').value = '';
+    if (!dlg.open) dlg.showModal();
+    $('ssName').focus();
+  }
+  function needSignIn() { if (P.player) return Promise.resolve(true); return new Promise(res => { P.waiting.push(res); openSignIn(); }); }
+  dlg.addEventListener('keydown', e => e.stopPropagation()); // typing must not drive the mech
+  dlg.addEventListener('close', () => { $('ssPass').value = ''; $('ssConfirm').value = ''; if (!P.player) settle(false); });
+  $('ssTabIn').onclick = () => mode(false);
+  $('ssTabNew').onclick = () => mode(true);
+  $('ssCancel').onclick = () => dlg.close();
+  $('ssForm').onsubmit = async e => {
+    e.preventDefault();
+    const alert = $('ssAlert');
+    if (creating && $('ssPass').value !== $('ssConfirm').value) { alert.style.color = ''; alert.textContent = 'Passwords do not match.'; $('ssConfirm').focus(); return; }
+    if (!Smaran) { alert.style.color = ''; alert.textContent = 'Sign-in could not load. Check your connection and reload.'; return; }
+    const cred = { name: $('ssName').value.trim(), passphrase: $('ssPass').value };
+    $('ssPass').value = ''; $('ssConfirm').value = '';
+    for (const x of ['ssGo', 'ssTabIn', 'ssTabNew']) $(x).disabled = true;
+    alert.style.color = '#94a3b8';
+    alert.textContent = creating ? 'Creating your account…' : 'Signing in…';
+    try { const me = creating ? await Smaran.signUp(cred) : await Smaran.signIn(cred); alert.textContent = ''; signedIn(me); dlg.close(); }
+    catch (err) { alert.style.color = ''; alert.textContent = err.message || String(err); }
+    finally { for (const x of ['ssGo', 'ssTabIn', 'ssTabNew']) $(x).disabled = false; }
+  };
+  function paintBars() {
+    for (const bar of document.querySelectorAll('.ss-bar')) {
+      bar.querySelector('span').textContent = P.player ? 'Online play ready' : 'Guest · sign in to create or join a blockchain room';
+      bar.querySelector('button').textContent = P.player ? 'Sign out · ' + P.player.name : 'Sign in';
+      bar.querySelector('button').title = 'Your username and password from any app with Smaran login';
+    }
+  }
+  let barQueued = false;
+  new MutationObserver(() => { if (!barQueued) { barQueued = true; setTimeout(() => { barQueued = false; placeBar(); }, 150); } })
+    .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  function placeBar() {
+    // the sign-in bar belongs to blockchain rooms; direct rooms need no sign-in
+    const direct = (net()?._backend === 'direct' && net()?._role !== 'none') || [...document.querySelectorAll('button')].some(x => /^DIRECT ROOMS/.test(x.textContent) && x.className.includes('bg-amber-500/25'));
+    for (const bar of document.querySelectorAll('.ss-bar')) if (bar.hidden !== direct) bar.hidden = direct;
+    for (const h of document.querySelectorAll('h2')) {
+      if (!/BASE WAR LOBBY/.test(h.textContent)) continue;
+      const head = h.closest('.border-b');
+      if (!head || head.nextElementSibling?.classList.contains('ss-bar')) continue;
+      const bar = document.createElement('div');
+      bar.className = 'ss-bar';
+      bar.innerHTML = '<span></span><button type="button"></button>';
+      bar.querySelector('button').onclick = () => P.player ? signOut() : openSignIn();
+      bar.hidden = direct;
+      head.after(bar);
+      paintBars();
+    }
+  }
+
+  // ---------------------------------------------------------------- the match, as the game's host would have sent it
+  const HOST = 'magicblock';
+  const S = { idx: null, epoch: 0, faction: null, session: null, w: null, sub: null, poll: null, lobbyTimer: null, seq: 0, lastTick: 0, lastTickAt: 0,
+    scheduled: -1, sentStart: false, sentEnd: false, lastInput: null, lastInputAt: 0, inputBusy: false, pendingInput: null, lastLoadout: '', prevUnits: new Map(),
+    prevMechs: [], prevProps: [], prevBlocks: [], nonce: 0, lastData: null, lastUpdateAt: 0, polling: false, configuring: false, lastConfig: '' };
+  const net = () => globalThis.SS_NET;
+  const deliver = msg => { const t = net(); if (t) t.handleWireMessage(HOST, JSON.stringify(msg)); };
+  const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
+  const mapData = w => D().Hn[MAPS[w.map]];
+  const MODES = ['versus', 'ffa4', 'coop'];
+  const isCoop = w => w.mode === 2;
+  // seats and factions: in co-op the second pilot (the game's "red" wingman) flies seat 2 for blue, and red is the enemy AI
+  const uiOfSeat = (w, f) => isCoop(w) ? (f === 2 ? 'red' : f === 1 ? 'rival' : FACTIONS[f]) : FACTIONS[f];
+  const seatOfUi = (w, fac) => isCoop(w) && fac === 'red' ? 2 : FACTIONS.indexOf(fac);
+  const seatsFor = w => w.mode === 1 ? [0, 1, 2, 3] : isCoop(w) ? [0, 2] : [0, 1];
+  const sideOf = (w, f) => isCoop(w) && f === 2 ? 0 : f;
+  let structCache = { map: -1, list: [] };
+  function structList(w) {
+    if (structCache.map !== w.map) structCache = { map: w.map, list: mapData(w).initialStructures() };
+    return structCache.list;
+  }
+  const factionColor = f => (D().Rn[FACTIONS[f]] || {}).color || '#ffffff';
+  // a seat's pilot by name, or the mech's own name marked BOT when the arena's AI flies it
+  const pilotName = (w, f) => w.seats[f] && w.seats[f].seated ? w.seats[f].name.toUpperCase() : `${D().Rn[FACTIONS[sideOf(w, f)]].name} (BOT)`;
+  function lockInfo(w, m) {
+    const k = m.lockKind, i = m.lockIdx;
+    if (k === 1) { const t = w.mechs[i]; return t && t.alive ? { name: pilotName(w, i), x: t.x, y: t.y + 141, z: t.z, high: true, flying: false, hp: t.armor / Math.max(1, t.maxArmor) } : null; }
+    if (k === 2) { const u = w.units.find(x => x.i === i); if (!u || !u.alive) return null; const spec = D().$r[UNITS[u.kind]];
+      return { name: spec.name.toUpperCase(), x: u.x, y: u.y + 40, z: u.z, high: u.kind === 2, flying: spec.flying, hp: u.hp / (spec.hp * 100) }; }
+    if (k === 3) { const s = structList(w)[i], st = w.structs[i]; if (!s || !st) return null;
+      return { name: (s.label || s.kind).toUpperCase(), x: s.x * 64, y: 147, z: s.z * 64, high: s.kind === 'outpost', flying: false, hp: st.shield / Math.max(1, st.max) }; }
+    return null;
+  }
+  function mechSnap(m) {
+    return { x: r2(m.x * MPU), y: r2(m.y * MPU), z: r2(m.z * MPU), vx: r1(m.vx * MPU), vz: r1(m.vz * MPU), by: r2(m.body * RAD), ty: r2(m.torso * RAD), ap: r2(m.pitch * RAD),
+      tt: r2(m.transform / 1000), br: 0, hp: Math.ceil(m.armor / 100), mhp: Math.ceil(m.maxArmor / 100), al: m.alive ? 1 : 0, fr: m.firing ? 1 : 0, bst: m.nitroOn ? 1 : 0,
+      wat: 0, rb: !m.alive && m.respawnMs < 1200 ? 1 : 0, ss: r2(Math.max(0, m.shieldMs) / 1000), rc: 0, hf: r2(Math.max(0, m.hitMs) / 220) };
+  }
+  // is faction f jammed by an enemy radar jammer, or jamming others?
+  function jamState(w, f) {
+    const traps = mapData(w).arenaHazards;
+    let jammed = false, jamming = false;
+    traps.forEach((t, i) => {
+      const st = w.traps[i];
+      if (t.kind !== 'radar_jammer' || st.phase !== 2 || st.owner > 3) return;
+      if (st.owner === f) jamming = true; else jammed = true;
+    });
+    return { jammed, jamming };
+  }
+  function hudFor(w, f) {
+    const m = w.mechs[f], sd = sideOf(w, f), lock = m.alive ? lockInfo(w, m) : null, structs = structList(w);
+    let upgradeId = '', upgradeLabel = '', badge = 'BASE';
+    structs.forEach((s, i) => {
+      const st = w.structs[i];
+      if (s.kind === 'turret' && st.faction === sd && st.tier === 0 && Math.hypot(m.x * MPU - s.x, m.z * MPU - s.z) < 8.4) { upgradeId = s.id; upgradeLabel = s.label || 'TURRET'; }
+      if (s.kind === 'outpost' && st.faction === sd) badge = s.label || 'OUTPOST';
+    });
+    const cap = m.captureStruct !== 255 && structs[m.captureStruct] ? `CAPTURING ${(structs[m.captureStruct].label || structs[m.captureStruct].kind).toUpperCase()} (${m.capturePct}%)` : '';
+    const jam = jamState(w, sd);
+    return { mode: m.mode ? 'hover' : 'walker', respawnTimer: r1(Math.max(0, m.respawnMs) / 1000), primaryHeat: Math.round(m.heat / 100), overheated: !!m.overheated,
+      heavyAmmo: m.heavyAmmo, heavyMaxAmmo: m.heavyMax, specialEnergy: Math.round(m.special / 100), nitroEnergy: Math.round(m.nitro / 100), nitroActive: !!m.nitroOn,
+      lockedName: lock ? lock.name : '', lockedActive: !!lock, lockedX: lock ? r1(lock.x * MPU) : 0, lockedY: lock ? r1(lock.y * MPU) : 0, lockedZ: lock ? r1(lock.z * MPU) : 0,
+      lockedHighThreat: !!lock?.high, lockedFlying: !!lock?.flying, lockedHpRatio: lock ? r2(lock.hp) : 0, hitMarker: m.hitKind ? 0.6 : 0, hitMarkerKind: 'standard',
+      repairing: !!m.repairing, nearCapturePrompt: cap, upgradeTurretId: upgradeId, upgradeTurretLabel: upgradeLabel, deployTargetBadge: badge, deployToast: '',
+      coreCapProgress: r2(Math.min(1, m.coreCap / 2500)), enemyCoreCapProgress: r2(Math.min(1, w.factions[sd].coreCap / 2500)),
+      damageFlash: r2(Math.max(0, m.hitMs) / 220), damageAngle: 0, damageDirFlash: 0, armorFlash: 0, ammoFlash: 0, energyFlash: 0, pointsFlash: 0,
+      radarJammed: jam.jammed, jammingEnemy: jam.jamming, laserActive: m.laserMs > 0, laserX: r1(m.x * MPU), laserZ: r1(m.z * MPU), laserYaw: r2(m.laserYaw * RAD),
+      laserPitch: r2(m.pitch * RAD), laserLength: r1(m.laserLen * MPU), navObjectiveLabel: '', spectating: !w.factions[sd].coreAlive && !m.alive };
+  }
+  function snapOf(w) {
+    const md = mapData(w), structs = structList(w);
+    const huds = {};
+    for (const f of seatsFor(w)) if (w.seats[f].seated) huds[uiOfSeat(w, f)] = hudFor(w, f);
+    const mechs = {};
+    for (let f = 0; f < 4; f++) mechs[FACTIONS[f]] = mechSnap(w.mechs[f]);
+    if (isCoop(w)) { mechs.red = mechSnap(w.mechs[2]); mechs.rival = mechSnap(w.mechs[1]); mechs.amber = mechSnap({ ...w.mechs[3], alive: 0 }); }
+    const st = structs.map((s, i) => { const x = w.structs[i] || { faction: 4, tier: 0, shield: 0, cap: 0, yaw: 0, hit: 0 };
+      return [x.faction < 4 ? x.faction + 1 : 0, x.tier, Math.ceil(x.shield / 100), r2(x.cap / 1000), r2(x.yaw * RAD), 0, r2(Math.max(0, x.hit) / 180)]; });
+    const un = w.units.map(u => { const spec = D().$r[UNITS[u.kind]];
+      return [u.i, u.kind, u.faction + 1, r1(u.x * MPU), r1(u.y * MPU), r1(u.z * MPU), r2(u.yaw * RAD), r2(u.turret * RAD), Math.ceil(u.hp / 100), spec.hp, u.alive && u.dying > 0 ? 1 : (u.alive ? 0 : 1)]; });
+    const pr = w.shots.map(s => [r1(s.x * MPU), r1(s.y * MPU), r1(s.z * MPU), r1(s.vx * MPU), r1(s.vy * MPU), r1(s.vz * MPU), s.faction + 1, factionColor(s.faction), r2(s.size / 100)]);
+    const fin = w.phase === PH.FINALE || w.phase === PH.ENDED ? { winner: FACTIONS[w.winner] || 'blue', cx: r1(w.finaleX * MPU), cz: r1(w.finaleZ * MPU), timer: r2(Math.max(0, w.phaseMs) / 1000), reason: 'CORE BREACHED' } : null;
+    const coreNear = f => { if (!w.factions[f].coreAlive) return 0; const c = D().Rn[FACTIONS[f]].corePos;
+      return w.mechs.some((m, g) => sideOf(w, g) !== f && m.alive && Math.hypot(m.x * MPU - c.x, m.z * MPU - c.z) < 56) ? 1 : 0; };
+    const traps = md.arenaHazards.map((h, i) => { const t = w.traps[i] || { phase: 0, timer: 0, hold: 0, owner: 4, hp: 0 };
+      return [t.phase, r1(Math.max(0, t.timer) / 1000), r2(Math.min(1, t.hold / 800)), t.owner < 4 ? t.owner + 1 : 0, Math.ceil(t.hp / 100)]; });
+    const dr = w.drones.map(d => [r1(d.x * MPU), r1(d.y * MPU), r1(d.z * MPU), r2(d.angle * RAD), r2(d.aimYaw * RAD), r2(d.aimPitch * RAD), r1(d.dist * MPU), d.faction + 1, d.flash ? 1 : 0]);
+    const me = sideOf(w, S.faction ?? 0);
+    return { seq: ++S.seq, t: r1(w.matchMs / 1000), sc: w.factions[me].earned * 15, pts: w.factions.map(f => f.points), ca: w.factions.map(f => f.coreAlive),
+      cp: w.factions.map(f => r2(Math.min(1, f.coreCap / 2500))), sg: [0, 1, 2, 3].map(coreNear), mechs, huds, st, un, pr,
+      cr: md.crateSpawns.map((_, i) => w.crates[i] ? 1 : 0), rb: md.roadblocks.map((_, i) => [w.blocks[i]?.alive ? 1 : 0, Math.ceil((w.blocks[i]?.hp || 0) / 100)]),
+      hz: md.hazards.map((_, i) => w.props[i] ? 1 : 0), ah: traps, mn: w.mines.map(m => [r1(m.x * MPU), r1(m.z * MPU), m.faction + 1, r1(Math.max(0, m.arm) / 1000)]), dr,
+      fin, alTxt: '', alUrg: false };
+  }
+  // explosions the snapshot does not carry: from what changed since the last update
+  function effects(w) {
+    const ev = [], md = mapData(w);
+    for (const u of w.units) {
+      const before = S.prevUnits.get(u.i);
+      if (before && before.alive && !before.dying && u.dying > 0) ev.push({ kind: 'explosion', x: u.x * MPU, y: u.y * MPU + 1, z: u.z * MPU, scale: u.kind === 2 ? 2.4 : 1.3, color: factionColor(u.faction) });
+    }
+    S.prevUnits = new Map(w.units.map(u => [u.i, { alive: u.alive, dying: u.dying > 0 }]));
+    w.mechs.forEach((m, f) => {
+      const before = S.prevMechs[f];
+      if (before && before.alive && !m.alive) ev.push({ kind: 'explosion', x: before.x * MPU, y: 2, z: before.z * MPU, scale: 2.2, color: factionColor(sideOf(w, f)) });
+    });
+    S.prevMechs = w.mechs.map(m => ({ alive: m.alive, x: m.x, z: m.z }));
+    md.hazards.forEach((h, i) => {
+      if (S.prevProps[i] && !w.props[i]) {
+        const big = h.kind === 'subsilo';
+        ev.push({ kind: 'explosion', x: h.x, y: 1.6, z: h.z, scale: big ? 3.2 : 2.5, color: '#ff5500' }, { kind: 'scorch', x: h.x, z: h.z, radius: big ? 5 : 4 });
+      }
+    });
+    S.prevProps = w.props.slice();
+    md.roadblocks.forEach((r, i) => { if (S.prevBlocks[i] && !w.blocks[i]?.alive) ev.push({ kind: 'explosion', x: r.x, y: 1.3, z: r.z, scale: 1.85, color: '#f59e0b' }); });
+    S.prevBlocks = w.blocks.map(b => b.alive);
+    if (ev.length) deliver({ type: 'fx', events: ev });
+  }
+  // the creator's own choices in the lobby lead: while a change is on its way to the rollup, the lobby keeps showing
+  // the creator what they picked instead of the arena's older settings (on refusal it shows the arena's again)
+  function wanted(w) {
+    if (!globalThis.SS_OWNER || w.phase !== PH.LOBBY || S.forceChain) return null;
+    const mp = globalThis.SS_MP?.current, cfg = matchCfg(), fill = globalThis.SS_FILL?.current;
+    if (MODES.indexOf(mp) < 0 || MAPS.indexOf(cfg.mapId) < 0) return null;
+    return { mode: MODES.indexOf(mp), map: MAPS.indexOf(cfg.mapId), ai: Math.max(1, Math.min(10, cfg.aiTier || w.ai)), flags: fill === false ? 0 : 1 };
+  }
+  function roomState(w0) {
+    const want = wanted(w0), w = want ? { ...w0, ...want } : w0;
+    const t = net(), cfgBase = matchCfg();
+    const seats = seatsFor(w);
+    const empty = { seated: false, ready: false, name: '', loadout: [0, 0, 0], smaran: null };
+    const slots = FACTIONS.map(fac => {
+      const f = seatOfUi(w, fac), s = isCoop(w) && (fac === 'amber' || fac === 'violet') ? empty : w.seats[f], mine = f === S.faction && s !== empty;
+      return { faction: fac, peerId: mine ? t.localPeerId : (s.seated ? 'mb-' + fac : null), callsign: s.seated ? s.name.toUpperCase() : `${D().Rn[fac].name} (BOT)`,
+        isHuman: s.seated, isHost: s.seated && s.smaran === w.host, ready: s.ready, loadout: { primary: PRIMARY[s.loadout[0]], heavy: HEAVY[s.loadout[1]], special: SPECIAL[s.loadout[2]] }, pingMs: 0 };
+    });
+    void seats;
+    const mp = MODES[w.mode] || 'versus';
+    return { roomCode: w.code, roomName: `${(w.seats.find(s => s.smaran === w.host)?.name) || 'Pilot'}'s War Room`, mpMode: mp,
+      matchConfig: { ...cfgBase, mapId: MAPS[w.map], mode: mp === 'ffa4' ? 'open_war' : 'assault', aiTier: w.ai },
+      fillWithAi: !!(w.flags & 1), phase: w.phase === PH.LOBBY ? 'waiting' : w.phase === PH.COUNTDOWN ? 'countdown' : 'playing',
+      countdownSec: w.phase === PH.COUNTDOWN ? Math.ceil(Math.max(0, w.phaseMs) / 1000) : 60, slots };
+  }
+  // the result screen's numbers, from the arena's own tallies (the screen compares blue with red)
+  function matchEnd(w) {
+    const me = sideOf(w, S.faction), fa = w.factions, st = w.stats;
+    const foe = me === 0 ? 1 : 0;
+    const a = st[me], b = st[foe];
+    const coreTotal = w.mode === 1 ? 3 : 1;
+    const stats = { gameMode: w.mode === 1 ? 'open_war' : 'assault', enemyCoresDestroyed: fa[me].coresTaken, enemyCoresTotal: coreTotal, matchTime: w.matchMs / 1000,
+      rivalTakedowns: fa[me].kills, playerDeaths: fa[me].deaths, unitsDeployed: a.deployed.reduce((x, y) => x + y, 0), structuresCaptured: a.turretsClaimed + a.outposts,
+      outcomeReason: 'CORE BREACHED',
+      bluePointsEarned: fa[me].earned, bluePointsSpent: fa[me].spent, redPointsEarned: fa[foe].earned, redPointsSpent: fa[foe].spent,
+      blueTanksDestroyed: a.killed[0], blueTanksDeployed: a.deployed[0], redTanksDestroyed: b.killed[0], redTanksDeployed: b.deployed[0],
+      blueGunshipsDestroyed: a.killed[1], blueGunshipsDeployed: a.deployed[1], redGunshipsDestroyed: b.killed[1], redGunshipsDeployed: b.deployed[1],
+      blueDreadsDestroyed: a.killed[2], blueDreadsDeployed: a.deployed[2], redDreadsDestroyed: b.killed[2], redDreadsDeployed: b.deployed[2],
+      blueTurretsClaimed: a.turretsClaimed, blueTurretsDestroyed: a.turretsKilled, redTurretsClaimed: b.turretsClaimed, redTurretsDestroyed: b.turretsKilled,
+      blueOutpostsCaptured: a.outposts, redOutpostsCaptured: b.outposts, blueShotsFired: a.shots, blueShotsHit: Math.min(a.hits, a.shots), redShotsFired: b.shots,
+      redShotsHit: Math.min(b.hits, b.shots), blueDamageDealt: Math.round(a.damage / 100), redDamageDealt: Math.round(b.damage / 100) };
+    const winner = isCoop(w) ? (w.winner === 0 ? 'blue' : 'red') : FACTIONS[w.winner] || 'blue';
+    // the page decides victory by comparing the winner with its own faction; a co-op wingman wins with blue
+    deliver({ type: 'match_end', winner: isCoop(w) && w.winner === 0 ? 'blue' : winner, stats, finalScore: fa[me].earned * 15 });
+  }
+  // ---- who is still in the fight: a row of small chips at the top of the screen during a blockchain-room match.
+  // Each mech in play: its pilot's name (or BOT when the arena's AI flies it), and FIGHTING with armour left,
+  // DOWN with seconds to respawn, or OUT once its side's core has fallen. Sized for phones; it never takes a touch.
+  const roster = (() => {
+    let el = null, last = '';
+    const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    function mount() {
+      const css = document.createElement('style');
+      css.textContent = `#ssRoster{position:fixed;z-index:25;pointer-events:none;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;font:800 10px/1.25 system-ui,-apple-system,sans-serif;letter-spacing:.03em}
+#ssRoster .c{display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:6px;background:rgba(10,18,32,.86);border:1px solid rgba(148,163,184,.35);color:#e2e8f0;white-space:nowrap;max-width:46vw;overflow:hidden}
+#ssRoster .c.me{border-color:rgba(255,255,255,.9)}#ssRoster .c.out{opacity:.55}
+#ssRoster .d{width:7px;height:7px;border-radius:50%;flex:none}
+#ssRoster .n{overflow:hidden;text-overflow:ellipsis}
+#ssRoster .t{font-size:8px;padding:1px 4px;border-radius:3px;background:#334155;color:#cbd5e1}
+#ssRoster .t.you{background:#e2e8f0;color:#0f172a}
+#ssRoster .ok{color:#34d399}#ssRoster .dn{color:#fbbf24}#ssRoster .x{color:#94a3b8}
+@media (orientation:landscape){#ssRoster{left:50%;transform:translateX(-50%);max-width:48vw}}
+@media (orientation:portrait){#ssRoster{left:8px;right:8px}}`;
+      document.head.appendChild(css);
+      el = document.createElement('div'); el.id = 'ssRoster'; document.body.appendChild(el);
+    }
+    function show(w) {
+      if (!el) mount();
+      const list = w.mode === 1 ? [0, 1, 2, 3] : isCoop(w) ? [0, 2, 1] : [0, 1];
+      let html = '';
+      for (const f of list) {
+        const seat = w.seats[f], m = w.mechs[f], side = sideOf(w, f), human = seat.seated;
+        if (!human && !(w.flags & 1) && !(isCoop(w) && f === 1)) continue; // an empty seat with no AI fill is not in play
+        const out = !w.factions[side].coreAlive && !m.alive;
+        const state = out ? '<span class="x">OUT</span>' : !m.alive ? `<span class="dn">DOWN ${Math.ceil(Math.max(0, m.respawnMs) / 1000)}s</span>`
+          : `<span class="ok">${Math.max(0, Math.round(100 * m.armor / Math.max(1, m.maxArmor)))}%</span>`;
+        const name = human ? seat.name.toUpperCase() : D().Rn[FACTIONS[side]].name;
+        html += `<div class="c${f === S.faction ? ' me' : ''}${out ? ' out' : ''}"><i class="d" style="background:${factionColor(side)}"></i><span class="n">${esc(name)}</span>`
+          + `${f === S.faction ? '<b class="t you">YOU</b>' : human ? '' : '<b class="t">BOT</b>'}${state}</div>`;
+      }
+      if (html !== last) { last = html; el.innerHTML = html; }
+      el.style.display = 'flex';
+      place();
+    }
+    // just under the game's top bar (its height changes with the screen); on a tall phone, under the squad buttons too
+    let placedAt = 0;
+    function place() {
+      if (Date.now() - placedAt < 1000) return; placedAt = Date.now();
+      let bottom = 46;
+      for (let n = document.elementFromPoint(12, 12); n && n !== document.body; n = n.parentElement) {
+        const r = n.getBoundingClientRect();
+        if (r.width >= innerWidth * 0.9 && r.height < innerHeight * 0.3) { bottom = r.bottom; break; }
+      }
+      el.style.top = `${Math.round(bottom + (innerHeight > innerWidth ? 146 : 4))}px`;
+    }
+    function hide() { if (el) { el.style.display = 'none'; el.innerHTML = ''; } last = ''; }
+    return { show, hide };
+  })();
+
+  let lastKey = '';
+  // the lobby is re-sent only when something in it changed (re-sending the same state would undo a click in flight)
+  const roomKey = w => `${w.phase}:${w.mode}:${w.map}:${w.ai}:${w.flags}:${w.seats.map(s => `${s.seated}${s.ready}${s.name}${s.loadout}`).join('|')}:${w.phase === PH.COUNTDOWN ? Math.ceil(w.phaseMs / 1000) : ''}`;
+  function onArena(w) {
+    if (!w || S.idx === null || w.idx !== S.idx) return;
+    const t = net();
+    if (w.epoch !== S.epoch) { t.emitState('idle', 'This arena was opened again by someone else.'); stopMatch(); return; }
+    S.w = w;
+    if (w.tick !== S.lastTick) { S.lastTick = w.tick; S.lastTickAt = Date.now(); }
+    const key = roomKey(w);
+    if (key !== lastKey) { lastKey = key; deliver({ type: 'room_state', roomState: roomState(w) }); }
+    if ((w.phase === PH.PLAYING || w.phase === PH.FINALE || w.phase === PH.ENDED) && !S.sentStart) { S.sentStart = true; deliver({ type: 'start_match', roomState: roomState(w) }); }
+    if (S.sentStart && (w.phase === PH.PLAYING || w.phase === PH.FINALE)) { deliver({ type: 'snap', data: snapOf(w) }); effects(w); roster.show(w); } else roster.hide();
+    // the result goes out as the finale starts, so the page shows the arena's numbers (not its own) when the finale ends
+    if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && S.sentStart && !S.sentEnd) { S.sentEnd = true; if (w.phase === PH.ENDED) deliver({ type: 'snap', data: snapOf(w) }); S.endAt = Date.now(); }
+    if (S.sentEnd && !S.endDone && (w.phase === PH.ENDED || Date.now() - S.endAt > 2400)) { S.endDone = true; matchEnd(w); }
+    // keep the clock going: ask MagicBlock for the crank once, and tick ourselves if it ever stalls
+    if (w.phase === PH.COUNTDOWN || w.phase === PH.PLAYING || w.phase === PH.FINALE) {
+      if (S.scheduled !== w.epoch) { S.scheduled = w.epoch; send(S.session, w.idx, ix.schedule(w.idx, w.epoch, 36000), { extra: [{ pubkey: MAGIC, isSigner: false, isWritable: false }] }).catch(() => {}); }
+      if (Date.now() - S.lastTickAt > 400 && Date.now() - (S.selfTickAt || 0) > 200) { S.selfTickAt = Date.now(); send(S.session, w.idx, ix.tick(w.idx), { wait: false, noArena: true }).catch(() => {}); }
+    }
+    if (w.phase === PH.LOBBY) configureIfChanged(w);
+  }
+  // the arena streams over the rollup's websocket (about 20 updates a second); a read every half second covers gaps
+  function onData(data, idx) {
+    if (S.lastData && data.length === S.lastData.length && data.every((v, i) => v === S.lastData[i])) return;
+    S.lastData = data;
+    S.lastUpdateAt = Date.now();
+    onArena(parse(data, idx));
+  }
+  function watch(idx) {
+    stopWatch();
+    S.sub = conn.onAccountChange(arenas[idx], a => onData(a.data, idx), 'confirmed');
+    S.poll = setInterval(async () => {
+      if (S.polling || Date.now() - S.lastUpdateAt < 500) return;
+      S.polling = true;
+      try { const r = await conn.getAccountInfo(arenas[idx], 'confirmed'); if (r && S.idx === idx) onData(r.data, idx); } catch (e) { /* next round */ }
+      S.polling = false;
+    }, 250);
+  }
+  function stopWatch() { if (S.sub !== null) conn.removeAccountChangeListener(S.sub).catch(() => {}); clearInterval(S.poll); S.sub = null; S.poll = null; S.polling = false; }
+  function stopMatch() { roster.hide(); stopWatch(); clearInterval(S.lobbyTick); clearInterval(S.keepAlive); globalThis.SS_OWNER = false; Object.assign(S, { idx: null, faction: null, w: null, sentStart: false, sentEnd: false, endDone: false, scheduled: -1, lastInput: null, lastData: null }); lastKey = ''; }
+
+  // the room's creator changes mode, map, AI level or AI fill in the lobby: the game's own buttons, sent as Configure
+  function configureIfChanged(w) {
+    globalThis.SS_OWNER = !!(P.player && w.host === P.player.publicKey);
+    if (!globalThis.SS_OWNER || S.configuring) return;
+    const mp = globalThis.SS_MP?.current, cfg = matchCfg(), fill = globalThis.SS_FILL?.current;
+    if (!mp || !cfg.mapId) return;
+    const want = [MODES.indexOf(mp), MAPS.indexOf(cfg.mapId), Math.max(1, Math.min(10, cfg.aiTier || w.ai)), fill === false ? 0 : 1];
+    if (want[0] < 0 || want[1] < 0) return;
+    const now = [w.mode, w.map, w.ai, w.flags & 1];
+    const key = want.join(',');
+    if (want.every((v, i) => v === now[i])) { S.lastConfig = ''; return; }
+    if (key === S.lastConfig) return; // already sent, or refused
+    S.lastConfig = key;
+    S.configuring = true;
+    send(S.session, w.idx, ix.configure(w.idx, w.epoch, ...want))
+      .catch(e => { net().emitState('connected', e.code === 6 ? 'A pilot is seated in a base that mode does not have. They need to leave first.' : e.message); S.forceChain = true; lastKey = ''; onArena(S.w); S.forceChain = false; })
+      .finally(() => { S.configuring = false; });
+  }
+
+  // the game's input message, packed for the Input instruction (sim::Input)
+  const seq8 = v => (v | 0) & 255, s8 = v => Math.max(-100, Math.min(100, Math.round((v || 0) * 100))) & 255;
+  function packInput(d, w) {
+    const structs = w ? structList(w) : [];
+    const up = structs.findIndex(s => s.id === d.upgradeId);
+    const flags = (d.primaryFire ? 1 : 0) | (d.secondaryFire ? 2 : 0) | (d.boostHeld ? 4 : 0) | (d.camTps ? 8 : 0) | (d.isAutoMobile ? 16 : 0) | (d.stickActive ? 32 : 0);
+    return Uint8Array.of(s8(d.throttle), s8(d.turn), s8(d.strafe), flags, s8(d.stickX), s8(d.stickY), s8(d.camFwdX), s8(d.camFwdZ),
+      seq8(d.transformSeq), seq8(d.specialSeq), seq8(d.boostTapSeq), seq8(d.jinkLeftSeq), seq8(d.jinkRightSeq), seq8(d.cycleTargetSeq), seq8(d.deploySeq), seq8(d.upgradeSeq),
+      Math.max(0, UNITS.indexOf(d.deployKind)), up < 0 ? 255 : up, d.upgradeTier === 'plasma' ? 1 : d.upgradeTier === 'flak' ? 2 : 0, (S.nonce = (S.nonce + 1) & 255));
+  }
+  function pumpInput() {
+    if (S.inputBusy || !S.pendingInput || S.idx === null) return;
+    const bytes = S.pendingInput;
+    S.pendingInput = null;
+    S.inputBusy = true;
+    S.lastInput = bytes; S.lastInputAt = Date.now();
+    send(S.session, S.idx, ix.input(S.idx, S.epoch, S.faction, bytes), { wait: false }).catch(() => {}).finally(() => { setTimeout(() => { S.inputBusy = false; pumpInput(); }, 50); });
+  }
+  function onGameInput(d) {
+    if (S.idx === null) return;
+    const bytes = packInput(d, S.w);
+    const same = S.lastInput && bytes.every((v, i) => i === 19 || v === S.lastInput[i]);
+    if (same && Date.now() - S.lastInputAt < 2500) return;
+    S.pendingInput = bytes;
+    pumpInput();
+  }
+  async function onGuestUpdate(m) {
+    if (S.idx === null || !S.w || S.w.phase !== PH.LOBBY) return;
+    const lo = loadoutBytes(m.loadout), key = `${m.ready}:${lo}`;
+    if (key === S.lastLoadout) return;
+    S.lastLoadout = key;
+    send(S.session, S.idx, ix.ready(S.idx, S.epoch, S.faction, !!m.ready, lo)).catch(e => { S.lastLoadout = ''; net().emitState('connected', e.message); });
+  }
+
+  // ---------------------------------------------------------------- the lobby, behind the game's own calls
+  function adOf(w) {
+    const mp = MODES[w.mode] || 'versus', seated = w.seats.filter(s => s.seated).length, host = w.seats.find(s => s.smaran === w.host), max = seatsFor(w).length;
+    return { roomCode: w.code, roomName: `${host?.name || 'Pilot'}'s War Room`, hostPeerId: HOST, hostCallsign: (host?.name || 'HOST').toUpperCase(), mapId: MAPS[w.map],
+      mode: mp === 'ffa4' ? 'open_war' : 'assault', mpMode: mp, playerCount: seated, maxPlayers: max,
+      status: w.phase === PH.LOBBY ? 'waiting' : w.phase === PH.COUNTDOWN ? 'countdown' : 'playing', countdownSec: 60, fillWithAi: !!(w.flags & 1),
+      dropInOpen: w.phase === PH.PLAYING && seated < max, updatedAt: Date.now(), source: 'magicblock' };
+  }
+  async function pollLobby(t) {
+    try {
+      const list = await readAll();
+      t.roomsMap.forEach((v, k) => { if (v.source === 'magicblock') t.roomsMap.delete(k); });
+      for (const w of list) if (w.live && w.code && w.seats.some(s => s.seated)) t.roomsMap.set(w.code, adOf(w));
+      if (t._role === 'none') t.emitState('idle', `MagicBlock arenas · ${list.filter(w => w.live).length} of ${NARENAS} in use`);
+      t.emitRooms();
+    } catch (e) { if (t._role === 'none') t.emitState('idle', 'The MagicBlock rollup did not answer. Retrying…'); }
+  }
+  function becomeGuest(t, w, f) {
+    Object.assign(S, { idx: w.idx, epoch: w.epoch, faction: f, sentStart: false, sentEnd: false, endDone: false, lastLoadout: '', seq: 0, lastConfig: '', lastData: null,
+      prevUnits: new Map(), prevMechs: [], prevProps: [], prevBlocks: [] });
+    t._role = 'guest'; t._backend = 'magicblock'; t._roomCode = w.code; t._hostPeerId = HOST;
+    t.peers.set(HOST, { peerId: HOST, open: true });
+    globalThis.SS_OWNER = w.host === P.player.publicKey;
+    S.w = w;
+    deliver({ type: 'join_ack', assignedFaction: uiOfSeat(w, f), roomState: roomState(w), dropIn: w.phase === PH.PLAYING });
+    lastKey = roomKey(w);
+    watch(w.idx);
+    t.emitState('connected', `Arena ${w.code} on the MagicBlock rollup · you are ${uiOfSeat(w, f) === 'red' && isCoop(w) ? 'BLUE WINGMAN' : uiOfSeat(w, f).toUpperCase()}`);
+    // the creator's mode, map and AI changes go out as they are made
+    clearInterval(S.lobbyTick);
+    S.lobbyTick = setInterval(() => { if (S.idx !== null && S.w && S.w.phase === PH.LOBBY) configureIfChanged(S.w); }, 300);
+    // keep the seat alive while in the lobby (a minute without word frees it)
+    clearInterval(S.keepAlive);
+    S.keepAlive = setInterval(() => { if (S.idx !== null && S.w && S.w.phase === PH.LOBBY) { const z = new Uint8Array(20); z[17] = 255; z[19] = S.nonce = (S.nonce + 1) & 255; send(S.session, S.idx, ix.input(S.idx, S.epoch, S.faction, z), { wait: false }).catch(() => {}); } }, 20000);
+  }
+
+  function install(t) {
+    const orig = { leaveRoom: t.leaveRoom.bind(t), disconnectLobby: t.disconnectLobby.bind(t), sendToHost: t.sendToHost.bind(t) };
+    t.connectLobby = async function () {
+      orig.disconnectLobby();
+      clearInterval(S.lobbyTimer);
+      this._backend = 'magicblock';
+      this.roomsMap.clear(); this.emitRooms();
+      this.emitState('connecting', 'Reading arenas from the MagicBlock rollup…');
+      await pollLobby(this);
+      S.lobbyTimer = setInterval(() => { if (this._role === 'none') pollLobby(this); }, 3000);
+      return 'magicblock';
+    };
+    t.disconnectLobby = function () { clearInterval(S.lobbyTimer); S.lobbyTimer = null; orig.disconnectLobby(); };
+    t.publishRoomAd = function () {};
+    t.unpublishRoomAd = function () {};
+    t.createRoom = async function (code, ad) {
+      this.leaveRoom();
+      if (!await needSignIn()) { this.emitState('error', 'Sign in with Smaran to open an arena.', 'Not signed in'); throw new Error('not signed in'); }
+      code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      this.emitState('connecting', 'Opening an arena on the MagicBlock rollup…');
+      const cfg = matchCfg();
+      const mode = Math.max(0, MODES.indexOf(ad.mpMode)), map = Math.max(0, MAPS.indexOf(ad.mapId)), ai = Math.max(1, Math.min(10, cfg.aiTier || 1));
+      const list = await readAll(), mine = P.player.publicKey;
+      const order = [...list.filter(w => w.host === mine && w.live), ...list.filter(w => !w.live), ...list.filter(w => w.live && w.host !== mine)];
+      S.session = W.Keypair.generate();
+      let got = null;
+      for (const w of order) {
+        try { await send(P.keypair, w.idx, ix.open(w.idx, code, mode, map, ai, ad.fillWithAi === false ? 0 : 1, 0, loadoutBytes(cfg.loadout), S.session.publicKey.toBytes(), P.player.name)); got = await readOne(w.idx); break; }
+        catch (e) { if (e.code !== 17) { this.emitState('error', e.message, e.message); throw e; } }
+      }
+      if (!got || got.host !== mine) { const msg = `All ${NARENAS} arenas are in use right now. Try again in a minute.`; this.emitState('error', msg, msg); throw new Error(msg); }
+      becomeGuest(this, got, 0);
+      return code;
+    };
+    t.joinRoom = async function (code) {
+      this.leaveRoom();
+      if (!await needSignIn()) { this.emitState('error', 'Sign in with Smaran to join.', 'Not signed in'); throw new Error('not signed in'); }
+      code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      this.emitState('connecting', `Finding arena ${code} on the MagicBlock rollup…`);
+      const w = (await readAll()).find(x => x.live && x.code === code);
+      const fail = msg => { this.emitState('error', msg, msg); throw new Error(msg); };
+      if (!w) fail(`Arena ${code} is not open.`);
+      const mine = P.player.publicKey, seats = seatsFor(w);
+      const order = [...seats.filter(f => w.seats[f].smaran === mine), ...seats.filter(f => !w.seats[f].seated && w.factions[sideOf(w, f)].coreAlive)];
+      if (!order.length) fail(`Arena ${code} is full.`);
+      S.session = W.Keypair.generate();
+      const lo = loadoutBytes(matchCfg().loadout);
+      let seat = null;
+      for (const f of order) {
+        try { await send(P.keypair, w.idx, ix.join(w.idx, w.epoch, f, lo, S.session.publicKey.toBytes(), P.player.name)); seat = f; break; }
+        catch (e) { if (e.code !== 17) fail(e.message); }
+      }
+      if (seat === null) fail(`Arena ${code} is full.`);
+      becomeGuest(this, await readOne(w.idx), seat);
+    };
+    t.sendToHost = function (msg) {
+      if (this._backend !== 'magicblock' || S.idx === null) return orig.sendToHost(msg);
+      if (msg.type === 'input') onGameInput(msg.data);
+      else if (msg.type === 'guest_update') onGuestUpdate(msg);
+      return true;
+    };
+    t.leaveRoom = function () {
+      if (S.idx !== null && S.session && S.w) send(S.session, S.idx, ix.leave(S.idx, S.epoch, S.faction), { wait: false }).catch(() => {});
+      clearInterval(S.keepAlive);
+      stopMatch();
+      this.peers.delete(HOST);
+      orig.leaveRoom();
+      if (this._backend !== 'none' && this._backend !== 'direct') this._backend = 'magicblock';
+    };
+    addEventListener('pagehide', () => { if (S.idx !== null) t.leaveRoom(); });
+  }
+  (function wait() { const t = net(); if (t) install(t); else setTimeout(wait, 50); })();
+  globalThis.SiegeChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn,
+    get player() { return P.player; }, get state() { return S; } });
+})();

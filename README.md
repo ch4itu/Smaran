@@ -121,7 +121,16 @@ Everyone rolls and moves at once. Play the bots, or online with 2 to 4 people: a
 | **Read more** | [ludo-freeflow/README.md](ludo-freeflow/README.md) |
 | **Uses MagicBlock** | Tables and the leaderboard on the public rollup; every die from VRF |
 
-### 5. Smaran Streaks: daily habits (not a game)
+### 5. Sector Siege: mech battles that run on the rollup
+3D transforming mechs, outposts, squads and cores, for 2 to 4 pilots or co-op. In a Blockchain room the whole match runs on MagicBlock's rollup: no host, no server.
+
+| | |
+| --- | --- |
+| **Play** | [sector-siege](https://ch4itu.github.io/Smaran/sector-siege/) |
+| **Read more** | [sector-siege/README.md](sector-siege/README.md) |
+| **Uses MagicBlock** | Every match simulated by the arena program on the public rollup, ticked by a MagicBlock crank 20 times a second |
+
+### 6. Smaran Streaks: daily habits (not a game)
 Keep up to three habits, one check-in a day. It shows the same login works for everyday apps too.
 
 | | |
@@ -233,6 +242,7 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 | [EternalBliss](eternalbliss/README.md) | The adventure game and its shared worlds |
 | [SmaranWorld](smaranworld/README.md) | The world of 144 villages and how its land is made |
 | [Ludo Freeflow](ludo-freeflow/README.md) | Ludo with no turns, and how an online match works |
+| [Sector Siege](sector-siege/README.md) | The mech game, what runs on chain, and the limits we measured |
 | [Smaran Streaks](programs/streaks/README.md) | The daily habit app and its rules |
 | [Relics](programs/play/README.md) | Relics and achievements |
 | [Save fund](programs/save-fund/README.md) | The one address that keeps saves going, and its refill script |

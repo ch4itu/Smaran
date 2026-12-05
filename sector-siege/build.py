@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Builds sector-siege/index.html: the Sector Siege game with online play through Smaran and MagicBlock.
+
+Input: source/sector-siege-hybrid.html, the game as delivered (one self-contained file). The build:
+  - exposes the game's network object, data tables and match settings (globalThis.SS_NET, SS_DATA, SS_CFG) for onchain.js
+  - makes the MagicBlock rollup the online backend (in place of the public MQTT brokers, torrent trackers and Worker)
+  - lets the Smaran username become the pilot's callsign
+  - lets a blue pilot be a guest (there is no host: the match runs in the arena program on the rollup)
+  - embeds the game's three music tracks (music/*.mp3) with a Music button in the game menu; the sounds are the game's own
+  - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
+  - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
+Every patch must match exactly once (or the stated number of times), so a new version of the game stops the build instead of half-patching it.
+The result is one file that runs from disk (file://) or any static host, with no server.
+
+usage: python3 sector-siege/build.py [--check] [--out FILE]
+"""
+import pathlib, sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+SRC = HERE / 'source' / 'sector-siege-hybrid.html'
+OUT = HERE / 'index.html'
+
+PATCHES = [
+    ('<title>Sector Siege — 4P Multiplayer (Hybrid Zero-Deploy Edition)</title>',
+     '<title>Sector Siege — 4P Multiplayer (Smaran + MagicBlock Edition)</title>'),
+    ('var fl="hybrid",', 'var fl="magicblock",'),
+    ('},tn=new Q_;', '},tn=new Q_;globalThis.SS_NET=tn;globalThis.SS_DATA={Hn,Rn,$r,v0,br,H4,qu,Fr,Bh,wa,Pi,D1,Qc,P1,k1,z1,N1,Ua,Oh};'),
+    ('[at,Ft]=(0,ut.useState)(()=>`PILOT-${Math.floor(10+Math.random()*89)}`)',
+     '[at,Ft]=(0,ut.useState)(()=>globalThis.SS_CALLSIGN||`PILOT-${Math.floor(10+Math.random()*89)}`)'),
+    ('let Xa=(0,ut.useRef)(at);Xa.current=at;', 'let Xa=(0,ut.useRef)(at);Xa.current=at;globalThis.SS_SET_CALLSIGN=Ft;'),
+    ('rt=e==="mqtt"?"MQTT-WSS LIVE":', 'rt=e==="magicblock"?"MAGICBLOCK ROLLUP":e==="mqtt"?"MQTT-WSS LIVE":'),
+    ('"HYBRID MQTT + BITTORRENT TRACKERS \\xB7 4 BASES \\xB7 ZERO SERVER NEEDED"',
+     '"BLOCKCHAIN ROOMS RUN ON THE MAGICBLOCK ROLLUP \\xB7 DIRECT ROOMS GO BROWSER TO BROWSER \\xB7 4 BASES"'),
+    # Rookie (level 1) is the default AI level
+    ('aiTier:5,timeOfDay:"default"', 'aiTier:1,timeOfDay:"default"'),
+    ('[I,S]=(0,ut.useState)(()=>({...Dne,aiTier:g>=3?10:5}))', '[I,S]=(0,ut.useState)(()=>({...Dne,aiTier:g>=3?10:1}))'),
+    # the two kinds of online room, named for what they are
+    ('children:["LIVE PUBLIC LOBBY (",l.length,")"]', 'children:["BLOCKCHAIN ROOMS (",l.length,")"]'),
+    ('children:"Browse Rooms \\xB7 Auto 1:00 Countdown \\xB7 Join/Leave Anytime"', 'children:"Sign in \\xB7 Runs on MagicBlock (Solana) \\xB7 No host"'),
+    ('children:"DIRECT P2P (OFFLINE / LAN)"', 'children:"DIRECT ROOMS"'),
+    ('children:"100% Zero-Internet Copy-Paste WebRTC"', 'children:"No sign-in \\xB7 Copy-paste invite \\xB7 LAN or offline"'),
+    # the match settings the lobby holds, so an opened arena carries the chosen map, AI level and loadout
+    ('let Vn=(0,ut.useRef)(I);', 'let Vn=(0,ut.useRef)(I);globalThis.SS_CFG=Vn;'),
+    # the hover turbine's constant low sawtooth drone ("errrr") is silenced
+    ('playHoverTurbinePulse(e=.5){let n=this.begin("turbine");', 'playHoverTurbinePulse(e=.5){return;let n=this.begin("turbine");'),
+    # the arena creator can change mode, map, AI fill and AI level in the lobby (sent to the rollup as Configure)
+    ('let zt=(0,ut.useRef)(Ze);', 'let zt=(0,ut.useRef)(Ze);globalThis.SS_MP=zt;'),
+    ('let jn=(0,ut.useRef)(ht);', 'let jn=(0,ut.useRef)(ht);globalThis.SS_FILL=jn;'),
+    ('disabled:!me,onClick:()=>{Te.playCrispClick(),te(ue)}', 'disabled:!(me||globalThis.SS_OWNER),onClick:()=>{Te.playCrispClick(),te(ue)}'),
+    ('disabled:!me,onClick:()=>{Te.playCrispClick(),Y(Dt=>({...Dt,mapId:ue}', 'disabled:!(me||globalThis.SS_OWNER),onClick:()=>{Te.playCrispClick(),Y(Dt=>({...Dt,mapId:ue}'),
+    ('me&&(0,Ce.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-1.5 text-[10px]"',
+     '(me||globalThis.SS_OWNER)&&(0,Ce.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-1.5 text-[10px]"'),
+    # co-op with no host: the enemy Archon mech comes in the snapshot too, and blue sees its wingman's name
+    ('t.isMpCoop?Wt(t.wingmanAnim,c.mechs.red):Wt(t.rivalAnim,c.mechs.red)', 't.isMpCoop?(Wt(t.wingmanAnim,c.mechs.red),c.mechs.rival&&Wt(t.rivalAnim,c.mechs.rival)):Wt(t.rivalAnim,c.mechs.red)'),
+    ('showOverheadHp:k,callsign:k?v?.slotsRef.current.find(q=>q.faction==="red")?.callsign||"WINGMAN"',
+     'showOverheadHp:k||P&&Y==="blue",callsign:k||P&&Y==="blue"?v?.slotsRef.current.find(q=>q.faction==="red")?.callsign||"WINGMAN"'),
+    # with no host every pilot is a guest, blue included: the guest code assumed blue was always the host
+    ('let re=Z?ue:Y==="amber"?Ft:Y==="violet"?rt:at', 'let re=Z?ue:Y==="blue"?$:Y==="amber"?Ft:Y==="violet"?rt:at'),
+    ('faction:"blue",animRef:ke,isNight:y.isNight&&Y==="blue",showWorldLabels:At,showOverheadHp:P,callsign:P?',
+     'faction:"blue",animRef:ke,isNight:y.isNight&&Y==="blue",showWorldLabels:At,showOverheadHp:P&&Y!=="blue",callsign:P&&Y!=="blue"?'),
+    # the music player waits for the chosen track to decode, and can be told to switch tracks while it plays
+    ('if(y(!1),b.current=!1,R(),c.current=null,!!t){try{let I=_();if(I){let S=Ite(I);c.current={buffer:S,loopStartSec:0,loopEndSec:S.duration},m.current&&z()}}catch{}return()=>{R(),c.current=null}}},[t])',
+     'if(y(!1),b.current=!1,R(),c.current=null,!!t){try{let I=_();if(I){let ssGo=()=>{let ssLive=!0;Promise.resolve(Ite(I)).then(ssB=>{if(!ssLive||!ssB)return;R(),c.current=ssB,m.current&&z()}).catch(()=>{});return()=>{ssLive=!1}},ssStop=ssGo();'
+     'globalThis.SS_MUSIC_RELOAD=()=>{ssStop(),ssStop=ssGo()};return()=>{ssStop(),R(),c.current=null}}}catch{}return()=>{R(),c.current=null}}},[t])'),
+    # a Music button in the game menu cycles the tracks
+    ('children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]})',
+     'children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]}),(0,O.jsxs)("button",{type:"button",onClick:J=>{Te.playCrispClick();let ssL=globalThis.SS_TRACKS?.next();ssL&&(J.currentTarget.lastChild.textContent=ssL)},className:"col-span-2 min-h-[46px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-100 px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5",children:["Music: ",globalThis.SS_TRACKS?.label()||"GRID RUNNER"]})'),
+    # a first-person cockpit view joins the camera views (Y key or the CAM button): chase, high, top-down, cockpit
+    ('tactical:{label:"TOP-DOWN",short:"TOP",tps:!1,dist:16.5,height:36,lookAhead:0,lookHeight:1.5,fov:50}},Xc=["tps_chase","tps_high","tactical"]',
+     'tactical:{label:"TOP-DOWN",short:"TOP",tps:!1,dist:16.5,height:36,lookAhead:0,lookHeight:1.5,fov:50},cockpit:{label:"COCKPIT",short:"FPS",tps:!0,fps:!0,dist:15.5,height:7.4,lookAhead:13.5,lookHeight:2.8,fov:72}},Xc=["tps_chase","tps_high","tactical","cockpit"]'),
+    ('if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);',
+     # eye at the cockpit, just ahead of the torso, looking where the mech walks; when the mech is down it falls back to the chase view
+     'if(dl.fps&&p.pAlive){let Ie=La(p.pBodyYaw-p.camYaw);p.camYaw=La(p.camYaw+Ie*Math.min(1,N*14));let E=-Math.sin(p.camYaw),vt=-Math.cos(p.camYaw),tt=p.py+(p.pMode==="hover"?2.4:4.4);'
+     'globalThis.SS_FPS_T=performance.now();uE.set(p.px+E*2.4+Rs*.35,tt+_s*.35,p.pz+vt*2.4+Vl*.35),w.position.lerp(uE,Math.min(1,N*25)),Vd.set(p.px+E*60,tt-1.4,p.pz+vt*60),w.up.set(0,1,0),w.lookAt(Vd)}'
+     'else if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);'),
+    # light concrete walls and buildings and a warm sandy ground, instead of dark blue-grey slate everywhere
+    ('a=As(9012);n.fillStyle="#475160"', 'a=As(9012);n.fillStyle="#857867"'),
+    ("#5e6878", "#a09d96"), ("#505968", "#918e87"), ("#6c7788", "#afaca5"), ("#38404d", "#6b6862"), ("#2d3440", "#4f4c47"),
+    ("#5c6675", "#a39d94"), ("#4f5866", "#948e85"), ("#697485", "#b2aca3"), ("#333b48", "#6a645c"),
+    # warmer, lighter walls and buildings (they read as near-black slate before); the wall beacons are tone-mapped so
+    # they glow like lamps instead of flat neon squares
+    ('meshLambertMaterial",{map:r,color:"#9aa7b8",transparent:!1', 'meshLambertMaterial",{map:r,color:"#fbf4ea",transparent:!1'),
+    ('{geometry:h.steel,children:(0,za.jsx)("meshLambertMaterial",{color:"#475569"', '{geometry:h.steel,children:(0,za.jsx)("meshLambertMaterial",{color:"#8c7f70"'),
+    ('{map:i,color:"#a4b0c2",transparent:!1', '{map:i,color:"#fbf4ea",transparent:!1'),
+    ('{map:l||o,color:"#9eb0c4"', '{map:l||o,color:"#e8ddd0"'),
+    ('("meshBasicMaterial",{color:m,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:m,toneMapped:!0,transparent:!1,depthWrite:!0})'),
+    ('("meshBasicMaterial",{color:g,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:g,toneMapped:!0,transparent:!1,depthWrite:!0})'),
+    # the base watchtower's ring and the gate beams glow like lamps (tone-mapped) instead of flat neon shapes
+    ('{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!1})',
+     '{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!0})'),
+    ('{args:[19.5,.22,.35]}),(0,T.jsx)("meshBasicMaterial",{color:v,toneMapped:!1})',
+     '{args:[19.5,.22,.35]}),(0,T.jsx)("meshBasicMaterial",{color:v,toneMapped:!0})', 2),
+    # the courtyard floodlight heads were flat unlit white boards: now a shaded lamp housing with a soft glow
+    ('("boxGeometry",{args:[2.8,.85,.8]}),(0,T.jsx)("meshBasicMaterial",{color:"#fffbeb",toneMapped:!1})',
+     '("boxGeometry",{args:[2.8,.85,.8]}),(0,T.jsx)("meshLambertMaterial",{color:"#4b5563",emissive:"#ffe3a0",emissiveIntensity:.3})'),
+    # the courtyard floodlight masts are 6 m instead of 10 m: at 10 m their heads sat right at the chase camera's height
+    # on a tall phone and filled the screen at the spawn
+    ('children:[(0,T.jsxs)("mesh",{position:[0,5,0],castShadow:!0,children:[(0,T.jsx)("cylinderGeometry",{args:[.22,.38,10,8]}),(0,T.jsx)("meshLambertMaterial",{color:"#475569"})]}),(0,T.jsxs)("mesh",{position:[0,10.1,0],children:[(0,T.jsx)("boxGeometry",{args:[2.8,.85,.8]})',
+     'children:[(0,T.jsxs)("mesh",{position:[0,3,0],castShadow:!0,children:[(0,T.jsx)("cylinderGeometry",{args:[.22,.38,6,8]}),(0,T.jsx)("meshLambertMaterial",{color:"#475569"})]}),(0,T.jsxs)("mesh",{position:[0,6.1,0],children:[(0,T.jsx)("boxGeometry",{args:[2.8,.85,.8]})'),
+    # what the buttons do: touch buttons carry their action name (options.js captions them TRANSFORM, SPECIAL,
+    # MISSILES, FIRE), the squad strip gets a heading, and a squad's cost reads in points
+    ('function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{type:"button",',
+     'function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{"data-ss":e,type:"button",'),
+    ('E(o.currentTarget,!1))};return(0,Zt.jsx)("button",{type:"button",className:`touch-none select-none pointer-events-auto transition-transform ${n}`',
+     'E(o.currentTarget,!1))};return(0,Zt.jsx)("button",{"data-ss":e,type:"button",className:`touch-none select-none pointer-events-auto transition-transform ${n}`'),
+    ('className:"absolute top-2 flex flex-col gap-1.5 pointer-events-auto",style:{left:"max(8px, env(safe-area-inset-left, 0px))"}',
+     '"data-ss":"squads",className:"absolute top-2 flex flex-col gap-1.5 pointer-events-auto",style:{left:"max(8px, env(safe-area-inset-left, 0px))"}'),
+    ('mt-0.5 ${wt?"text-cyan-300/90":"text-slate-600"}`,children:Pt})',
+     'mt-0.5 ${wt?"text-cyan-300/90":"text-slate-600"}`,children:"FROM "+Pt})'),
+    ('"bg-cyan-400/25 text-cyan-100":"bg-slate-800/80 text-slate-500"}`,children:Le.cost})', '"bg-cyan-400/25 text-cyan-100":"bg-slate-800/80 text-slate-500"}`,children:Le.cost+" PTS"})'),
+    # like Future Cop: when a wall stands between the chase camera and the mech, the camera rises over it (up to ~31 m
+    # higher) instead of pulling in close; it only pulls in when even the highest view is blocked (under an overpass)
+    (',bn=J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt,p.camSafeDistFrac);',
+     ',ssT=0;if(J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId)<.98)for(let ssK=1;ssK<=7;ssK++)if(J9(p.px,Ln,p.pz,Pn,nn+ssK*4.5,Kt,i.mapId)>=.98){ssT=ssK*4.5;break}'
+     'p.ssLift=hn(p.ssLift||0,ssT,ssT>(p.ssLift||0)?8:2.5,N);'
+     'let bn=J9(p.px,Ln,p.pz,Pn,nn+p.ssLift,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt+p.ssLift,p.camSafeDistFrac);'),
+    (',ue=t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke,Me.z+Ft*je,t.matchConfig.mapId);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke,n.camSafeFrac);',
+     ',ssT=0,ssC=ssH=>t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke+ssH,Me.z+Ft*je,t.matchConfig.mapId);if(ssC(0)<.98)for(let ssK=1;ssK<=7;ssK++)if(ssC(ssK*4.5)>=.98){ssT=ssK*4.5;break}'
+     'n.ssLift=hn(n.ssLift||0,ssT,ssT>(n.ssLift||0)?8:2.5,e);'
+     'let ue=ssC(n.ssLift);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke+n.ssLift,n.camSafeFrac);'),
+    # in the cockpit view the pilot's own mech is not drawn: its swinging arms and legs would cut across the view
+    ('if(St){if(St.position.set(Qe.x,Qe.y,Qe.z),',
+     'if(St){St.visible=!(performance.now()-(globalThis.SS_FPS_T||-1e9)<250&&Math.hypot(me.position.x-Qe.x,me.position.z-Qe.z)<4);if(St.position.set(Qe.x,Qe.y,Qe.z),'),
+    # the same cockpit view for a pilot in an online match (the page draws its mech from the snapshots)
+    ('if(D.tps){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*6.8));',
+     'if(D.fps&&Me.alive){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*14));globalThis.SS_FPS_T=performance.now();'
+     'let at=-Math.sin(n.camYaw),Ft=-Math.cos(n.camYaw),rt=Me.y+(Me.transformT>.5?2.4:4.4);sE.set(Me.x+at*2.4+se*.35,rt+Ae*.35,Me.z+Ft*2.4+Re*.35),t.camera.position.lerp(sE,Math.min(1,e*25)),'
+     'Fg.set(Me.x+at*60,rt-1.4,Me.z+Ft*60),t.camera.up.set(0,1,0),t.camera.lookAt(Fg)}'
+     'else if(D.tps){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*6.8));'),
+]
+
+
+def music():
+    """the game's background loop (function Ite): the track picked with the Music button (options.js)"""
+    return 'function Ite(t){return globalThis.SS_TRACKS?globalThis.SS_TRACKS.load(t):Promise.resolve(null)}'
+
+
+TRACKS = ('grid_runner', 'acid_bass', 'nitro_circuit')
+
+
+def track_data():
+    """the game's three music tracks (sector-siege/music/*.mp3), embedded as base64 so the page needs no server"""
+    import base64
+    parts = []
+    for name in TRACKS:
+        b = (HERE / 'music' / f'{name}.mp3').read_bytes()
+        parts.append(f'{name}:"{base64.b64encode(b).decode()}"')
+    return 'globalThis.SS_TRACK_DATA={' + ','.join(parts) + '};'
+
+
+def build():
+    html = SRC.read_text(encoding='utf-8')
+    start = html.find('function Ite(t){')
+    end = html.find('return l}', start) + len('return l}')
+    if html.count('function Ite(t){') != 1 or end < start:
+        sys.exit('build: expected one function Ite (the music loop)')
+    html = html[:start] + music() + html[end:]
+    for old, new, *count in PATCHES:
+        n, want = html.count(old), (count[0] if count else 1)
+        if n != want:
+            sys.exit(f'build: expected {want} of {old[:70]!r}, found {n}')
+        html = html.replace(old, new)
+    smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
+    net = (HERE / 'onchain.js').read_text(encoding='utf-8')
+    opts = (HERE / 'options.js').read_text(encoding='utf-8')
+    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('options.js', opts)):
+        if '</script' in js.lower():
+            sys.exit(f'build: {name} contains </script')
+    head = '</head>'
+    if html.count(head) != 1:
+        sys.exit('build: expected one </head>')
+    # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
+    html = html.replace(head, f'<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
+    tail = '</body>'
+    if html.count(tail) != 1:
+        sys.exit('build: expected one </body>')
+    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
+    return html
+
+
+if __name__ == '__main__':
+    out = build()
+    if '--check' in sys.argv:
+        if OUT.read_text(encoding='utf-8') != out:
+            sys.exit('sector-siege/index.html is out of date: run python3 sector-siege/build.py')
+        print('ok sector-siege/index.html')
+    else:
+        dest = pathlib.Path(sys.argv[sys.argv.index('--out') + 1]).resolve() if '--out' in sys.argv else OUT
+        dest.write_text(out, encoding='utf-8')
+        print(f'wrote {dest} ({len(out.encode()):,} bytes)')
