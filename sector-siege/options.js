@@ -426,6 +426,30 @@
 
   if (typeof document === 'undefined') return;
 
+  // ---- the public page: links to the other games under the start menu's play buttons (one account works in all)
+  if (globalThis.SS_PLAIN) {
+    const GAMES = [['Magic Over', '../magic-over/index.html', 'cricket duel'], ['Ludo Freeflow', '../ludo-freeflow/index.html', 'no-turns Ludo'],
+      ['EternalBliss', '../eternalbliss/index.html', 'arena RPG'], ['SmaranWorld', '../smaranworld/index.html', 'open world']];
+    const more = document.createElement('style');
+    more.textContent = `.ss-more{margin-top:10px;padding:10px 12px;border:1px solid #4a443a;border-radius:12px;background:rgba(22,21,19,.92);color:#d9cfbf;font:13px/1.4 system-ui,sans-serif;text-align:left}
+.ss-more b{display:block;font-size:11px;letter-spacing:.12em;color:#e9a23b;margin-bottom:6px}
+.ss-more .g{display:flex;flex-wrap:wrap;gap:6px}.ss-more a{color:#f3ead9;text-decoration:none;border:1px solid #4a443a;border-radius:9px;padding:7px 10px;background:#2a2722;min-height:20px}
+.ss-more a small{display:block;color:#a99d8a;font-size:11px}.ss-more a:hover{border-color:#e9a23b}
+.ss-more p{margin:8px 0 0;color:#b9ad9b;font-size:12px}.ss-more p a{display:inline;padding:0;border:0;background:none;color:#f0b45a;text-decoration:underline}`;
+    document.head.appendChild(more);
+    const place = () => {
+      const play = [...document.querySelectorAll('[data-playground-modal] button')].find(b => /^PLAY ONLINE/.test(b.textContent.trim()));
+      if (!play || play.parentElement.querySelector(':scope > .ss-more')) return;
+      const box = document.createElement('div');
+      box.className = 'ss-more';
+      box.innerHTML = `<b>MORE FREE GAMES</b><div class="g">${GAMES.map(([n, u, d]) => `<a href="${u}" target="_blank" rel="noopener">${n}<small>${d}</small></a>`).join('')}</div>`
+        + `<p>One account for all of them. <a href="../index.html" target="_blank" rel="noopener">See everything at Smaran</a></p>`;
+      play.parentElement.appendChild(box);
+    };
+    let q = false;
+    new MutationObserver(() => { if (!q) { q = true; setTimeout(() => { q = false; place(); }, 200); } }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   // ---- menus in field-ops colours: warm charcoal panels, sand text, amber for the main action, muted green for
   // online, brick red for joining; no glow and no purple gradient. Only inside the game's menus (they carry
   // data-playground-modal); the in-match HUD keeps its own colours.
@@ -437,7 +461,7 @@ ${M} [class*="bg-slate-950"]{background-color:#161513!important}
 ${M} [class*="bg-slate-8"]{background-color:#2a2722!important}
 ${M} [class*="hover:bg-slate-"]:hover{background-color:#36322b!important}
 ${M} [class*="border-cyan"],${M} [class*="border-amber"],${M} [class*="border-slate"],${M} [class*="border-sky"]{border-color:#4a443a!important}
-${M} .border-cyan-400,${M} [class~="border-cyan-400"]{border-color:#e9a23b!important}
+${M} .border-cyan-400,${M} [class~="border-cyan-400"],${M} .border-amber-400,${M} [class~="border-amber-400"]{border-color:#e9a23b!important}
 ${M} [class*="bg-cyan-500/"],${M} [class*="bg-amber-500/"]{background-color:#3a342b!important}
 ${M} [class*="text-cyan"],${M} [class*="text-sky"]{color:#f0b45a!important}
 ${M} [class*="text-amber"]{color:#d4b98a!important}

@@ -412,3 +412,31 @@ fn every_corner_has_clear_roads() {
         }
     }
 }
+
+#[test]
+fn without_ai_fill_empty_bases_sit_out() {
+    let mut w = fresh();
+    let mut set = settings(MODE_FFA4, 0, 0);
+    set[9] = 0; // no AI fill
+    do_open(&mut w, &A, 100, &set, &SA, b"a").unwrap();
+    // alone, ready: nobody to fight, so no countdown
+    assert_eq!(do_ready(&mut w, &SA, 101, 1, 0, true, &[0, 0, 2]), Ok(false));
+    assert_eq!(w.phase, PH_LOBBY);
+    do_join(&mut w, &B, 110, 1, 3, &[0; 3], &SB, b"b").unwrap();
+    assert_eq!(do_ready(&mut w, &SB, 111, 1, 3, true, &[0, 0, 2]), Ok(true));
+    let mut slot = 111u64;
+    while w.phase != PH_PLAYING {
+        slot += 5;
+        w.advance(slot, 10);
+    }
+    // the two empty bases are out: no mech, no core, their outposts neutral; the two pilots fight on
+    assert_eq!([w.mechs[0].alive, w.mechs[1].alive, w.mechs[2].alive, w.mechs[3].alive], [1, 0, 0, 1]);
+    assert_eq!(w.factions.iter().map(|f| f.core_alive).collect::<Vec<_>>(), vec![1, 0, 0, 1]);
+    let m = crate::maps::MAPS[0].structs;
+    assert!(m.iter().enumerate().all(|(i, d)| !(d.faction == 1 || d.faction == 2) || w.structs[i].faction == NEUTRAL));
+    run(&mut w, &mut slot, 200);
+    assert_eq!(w.phase, PH_PLAYING);
+    assert_eq!((w.mechs[1].alive, w.mechs[2].alive), (0, 0));
+    // and nobody can take an empty base's seat mid-match
+    assert_eq!(do_join(&mut w, &[3; 32], slot, 1, 1, &[0; 3], &[13; 32], b"c"), Err(ERR_SEAT));
+}

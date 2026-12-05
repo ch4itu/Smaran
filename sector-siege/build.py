@@ -99,6 +99,15 @@ PATCHES = [
      'function s_(t,e,n){let a=e.clock.getDelta();if(typeof t=="number"&&e.frameloop!=="never"){let ssP=e.internal.ssT;e.internal.ssT=t;ssP!==void 0&&t>ssP&&(a=Math.min((t-ssP)/1e3,.1))}'),
     # the roads of all four corners (the third and fourth are used in four-pilot rooms; options.js adds them)
     ('c=[...n.blueLanes,...n.redLanes];for(let f=0;f<c.length;f++)', 'c=[...n.blueLanes,...n.redLanes,...(n.ssCornerLanes||[])];for(let f=0;f<c.length;f++)'),
+    # empty seats: a clear two-way choice for the room (everyone sees it, the creator sets it): bots fill the empty
+    # bases, or only real players (the arena then needs pilots on two sides to start)
+    ('(me||globalThis.SS_OWNER)&&(0,Ce.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-1.5 text-[10px]",children:[(0,Ce.jsxs)("button",{type:"button",onClick:()=>{Te.playCrispClick(),Z()},className:`px-2 py-1 rounded border font-bold ${C?"bg-emerald-950/70 border-emerald-400/60 text-emerald-200":"bg-slate-800 border-slate-600 text-slate-300"}`,children:["Fill Empty Bases w/ AI: ",C?"ON":"OFF"]}),',
+     '(0,Ce.jsxs)("div",{"data-ss":"bots",className:"flex flex-col gap-1",children:[(0,Ce.jsx)("div",{className:"text-[10px] font-black tracking-widest text-slate-300",children:"EMPTY SEATS"}),(0,Ce.jsx)("div",{className:"grid grid-cols-2 gap-1.5",children:[[!0,"BOTS PLAY THEM","Start any time, even alone"],[!1,"PLAYERS ONLY","Starts with 2 or more players"]].map(([ue,Dt,On])=>(0,Ce.jsxs)("button",{type:"button",disabled:!(me||globalThis.SS_OWNER),onClick:()=>{Te.playCrispClick(),C!==ue&&Z()},className:`p-2 rounded-lg border-2 text-center transition-all ${C===ue?"bg-amber-500/25 border-amber-400 text-white":"bg-slate-950/70 border-slate-700 text-slate-400"}`,children:[(0,Ce.jsx)("div",{className:"text-xs font-black tracking-wide",children:Dt}),(0,Ce.jsx)("div",{className:"text-[10px] text-slate-300",children:On})]},String(ue)))})]}),(me||globalThis.SS_OWNER)&&(0,Ce.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-1.5 text-[10px]",children:['),
+    # the Open Sector War card and other amber choices show as picked (options.js recolours amber borders)
+    # turning no longer tips the mech into the ground: a gentler lean (60%), and the body rises by the amount the
+    # lean drops its low side, so it banks over the ground instead of cutting into it
+    ('l.current.position.set(fe>0?Math.sin(je*90)*fe:0,Dt+On,fe>0?Math.cos(je*90)*fe:0),l.current.rotation.set(0,Qe.bodyYaw,Qe.bankRoll*(.25+at*.95))',
+     'l.current.position.set(fe>0?Math.sin(je*90)*fe:0,Dt+On+1.6*Math.abs(Math.sin(Qe.bankRoll*(.25+at*.95)*.6)),fe>0?Math.cos(je*90)*fe:0),l.current.rotation.set(0,Qe.bodyYaw,Qe.bankRoll*(.25+at*.95)*.6)'),
     # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
     ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
     ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
@@ -182,7 +191,22 @@ def track_data():
     return 'globalThis.SS_TRACK_DATA={' + ','.join(parts) + '};'
 
 
-def build():
+# the public page (the default): online play only in the MagicBlock rooms, worded like any web game (no blockchain,
+# Smaran, Solana or rollup wording; onchain.js reads SS_PLAIN for its own text), Direct Rooms taken out, and links
+# to the other games. `--full` builds the private copy with Direct Rooms and the original wording.
+PLAIN_PATCHES = [
+    ('<title>Sector Siege — 4P Multiplayer (Smaran + MagicBlock Edition)</title>', '<title>Sector Siege</title>'),
+    ('rt=e==="magicblock"?"MAGICBLOCK ROLLUP":', 'rt=e==="magicblock"?"ONLINE":'),
+    ('children:["BLOCKCHAIN ROOMS (",l.length,")"]', 'children:["ONLINE ROOMS (",l.length,")"]'),
+    ('children:"Sign in \\xB7 Runs on MagicBlock (Solana) \\xB7 No host"', 'children:"Up to 4 players \\xB7 Sign in to play"'),
+    ('"PICK A ROOM TYPE, THEN CREATE A ROOM OR JOIN ONE"', '"CREATE A ROOM OR JOIN ONE"'),
+    # Direct Rooms (copy-paste WebRTC) are not offered: the tab is gone and the room list fills the width
+    ('(0,Ce.jsxs)("button",{type:"button",onClick:()=>{Te.playCrispClick(),he("direct")},', '!1&&(0,Ce.jsxs)("button",{type:"button",onClick:()=>{Te.playCrispClick(),he("direct")},'),
+    ('className:"grid grid-cols-2 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-700"', 'className:"grid grid-cols-1 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-700"'),
+]
+
+
+def build(plain=True):
     html = SRC.read_text(encoding='utf-8')
     start = html.find('function Ite(t){')
     end = html.find('return l}', start) + len('return l}')
@@ -193,6 +217,10 @@ def build():
         n, want = html.count(old), (count[0] if count else 1)
         if n != want:
             sys.exit(f'build: expected {want} of {old[:70]!r}, found {n}')
+        html = html.replace(old, new)
+    for old, new in (PLAIN_PATCHES if plain else []):
+        if html.count(old) != 1:
+            sys.exit(f'build (plain): expected 1 of {old[:70]!r}, found {html.count(old)}')
         html = html.replace(old, new)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
@@ -206,6 +234,8 @@ def build():
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
     cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
     html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
+    if plain:
+        html = html.replace('<script data-source="cover">', '<script>globalThis.SS_PLAIN=1;</script>\n<script data-source="cover">', 1)
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')
@@ -214,7 +244,7 @@ def build():
 
 
 if __name__ == '__main__':
-    out = build()
+    out = build(plain='--full' not in sys.argv)
     if '--check' in sys.argv:
         if OUT.read_text(encoding='utf-8') != out:
             sys.exit('sector-siege/index.html is out of date: run python3 sector-siege/build.py')

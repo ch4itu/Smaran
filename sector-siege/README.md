@@ -4,9 +4,12 @@ A 3D mech battle game. Your mech walks or transforms into a hovercraft. You capt
 
 - **Single player** (no sign-in): you against the AI, in your browser, as the game always was.
 - **Blockchain rooms** (sign in with Smaran): 2 to 4 pilots. **The whole match runs on MagicBlock's rollup.** Nobody hosts it, and every page is just a window on the arena.
-- **Direct rooms** (no sign-in): the game's own browser-to-browser mode with copy-paste invites. It works on a LAN or offline.
 
 Nobody needs SOL, a wallet or a seed phrase.
+
+The public page (`index.html`) is the plain version for people new to all this: online play is only the MagicBlock rooms, called Online Rooms, with a plain username and password sign-in and no blockchain, Smaran, Solana or rollup wording. Under the play buttons it links to the other games (one account works in all of them) and to Smaran. `python3 build.py --full --out FILE` builds the full copy instead: the original wording, plus **Direct rooms** (no sign-in), the game's own browser-to-browser mode with copy-paste invites that works on a LAN or offline.
+
+In a room, **Empty seats** sets who plays the bases nobody has taken: bots, or players only. With players only, the empty bases sit the match out (no mech, no core, their turrets and outposts neutral) and the arena starts once pilots are on two sides.
 
 ## What runs on chain
 
@@ -37,7 +40,7 @@ Everything in a Blockchain room match runs in the arena program on the rollup. T
   - 2-player Co-op: blue and a wingman against red.
 - **The result screen:** points, squads deployed and destroyed, turrets, outposts, shots, hits and damage, all from the arena's own tallies.
 
-**Not on chain:** single player and Direct rooms run in the browser as before. Looks stay in the page: time of day, weather, camera, sounds and music.
+**Not on chain:** single player (and Direct rooms in the full copy) run in the browser as before. Looks stay in the page: time of day, weather, camera, sounds and music.
 
 **In a Blockchain room match** a row at the top shows every mech in play: the pilot's name, or BOT when the arena's AI flies it (an empty seat, or a pilot who left), and whether it is fighting (armour left), down (seconds to respawn) or out (its core has fallen). A locked target and the name over a mech say BOT the same way.
 
@@ -104,7 +107,8 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - lets the arena creator change settings;
   - silences the hover turbine drone;
   - embeds the game's three music tracks;
-  - inlines Smaran sign-in and `onchain.js`.
+  - inlines Smaran sign-in and `onchain.js`;
+  - by default makes the plain public page (Online Rooms only, plain wording, links to the other games); `--full` keeps Direct rooms and the original wording.
   
   Each patch must match exactly once, or the build stops.
 - `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.

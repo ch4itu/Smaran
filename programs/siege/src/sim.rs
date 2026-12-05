@@ -545,6 +545,12 @@ impl World {
         self.income_ms = 0;
         self.winner = 255;
         self.alert = 0;
+        // without AI fill an empty base sits the match out: no mech, no core, its turrets and outposts neutral
+        // (in co-op the red side is always the AI's)
+        let mut out = [false; NF];
+        for f in 0..NF {
+            out[f] = self.flags & 1 == 0 && self.in_play(f) && self.has_core(f) && !self.human(f) && !(self.mode == MODE_COOP && f == 1);
+        }
         for f in 0..NF {
             let fa = &mut self.factions[f];
             *fa = Faction { points: START_POINTS, earned: 0, spent: 0, core_cap: 0, ai_spend_ms: 6000 + f as i32 * 700, kills: 0, deaths: 0, core_alive: 1, lane: 0, cores_taken: 0, _pad: 0 };
@@ -571,6 +577,10 @@ impl World {
             mech.prev = prev;
             mech.capture_struct = 255;
             mech.ai = if human { 0 } else { 1 };
+            if out[f] {
+                mech.alive = 0;
+                self.factions[f].core_alive = 0;
+            }
         }
         for u in self.units.iter_mut() {
             u.alive = 0;
@@ -585,10 +595,11 @@ impl World {
         for (i, s) in self.structs.iter_mut().enumerate() {
             if i < m.structs.len() {
                 let d = &m.structs[i];
-                s.faction = d.faction;
+                let gone = (d.faction as usize) < NF && out[d.faction as usize];
+                s.faction = if gone { NEUTRAL } else { d.faction };
                 s.tier = d.tier;
                 s.max_shield = d.max_shield;
-                s.shield = if d.faction == NEUTRAL { 0 } else { d.max_shield };
+                s.shield = if s.faction == NEUTRAL { 0 } else { d.max_shield };
             } else {
                 s.faction = 255;
             }
