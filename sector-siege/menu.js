@@ -214,8 +214,17 @@
       </div>
       <div class="bar"><button class="play" data-act="start">PLAY</button></div></div>`;
   }
+  // redrawing keeps the list where it was scrolled (a tap in Settings used to jump it back to the top), and the
+  // weapon models keep turning from where they were instead of starting over
+  let lastScreen = '';
   function render() {
+    const keep = screen === lastScreen ? (root.querySelector('.set, .cards') || {}).scrollTop || 0 : 0;
     root.innerHTML = screen === 'home' ? homeHTML() : screen === 'settings' ? settingsHTML() : stepHTML(+screen.slice(4));
+    const list = root.querySelector('.set, .cards');
+    if (list && keep) list.scrollTop = keep;
+    const phase = -(performance.now() % 7000);
+    for (const r of root.querySelectorAll('.wv .rot')) r.style.animationDelay = phase + 'ms';
+    lastScreen = screen;
   }
 
   // the game forgets its settings on reload: the menu keeps the last ones and puts them back, so PLAY is one tap
