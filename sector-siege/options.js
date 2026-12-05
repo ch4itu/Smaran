@@ -67,14 +67,129 @@
   // ground read in colour instead of dark brown. Natural tones, no neon.
   const PALETTES = {
     ironworks: { zenithColor: '#2a66b0', midSkyColor: '#74ade0', horizonColor: '#cfe0ec', skirtColor: '#7a7468', backdropColor: '#8d9caa',
-      bgColor: '#cddbe6', fogColor: '#cddbe6', fogNear: 120, fogFar: 270, groundTint: '#f6e6d0', sunColor: '#ffe6bd', sunIntensity: 5.4,
+      bgColor: '#cddbe6', fogColor: '#cddbe6', fogNear: 150, fogFar: 360, groundTint: '#ece9e4', sunColor: '#ffe6bd', sunIntensity: 5.4,
       ambientColor: '#fff2e2', ambientIntensity: 1.85, hemiSkyColor: '#cfe4f6', hemiGroundColor: '#86705a', sunOffset: [40, 46, 26] },
-    canals: { fogNear: 120, fogFar: 270, ambientIntensity: 2.1, hemiGroundColor: '#86a0b0', sunIntensity: 5.0, sunOffset: [28, 46, 22] },
+    canals: { fogNear: 150, fogFar: 360, groundTint: '#dfe8ee', ambientIntensity: 2.1, hemiGroundColor: '#86a0b0', sunIntensity: 5.0, sunOffset: [28, 46, 22] },
     spaceport: { zenithColor: '#2c3a7a', midSkyColor: '#7b6aa8', horizonColor: '#f1ac7c', skirtColor: '#4a4058', backdropColor: '#6a587a',
-      bgColor: '#e9b08a', fogColor: '#e9b08a', fogNear: 120, fogFar: 270, groundTint: '#e4e7ee', sunColor: '#ffd9a8', sunIntensity: 5.2,
+      bgColor: '#e9b08a', fogColor: '#e9b08a', fogNear: 150, fogFar: 360, groundTint: '#e4e7ee', sunColor: '#ffd9a8', sunIntensity: 5.2,
       ambientColor: '#f8ece0', ambientIntensity: 2.0, hemiSkyColor: '#e4d6cc', hemiGroundColor: '#6e665e', sunOffset: [38, 40, -24] },
-    canyon: { fogNear: 120, fogFar: 270, ambientIntensity: 2.15, sunOffset: [16, 52, 12] },
+    canyon: { fogNear: 150, fogFar: 360, ambientIntensity: 2.15, sunOffset: [16, 52, 12] },
   };
+  // ---- each map's skyline beyond the outer wall, with its own character: refinery stacks and cooling towers
+  // (Ironworks), container stacks, gantry cranes and ships (Canals), a rocket on its gantry, radar dishes and hangars
+  // (Spaceport), layered red mesas and buttes (Canyon). Built from the game's own box and cylinder makers, merged into
+  // one mesh with a colour per piece (lighter towards the top), and lit, so they read as buildings, not flat cut-outs.
+  const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2));
+  globalThis.SS_SKYLINE = (mapId, H) => {
+    let seed = { ironworks: 4101, canals: 4202, spaceport: 4303, canyon: 4404 }[mapId] || 1;
+    const r = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const pick = a => a[Math.floor(r() * a.length)];
+    const parts = [];
+    const box = (o, c) => parts.push([H.box(o), c]);
+    const cyl = (o, c) => parts.push([H.cyl({ seg: 12, ...o }), c]);
+    const out = H.half + 52, spots = [];
+    for (let i = -5; i <= 5; i++) {
+      const along = i * 56 + (r() - 0.5) * 16, off = out + r() * 30;
+      spots.push([along, -off, 0], [along, off, Math.PI], [-off, along, Math.PI / 2], [off, along, -Math.PI / 2]);
+    }
+    spots.forEach(([x, z, ry], i) => {
+      if (Math.abs(x) < H.half + 38 && Math.abs(z) < H.half + 38) return;
+      // a sideways step along the wall, for pieces built from several parts
+      const sx = Math.cos(ry), sz = -Math.sin(ry), at = d => [x + sx * d, z + sz * d];
+      if (mapId === 'ironworks') {
+        const k = i % 4;
+        if (k === 0) { // red and white striped refinery stack
+          const h = 46 + r() * 22;
+          for (let b = 0; b < 6; b++) cyl({ x, y: (b + 0.5) * h / 6, z, rt: 2.2 - b * 0.15, rb: 2.4 - b * 0.15, h: h / 6 }, b % 2 ? '#e8e2d8' : '#b8452f');
+        } else if (k === 1) { // cooling tower: wide base, pinched waist, flared lip
+          const h = 30 + r() * 10, w = 13 + r() * 4;
+          cyl({ x, y: h * 0.3, z, rt: w * 0.72, rb: w, h: h * 0.6 }, '#c9c2b6');
+          cyl({ x, y: h * 0.8, z, rt: w * 0.8, rb: w * 0.72, h: h * 0.4 }, '#d8d2c6');
+        } else if (k === 2) { // factory hall with a sawtooth roof
+          const w = 34 + r() * 16, h = 13 + r() * 6;
+          box({ x, y: h / 2, z, w, h, d: 18, ry }, pick(['#8f5a3f', '#7d6d5f', '#9a6b4b']));
+          for (let t = -2; t <= 2; t++) { const [px, pz] = at(t * w / 5); box({ x: px, y: h + 2, z: pz, w: w / 5 - 1, h: 4, d: 17, ry, rx: 0.5 }, '#5d6670'); }
+        } else { // gas holder sphere-ish and a pipe rack
+          const [ax, az] = at(-8), [bx, bz] = at(10);
+          cyl({ x: ax, y: 9, z: az, rt: 7, rb: 9, h: 18 }, '#b9c1c7'); cyl({ x: ax, y: 19, z: az, rt: 3, rb: 7, h: 4 }, '#c9d0d5');
+          box({ x: bx, y: 6, z: bz, w: 22, h: 2, d: 3, ry }, '#a3482f'); box({ x: bx, y: 3, z: bz, w: 1.2, h: 6, d: 1.2, ry }, '#55504a');
+        }
+      } else if (mapId === 'canals') {
+        const k = i % 4;
+        if (k === 0 || k === 2) { // stacked shipping containers in harbour colours
+          const cols = ['#b8452f', '#2f6c9a', '#3f7d58', '#d08a2e', '#8a8f96', '#6b4a8a'];
+          for (let a = -2; a <= 2; a++) for (let lvl = 0; lvl < 1 + Math.floor(r() * 4); lvl++) {
+            const [px, pz] = at(a * 6.4); box({ x: px, y: 1.3 + lvl * 2.7, z: pz, w: 6, h: 2.6, d: 12.5, ry }, pick(cols));
+          }
+        } else if (k === 1) { // ship-to-shore gantry crane, its boom out over the water
+          const [ax, az] = at(-7), [bx, bz] = at(7);
+          for (const [px, pz] of [[ax, az], [bx, bz]]) box({ x: px, y: 16, z: pz, w: 1.6, h: 32, d: 1.6, ry }, '#c94a2c');
+          box({ x, y: 31, z, w: 18, h: 2.2, d: 2.2, ry }, '#c94a2c');
+          box({ x: x - Math.sin(ry) * 14, y: 30, z: z - Math.cos(ry) * 14, w: 2, h: 1.6, d: 40, ry }, '#d55a33');
+        } else { // a ship: hull, deck and bridge
+          box({ x, y: 3, z, w: 44, h: 6, d: 9, ry }, '#2c3b4d'); box({ x, y: 6.4, z, w: 44, h: 0.8, d: 9, ry }, '#9b3b2c');
+          const [px, pz] = at(15); box({ x: px, y: 10.5, z: pz, w: 9, h: 8, d: 8, ry }, '#e9e6df');
+          cyl({ x: px, y: 16, z: pz, rt: 0.8, rb: 1, h: 4 }, '#c94a2c');
+        }
+      } else if (mapId === 'spaceport') {
+        const k = i % 4;
+        if (k === 0 && i % 8 === 0) { // a rocket on its launch gantry
+          const [gx, gz] = at(9);
+          cyl({ x, y: 22, z, rt: 3, rb: 3, h: 40 }, '#eeeeea'); cyl({ x, y: 46, z, rt: 0.2, rb: 3, h: 8 }, '#c94a2c');
+          for (const b of [8, 20, 32]) cyl({ x, y: b, z, rt: 3.05, rb: 3.05, h: 1.2 }, '#20242b');
+          cyl({ x: x + 4, y: 6, z, rt: 1.3, rb: 1.3, h: 12 }, '#e3e3df'); cyl({ x: x - 4, y: 6, z, rt: 1.3, rb: 1.3, h: 12 }, '#e3e3df');
+          box({ x: gx, y: 26, z: gz, w: 4, h: 52, d: 4, ry }, '#a7442e');
+        } else if (k === 1 || k === 0) { // radar dish on a mast
+          cyl({ x, y: 7, z, rt: 0.9, rb: 1.4, h: 14 }, '#c8ccd0'); cyl({ x, y: 17, z, rt: 8, rb: 1.2, h: 5, rx: 0.6 }, '#e8eaec');
+        } else if (k === 2) { // hangar hall with a striped door
+          const w = 30 + r() * 12;
+          box({ x, y: 9, z, w, h: 18, d: 22, ry }, '#c7cbd1'); box({ x, y: 19, z, w: w + 1, h: 2, d: 23, ry }, '#5e6a78');
+          box({ x: x - Math.sin(ry) * 11.2, y: 6, z: z - Math.cos(ry) * 11.2, w: w * 0.6, h: 11, d: 0.6, ry }, '#d9a23b');
+        } else { // fuel tanks
+          for (const d of [-7, 0, 7]) { const [px, pz] = at(d); cyl({ x: px, y: 6, z: pz, rt: 3, rb: 3, h: 12 }, '#e8e6e0'); cyl({ x: px, y: 12.5, z: pz, rt: 1, rb: 3, h: 1.5 }, '#c94a2c'); }
+        }
+      } else { // canyon: layered mesas and buttes in red, ochre and cream strata
+        const strata = ['#9c4a2b', '#b8673a', '#c98a52', '#ddb88a', '#a85a33'];
+        const w = 30 + r() * 30, layers = 3 + Math.floor(r() * 3);
+        let y = 0;
+        for (let l = 0; l < layers; l++) {
+          const h = 6 + r() * 7, rb = w * (1 - l * 0.14), rt = rb * (0.9 - r() * 0.08);
+          cyl({ x, y: y + h / 2, z, rt, rb, h, seg: 7, ry: r() * 3 }, strata[(l + i) % strata.length]);
+          y += h;
+        }
+        if (r() > 0.6) { const [px, pz] = at(w * 0.9); cyl({ x: px, y: 14, z: pz, rt: 3.5, rb: 6, h: 28, seg: 6 }, '#a14d2c'); }
+      }
+    });
+    // one mesh: positions, normals and a colour per vertex, lighter towards the top of each piece
+    let n = 0;
+    const flat = parts.map(([g, c]) => { const f = g.index ? g.toNonIndexed() : g; if (!f.attributes.normal) f.computeVertexNormals(); n += f.attributes.position.count; return [f, SRGB(c)]; });
+    if (!n) return null;
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), UV = new Float32Array(n * 2);
+    let o = 0;
+    for (const [f, rgb] of flat) {
+      const p = f.attributes.position.array, q = f.attributes.normal.array, cnt = f.attributes.position.count;
+      let lo = Infinity, hi = -Infinity;
+      for (let v = 0; v < cnt; v++) { lo = Math.min(lo, p[v * 3 + 1]); hi = Math.max(hi, p[v * 3 + 1]); }
+      P.set(p, o * 3); N.set(q, o * 3);
+      for (let v = 0; v < cnt; v++) { const k = 0.72 + 0.28 * ((p[v * 3 + 1] - lo) / Math.max(1, hi - lo)); C[(o + v) * 3] = rgb[0] * k; C[(o + v) * 3 + 1] = rgb[1] * k; C[(o + v) * 3 + 2] = rgb[2] * k; }
+      o += cnt;
+    }
+    const G = flat[0][0].constructor, A = flat[0][0].attributes.position.constructor;
+    const geo = new G();
+    geo.setAttribute('position', new A(P, 3)); geo.setAttribute('normal', new A(N, 3)); geo.setAttribute('color', new A(C, 3)); geo.setAttribute('uv', new A(UV, 2));
+    geo.computeBoundingSphere();
+    for (const [f] of flat) f.dispose();
+    return geo;
+  };
+
+  // each map's own wall colour: plain concrete, harbour blue-grey, hangar white, sandstone
+  const WALLS = { ironworks: '#ece7df', canals: '#d6e0e8', spaceport: '#f6f6f3', canyon: '#efcfa6' };
+  globalThis.SS_WALL = obstacles => {
+    const maps = (globalThis.SS_DATA && globalThis.SS_DATA.Hn) || {};
+    const id = Object.keys(maps).find(k => maps[k].obstacles === obstacles);
+    return WALLS[id] || '#fbf4ea';
+  };
+
   // build.py calls this the moment the game has made its maps, before anything is drawn: it sets each arena's light
   // and adds its new cover (SS_COVER, from data/cover.json; the arena program has the same pieces)
   globalThis.SS_PREP = maps => {
