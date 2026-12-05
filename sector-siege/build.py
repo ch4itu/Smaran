@@ -75,6 +75,9 @@ PATCHES = [
      'if(dl.fps&&p.pAlive){let Ie=La(p.pBodyYaw-p.camYaw);p.camYaw=La(p.camYaw+Ie*Math.min(1,N*14));let E=-Math.sin(p.camYaw),vt=-Math.cos(p.camYaw),tt=p.py+(p.pMode==="hover"?2.4:4.4);'
      'globalThis.SS_FPS_T=performance.now();uE.set(p.px+E*2.4+Rs*.35,tt+_s*.35,p.pz+vt*2.4+Vl*.35),w.position.lerp(uE,Math.min(1,N*25)),Vd.set(p.px+E*60,tt-1.4,p.pz+vt*60),w.up.set(0,1,0),w.lookAt(Vd)}'
      'else if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);'),
+    # in the cockpit view the pilot's own mech is not drawn: its swinging arms and legs would cut across the view
+    ('if(St){if(St.position.set(Qe.x,Qe.y,Qe.z),',
+     'if(St){St.visible=!(performance.now()-(globalThis.SS_FPS_T||-1e9)<250&&Math.hypot(me.position.x-Qe.x,me.position.z-Qe.z)<4);if(St.position.set(Qe.x,Qe.y,Qe.z),'),
     # the same cockpit view for a pilot in an online match (the page draws its mech from the snapshots)
     ('if(D.tps){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*6.8));',
      'if(D.fps&&Me.alive){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*14));globalThis.SS_FPS_T=performance.now();'
