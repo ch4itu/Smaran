@@ -13,7 +13,7 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
 Every patch must match exactly once, so a new version of the game stops the build instead of half-patching it.
 The result is one file that runs from disk (file://) or any static host, with no server.
 
-usage: python3 sector-siege/build.py [--check]
+usage: python3 sector-siege/build.py [--check] [--no-tracks] [--out FILE]
 """
 import pathlib, sys
 
@@ -96,8 +96,11 @@ TRACKS = ('grid_runner', 'acid_bass', 'nitro_circuit')
 
 
 def track_data():
-    """the game's three music tracks (sector-siege/music/*.mp3), embedded as base64 so the page needs no server"""
+    """the game's three music tracks (sector-siege/music/*.mp3), embedded as base64 so the page needs no server.
+    With --no-tracks none are embedded and the music is the fanfare alone (music.js)."""
     import base64
+    if '--no-tracks' in sys.argv:
+        return 'globalThis.SS_TRACK_DATA={};'
     parts = []
     for name in TRACKS:
         b = (HERE / 'music' / f'{name}.mp3').read_bytes()
@@ -175,5 +178,6 @@ if __name__ == '__main__':
             sys.exit('sector-siege/index.html is out of date: run python3 sector-siege/build.py')
         print('ok sector-siege/index.html')
     else:
-        OUT.write_text(out, encoding='utf-8')
-        print(f'wrote {OUT.relative_to(ROOT)} ({len(out.encode()):,} bytes)')
+        dest = pathlib.Path(sys.argv[sys.argv.index('--out') + 1]).resolve() if '--out' in sys.argv else OUT
+        dest.write_text(out, encoding='utf-8')
+        print(f'wrote {dest} ({len(out.encode()):,} bytes)')
