@@ -111,6 +111,10 @@ PATCHES = [
     # the radar's rim and the tactical map's frame in sand, not neon sky blue (options.js restyles the rest of the HUD)
     ('l.strokeStyle=t.radarJammed?"#f59e0b":"#38bdf8"', 'l.strokeStyle=t.radarJammed?"#f59e0b":"#b8a888"'),
     ('c.strokeStyle="#38bdf8",c.lineWidth=2,c.strokeRect(m,m,g,g)', 'c.strokeStyle="#b8a888",c.lineWidth=2,c.strokeRect(m,m,g,g)'),
+    # markers for menu.js: the start menu's play button and the setup view's launch button (the new menus drive
+    # the game's own menu, which stays underneath, hidden)
+    ('onClick:()=>{Te.playConfirmSelect(),Lt?G(!0):Hi()},className:"w-full min-h-[50px]', '"data-ss":"solo",onClick:()=>{Te.playConfirmSelect(),Lt?G(!0):Hi()},className:"w-full min-h-[50px]'),
+    ('onClick:()=>{Te.playConfirmSelect(),Hi()},className:"shrink-0 min-h-[48px] bg-cyan-400', '"data-ss":"launch",onClick:()=>{Te.playConfirmSelect(),Hi()},className:"shrink-0 min-h-[48px] bg-cyan-400'),
     # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
     ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
     ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
@@ -231,7 +235,8 @@ def build(plain=True):
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
     opts = (HERE / 'options.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('options.js', opts)):
+    menu = (HERE / 'menu.js').read_text(encoding='utf-8')
+    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('options.js', opts), ('menu.js', menu)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
     head = '</head>'
@@ -239,7 +244,8 @@ def build(plain=True):
         sys.exit('build: expected one </head>')
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
     cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
-    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
+    previews = (HERE / 'data' / 'map-previews.json').read_text(encoding='utf-8')
+    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="map-previews">globalThis.SS_MAPVIEW={previews};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
     if plain:
         html = html.replace('<script data-source="cover">', '<script>globalThis.SS_PLAIN=1;</script>\n<script data-source="cover">', 1)
     tail = '</body>'

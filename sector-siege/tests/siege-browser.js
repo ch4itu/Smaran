@@ -31,7 +31,7 @@ async function client(browser, tag) {
   return page;
 }
 async function signIn(page, name) {
-  await page.click('button:has-text("PLAY ONLINE")');
+  await page.click('#ssHome [data-act=online]'); // the start menu's PLAY ONLINE (menu.js)
   await page.waitForSelector('.ss-bar button', { timeout: 20000 });
   await page.click('.ss-bar button');
   await page.waitForSelector('#ssSmaran[open]');
