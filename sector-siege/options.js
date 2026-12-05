@@ -1,4 +1,4 @@
-// Sector Siege options: the background music picker and the cockpit crosshair.
+// Sector Siege options: the background music picker, the arenas' colours, button captions and the cockpit crosshair.
 //
 // Music: the three tracks that came with the game (grid_runner, acid_bass, nitro_circuit) are embedded in the page
 // (build.py puts them in globalThis.SS_TRACK_DATA as base64 MP3), plus the fanfare made in the browser (music.js).
@@ -74,8 +74,38 @@
 
   globalThis.SS_TRACKS = { load, next, label: () => current().label, list: TRACKS };
 
-  // ---- cockpit crosshair
+  // ---- clearer, warmer light for each arena: a cleaner sky, a higher sun and stronger fill light, so walls and
+  // ground read in colour instead of dark brown. Natural tones, no neon. The game reads these when a match starts.
+  const PALETTES = {
+    ironworks: { zenithColor: '#2a66b0', midSkyColor: '#74ade0', horizonColor: '#cfe0ec', skirtColor: '#7a7468', backdropColor: '#8d9caa',
+      bgColor: '#cddbe6', fogColor: '#cddbe6', fogNear: 120, fogFar: 270, groundTint: '#f6e6d0', sunColor: '#ffe6bd', sunIntensity: 5.4,
+      ambientColor: '#fff2e2', ambientIntensity: 1.85, hemiSkyColor: '#cfe4f6', hemiGroundColor: '#86705a', sunOffset: [40, 46, 26] },
+    canals: { fogNear: 120, fogFar: 270, ambientIntensity: 2.1, hemiGroundColor: '#86a0b0', sunIntensity: 5.0, sunOffset: [28, 46, 22] },
+    spaceport: { zenithColor: '#2c3a7a', midSkyColor: '#7b6aa8', horizonColor: '#f1ac7c', skirtColor: '#4a4058', backdropColor: '#6a587a',
+      bgColor: '#e9b08a', fogColor: '#e9b08a', fogNear: 120, fogFar: 270, groundTint: '#e4e7ee', sunColor: '#ffd9a8', sunIntensity: 5.2,
+      ambientColor: '#f8ece0', ambientIntensity: 2.0, hemiSkyColor: '#e4d6cc', hemiGroundColor: '#6e665e', sunOffset: [38, 40, -24] },
+    canyon: { fogNear: 120, fogFar: 270, ambientIntensity: 2.15, sunOffset: [16, 52, 12] },
+  };
+  (function paint(tries) {
+    const maps = globalThis.SS_DATA && globalThis.SS_DATA.Hn;
+    if (!maps) { if (tries < 400) setTimeout(() => paint(tries + 1), 25); return; }
+    for (const [id, p] of Object.entries(PALETTES)) if (maps[id] && maps[id].atmosphere) Object.assign(maps[id].atmosphere, p);
+  })(0);
+
   if (typeof document === 'undefined') return;
+
+  // ---- what each round button does, written under it (touch buttons by their action, desktop dials by their title)
+  const caps = document.createElement('style');
+  const cap = (sel, text) => `${sel.split(',').map(x => x + '::after').join(',')}{content:"${text}"}`;
+  caps.textContent = `[data-ss=transform]::after,[data-ss=special]::after,[data-ss=heavy]::after,[data-ss=fire]::after,
+button[title^="Transform ("]::after,[title$="(C / Shift)"]::after,[title$="(V / Alt / Right-Click)"]::after,[title$="(Space / F / Left-Click)"]::after{
+position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);font:800 8px/1 system-ui,-apple-system,sans-serif;letter-spacing:.06em;
+color:#f1f5f9;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap;pointer-events:none}
+${cap('[data-ss=transform],button[title^="Transform ("]', 'TRANSFORM')}${cap('[data-ss=special],[title$="(C / Shift)"]', 'SPECIAL')}
+${cap('[data-ss=heavy],[title$="(V / Alt / Right-Click)"]', 'MISSILES')}${cap('[data-ss=fire]', 'HOLD TO FIRE')}${cap('[title$="(Space / F / Left-Click)"]', 'GUN HEAT')}
+[data-ss=squads]::before{content:"SEND A SQUAD";font:800 8px/1 system-ui,-apple-system,sans-serif;letter-spacing:.08em;color:#e2e8f0;text-shadow:0 1px 2px #000,0 0 4px #000;margin:0 0 -2px 2px}`;
+
+  // ---- cockpit crosshair
   const css = document.createElement('style');
   css.textContent = `#ssCross{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;z-index:30;display:none}
 #ssCross:before,#ssCross:after{content:"";position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 3px rgba(0,0,0,.8)}
@@ -84,7 +114,7 @@
 #ssCross i{position:absolute;left:15px;top:15px;width:4px;height:4px;border-radius:50%;background:#f8d34a;box-shadow:0 0 3px rgba(0,0,0,.8)}`;
   const cross = document.createElement('div');
   cross.id = 'ssCross'; cross.innerHTML = '<i></i>';
-  const mount = () => { document.head.appendChild(css); document.body.appendChild(cross); };
+  const mount = () => { document.head.appendChild(caps); document.head.appendChild(css); document.body.appendChild(cross); };
   if (document.body) mount(); else addEventListener('DOMContentLoaded', mount);
   let shown = false;
   (function frame() {

@@ -10,7 +10,7 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - swaps the weapon and explosion sounds (sfx.js) for richer ones
   - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
   - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
-Every patch must match exactly once, so a new version of the game stops the build instead of half-patching it.
+Every patch must match exactly once (or the stated number of times), so a new version of the game stops the build instead of half-patching it.
 The result is one file that runs from disk (file://) or any static host, with no server.
 
 usage: python3 sector-siege/build.py [--check] [--no-tracks] [--out FILE]
@@ -75,6 +75,51 @@ PATCHES = [
      'if(dl.fps&&p.pAlive){let Ie=La(p.pBodyYaw-p.camYaw);p.camYaw=La(p.camYaw+Ie*Math.min(1,N*14));let E=-Math.sin(p.camYaw),vt=-Math.cos(p.camYaw),tt=p.py+(p.pMode==="hover"?2.4:4.4);'
      'globalThis.SS_FPS_T=performance.now();uE.set(p.px+E*2.4+Rs*.35,tt+_s*.35,p.pz+vt*2.4+Vl*.35),w.position.lerp(uE,Math.min(1,N*25)),Vd.set(p.px+E*60,tt-1.4,p.pz+vt*60),w.up.set(0,1,0),w.lookAt(Vd)}'
      'else if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);'),
+    # light concrete walls and buildings and a warm sandy ground, instead of dark blue-grey slate everywhere
+    ('a=As(9012);n.fillStyle="#475160"', 'a=As(9012);n.fillStyle="#857867"'),
+    ("#5e6878", "#a09d96"), ("#505968", "#918e87"), ("#6c7788", "#afaca5"), ("#38404d", "#6b6862"), ("#2d3440", "#4f4c47"),
+    ("#5c6675", "#a39d94"), ("#4f5866", "#948e85"), ("#697485", "#b2aca3"), ("#333b48", "#6a645c"),
+    # warmer, lighter walls and buildings (they read as near-black slate before); the wall beacons are tone-mapped so
+    # they glow like lamps instead of flat neon squares
+    ('meshLambertMaterial",{map:r,color:"#9aa7b8",transparent:!1', 'meshLambertMaterial",{map:r,color:"#fbf4ea",transparent:!1'),
+    ('{geometry:h.steel,children:(0,za.jsx)("meshLambertMaterial",{color:"#475569"', '{geometry:h.steel,children:(0,za.jsx)("meshLambertMaterial",{color:"#8c7f70"'),
+    ('{map:i,color:"#a4b0c2",transparent:!1', '{map:i,color:"#fbf4ea",transparent:!1'),
+    ('{map:l||o,color:"#9eb0c4"', '{map:l||o,color:"#e8ddd0"'),
+    ('("meshBasicMaterial",{color:m,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:m,toneMapped:!0,transparent:!1,depthWrite:!0})'),
+    ('("meshBasicMaterial",{color:g,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:g,toneMapped:!0,transparent:!1,depthWrite:!0})'),
+    # the base watchtower's ring and the gate beams glow like lamps (tone-mapped) instead of flat neon shapes
+    ('{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!1})',
+     '{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!0})'),
+    ('{args:[19.5,.22,.35]}),(0,T.jsx)("meshBasicMaterial",{color:v,toneMapped:!1})',
+     '{args:[19.5,.22,.35]}),(0,T.jsx)("meshBasicMaterial",{color:v,toneMapped:!0})', 2),
+    # the courtyard floodlight heads were flat unlit white boards: now a shaded lamp housing with a soft glow
+    ('("boxGeometry",{args:[2.8,.85,.8]}),(0,T.jsx)("meshBasicMaterial",{color:"#fffbeb",toneMapped:!1})',
+     '("boxGeometry",{args:[2.8,.85,.8]}),(0,T.jsx)("meshLambertMaterial",{color:"#4b5563",emissive:"#ffe3a0",emissiveIntensity:.3})'),
+    # the courtyard floodlight masts are 6 m instead of 10 m: at 10 m their heads sat right at the chase camera's height
+    # on a tall phone and filled the screen at the spawn
+    ('children:[(0,T.jsxs)("mesh",{position:[0,5,0],castShadow:!0,children:[(0,T.jsx)("cylinderGeometry",{args:[.22,.38,10,8]}),(0,T.jsx)("meshLambertMaterial",{color:"#475569"})]}),(0,T.jsxs)("mesh",{position:[0,10.1,0],children:[(0,T.jsx)("boxGeometry",{args:[2.8,.85,.8]})',
+     'children:[(0,T.jsxs)("mesh",{position:[0,3,0],castShadow:!0,children:[(0,T.jsx)("cylinderGeometry",{args:[.22,.38,6,8]}),(0,T.jsx)("meshLambertMaterial",{color:"#475569"})]}),(0,T.jsxs)("mesh",{position:[0,6.1,0],children:[(0,T.jsx)("boxGeometry",{args:[2.8,.85,.8]})'),
+    # what the buttons do: touch buttons carry their action name (options.js captions them TRANSFORM, SPECIAL,
+    # MISSILES, FIRE), the squad strip gets a heading, and a squad's cost reads in points
+    ('function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{type:"button",',
+     'function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{"data-ss":e,type:"button",'),
+    ('E(o.currentTarget,!1))};return(0,Zt.jsx)("button",{type:"button",className:`touch-none select-none pointer-events-auto transition-transform ${n}`',
+     'E(o.currentTarget,!1))};return(0,Zt.jsx)("button",{"data-ss":e,type:"button",className:`touch-none select-none pointer-events-auto transition-transform ${n}`'),
+    ('className:"absolute top-2 flex flex-col gap-1.5 pointer-events-auto",style:{left:"max(8px, env(safe-area-inset-left, 0px))"}',
+     '"data-ss":"squads",className:"absolute top-2 flex flex-col gap-1.5 pointer-events-auto",style:{left:"max(8px, env(safe-area-inset-left, 0px))"}'),
+    ('mt-0.5 ${wt?"text-cyan-300/90":"text-slate-600"}`,children:Pt})',
+     'mt-0.5 ${wt?"text-cyan-300/90":"text-slate-600"}`,children:"FROM "+Pt})'),
+    ('"bg-cyan-400/25 text-cyan-100":"bg-slate-800/80 text-slate-500"}`,children:Le.cost})', '"bg-cyan-400/25 text-cyan-100":"bg-slate-800/80 text-slate-500"}`,children:Le.cost+" PTS"})'),
+    # like Future Cop: when a wall stands between the chase camera and the mech, the camera rises over it (up to ~31 m
+    # higher) instead of pulling in close; it only pulls in when even the highest view is blocked (under an overpass)
+    (',bn=J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt,p.camSafeDistFrac);',
+     ',ssT=0;if(J9(p.px,Ln,p.pz,Pn,nn,Kt,i.mapId)<.98)for(let ssK=1;ssK<=7;ssK++)if(J9(p.px,Ln,p.pz,Pn,nn+ssK*4.5,Kt,i.mapId)>=.98){ssT=ssK*4.5;break}'
+     'p.ssLift=hn(p.ssLift||0,ssT,ssT>(p.ssLift||0)?8:2.5,N);'
+     'let bn=J9(p.px,Ln,p.pz,Pn,nn+p.ssLift,Kt,i.mapId),ga=bn<p.camSafeDistFrac?16:5.5;p.camSafeDistFrac=hn(p.camSafeDistFrac,bn,ga,N);let Mn=Lt*p.camSafeDistFrac,xn=gt.lerp(Ln+1.2,Nt+p.ssLift,p.camSafeDistFrac);'),
+    (',ue=t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke,Me.z+Ft*je,t.matchConfig.mapId);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke,n.camSafeFrac);',
+     ',ssT=0,ssC=ssH=>t.computeSafeCameraFraction(Me.x,rt,Me.z,Me.x+at*je,Me.y+ke+ssH,Me.z+Ft*je,t.matchConfig.mapId);if(ssC(0)<.98)for(let ssK=1;ssK<=7;ssK++)if(ssC(ssK*4.5)>=.98){ssT=ssK*4.5;break}'
+     'n.ssLift=hn(n.ssLift||0,ssT,ssT>(n.ssLift||0)?8:2.5,e);'
+     'let ue=ssC(n.ssLift);n.camSafeFrac=hn(n.camSafeFrac,ue,ue<n.camSafeFrac?16:5.5,e);let Dt=je*n.camSafeFrac,On=gt.lerp(rt+1.2,ke+n.ssLift,n.camSafeFrac);'),
     # in the cockpit view the pilot's own mech is not drawn: its swinging arms and legs would cut across the view
     ('if(St){if(St.position.set(Qe.x,Qe.y,Qe.z),',
      'if(St){St.visible=!(performance.now()-(globalThis.SS_FPS_T||-1e9)<250&&Math.hypot(me.position.x-Qe.x,me.position.z-Qe.z)<4);if(St.position.set(Qe.x,Qe.y,Qe.z),'),
@@ -150,10 +195,10 @@ def build():
         sys.exit('build: expected one function Ite (the music loop)')
     html = html[:start] + music() + html[end:]
     html = sounds(html)
-    for old, new in PATCHES:
-        n = html.count(old)
-        if n != 1:
-            sys.exit(f'build: expected 1 of {old[:70]!r}, found {n}')
+    for old, new, *count in PATCHES:
+        n, want = html.count(old), (count[0] if count else 1)
+        if n != want:
+            sys.exit(f'build: expected {want} of {old[:70]!r}, found {n}')
         html = html.replace(old, new)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
