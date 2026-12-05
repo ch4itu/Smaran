@@ -26,8 +26,10 @@
   const PRIMARY = ['gatling', 'plasma', 'concussion'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone'];
   const UNITS = ['tank', 'gunship', 'dreadnought'];
   const PH = { FREE: 0, LOBBY: 1, COUNTDOWN: 2, PLAYING: 3, FINALE: 4, ENDED: 5 };
+  // the plain build (the public page) speaks like any web game: no blockchain, rollup or Smaran wording
+  const PLAIN = !!globalThis.SS_PLAIN, say = (full, plain) => PLAIN ? plain : full;
   const ERR = { 5: 'Not possible at this point of the match.', 6: 'That seat is not yours.', 7: 'The arena was opened again. Pick it from the list again.',
-    17: 'Someone else holds that arena or seat right now.', 4: 'The rollup refused the request (bad data).' };
+    17: 'Someone else holds that arena or seat right now.', 4: say('The rollup refused the request (bad data).', 'The game could not accept that. Try again.') };
   const D = () => globalThis.SS_DATA;
   const matchCfg = () => (globalThis.SS_CFG && globalThis.SS_CFG.current) || {};
   const RAD = Math.PI * 2 / 65536, MPU = 1 / 64;
@@ -130,13 +132,13 @@
     while (Date.now() < end) {
       const st = (await conn.getSignatureStatuses([sig]).catch(() => ({ value: [null] }))).value[0];
       if (st) {
-        if (st.err) { const c = st.err?.InstructionError?.[1]?.Custom; const e = new Error(ERR[c] || 'The rollup refused it (' + JSON.stringify(st.err) + ').'); e.code = c; throw e; }
+        if (st.err) { const c = st.err?.InstructionError?.[1]?.Custom; const e = new Error(ERR[c] || say('The rollup refused it (' + JSON.stringify(st.err) + ').', 'The game could not accept that. Try again.')); e.code = c; throw e; }
         if (st.confirmationStatus) return sig;
       }
       if (Date.now() - sentAt > 2000) { sentAt = Date.now(); conn.sendRawTransaction(raw, { skipPreflight: true }).catch(() => {}); }
       await sleep(120);
     }
-    throw new Error('That did not reach the MagicBlock rollup. Check your connection and try again.');
+    throw new Error(say('That did not reach the MagicBlock rollup.', 'That did not reach the game.') + ' Check your connection and try again.');
   }
   const loadoutBytes = lo => Uint8Array.of(Math.max(0, PRIMARY.indexOf(lo?.primary)), Math.max(0, HEAVY.indexOf(lo?.heavy)), Math.max(0, SPECIAL.indexOf(lo?.special)));
   const ix = {
@@ -156,7 +158,7 @@
   dlg.id = 'ssSmaran';
   dlg.innerHTML = `<form method="dialog" id="ssForm">
     <h2 id="ssTitle">Sign in</h2>
-    <p class="ss-sub">One username and password for every app with Smaran login. No wallet. No seed phrase. No crypto to buy or acquire.</p>
+    <p class="ss-sub">${say('One username and password for every app with Smaran login. No wallet. No seed phrase. No crypto to buy or acquire.', 'Play online with a username and password. Free, no email needed.')}</p>
     <div class="ss-tabs" role="tablist"><button type="button" id="ssTabIn" role="tab" aria-selected="true">Sign in</button><button type="button" id="ssTabNew" role="tab" aria-selected="false">Create account</button></div>
     <p id="ssHint" class="ss-hint">First time here? Tap <b>Create account</b>. It takes a few seconds.</p>
     <label for="ssName">Username</label>
@@ -164,7 +166,7 @@
     <label for="ssPass">Password</label>
     <input id="ssPass" type="password" autocomplete="current-password" required placeholder="16+ characters">
     <div id="ssConfirmRow" hidden><label for="ssConfirm">Confirm password</label><input id="ssConfirm" type="password" autocomplete="new-password"></div>
-    <p id="ssNote" class="ss-note" hidden>No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.</p>
+    <p id="ssNote" class="ss-note" hidden>${say('No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.', 'There is no password reset, so choose a password you will remember.')}</p>
     <div class="ss-stack"><button type="submit" id="ssGo" class="go">Sign in</button><button type="button" id="ssCancel">Not now</button></div>
     <p id="ssAlert" class="ss-alert" role="alert"></p>
   </form>`;
@@ -242,9 +244,9 @@
   function paintBars() {
     for (const bar of document.querySelectorAll('.ss-bar')) {
       bar.classList.toggle('in', !!P.player);
-      bar.querySelector('span').textContent = P.player ? `Signed in as ${P.player.name}` : 'Step 1: sign in to create or join a blockchain room';
+      bar.querySelector('span').textContent = P.player ? `Signed in as ${P.player.name}` : say('Step 1: sign in to create or join a blockchain room', 'Sign in to create or join a room');
       bar.querySelector('button').textContent = P.player ? 'Sign out' : 'Sign in';
-      bar.querySelector('button').title = 'Your username and password from any app with Smaran login';
+      bar.querySelector('button').title = say('Your username and password from any app with Smaran login', 'Your username and password');
     }
   }
   let barQueued = false;
@@ -256,7 +258,7 @@
     for (const bar of document.querySelectorAll('.ss-bar')) if (bar.hidden !== direct) bar.hidden = direct;
     // it sits right under the two room types, so the steps read in order: pick a room type, sign in, create or join
     for (const tab of document.querySelectorAll('button')) {
-      if (!/^BLOCKCHAIN ROOMS/.test(tab.textContent)) continue;
+      if (!/^(BLOCKCHAIN|ONLINE) ROOMS/.test(tab.textContent)) continue;
       const head = tab.parentElement && tab.parentElement.parentElement === tab.closest('[data-playground-modal] *') ? tab.parentElement : tab.parentElement;
       if (!head || head.nextElementSibling?.classList.contains('ss-bar')) continue;
       const bar = document.createElement('div');
@@ -496,7 +498,13 @@
     S.w = w;
     if (w.tick !== S.lastTick) { S.lastTick = w.tick; S.lastTickAt = Date.now(); }
     const key = roomKey(w);
-    if (key !== lastKey) { lastKey = key; deliver({ type: 'room_state', roomState: roomState(w) }); }
+    if (key !== lastKey) {
+      lastKey = key; deliver({ type: 'room_state', roomState: roomState(w) });
+      // players only (no bots): the arena starts once pilots are on two sides, so say what it is waiting for
+      const seated = w.seats.map((s, f) => s.seated ? sideOf(w, f) : -1).filter(x => x >= 0);
+      if (w.phase === PH.LOBBY && !(w.flags & 1) && !isCoop(w) && new Set(seated).size < 2)
+        t.emitState('connected', 'Players only: waiting for another player to join. Or switch Empty seats to Bots play them.');
+    }
     if ((w.phase === PH.PLAYING || w.phase === PH.FINALE || w.phase === PH.ENDED) && !S.sentStart) { S.sentStart = true; deliver({ type: 'start_match', roomState: roomState(w) }); }
     if (S.sentStart && (w.phase === PH.PLAYING || w.phase === PH.FINALE)) { deliver({ type: 'snap', data: snapOf(w) }); effects(w); roster.show(w); } else roster.hide();
     // the result goes out as the finale starts, so the page shows the arena's numbers (not its own) when the finale ends
@@ -595,9 +603,9 @@
       const list = await readAll();
       t.roomsMap.forEach((v, k) => { if (v.source === 'magicblock') t.roomsMap.delete(k); });
       for (const w of list) if (w.live && w.code && w.seats.some(s => s.seated)) t.roomsMap.set(w.code, adOf(w));
-      if (t._role === 'none') t.emitState('idle', `MagicBlock arenas · ${list.filter(w => w.live).length} of ${NARENAS} in use`);
+      if (t._role === 'none') t.emitState('idle', `${say('MagicBlock arenas', 'Online rooms')} · ${list.filter(w => w.live).length} of ${NARENAS} in use`);
       t.emitRooms();
-    } catch (e) { if (t._role === 'none') t.emitState('idle', 'The MagicBlock rollup did not answer. Retrying…'); }
+    } catch (e) { if (t._role === 'none') t.emitState('idle', say('The MagicBlock rollup did not answer. Retrying…', 'The game did not answer. Retrying…')); }
   }
   function becomeGuest(t, w, f) {
     Object.assign(S, { idx: w.idx, epoch: w.epoch, faction: f, sentStart: false, sentEnd: false, endDone: false, lastLoadout: '', seq: 0, lastConfig: '', lastData: null,
@@ -609,7 +617,7 @@
     deliver({ type: 'join_ack', assignedFaction: uiOfSeat(w, f), roomState: roomState(w), dropIn: w.phase === PH.PLAYING });
     lastKey = roomKey(w);
     watch(w.idx);
-    t.emitState('connected', `Arena ${w.code} on the MagicBlock rollup · you are ${uiOfSeat(w, f) === 'red' && isCoop(w) ? 'BLUE WINGMAN' : uiOfSeat(w, f).toUpperCase()}`);
+    t.emitState('connected', `${say(`Arena ${w.code} on the MagicBlock rollup`, `Room ${w.code}`)} · you are ${uiOfSeat(w, f) === 'red' && isCoop(w) ? 'BLUE WINGMAN' : uiOfSeat(w, f).toUpperCase()}`);
     // the creator's mode, map and AI changes go out as they are made
     clearInterval(S.lobbyTick);
     S.lobbyTick = setInterval(() => { if (S.idx !== null && S.w && S.w.phase === PH.LOBBY) configureIfChanged(S.w); }, 300);
@@ -625,7 +633,7 @@
       clearInterval(S.lobbyTimer);
       this._backend = 'magicblock';
       this.roomsMap.clear(); this.emitRooms();
-      this.emitState('connecting', 'Reading arenas from the MagicBlock rollup…');
+      this.emitState('connecting', say('Reading arenas from the MagicBlock rollup…', 'Finding rooms…'));
       await pollLobby(this);
       S.lobbyTimer = setInterval(() => { if (this._role === 'none') pollLobby(this); }, 3000);
       return 'magicblock';
@@ -635,9 +643,9 @@
     t.unpublishRoomAd = function () {};
     t.createRoom = async function (code, ad) {
       this.leaveRoom();
-      if (!await needSignIn()) { this.emitState('error', 'Sign in with Smaran to open an arena.', 'Not signed in'); throw new Error('not signed in'); }
+      if (!await needSignIn()) { this.emitState('error', say('Sign in with Smaran to open an arena.', 'Sign in to create a room.'), 'Not signed in'); throw new Error('not signed in'); }
       code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-      this.emitState('connecting', 'Opening an arena on the MagicBlock rollup…');
+      this.emitState('connecting', say('Opening an arena on the MagicBlock rollup…', 'Creating your room…'));
       const cfg = matchCfg();
       const mode = Math.max(0, MODES.indexOf(ad.mpMode)), map = Math.max(0, MAPS.indexOf(ad.mapId)), ai = Math.max(1, Math.min(10, cfg.aiTier || 1));
       const list = await readAll(), mine = P.player.publicKey;
@@ -654,9 +662,9 @@
     };
     t.joinRoom = async function (code) {
       this.leaveRoom();
-      if (!await needSignIn()) { this.emitState('error', 'Sign in with Smaran to join.', 'Not signed in'); throw new Error('not signed in'); }
+      if (!await needSignIn()) { this.emitState('error', say('Sign in with Smaran to join.', 'Sign in to join.'), 'Not signed in'); throw new Error('not signed in'); }
       code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-      this.emitState('connecting', `Finding arena ${code} on the MagicBlock rollup…`);
+      this.emitState('connecting', say(`Finding arena ${code} on the MagicBlock rollup…`, `Finding room ${code}…`));
       const w = (await readAll()).find(x => x.live && x.code === code);
       const fail = msg => { this.emitState('error', msg, msg); throw new Error(msg); };
       if (!w) fail(`Arena ${code} is not open.`);

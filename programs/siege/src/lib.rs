@@ -488,6 +488,10 @@ pub fn do_join(w: &mut World, who: &[u8], slot: u64, epoch: u32, f: usize, loado
     if w.epoch != epoch {
         return Err(ERR_EPOCH);
     }
+    // a base that is out of the match (its core gone, or empty with AI fill off) takes no pilot mid-match
+    if w.phase != sim::PH_LOBBY && f < NF && w.has_core(f) && w.factions[f].core_alive == 0 {
+        return Err(ERR_SEAT);
+    }
     if !name_ok(name) {
         return Err(ERR_DATA);
     }
@@ -531,7 +535,10 @@ pub fn do_ready(w: &mut World, who: &[u8], slot: u64, epoch: u32, f: usize, read
     s.input_slot = slot as u32;
     let seated = (0..NF).filter(|&g| w.seats[g].flags & 1 != 0).count();
     let ready_all = (0..NF).all(|g| w.seats[g].flags & 1 == 0 || w.seats[g].flags & 2 != 0);
-    if seated >= 1 && ready_all {
+    // without AI fill there must be someone to fight: pilots on at least two sides (co-op always has the AI's red)
+    let sides = (0..NF).filter(|&g| w.seats[g].flags & 1 != 0).fold(0u8, |m, g| m | 1 << w.side(g));
+    let enough = w.flags & 1 != 0 || w.mode == sim::MODE_COOP || sides.count_ones() >= 2;
+    if seated >= 1 && ready_all && enough {
         w.reset_match();
         w.phase = sim::PH_COUNTDOWN;
         w.phase_ms = sim::COUNTDOWN_MS;
