@@ -7,6 +7,7 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - lets the Smaran username become the pilot's callsign
   - lets a blue pilot be a guest (there is no host: the match runs in the arena program on the rollup)
   - embeds the game's three music tracks (music/*.mp3) with a Music button in the game menu; the sounds are the game's own
+  - gives each map its new cover (data/cover.json, the same pieces as the arena program)
   - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
   - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
 Every patch must match exactly once (or the stated number of times), so a new version of the game stops the build instead of half-patching it.
@@ -25,7 +26,7 @@ PATCHES = [
     ('<title>Sector Siege — 4P Multiplayer (Hybrid Zero-Deploy Edition)</title>',
      '<title>Sector Siege — 4P Multiplayer (Smaran + MagicBlock Edition)</title>'),
     ('var fl="hybrid",', 'var fl="magicblock",'),
-    ('},tn=new Q_;', '},tn=new Q_;globalThis.SS_NET=tn;globalThis.SS_DATA={Hn,Rn,$r,v0,br,H4,qu,Fr,Bh,wa,Pi,D1,Qc,P1,k1,z1,N1,Ua,Oh};'),
+    ('},tn=new Q_;', '},tn=new Q_;globalThis.SS_NET=tn;globalThis.SS_DATA={Hn,Rn,$r,v0,br,H4,qu,Fr,Bh,wa,Pi,D1,Qc,P1,k1,z1,N1,Ua,Oh};globalThis.SS_PREP&&globalThis.SS_PREP(Hn);'),
     ('[at,Ft]=(0,ut.useState)(()=>`PILOT-${Math.floor(10+Math.random()*89)}`)',
      '[at,Ft]=(0,ut.useState)(()=>globalThis.SS_CALLSIGN||`PILOT-${Math.floor(10+Math.random()*89)}`)'),
     ('let Xa=(0,ut.useRef)(at);Xa.current=at;', 'let Xa=(0,ut.useRef)(at);Xa.current=at;globalThis.SS_SET_CALLSIGN=Ft;'),
@@ -178,7 +179,8 @@ def build():
     if html.count(head) != 1:
         sys.exit('build: expected one </head>')
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
-    html = html.replace(head, f'<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
+    cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
+    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')

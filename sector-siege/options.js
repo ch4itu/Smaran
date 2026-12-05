@@ -64,7 +64,7 @@
   globalThis.SS_TRACKS = { load, next, label: () => current().label, list: TRACKS };
 
   // ---- clearer, warmer light for each arena: a cleaner sky, a higher sun and stronger fill light, so walls and
-  // ground read in colour instead of dark brown. Natural tones, no neon. The game reads these when a match starts.
+  // ground read in colour instead of dark brown. Natural tones, no neon.
   const PALETTES = {
     ironworks: { zenithColor: '#2a66b0', midSkyColor: '#74ade0', horizonColor: '#cfe0ec', skirtColor: '#7a7468', backdropColor: '#8d9caa',
       bgColor: '#cddbe6', fogColor: '#cddbe6', fogNear: 120, fogFar: 270, groundTint: '#f6e6d0', sunColor: '#ffe6bd', sunIntensity: 5.4,
@@ -75,11 +75,12 @@
       ambientColor: '#f8ece0', ambientIntensity: 2.0, hemiSkyColor: '#e4d6cc', hemiGroundColor: '#6e665e', sunOffset: [38, 40, -24] },
     canyon: { fogNear: 120, fogFar: 270, ambientIntensity: 2.15, sunOffset: [16, 52, 12] },
   };
-  (function paint(tries) {
-    const maps = globalThis.SS_DATA && globalThis.SS_DATA.Hn;
-    if (!maps) { if (tries < 400) setTimeout(() => paint(tries + 1), 25); return; }
+  // build.py calls this the moment the game has made its maps, before anything is drawn: it sets each arena's light
+  // and adds its new cover (SS_COVER, from data/cover.json; the arena program has the same pieces)
+  globalThis.SS_PREP = maps => {
     for (const [id, p] of Object.entries(PALETTES)) if (maps[id] && maps[id].atmosphere) Object.assign(maps[id].atmosphere, p);
-  })(0);
+    for (const [id, list] of Object.entries(globalThis.SS_COVER || {})) if (maps[id]) maps[id].obstacles.push(...list.map(o => ({ ...o })));
+  };
 
   if (typeof document === 'undefined') return;
 

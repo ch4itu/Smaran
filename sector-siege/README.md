@@ -111,7 +111,7 @@ These numbers come from a script that talks straight to the rollup, not from a b
 - `music/`: the game's three music tracks (grid_runner, acid_bass, nitro_circuit), embedded in the page by the build. The game menu's Music button picks one; only the chosen track is decoded, so a phone holds one at a time.
 - `options.js`: the music picker, each arena's light and colours, the captions under the round buttons, and the crosshair for the cockpit view (the fourth camera view on Y or the CAM button). When a wall blocks the chase camera it rises over the wall instead of pulling in close.
 - `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
-- `data/`: the game's maps and tables, and `genmaps.py`, which writes `programs/siege/src/maps.rs` from them.
+- `data/`: the game's maps and tables; `gencover.py`, which writes `cover.json`, 44 new pieces of solid cover for each map in its own setting (buildings and low walls, the same in all four quarters, clear of lanes, roads, turrets, crates, hazards and spawns); and `genmaps.py`, which writes `programs/siege/src/maps.rs` from both. The page adds the same cover to its maps, so a wall blocks shots on screen and on chain alike.
 - `tests/siege-browser.js`: two signed-in players in real browsers, from `file://`. It covers:
   - creating a room and changing its settings;
   - loadouts, joining and getting ready;
