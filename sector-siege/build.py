@@ -115,6 +115,15 @@ PATCHES = [
     # the game's own menu, which stays underneath, hidden)
     ('onClick:()=>{Te.playConfirmSelect(),Lt?G(!0):Hi()},className:"w-full min-h-[50px]', '"data-ss":"solo",onClick:()=>{Te.playConfirmSelect(),Lt?G(!0):Hi()},className:"w-full min-h-[50px]'),
     ('onClick:()=>{Te.playConfirmSelect(),Hi()},className:"shrink-0 min-h-[48px] bg-cyan-400', '"data-ss":"launch",onClick:()=>{Te.playConfirmSelect(),Hi()},className:"shrink-0 min-h-[48px] bg-cyan-400'),
+    # the mech collides with walls at its body's size, not a 1.45 m circle: 1.9 m walking, 2.3 m in hover (the hover
+    # body is about 3 m wide and longer), so it stops at a wall instead of sinking a metre into it. The same in solo,
+    # in the online prediction and in the arena program (MECH_R), so online stays in agreement.
+    ('Pb(kr,1.45,i.mapId', 'Pb(kr,p.pMode==="walker"?1.9:2.3,i.mapId'),
+    ('t.resolveSolidCollisions(Pe,1.45,t.matchConfig.mapId', 't.resolveSolidCollisions(Pe,i.mode==="walker"?1.9:2.3,t.matchConfig.mapId'),
+    ('Pb(Pa,1.55,', 'Pb(Pa,2.1,'),
+    ('Pb(vn,1.55,', 'Pb(vn,2.1,'),
+    # distance culling for phones (options.js SS_FRAME): called at the start of each render
+    ('this.render=function(W,ve){', 'this.render=function(W,ve){globalThis.SS_FRAME&&globalThis.SS_FRAME(W,ve);'),
     # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
     ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
     ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
