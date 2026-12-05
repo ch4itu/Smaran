@@ -39,6 +39,8 @@ Everything in a Blockchain room match runs in the arena program on the rollup. T
 
 **Not on chain:** single player and Direct rooms run in the browser as before. Looks stay in the page: time of day, weather, camera, sounds and music.
 
+**In a Blockchain room match** a row at the top shows every mech in play: the pilot's name, or BOT when the arena's AI flies it (an empty seat, or a pilot who left), and whether it is fighting (armour left), down (seconds to respawn) or out (its core has fallen). A locked target and the name over a mech say BOT the same way.
+
 ## How a Blockchain room works
 
 | Part | What it is |
@@ -106,7 +108,9 @@ These numbers come from a script that talks straight to the rollup, not from a b
   
   Each patch must match exactly once, or the build stops.
 - `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.
-- `music.js`: the background music, an original epic combat loop made in the browser (no audio files): breakbeat, string ostinato, choir, low brass, taiko and a brass theme.
+- `music/`: the game's three music tracks (grid_runner, acid_bass, nitro_circuit), embedded in the page by the build. The game menu's Music button picks one (or the fanfare); only the chosen track is decoded, so a phone holds one at a time.
+- `music.js`: the fanfare, an original epic loop made in the browser (no audio file), the fourth choice in the Music button.
+- `options.js`: the music picker and the crosshair for the cockpit view (the fourth camera view on Y or the CAM button).
 - `sfx.js`: the weapon and explosion sounds, rendered in the browser into short layered takes (no audio files).
 - `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
 - `data/`: the game's maps and tables, and `genmaps.py`, which writes `programs/siege/src/maps.rs` from them.

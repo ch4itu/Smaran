@@ -284,9 +284,11 @@
     return structCache.list;
   }
   const factionColor = f => (D().Rn[FACTIONS[f]] || {}).color || '#ffffff';
+  // a seat's pilot by name, or the mech's own name marked BOT when the arena's AI flies it
+  const pilotName = (w, f) => w.seats[f] && w.seats[f].seated ? w.seats[f].name.toUpperCase() : `${D().Rn[FACTIONS[sideOf(w, f)]].name} (BOT)`;
   function lockInfo(w, m) {
     const k = m.lockKind, i = m.lockIdx;
-    if (k === 1) { const t = w.mechs[i]; return t && t.alive ? { name: D().Rn[FACTIONS[sideOf(w, i)]].name, x: t.x, y: t.y + 141, z: t.z, high: true, flying: false, hp: t.armor / Math.max(1, t.maxArmor) } : null; }
+    if (k === 1) { const t = w.mechs[i]; return t && t.alive ? { name: pilotName(w, i), x: t.x, y: t.y + 141, z: t.z, high: true, flying: false, hp: t.armor / Math.max(1, t.maxArmor) } : null; }
     if (k === 2) { const u = w.units.find(x => x.i === i); if (!u || !u.alive) return null; const spec = D().$r[UNITS[u.kind]];
       return { name: spec.name.toUpperCase(), x: u.x, y: u.y + 40, z: u.z, high: u.kind === 2, flying: spec.flying, hp: u.hp / (spec.hp * 100) }; }
     if (k === 3) { const s = structList(w)[i], st = w.structs[i]; if (!s || !st) return null;
@@ -393,7 +395,7 @@
     const empty = { seated: false, ready: false, name: '', loadout: [0, 0, 0], smaran: null };
     const slots = FACTIONS.map(fac => {
       const f = seatOfUi(w, fac), s = isCoop(w) && (fac === 'amber' || fac === 'violet') ? empty : w.seats[f], mine = f === S.faction && s !== empty;
-      return { faction: fac, peerId: mine ? t.localPeerId : (s.seated ? 'mb-' + fac : null), callsign: s.seated ? s.name.toUpperCase() : D().Rn[fac].name,
+      return { faction: fac, peerId: mine ? t.localPeerId : (s.seated ? 'mb-' + fac : null), callsign: s.seated ? s.name.toUpperCase() : `${D().Rn[fac].name} (BOT)`,
         isHuman: s.seated, isHost: s.seated && s.smaran === w.host, ready: s.ready, loadout: { primary: PRIMARY[s.loadout[0]], heavy: HEAVY[s.loadout[1]], special: SPECIAL[s.loadout[2]] }, pingMs: 0 };
     });
     void seats;
@@ -423,6 +425,60 @@
     // the page decides victory by comparing the winner with its own faction; a co-op wingman wins with blue
     deliver({ type: 'match_end', winner: isCoop(w) && w.winner === 0 ? 'blue' : winner, stats, finalScore: fa[me].earned * 15 });
   }
+  // ---- who is still in the fight: a row of small chips at the top of the screen during a blockchain-room match.
+  // Each mech in play: its pilot's name (or BOT when the arena's AI flies it), and FIGHTING with armour left,
+  // DOWN with seconds to respawn, or OUT once its side's core has fallen. Sized for phones; it never takes a touch.
+  const roster = (() => {
+    let el = null, last = '';
+    const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    function mount() {
+      const css = document.createElement('style');
+      css.textContent = `#ssRoster{position:fixed;z-index:25;pointer-events:none;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;font:800 10px/1.25 system-ui,-apple-system,sans-serif;letter-spacing:.03em}
+#ssRoster .c{display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:6px;background:rgba(10,18,32,.86);border:1px solid rgba(148,163,184,.35);color:#e2e8f0;white-space:nowrap;max-width:46vw;overflow:hidden}
+#ssRoster .c.me{border-color:rgba(255,255,255,.9)}#ssRoster .c.out{opacity:.55}
+#ssRoster .d{width:7px;height:7px;border-radius:50%;flex:none}
+#ssRoster .n{overflow:hidden;text-overflow:ellipsis}
+#ssRoster .t{font-size:8px;padding:1px 4px;border-radius:3px;background:#334155;color:#cbd5e1}
+#ssRoster .t.you{background:#e2e8f0;color:#0f172a}
+#ssRoster .ok{color:#34d399}#ssRoster .dn{color:#fbbf24}#ssRoster .x{color:#94a3b8}
+@media (orientation:landscape){#ssRoster{left:50%;transform:translateX(-50%);max-width:48vw}}
+@media (orientation:portrait){#ssRoster{left:8px;right:8px}}`;
+      document.head.appendChild(css);
+      el = document.createElement('div'); el.id = 'ssRoster'; document.body.appendChild(el);
+    }
+    function show(w) {
+      if (!el) mount();
+      const list = w.mode === 1 ? [0, 1, 2, 3] : isCoop(w) ? [0, 2, 1] : [0, 1];
+      let html = '';
+      for (const f of list) {
+        const seat = w.seats[f], m = w.mechs[f], side = sideOf(w, f), human = seat.seated;
+        if (!human && !(w.flags & 1) && !(isCoop(w) && f === 1)) continue; // an empty seat with no AI fill is not in play
+        const out = !w.factions[side].coreAlive && !m.alive;
+        const state = out ? '<span class="x">OUT</span>' : !m.alive ? `<span class="dn">DOWN ${Math.ceil(Math.max(0, m.respawnMs) / 1000)}s</span>`
+          : `<span class="ok">${Math.max(0, Math.round(100 * m.armor / Math.max(1, m.maxArmor)))}%</span>`;
+        const name = human ? seat.name.toUpperCase() : D().Rn[FACTIONS[side]].name;
+        html += `<div class="c${f === S.faction ? ' me' : ''}${out ? ' out' : ''}"><i class="d" style="background:${factionColor(side)}"></i><span class="n">${esc(name)}</span>`
+          + `${f === S.faction ? '<b class="t you">YOU</b>' : human ? '' : '<b class="t">BOT</b>'}${state}</div>`;
+      }
+      if (html !== last) { last = html; el.innerHTML = html; }
+      el.style.display = 'flex';
+      place();
+    }
+    // just under the game's top bar (its height changes with the screen); on a tall phone, under the squad buttons too
+    let placedAt = 0;
+    function place() {
+      if (Date.now() - placedAt < 1000) return; placedAt = Date.now();
+      let bottom = 46;
+      for (let n = document.elementFromPoint(12, 12); n && n !== document.body; n = n.parentElement) {
+        const r = n.getBoundingClientRect();
+        if (r.width >= innerWidth * 0.9 && r.height < innerHeight * 0.3) { bottom = r.bottom; break; }
+      }
+      el.style.top = `${Math.round(bottom + (innerHeight > innerWidth ? 146 : 4))}px`;
+    }
+    function hide() { if (el) { el.style.display = 'none'; el.innerHTML = ''; } last = ''; }
+    return { show, hide };
+  })();
+
   let lastKey = '';
   // the lobby is re-sent only when something in it changed (re-sending the same state would undo a click in flight)
   const roomKey = w => `${w.phase}:${w.mode}:${w.map}:${w.ai}:${w.flags}:${w.seats.map(s => `${s.seated}${s.ready}${s.name}${s.loadout}`).join('|')}:${w.phase === PH.COUNTDOWN ? Math.ceil(w.phaseMs / 1000) : ''}`;
@@ -435,7 +491,7 @@
     const key = roomKey(w);
     if (key !== lastKey) { lastKey = key; deliver({ type: 'room_state', roomState: roomState(w) }); }
     if ((w.phase === PH.PLAYING || w.phase === PH.FINALE || w.phase === PH.ENDED) && !S.sentStart) { S.sentStart = true; deliver({ type: 'start_match', roomState: roomState(w) }); }
-    if (S.sentStart && (w.phase === PH.PLAYING || w.phase === PH.FINALE)) { deliver({ type: 'snap', data: snapOf(w) }); effects(w); }
+    if (S.sentStart && (w.phase === PH.PLAYING || w.phase === PH.FINALE)) { deliver({ type: 'snap', data: snapOf(w) }); effects(w); roster.show(w); } else roster.hide();
     // the result goes out as the finale starts, so the page shows the arena's numbers (not its own) when the finale ends
     if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && S.sentStart && !S.sentEnd) { S.sentEnd = true; if (w.phase === PH.ENDED) deliver({ type: 'snap', data: snapOf(w) }); S.endAt = Date.now(); }
     if (S.sentEnd && !S.endDone && (w.phase === PH.ENDED || Date.now() - S.endAt > 2400)) { S.endDone = true; matchEnd(w); }
@@ -464,7 +520,7 @@
     }, 250);
   }
   function stopWatch() { if (S.sub !== null) conn.removeAccountChangeListener(S.sub).catch(() => {}); clearInterval(S.poll); S.sub = null; S.poll = null; S.polling = false; }
-  function stopMatch() { stopWatch(); clearInterval(S.lobbyTick); clearInterval(S.keepAlive); globalThis.SS_OWNER = false; Object.assign(S, { idx: null, faction: null, w: null, sentStart: false, sentEnd: false, endDone: false, scheduled: -1, lastInput: null, lastData: null }); lastKey = ''; }
+  function stopMatch() { roster.hide(); stopWatch(); clearInterval(S.lobbyTick); clearInterval(S.keepAlive); globalThis.SS_OWNER = false; Object.assign(S, { idx: null, faction: null, w: null, sentStart: false, sentEnd: false, endDone: false, scheduled: -1, lastInput: null, lastData: null }); lastKey = ''; }
 
   // the room's creator changes mode, map, AI level or AI fill in the lobby: the game's own buttons, sent as Configure
   function configureIfChanged(w) {

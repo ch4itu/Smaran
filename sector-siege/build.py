@@ -6,7 +6,9 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - makes the MagicBlock rollup the online backend (in place of the public MQTT brokers, torrent trackers and Worker)
   - lets the Smaran username become the pilot's callsign
   - lets a blue pilot be a guest (there is no host: the match runs in the arena program on the rollup)
-  - swaps the background music (music.js) and the weapon and explosion sounds (sfx.js) for richer ones
+  - embeds the game's three music tracks (music/*.mp3) with a Music picker in the game menu, the fanfare (music.js) as a fourth
+  - swaps the weapon and explosion sounds (sfx.js) for richer ones
+  - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
   - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
 Every patch must match exactly once, so a new version of the game stops the build instead of half-patching it.
 The result is one file that runs from disk (file://) or any static host, with no server.
@@ -58,14 +60,49 @@ PATCHES = [
     ('let re=Z?ue:Y==="amber"?Ft:Y==="violet"?rt:at', 'let re=Z?ue:Y==="blue"?$:Y==="amber"?Ft:Y==="violet"?rt:at'),
     ('faction:"blue",animRef:ke,isNight:y.isNight&&Y==="blue",showWorldLabels:At,showOverheadHp:P,callsign:P?',
      'faction:"blue",animRef:ke,isNight:y.isNight&&Y==="blue",showWorldLabels:At,showOverheadHp:P&&Y!=="blue",callsign:P&&Y!=="blue"?'),
+    # the music player waits for the chosen track to decode, and can be told to switch tracks while it plays
+    ('if(y(!1),b.current=!1,R(),c.current=null,!!t){try{let I=_();if(I){let S=Ite(I);c.current={buffer:S,loopStartSec:0,loopEndSec:S.duration},m.current&&z()}}catch{}return()=>{R(),c.current=null}}},[t])',
+     'if(y(!1),b.current=!1,R(),c.current=null,!!t){try{let I=_();if(I){let ssGo=()=>{let ssLive=!0;Promise.resolve(Ite(I)).then(ssB=>{if(!ssLive||!ssB)return;R(),c.current=ssB,m.current&&z()}).catch(()=>{});return()=>{ssLive=!1}},ssStop=ssGo();'
+     'globalThis.SS_MUSIC_RELOAD=()=>{ssStop(),ssStop=ssGo()};return()=>{ssStop(),R(),c.current=null}}}catch{}return()=>{R(),c.current=null}}},[t])'),
+    # a Music button in the game menu cycles the tracks
+    ('children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]})',
+     'children:[(0,O.jsx)(g0,{size:15}),"Combat Assist: ",yt?"On":"Off"]}),(0,O.jsxs)("button",{type:"button",onClick:J=>{Te.playCrispClick();let ssL=globalThis.SS_TRACKS?.next();ssL&&(J.currentTarget.lastChild.textContent=ssL)},className:"col-span-2 min-h-[46px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-100 px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5",children:["Music: ",globalThis.SS_TRACKS?.label()||"FANFARE"]})'),
+    # a first-person cockpit view joins the camera views (Y key or the CAM button): chase, high, top-down, cockpit
+    ('tactical:{label:"TOP-DOWN",short:"TOP",tps:!1,dist:16.5,height:36,lookAhead:0,lookHeight:1.5,fov:50}},Xc=["tps_chase","tps_high","tactical"]',
+     'tactical:{label:"TOP-DOWN",short:"TOP",tps:!1,dist:16.5,height:36,lookAhead:0,lookHeight:1.5,fov:50},cockpit:{label:"COCKPIT",short:"FPS",tps:!0,fps:!0,dist:15.5,height:7.4,lookAhead:13.5,lookHeight:2.8,fov:72}},Xc=["tps_chase","tps_high","tactical","cockpit"]'),
+    ('if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);',
+     # eye at the cockpit, just ahead of the torso, looking where the mech walks; when the mech is down it falls back to the chase view
+     'if(dl.fps&&p.pAlive){let Ie=La(p.pBodyYaw-p.camYaw);p.camYaw=La(p.camYaw+Ie*Math.min(1,N*14));let E=-Math.sin(p.camYaw),vt=-Math.cos(p.camYaw),tt=p.py+(p.pMode==="hover"?2.4:4.4);'
+     'globalThis.SS_FPS_T=performance.now();uE.set(p.px+E*2.4+Rs*.35,tt+_s*.35,p.pz+vt*2.4+Vl*.35),w.position.lerp(uE,Math.min(1,N*25)),Vd.set(p.px+E*60,tt-1.4,p.pz+vt*60),w.up.set(0,1,0),w.lookAt(Vd)}'
+     'else if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);'),
+    # the same cockpit view for a pilot in an online match (the page draws its mech from the snapshots)
+    ('if(D.tps){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*6.8));',
+     'if(D.fps&&Me.alive){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*14));globalThis.SS_FPS_T=performance.now();'
+     'let at=-Math.sin(n.camYaw),Ft=-Math.cos(n.camYaw),rt=Me.y+(Me.transformT>.5?2.4:4.4);sE.set(Me.x+at*2.4+se*.35,rt+Ae*.35,Me.z+Ft*2.4+Re*.35),t.camera.position.lerp(sE,Math.min(1,e*25)),'
+     'Fg.set(Me.x+at*60,rt-1.4,Me.z+Ft*60),t.camera.up.set(0,1,0),t.camera.lookAt(Fg)}'
+     'else if(D.tps){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*6.8));'),
 ]
 
 
 def music():
-    """the game's background loop (function Ite), swapped for music.js: same notes and tempo, without the clicks and buzz"""
+    """the game's background loop (function Ite): now the chosen track (options.js), with music.js's fanfare as one choice"""
     js = (HERE / 'music.js').read_text(encoding='utf-8')
     body = js[js.index('function Ite('):js.index('module.exports')].strip()
-    return body
+    fanfare = body.replace('function Ite(', 'function SS_FANFARE(', 1)
+    return fanfare + 'function Ite(t){return globalThis.SS_TRACKS?globalThis.SS_TRACKS.load(t,SS_FANFARE):Promise.resolve((b=>({buffer:b,loopStartSec:0,loopEndSec:b.duration}))(SS_FANFARE(t)))}'
+
+
+TRACKS = ('grid_runner', 'acid_bass', 'nitro_circuit')
+
+
+def track_data():
+    """the game's three music tracks (sector-siege/music/*.mp3), embedded as base64 so the page needs no server"""
+    import base64
+    parts = []
+    for name in TRACKS:
+        b = (HERE / 'music' / f'{name}.mp3').read_bytes()
+        parts.append(f'{name}:"{base64.b64encode(b).decode()}"')
+    return 'globalThis.SS_TRACK_DATA={' + ','.join(parts) + '};'
 
 
 # the game's weapon and explosion sounds, pointed at sfx.js (name in sfx.js, the game's own cooldown key)
@@ -115,9 +152,15 @@ def build():
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
     sfx = (HERE / 'sfx.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('sfx.js', sfx)):
+    opts = (HERE / 'options.js').read_text(encoding='utf-8')
+    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('sfx.js', sfx), ('options.js', opts)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
+    head = '</head>'
+    if html.count(head) != 1:
+        sys.exit('build: expected one </head>')
+    # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
+    html = html.replace(head, f'<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n{head}')
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')

@@ -20,7 +20,9 @@ const C = (name, ok, detail = '') => { const s = ok === 'MEASURED' ? 'MEASURED' 
 async function rpc(url, method, params) { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); return (await r.json()).result; }
 
 async function client(browser, tag) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // SS_PHONE=1 (or portrait) makes the second player a phone held sideways (or upright) (touch controls), to see the match on a small screen
+  const phone = process.env.SS_PHONE && tag === 'B';
+  const ctx = await browser.newContext(phone ? { viewport: process.env.SS_PHONE === 'portrait' ? { width: 390, height: 844 } : { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   page.tag = tag; page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
@@ -97,6 +99,17 @@ const text = page => page.evaluate(() => document.body.innerText);
   await a.screenshot({ path: path.join(SHOTS, '3-blue.png') }); await b.screenshot({ path: path.join(SHOTS, '3-red.png') });
   const hud = await text(b);
   C('the red page draws the match HUD', /ARMOR/.test(hud), (hud.match(/BLU \d+\s*\|\s*RED \d+/) || [''])[0]);
+  // who is in the fight: both pilots by name, each page marks itself YOU
+  const ros = p => p.evaluate(() => { const el = document.getElementById('ssRoster'); return el && el.style.display !== 'none' ? el.innerText.replace(/\s+/g, ' ').trim() : ''; });
+  const ra = await ros(a), rb = await ros(b);
+  C('the roster lists both pilots, each page marks itself', ra.includes(P1.toUpperCase()) && ra.includes(P2.toUpperCase()) && /YOU/.test(ra) && /YOU/.test(rb) && !/BOT/.test(ra), `blue sees: ${ra}`);
+  // the cockpit view in an online match: Y cycles chase, high, top-down, cockpit
+  for (let i = 0; i < 3; i++) { await a.keyboard.down('KeyY'); await sleep(700); await a.keyboard.up('KeyY'); await sleep(700); } // held: controls are read once per frame
+  await sleep(1000);
+  const cam = await a.evaluate(() => ({ label: [...document.querySelectorAll('button')].map(x => x.innerText).find(x => /^CAM/.test(x)) || '', fps: performance.now() - (globalThis.SS_FPS_T || 0) < 500 }));
+  C('the cockpit view works online', /FPS/.test(cam.label) && cam.fps, cam.label.replace(/\s+/g, ' '));
+  await a.screenshot({ path: path.join(SHOTS, '3b-cockpit.png') });
+  await a.keyboard.down('KeyY'); await sleep(700); await a.keyboard.up('KeyY');
 
   // controls reach the chain: B drives forward, A fires
   const pos = () => b.evaluate(() => { const m = SiegeChain.state.w.mechs[1]; return { x: m.x, z: m.z }; });
@@ -133,6 +146,10 @@ const text = page => page.evaluate(() => document.body.innerText);
   await b.evaluate(() => SS_NET.leaveRoom());
   await a.waitForFunction(() => !SiegeChain.state.w.seats[1].seated, null, { timeout: 15000 }).then(() => C('a pilot can leave mid-match', true), () => C('a pilot can leave mid-match', false));
   const aiOn = await a.evaluate(() => SiegeChain.state.w.mechs[1].ai);
+  await sleep(1500);
+  const rl = await ros(a);
+  C('a mech the AI took over shows as BOT', /BOT/.test(rl) && !rl.includes(P2.toUpperCase()), rl);
+  await a.screenshot({ path: path.join(SHOTS, '4c-bot.png') });
   C('the AI takes the mech that was left', aiOn === 1);
   t0 = Date.now();
   await a.evaluate(() => { window.__end = null; SS_NET.onMessage((p, m) => { if (m.type === 'match_end') window.__end = m; }); });
