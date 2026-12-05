@@ -76,17 +76,33 @@ PATCHES = [
      'globalThis.SS_FPS_T=performance.now();uE.set(p.px+E*2.4+Rs*.35,tt+_s*.35,p.pz+vt*2.4+Vl*.35),w.position.lerp(uE,Math.min(1,N*25)),Vd.set(p.px+E*60,tt-1.4,p.pz+vt*60),w.up.set(0,1,0),w.lookAt(Vd)}'
      'else if(dl.tps){let Ie=La(p.pBodyYaw-p.camYaw);'),
     # light concrete walls and buildings and a warm sandy ground, instead of dark blue-grey slate everywhere
-    ('a=As(9012);n.fillStyle="#475160"', 'a=As(9012);n.fillStyle="#857867"'),
+    ('a=As(9012);n.fillStyle="#475160"', 'a=As(9012);n.fillStyle="#7d786f"'),
     ("#5e6878", "#a09d96"), ("#505968", "#918e87"), ("#6c7788", "#afaca5"), ("#38404d", "#6b6862"), ("#2d3440", "#4f4c47"),
     ("#5c6675", "#a39d94"), ("#4f5866", "#948e85"), ("#697485", "#b2aca3"), ("#333b48", "#6a645c"),
     # warmer, lighter walls and buildings (they read as near-black slate before); the wall beacons are tone-mapped so
     # they glow like lamps instead of flat neon squares
-    ('meshLambertMaterial",{map:r,color:"#9aa7b8",transparent:!1', 'meshLambertMaterial",{map:r,color:"#fbf4ea",transparent:!1'),
+    ('meshLambertMaterial",{map:r,color:"#9aa7b8",transparent:!1', 'meshLambertMaterial",{map:r,color:globalThis.SS_WALL?globalThis.SS_WALL(t):"#fbf4ea",transparent:!1'),
     ('{geometry:h.steel,children:(0,za.jsx)("meshLambertMaterial",{color:"#475569"', '{geometry:h.steel,children:(0,za.jsx)("meshLambertMaterial",{color:"#8c7f70"'),
     ('{map:i,color:"#a4b0c2",transparent:!1', '{map:i,color:"#fbf4ea",transparent:!1'),
     ('{map:l||o,color:"#9eb0c4"', '{map:l||o,color:"#e8ddd0"'),
     ('("meshBasicMaterial",{color:m,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:m,toneMapped:!0,transparent:!1,depthWrite:!0})'),
     ('("meshBasicMaterial",{color:g,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:g,toneMapped:!0,transparent:!1,depthWrite:!0})'),
+    # squad roads on every map (the game drew them on Ironworks and Canals only): a light concrete taxiway on
+    # Spaceport, a packed-dirt track on Canyon
+    ('if(t==="spaceport"||t==="canyon")return{asphalt:null,markings:null};let r=[],i=[]', 'let r=[],i=[]'),
+    ('("meshLambertMaterial",{color:e?"#202630":"#2a3240",', '("meshLambertMaterial",{color:t==="canyon"?"#8a6446":t==="spaceport"?"#8b9099":e?"#202630":"#2a3240",'),
+    ('("meshBasicMaterial",{color:"#eab308",transparent:!1,depthWrite:!0,polygonOffset:!0,polygonOffsetFactor:-1,polygonOffsetUnits:-1})})]}):null}', '("meshBasicMaterial",{color:t==="canyon"?"#cdb38a":"#eab308",transparent:!1,depthWrite:!0,polygonOffset:!0,polygonOffsetFactor:-1,polygonOffsetUnits:-1})})]}):null}'),
+    # smooth motion: the frame time comes from the browser's frame timestamp (when the frame is shown), not from
+    # the clock when the code happens to run. With the clock, a frame that starts a little late advanced the game as if
+    # a long frame had passed while the screen showed a short one, so turning while moving looked like a stutter
+    ('function s_(t,e,n){let a=e.clock.getDelta();',
+     'function s_(t,e,n){let a=e.clock.getDelta();if(typeof t=="number"&&e.frameloop!=="never"){let ssP=e.internal.ssT;e.internal.ssT=t;ssP!==void 0&&t>ssP&&(a=Math.min((t-ssP)/1e3,.1))}'),
+    # the roads of all four corners (the third and fourth are used in four-pilot rooms; options.js adds them)
+    ('c=[...n.blueLanes,...n.redLanes];for(let f=0;f<c.length;f++)', 'c=[...n.blueLanes,...n.redLanes,...(n.ssCornerLanes||[])];for(let f=0;f<c.length;f++)'),
+    # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
+    ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
+    ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
+    ('"rgba(224, 247, 255, 0.35)":"rgba(103, 232, 249, 0.24)"', '"rgba(214, 232, 236, 0.22)":"rgba(120, 170, 180, 0.2)"'),
     # the base watchtower's ring and the gate beams glow like lamps (tone-mapped) instead of flat neon shapes
     ('{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!1})',
      '{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!0})'),
@@ -103,9 +119,15 @@ PATCHES = [
     ('Lt?"OPEN MULTIPLAYER LOBBY":"SINGLEPLAYER DEPLOY"', 'Lt?"BACK TO MY ONLINE ROOM":"PLAY SOLO VS AI"'),
     ('"MULTIPLAYER \\xB7 4P BASE WAR LOBBY"', '"PLAY ONLINE \\xB7 UP TO 4 PILOTS"'),
     ('4-PLAYER BASE WAR LOBBY', 'PLAY ONLINE'),
-    # the camera stops drawing at 380 m instead of 480 m: past 270 m the fog hides everything anyway (the sky dome is
+    # the camera stops drawing at 380 m instead of 480 m: past 360 m the fog hides everything anyway (the sky dome is
     # 360 m out), so across the map a phone skips buildings and squads it could not show
     ('Ine={fov:un("fov"),near:1.2,far:480,', 'Ine={fov:un("fov"),near:1.2,far:380,'),
+    # each map's skyline is built by options.js (SS_SKYLINE) with shapes of its own setting, lit and coloured per piece,
+    # instead of plain flat-colour boxes; each map's walls get their own colour (SS_WALL)
+    ('let a=(0,bo.useMemo)(()=>{let r=As(t==="ironworks"?4101:t==="canals"?4202:t==="spaceport"?4303:4404),i=[],',
+     'let a=(0,bo.useMemo)(()=>{if(globalThis.SS_SKYLINE)try{let ss=globalThis.SS_SKYLINE(t,{box:cn,cyl:Tr,half:Ua});if(ss)return ss}catch(ssE){}let r=As(t==="ironworks"?4101:t==="canals"?4202:t==="spaceport"?4303:4404),i=[],'),
+    ('(0,za.jsx)("meshBasicMaterial",{color:n,fog:!0,transparent:!1,depthWrite:!0})',
+     '(0,za.jsx)("meshLambertMaterial",{vertexColors:!!globalThis.SS_SKYLINE,color:globalThis.SS_SKYLINE?"#ffffff":n,fog:!globalThis.SS_SKYLINE,transparent:!1,depthWrite:!0})'),
     # what the buttons do: touch buttons carry their action name (options.js captions them TRANSFORM, SPECIAL,
     # MISSILES, FIRE), the squad strip gets a heading, and a squad's cost reads in points
     ('function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{type:"button",',

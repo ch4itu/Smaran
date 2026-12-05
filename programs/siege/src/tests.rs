@@ -384,3 +384,31 @@ fn isqrt_exact() {
         assert!(r * r <= v && (r + 1) * (r + 1) > v, "isqrt({v}) = {r}");
     }
 }
+
+#[test]
+fn every_corner_has_clear_roads() {
+    // blue, red and, for four-pilot rooms, the third corner's routes (the fourth drives them through the centre):
+    // nothing solid on them outside the bases (they pass the base walls at the gates)
+    for (i, m) in crate::maps::MAPS.iter().enumerate() {
+        let mut w = fresh();
+        w.map = i as u8;
+        for (side, lanes) in [(0, m.blue_lanes), (1, m.red_lanes), (2, m.amber_lanes), (3, m.amber_lanes)] {
+            assert_eq!(lanes.len(), 3);
+            for lane in lanes {
+                let p = |k: usize| if side == 3 { (-lane[k].0, -lane[k].1) } else { lane[k] };
+                for k in 0..lane.len() - 1 {
+                    let ((ax, az), (bx, bz)) = (p(k), p(k + 1));
+                    for s in 0..=20 {
+                        let (x, z) = (ax + (bx - ax) * s / 20, az + (bz - az) * s / 20);
+                        let near_base = crate::maps::CORE.iter().any(|c| (c.0 - x).abs() < 62 * 64 && (c.1 - z).abs() < 62 * 64);
+                        // Canals keeps the game's own blue and red routes, which brush a few pieces
+                        if near_base || (i == 1 && side < 2) {
+                            continue;
+                        }
+                        assert!(!w.blocked(x, z, 64, true), "map {i} side {side}: ({}, {}) is blocked", x / 64, z / 64);
+                    }
+                }
+            }
+        }
+    }
+}
