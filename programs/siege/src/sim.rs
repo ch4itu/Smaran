@@ -1647,21 +1647,25 @@ impl World {
                     }
                 }
             }
-            // where to go: lanes for blue and red hovertanks, straight at the target or core otherwise
+            // where to go: hovertanks follow their corner's roads to the opposite core (in a four-pilot room the
+            // fourth corner drives the third corner's roads through the centre, like red drives blue's); once that
+            // core is gone, or for other squads, straight at the target or the nearest enemy core
             let (mut gx, mut gz) = core;
             {
-                let lanes = if f == 0 { self.map_lanes(0) } else { self.map_lanes(1) };
+                let opp = f ^ 1;
+                let on_road = k == 0 && f < NF && self.has_core(f) && self.has_core(opp) && self.factions[opp].core_alive == 1;
+                let lanes = self.map_lanes(f as u8);
+                let turn = |p: (i32, i32)| if f == 3 { (-p.0, -p.1) } else { p };
                 let u = &mut self.units[i];
-                if k == 0 && f < 2 {
+                if on_road {
                     let lane = lanes[u.lane as usize % lanes.len()];
                     let wp = (u.wp as usize).min(lane.len() - 1);
-                    let (wx, wz) = lane[wp];
+                    let (wx, wz) = turn(lane[wp]);
                     if d2(wx - u.x, wz - u.z) < 544i64 * 544 && (u.wp as usize) < lane.len() - 1 {
                         u.wp += 1;
                     }
                     let wp = (u.wp as usize).min(lane.len() - 1);
-                    gx = lane[wp].0;
-                    gz = lane[wp].1;
+                    (gx, gz) = turn(lane[wp]);
                 } else if k == 1 {
                     if let Some((tx, _, tz, _)) = tgt {
                         gx = tx;
@@ -1742,7 +1746,7 @@ impl World {
     }
 
     fn map_lanes(&self, side: u8) -> &'static [&'static [(i32, i32)]] {
-        if side == 0 { self.map().blue_lanes } else { self.map().red_lanes }
+        match side { 0 => self.map().blue_lanes, 1 => self.map().red_lanes, _ => self.map().amber_lanes }
     }
 
     // ---------------------------------------------------------------- turrets and outposts

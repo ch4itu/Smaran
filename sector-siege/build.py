@@ -87,6 +87,22 @@ PATCHES = [
     ('{map:l||o,color:"#9eb0c4"', '{map:l||o,color:"#e8ddd0"'),
     ('("meshBasicMaterial",{color:m,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:m,toneMapped:!0,transparent:!1,depthWrite:!0})'),
     ('("meshBasicMaterial",{color:g,toneMapped:!1,transparent:!1,depthWrite:!0})', '("meshBasicMaterial",{color:g,toneMapped:!0,transparent:!1,depthWrite:!0})'),
+    # squad roads on every map (the game drew them on Ironworks and Canals only): a light concrete taxiway on
+    # Spaceport, a packed-dirt track on Canyon
+    ('if(t==="spaceport"||t==="canyon")return{asphalt:null,markings:null};let r=[],i=[]', 'let r=[],i=[]'),
+    ('("meshLambertMaterial",{color:e?"#202630":"#2a3240",', '("meshLambertMaterial",{color:t==="canyon"?"#8a6446":t==="spaceport"?"#8b9099":e?"#202630":"#2a3240",'),
+    ('("meshBasicMaterial",{color:"#eab308",transparent:!1,depthWrite:!0,polygonOffset:!0,polygonOffsetFactor:-1,polygonOffsetUnits:-1})})]}):null}', '("meshBasicMaterial",{color:t==="canyon"?"#cdb38a":"#eab308",transparent:!1,depthWrite:!0,polygonOffset:!0,polygonOffsetFactor:-1,polygonOffsetUnits:-1})})]}):null}'),
+    # smooth motion: the frame time comes from the browser's frame timestamp (when the frame is shown), not from
+    # the clock when the code happens to run. With the clock, a frame that starts a little late advanced the game as if
+    # a long frame had passed while the screen showed a short one, so turning while moving looked like a stutter
+    ('function s_(t,e,n){let a=e.clock.getDelta();',
+     'function s_(t,e,n){let a=e.clock.getDelta();if(typeof t=="number"&&e.frameloop!=="never"){let ssP=e.internal.ssT;e.internal.ssT=t;ssP!==void 0&&t>ssP&&(a=Math.min((t-ssP)/1e3,.1))}'),
+    # the roads of all four corners (the third and fourth are used in four-pilot rooms; options.js adds them)
+    ('c=[...n.blueLanes,...n.redLanes];for(let f=0;f<c.length;f++)', 'c=[...n.blueLanes,...n.redLanes,...(n.ssCornerLanes||[])];for(let f=0;f<c.length;f++)'),
+    # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
+    ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
+    ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
+    ('"rgba(224, 247, 255, 0.35)":"rgba(103, 232, 249, 0.24)"', '"rgba(214, 232, 236, 0.22)":"rgba(120, 170, 180, 0.2)"'),
     # the base watchtower's ring and the gate beams glow like lamps (tone-mapped) instead of flat neon shapes
     ('{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!1})',
      '{args:[3.6,3.6,.35,8]}),(0,T.jsx)("meshLambertMaterial",{ref:b,color:v,emissive:v,emissiveIntensity:1.6,toneMapped:!0})'),
@@ -111,7 +127,7 @@ PATCHES = [
     ('let a=(0,bo.useMemo)(()=>{let r=As(t==="ironworks"?4101:t==="canals"?4202:t==="spaceport"?4303:4404),i=[],',
      'let a=(0,bo.useMemo)(()=>{if(globalThis.SS_SKYLINE)try{let ss=globalThis.SS_SKYLINE(t,{box:cn,cyl:Tr,half:Ua});if(ss)return ss}catch(ssE){}let r=As(t==="ironworks"?4101:t==="canals"?4202:t==="spaceport"?4303:4404),i=[],'),
     ('(0,za.jsx)("meshBasicMaterial",{color:n,fog:!0,transparent:!1,depthWrite:!0})',
-     '(0,za.jsx)("meshLambertMaterial",{vertexColors:!!globalThis.SS_SKYLINE,color:globalThis.SS_SKYLINE?"#ffffff":n,fog:!0,transparent:!1,depthWrite:!0})'),
+     '(0,za.jsx)("meshLambertMaterial",{vertexColors:!!globalThis.SS_SKYLINE,color:globalThis.SS_SKYLINE?"#ffffff":n,fog:!globalThis.SS_SKYLINE,transparent:!1,depthWrite:!0})'),
     # what the buttons do: touch buttons carry their action name (options.js captions them TRANSFORM, SPECIAL,
     # MISSILES, FIRE), the squad strip gets a heading, and a squad's cost reads in points
     ('function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{type:"button",',

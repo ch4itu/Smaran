@@ -87,80 +87,295 @@
     const parts = [];
     const box = (o, c) => parts.push([H.box(o), c]);
     const cyl = (o, c) => parts.push([H.cyl({ seg: 12, ...o }), c]);
-    const out = H.half + 52, spots = [];
-    for (let i = -5; i <= 5; i++) {
-      const along = i * 56 + (r() - 0.5) * 16, off = out + r() * 30;
-      spots.push([along, -off, 0], [along, off, Math.PI], [-off, along, Math.PI / 2], [off, along, -Math.PI / 2]);
-    }
-    spots.forEach(([x, z, ry], i) => {
-      if (Math.abs(x) < H.half + 38 && Math.abs(z) < H.half + 38) return;
-      // a sideways step along the wall, for pieces built from several parts
-      const sx = Math.cos(ry), sz = -Math.sin(ry), at = d => [x + sx * d, z + sz * d];
-      if (mapId === 'ironworks') {
-        const k = i % 4;
-        if (k === 0) { // red and white striped refinery stack
-          const h = 46 + r() * 22;
-          for (let b = 0; b < 6; b++) cyl({ x, y: (b + 0.5) * h / 6, z, rt: 2.2 - b * 0.15, rb: 2.4 - b * 0.15, h: h / 6 }, b % 2 ? '#e8e2d8' : '#b8452f');
-        } else if (k === 1) { // cooling tower: wide base, pinched waist, flared lip
-          const h = 30 + r() * 10, w = 13 + r() * 4;
-          cyl({ x, y: h * 0.3, z, rt: w * 0.72, rb: w, h: h * 0.6 }, '#c9c2b6');
-          cyl({ x, y: h * 0.8, z, rt: w * 0.8, rb: w * 0.72, h: h * 0.4 }, '#d8d2c6');
-        } else if (k === 2) { // factory hall with a sawtooth roof
-          const w = 34 + r() * 16, h = 13 + r() * 6;
-          box({ x, y: h / 2, z, w, h, d: 18, ry }, pick(['#8f5a3f', '#7d6d5f', '#9a6b4b']));
-          for (let t = -2; t <= 2; t++) { const [px, pz] = at(t * w / 5); box({ x: px, y: h + 2, z: pz, w: w / 5 - 1, h: 4, d: 17, ry, rx: 0.5 }, '#5d6670'); }
-        } else { // gas holder sphere-ish and a pipe rack
-          const [ax, az] = at(-8), [bx, bz] = at(10);
-          cyl({ x: ax, y: 9, z: az, rt: 7, rb: 9, h: 18 }, '#b9c1c7'); cyl({ x: ax, y: 19, z: az, rt: 3, rb: 7, h: 4 }, '#c9d0d5');
-          box({ x: bx, y: 6, z: bz, w: 22, h: 2, d: 3, ry }, '#a3482f'); box({ x: bx, y: 3, z: bz, w: 1.2, h: 6, d: 1.2, ry }, '#55504a');
-        }
-      } else if (mapId === 'canals') {
-        const k = i % 4;
-        if (k === 0 || k === 2) { // stacked shipping containers in harbour colours
-          const cols = ['#b8452f', '#2f6c9a', '#3f7d58', '#d08a2e', '#8a8f96', '#6b4a8a'];
-          for (let a = -2; a <= 2; a++) for (let lvl = 0; lvl < 1 + Math.floor(r() * 4); lvl++) {
-            const [px, pz] = at(a * 6.4); box({ x: px, y: 1.3 + lvl * 2.7, z: pz, w: 6, h: 2.6, d: 12.5, ry }, pick(cols));
-          }
-        } else if (k === 1) { // ship-to-shore gantry crane, its boom out over the water
-          const [ax, az] = at(-7), [bx, bz] = at(7);
-          for (const [px, pz] of [[ax, az], [bx, bz]]) box({ x: px, y: 16, z: pz, w: 1.6, h: 32, d: 1.6, ry }, '#c94a2c');
-          box({ x, y: 31, z, w: 18, h: 2.2, d: 2.2, ry }, '#c94a2c');
-          box({ x: x - Math.sin(ry) * 14, y: 30, z: z - Math.cos(ry) * 14, w: 2, h: 1.6, d: 40, ry }, '#d55a33');
-        } else { // a ship: hull, deck and bridge
-          box({ x, y: 3, z, w: 44, h: 6, d: 9, ry }, '#2c3b4d'); box({ x, y: 6.4, z, w: 44, h: 0.8, d: 9, ry }, '#9b3b2c');
-          const [px, pz] = at(15); box({ x: px, y: 10.5, z: pz, w: 9, h: 8, d: 8, ry }, '#e9e6df');
-          cyl({ x: px, y: 16, z: pz, rt: 0.8, rb: 1, h: 4 }, '#c94a2c');
-        }
-      } else if (mapId === 'spaceport') {
-        const k = i % 4;
-        if (k === 0 && i % 8 === 0) { // a rocket on its launch gantry
-          const [gx, gz] = at(9);
-          cyl({ x, y: 22, z, rt: 3, rb: 3, h: 40 }, '#eeeeea'); cyl({ x, y: 46, z, rt: 0.2, rb: 3, h: 8 }, '#c94a2c');
-          for (const b of [8, 20, 32]) cyl({ x, y: b, z, rt: 3.05, rb: 3.05, h: 1.2 }, '#20242b');
-          cyl({ x: x + 4, y: 6, z, rt: 1.3, rb: 1.3, h: 12 }, '#e3e3df'); cyl({ x: x - 4, y: 6, z, rt: 1.3, rb: 1.3, h: 12 }, '#e3e3df');
-          box({ x: gx, y: 26, z: gz, w: 4, h: 52, d: 4, ry }, '#a7442e');
-        } else if (k === 1 || k === 0) { // radar dish on a mast
-          cyl({ x, y: 7, z, rt: 0.9, rb: 1.4, h: 14 }, '#c8ccd0'); cyl({ x, y: 17, z, rt: 8, rb: 1.2, h: 5, rx: 0.6 }, '#e8eaec');
-        } else if (k === 2) { // hangar hall with a striped door
-          const w = 30 + r() * 12;
-          box({ x, y: 9, z, w, h: 18, d: 22, ry }, '#c7cbd1'); box({ x, y: 19, z, w: w + 1, h: 2, d: 23, ry }, '#5e6a78');
-          box({ x: x - Math.sin(ry) * 11.2, y: 6, z: z - Math.cos(ry) * 11.2, w: w * 0.6, h: 11, d: 0.6, ry }, '#d9a23b');
-        } else { // fuel tanks
-          for (const d of [-7, 0, 7]) { const [px, pz] = at(d); cyl({ x: px, y: 6, z: pz, rt: 3, rb: 3, h: 12 }, '#e8e6e0'); cyl({ x: px, y: 12.5, z: pz, rt: 1, rb: 3, h: 1.5 }, '#c94a2c'); }
-        }
-      } else { // canyon: layered mesas and buttes in red, ochre and cream strata
-        const strata = ['#9c4a2b', '#b8673a', '#c98a52', '#ddb88a', '#a85a33'];
-        const w = 30 + r() * 30, layers = 3 + Math.floor(r() * 3);
-        let y = 0;
-        for (let l = 0; l < layers; l++) {
-          const h = 6 + r() * 7, rb = w * (1 - l * 0.14), rt = rb * (0.9 - r() * 0.08);
-          cyl({ x, y: y + h / 2, z, rt, rb, h, seg: 7, ry: r() * 3 }, strata[(l + i) % strata.length]);
-          y += h;
-        }
-        if (r() > 0.6) { const [px, pz] = at(w * 0.9); cyl({ x: px, y: 14, z: pz, rt: 3.5, rb: 6, h: 28, seg: 6 }, '#a14d2c'); }
+    // a local frame at a spot, facing the arena: a = sideways along the wall, f = towards the arena, y = up.
+    // Only ry and rz are used for turning (rz first, about the facing axis), so pieces stay upright.
+    const frame = (x, z, ry) => {
+      const sx = Math.cos(ry), sz = -Math.sin(ry), fx = Math.sin(ry), fz = Math.cos(ry);
+      const L = (a, f) => [x + sx * a + fx * f, z + sz * a + fz * f];
+      return {
+        b: (a, f, y, w, h, d, c, rz = 0, ex = 0) => { const [px, pz] = L(a, f); box({ x: px, y, z: pz, w, h, d, ry: ry + ex, rz }, c); },
+        c: (a, f, y, rt, rb, h, c, o = {}) => { const [px, pz] = L(a, f); cyl({ x: px, y, z: pz, rt, rb, h, ...o, ry: ry + (o.ry || 0) }, c); },
+      };
+    };
+    // rows of windows on the face of a block that looks at the arena; a few of them lit
+    const windows = (F, a0, f0, w, y0, floors, fh, glass, lit, pitch = 3.2) => {
+      const n = Math.max(1, Math.round(w / pitch)), cw = w / n;
+      for (let k = 0; k < floors; k++) for (let j = 0; j < n; j++) {
+        if (r() < 0.07) continue;
+        F.b(a0 - w / 2 + cw * (j + 0.5), f0 + 0.12, y0 + fh * (k + 0.55), cw * 0.6, fh * 0.46, 0.26, lit && r() < 0.22 ? lit : glass);
       }
-    });
+    };
+    // a sphere (or dome) from stacked rings
+    const ball = (F, a, f, y, rad, c, top = false, n = 6) => {
+      for (let i = top ? n / 2 : 0; i < n; i++) {
+        const a0 = -Math.PI / 2 + Math.PI * i / n, a1 = a0 + Math.PI / n;
+        const y0 = rad * Math.sin(a0), y1 = rad * Math.sin(a1);
+        F.c(a, f, y + (y0 + y1) / 2, rad * Math.cos(a1), rad * Math.cos(a0), y1 - y0, c);
+      }
+    };
+    // a lattice tower: four legs, rings of braces and cross bracing on the arena face
+    const lattice = (F, a, f, h, w, c, top = 0) => {
+      for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.b(a + p * w / 2, f + q * w / 2, h / 2, 0.55, h, 0.55, c);
+      const step = 5, diag = Math.hypot(w, step), ang = Math.atan2(step, w);
+      for (let y = step, k = 0; y < h; y += step, k++) {
+        for (const q of [-1, 1]) F.b(a, f + q * w / 2, y, w, 0.3, 0.3, c);
+        for (const p of [-1, 1]) F.b(a + p * w / 2, f, y, 0.3, 0.3, w, c);
+        F.b(a, f + w / 2, y - step / 2, diag, 0.25, 0.25, c, k % 2 ? ang : -ang);
+      }
+      if (top) F.b(a, f, h + 0.3, w + 1.2, 0.6, w + 1.2, c);
+    };
+    // a gabled house whose gable faces the arena: body, a 45-degree roof and the gable triangle
+    const gabled = (F, a, f, w, h, d, wall, roof, glass, lit) => {
+      const hw = w / 2;
+      F.b(a, f, h / 2, w, h, d, wall);
+      F.b(a, f, h, hw * Math.SQRT2, hw * Math.SQRT2, d, wall, Math.PI / 4);
+      for (const s of [-1, 1]) F.b(a + s * hw / 2, f, h + hw / 2 + 0.2, hw * Math.SQRT2 + 0.6, 0.35, d + 0.5, roof, -s * Math.PI / 4);
+      const floors = Math.max(1, Math.floor((h - 1) / 3.4));
+      windows(F, a, f + d / 2, w * 0.8, 1, floors, 3.4, glass, lit, w / 2);
+      F.b(a, f + d / 2 + 0.1, h + hw * 0.45, 1, 1.2, 0.24, glass);
+    };
+    const stack = (F, a, f, y0, prof, c) => { // a column of frustums following a radius profile [[y, r], ...]
+      for (let k = 0; k < prof.length - 1; k++) {
+        const [ya, ra] = prof[k], [yb, rb2] = prof[k + 1];
+        F.c(a, f, y0 + (ya + yb) / 2, rb2, ra, yb - ya, typeof c === 'function' ? c(k) : c);
+      }
+    };
+
+    const near = [], far = [], out = H.half + 54;
+    for (let i = -5; i <= 5; i++) {
+      const along = i * 56 + (r() - 0.5) * 14, off = out + r() * 22;
+      near.push([along, -off, 0], [along, off, Math.PI], [-off, along, Math.PI / 2], [off, along, -Math.PI / 2]);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const along = i * 92 + (r() - 0.5) * 30, off = H.half + 150 + r() * 50;
+      far.push([along, -off, 0], [along, off, Math.PI], [-off, along, Math.PI / 2], [off, along, -Math.PI / 2]);
+    }
+    const ok = ([x, z]) => !(Math.abs(x) < H.half + 40 && Math.abs(z) < H.half + 40);
+
+    const B = {
+      ironworks: {
+        near: [
+          F => { // brick factory hall: window rows, a north-light sawtooth roof and a chimney
+            const w = 34 + r() * 16, d = 20, h = 12 + r() * 5, brick = pick(['#9a5a3e', '#8a4e36', '#a8694a']);
+            F.b(0, 0, 0.7, w + 0.5, 1.4, d + 0.5, '#5a4034'); F.b(0, 0, h / 2, w, h, d, brick);
+            windows(F, 0, d / 2, w * 0.9, 1.6, 2, (h - 2) / 2, '#2b3138', '#f2c46b');
+            const n = Math.round(w / 6), tw = w / n;
+            for (let t = 0; t < n; t++) {
+              const a = -w / 2 + tw * (t + 0.5);
+              F.b(a - tw * 0.1, 0, h + 1.5, tw * 1.05, 0.45, d, '#6d747b', 0.48);
+              F.b(a + tw / 2 - 0.3, 0, h + 1.5, 0.35, 3, d - 0.4, '#38434d');
+            }
+            const ch = 34 + r() * 16;
+            F.c(w / 2 - 4, -d / 4, ch / 2, 1.5, 2.3, ch, brick);
+            F.c(w / 2 - 4, -d / 4, ch - 3, 1.62, 1.62, 1.2, '#e8e2d8'); F.c(w / 2 - 4, -d / 4, ch + 0.4, 1.8, 1.8, 0.8, '#3b3d40');
+          },
+          F => { // refinery: distillation columns with platform rings, a flare stack and a pipe rack
+            [[-10, 30], [-2, 42], [6, 26]].forEach(([a, h0]) => {
+              const h = h0 + r() * 8, rad = 1.8 + r() * 0.8;
+              F.c(a, 0, h / 2, rad, rad, h, '#d9d5cc');
+              for (let y = 7; y < h; y += 8) F.c(a, 0, y, rad + 0.35, rad + 0.35, 0.5, '#555b61');
+              F.c(a, 0, h + 0.8, 0.3, rad, 1.6, '#b9b4aa');
+            });
+            F.c(16, -3, 26, 0.55, 0.9, 52, '#8c9399'); F.c(16, -3, 52.6, 0.7, 0.7, 1.4, '#c94a2c'); F.c(16, -3, 54.3, 0.1, 0.8, 2.2, '#ffb347');
+            for (let a = -18; a <= 24; a += 7) { F.b(a, 6, 3.5, 0.5, 7, 0.5, '#6d6258'); F.b(a, 6, 7, 0.5, 0.5, 4, '#6d6258'); }
+            for (const [y, f, c] of [[7.6, 5, '#a3482f'], [7.6, 6.4, '#c9c2b6'], [7.6, 7.7, '#7d8890']]) F.c(3, f, y, 0.5, 0.5, 44, c, { rz: Math.PI / 2 });
+          },
+          F => { // a pair of cooling towers: hyperbolic shells, a dark rim, a pump house
+            for (const [a, s] of [[-13, 1], [13, 0.82]]) {
+              const W = (13 + r() * 2) * s, h = (36 + r() * 6) * s;
+              const prof = []; for (let k = 0; k <= 7; k++) { const t = k / 7; prof.push([t * h, W * (0.64 + 0.36 * Math.pow((t - 0.72) / 0.72, 2))]); }
+              stack(F, a, 0, 0, prof, '#d3ccc0');
+              F.c(a, 0, h + 0.3, prof[7][1] + 0.2, prof[7][1] + 0.2, 0.6, '#7d7870');
+            }
+            F.b(0, 12, 3, 12, 6, 7, '#8f5a3f'); windows(F, 0, 15.5, 10, 0.5, 1, 5, '#2b3138', null);
+          },
+          F => { // gas holder in its rust-red guide frame, and a water tower on legs
+            const R = 11 + r() * 2, h = 18 + r() * 6;
+            F.c(-6, 0, h / 2, R, R, h, '#7e8a86', { seg: 16 }); F.c(-6, 0, h + 0.6, R * 0.6, R, 1.2, '#6c7774', { seg: 16 });
+            for (let k = 0; k < 10; k++) { const t = k / 10 * Math.PI * 2; F.b(-6 + Math.cos(t) * (R + 0.9), Math.sin(t) * (R + 0.9), (h + 6) / 2, 0.7, h + 6, 0.7, '#a3482f'); }
+            for (const y of [h * 0.35, h * 0.7, h + 5.5]) F.c(-6, 0, y, R + 1, R + 1, 0.45, '#a3482f', { seg: 16 });
+            for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.b(16 + p * 2.6, q * 2.6, 9, 0.45, 18, 0.45, '#55504a');
+            F.c(16, 0, 21, 4, 4, 6, '#b9b2a6'); F.c(16, 0, 25, 0.3, 4.3, 2.2, '#6d747b');
+          },
+          F => { // grain-style silos with a headhouse and an inclined conveyor
+            for (let k = 0; k < 4; k++) { F.c(-6 + k * 6.6, 0, 12, 3.2, 3.2, 24, '#d8d0c2'); F.c(-6 + k * 6.6, 0, 25.2, 0.5, 3.3, 2.4, '#8c8f93'); }
+            F.b(3.9, 0, 28.5, 24, 5, 6, '#9a6b4b'); windows(F, 3.9, 3, 22, 26.5, 1, 4, '#2b3138', '#f2c46b');
+            F.b(-17, 0, 14, Math.hypot(20, 28), 1.6, 2.4, '#7a6f62', Math.atan2(28, 20));
+            F.b(-27, 0, 1.5, 6, 3, 6, '#5e6670');
+          },
+        ],
+        far: F => r() < 0.5 ? (lattice(F, 0, 0, 44 + r() * 14, 5, '#8a8f96', 1), F.b(0, 0, 40, 18, 0.6, 1, '#8a8f96'))
+          : (() => { const h = 60 + r() * 25; for (let b = 0; b < 7; b++) F.c(0, 0, (b + 0.5) * h / 7, 2.8 - b * 0.18, 3 - b * 0.18, h / 7, b % 2 ? '#e8e2d8' : '#b8452f'); })(),
+      },
+      canals: {
+        near: [
+          F => { // a row of narrow gabled canal houses in old harbour colours
+            const n = 5 + Math.floor(r() * 3); let a = -n * 3.6;
+            for (let k = 0; k < n; k++) {
+              const w = 6 + r() * 2;
+              gabled(F, a + w / 2, (r() - 0.5) * 1.5, w, 10 + Math.floor(r() * 3) * 3.4, 12, pick(['#8e3b2e', '#a8553a', '#c99a5b', '#e3d6bf', '#5f7f86', '#7b4a3a', '#b9763f']), pick(['#3b3532', '#5a3a30', '#2f3d44']), '#26323a', '#f2c46b');
+              a += w + 0.2;
+            }
+          },
+          F => { // brick warehouse with loading doors, a hoist beam and a parapet
+            const w = 38 + r() * 10, h = 15 + r() * 4, d = 22;
+            F.b(0, 0, h / 2, w, h, d, '#8a4632'); F.b(0, 0, h + 0.6, w + 0.6, 1.2, d + 0.6, '#6e3828');
+            windows(F, 0, d / 2, w * 0.92, 5, 3, (h - 5) / 3, '#26323a', '#f2c46b', 4.2);
+            for (const a of [-w / 3, 0, w / 3]) F.b(a, d / 2 + 0.1, 2.3, 4, 4.6, 0.3, '#2f4a3f');
+            F.b(0, d / 2 + 1.4, h - 1.5, 0.6, 0.6, 3, '#3b3d40'); F.b(0, 0, h + 3, 10, 4, 8, '#9b5a3e');
+            gabled(F, 0, 0, 10, h + 5, 8, '#9b5a3e', '#3b3532', '#26323a', null);
+          },
+          F => { // ship-to-shore crane: A-frame legs, braces, machinery house and boom; containers beside it
+            for (const p of [-7, 7]) for (const q of [-6, 6]) F.b(p, q, 15, 1.4, 30, 1.4, '#c94a2c');
+            for (const q of [-6, 6]) { F.b(0, q, 29.5, 16, 1.4, 1.4, '#c94a2c'); F.b(0, q, 15, Math.hypot(14, 26), 0.7, 0.7, '#c94a2c', Math.atan2(26, 14)); }
+            F.b(0, 0, 32, 10, 4, 8, '#e0dcd3'); F.b(0, -14, 30.5, 3, 2, 50, '#d55a33');
+            F.b(0, 4, 38, 1, 12, 1, '#c94a2c'); F.b(0, -14, 34, 0.25, 0.25, 50, '#3b3d40', 0, 0);
+            const cols = ['#b8452f', '#2f6c9a', '#3f7d58', '#d08a2e', '#8a8f96', '#6b4a8a'];
+            for (let a = 12; a <= 30; a += 6.3) for (let l = 0; l < 1 + Math.floor(r() * 4); l++) F.b(a, 0, 1.3 + l * 2.7, 6, 2.6, 12.5, pick(cols));
+          },
+          F => { // red and white lighthouse with gallery and lantern, and the keeper's cottage
+            const h = 30 + r() * 6, bands = 6;
+            for (let b = 0; b < bands; b++) { const t0 = b / bands, t1 = (b + 1) / bands; F.c(0, 0, (t0 + t1) / 2 * h, 4 - 1.5 * t1, 4 - 1.5 * t0, h / bands, b % 2 ? '#f1eee8' : '#c0392b'); }
+            F.c(0, 0, h + 0.3, 3.6, 3.6, 0.6, '#2d2f33'); F.c(0, 0, h + 2.2, 1.9, 1.9, 3.2, '#ffe3a0'); F.c(0, 0, h + 4.6, 0.3, 2.4, 1.8, '#2d2f33');
+            gabled(F, 12, 2, 9, 5.5, 8, '#f1eee8', '#a8553a', '#26323a', '#f2c46b');
+          },
+          F => { // a cargo ship: hull with a pointed bow, deck containers, bridge block and funnel
+            const L = 52;
+            F.b(0, 0, 3.5, L, 7, 11, '#2c3b4d'); F.b(L / 2, 0, 3.5, 7.8, 7, 7.8, '#2c3b4d', 0, Math.PI / 4);
+            F.b(0, 0, 0.6, L + 0.2, 1.2, 11.2, '#9b3b2c'); F.b(0, 0, 7.2, L, 0.4, 11, '#6d6258');
+            const cols = ['#b8452f', '#2f6c9a', '#3f7d58', '#d08a2e', '#8a8f96'];
+            for (let a = -6; a <= 22; a += 6.2) for (const f of [-2.7, 2.7]) for (let l = 0; l < 1 + Math.floor(r() * 3); l++) F.b(a, f, 8.7 + l * 2.6, 6, 2.5, 5.2, pick(cols));
+            F.b(-18, 0, 12, 9, 9, 10, '#e9e6df'); windows(F, -18, 5, 8, 10, 2, 3, '#26323a', '#f2c46b', 2);
+            F.b(-18, 0, 16.8, 13, 0.6, 10.6, '#d9d5cc'); F.c(-23, 0, 18, 1.4, 1.7, 7, '#c94a2c'); F.c(-23, 0, 21.8, 1.45, 1.45, 0.8, '#1e2226');
+          },
+        ],
+        far: F => {
+          if (r() < 0.55) { // wind turbine
+            const h = 58 + r() * 12; F.c(0, 0, h / 2, 0.9, 1.6, h, '#eeeeea'); F.b(0, 1, h + 0.6, 2, 2, 5, '#eeeeea');
+            const t0 = r() * 2; for (let k = 0; k < 3; k++) { const t = t0 + k * 2.094; F.b(Math.sin(t) * 12, 3.6, h + 0.6 + Math.cos(t) * 12, 1, 24, 0.35, '#f4f4f0', -t); }
+          } else { // hill town with a church spire
+            for (let k = 0; k < 7; k++) gabled(F, -24 + k * 8 + r() * 2, (r() - 0.5) * 10, 7, 7 + r() * 6, 9, pick(['#c99a5b', '#e3d6bf', '#a8553a', '#d9c7a6']), '#5a3a30', '#26323a', null);
+            F.b(6, -8, 13, 5, 26, 5, '#b9a888'); F.c(6, -8, 32, 0.1, 3.6, 12, '#3f4a4f', { seg: 4, ry: Math.PI / 4 });
+          }
+        },
+      },
+      spaceport: {
+        near: [
+          F => { // air traffic control tower: tapered shaft, flared glass cab, roof and mast
+            const h = 34 + r() * 8;
+            F.c(0, 0, h / 2, 2.6, 3.6, h, '#e6e3dc'); F.b(0, 3, h / 2, 0.8, h * 0.8, 0.5, '#28323f');
+            F.c(0, 0, h + 0.8, 7, 4, 1.6, '#cfccc4'); F.c(0, 0, h + 3.2, 6.8, 6.4, 3.2, '#28323f', { seg: 16 }); F.c(0, 0, h + 2.4, 6.85, 6.85, 0.35, '#ffcf8a', { seg: 16 });
+            F.c(0, 0, h + 5.3, 7.4, 7.2, 1, '#5e6a78', { seg: 16 }); F.c(0, 0, h + 9.5, 0.15, 0.25, 7.5, '#9aa3ad'); F.c(0, 0, h + 13.4, 0.35, 0.35, 0.6, '#ff5a3c');
+            F.b(12, 0, 3.5, 14, 7, 10, '#cfd3d8'); windows(F, 12, 5, 12, 0.6, 2, 3.2, '#28323f', '#ffcf8a');
+          },
+          F => { // arched hangar with ribs, a striped door and a lit strip along the base
+            const R = 11 + r() * 3, L = 36 + r() * 10;
+            F.c(0, 0, 0, R, R, L, '#c7cbd1', { rz: Math.PI / 2, seg: 20 });
+            for (let a = -L / 2 + 3; a < L / 2; a += 6) F.c(a, 0, 0, R + 0.25, R + 0.25, 0.7, '#5e6a78', { rz: Math.PI / 2, seg: 20 });
+            F.b(L / 2 + 0.1, 0, R * 0.38, 0.4, R * 0.75, R * 1.3, '#d9a23b'); F.b(L / 2 + 0.2, 0, R * 0.38, 0.4, 1, R * 1.3, '#2b2f36');
+            F.b(0, R * 0.62, 1.6, L * 0.8, 0.5, 0.3, '#ffcf8a');
+          },
+          F => { // launch complex: rocket with boosters and fins, a lattice service tower and its arms
+            const h = 42 + r() * 6;
+            F.c(0, 0, 4 + h / 2, 3, 3, h, '#eeeeea'); for (const y of [12, 24, 36]) F.c(0, 0, 4 + y, 3.05, 3.05, 1.3, '#20242b');
+            F.c(0, 0, 4 + h + 4, 0.2, 3, 8, '#c94a2c');
+            for (const s of [-1, 1]) { F.c(s * 4.4, 0, 4 + 12, 1.4, 1.4, 24, '#e3e3df'); F.c(s * 4.4, 0, 4 + 25.5, 0.1, 1.4, 3, '#c94a2c'); F.b(s * 3.4, 0, 6, 2.2, 4, 0.3, '#20242b', -s * 0.35); }
+            F.b(0, 0, 2, 16, 4, 16, '#6b6f75');
+            lattice(F, 0, -9, h + 10, 5, '#a7442e', 1);
+            for (const y of [18, 34, h]) F.b(0, -5, 4 + y, 1, 1, 6, '#a7442e');
+          },
+          F => { // radomes and a big tracking dish
+            for (const [a, rad] of [[-12, 6], [2, 4.5]]) { F.c(a, 0, 1.5, rad + 0.5, rad + 0.5, 3, '#9aa3ad'); ball(F, a, 0, 3, rad, '#f1f1ee', true, 8); }
+            F.c(16, 0, 7, 1, 1.6, 14, '#c8ccd0'); F.b(16, 0, 14.5, 4, 2, 3, '#9aa3ad');
+            F.c(16, 0, 19, 9, 1.5, 4, '#e8eaec', { rz: 0.55, seg: 16 }); F.c(16, 0, 19, 0.2, 0.2, 9, '#5e6a78', { rz: 0.55 });
+          },
+          F => { // fuel farm: spherical tanks on legs joined by pipes
+            for (const a of [-12, 0, 12]) {
+              for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.b(a + p * 2.8, q * 2.8, 3, 0.5, 6, 0.5, '#6b6f75');
+              ball(F, a, 0, 9, 4.6, '#efede6', false, 8); F.c(a, 0, 9, 4.65, 4.65, 0.4, '#c94a2c', { seg: 16 });
+            }
+            F.c(0, 5.5, 2, 0.5, 0.5, 30, '#9aa3ad', { rz: Math.PI / 2 });
+          },
+        ],
+        far: F => r() < 0.6 ? (() => { const R = 44 + r() * 24, h = 22 + r() * 14; stack(F, 0, 0, 0, [[0, R], [h * 0.35, R * 0.86], [h * 0.75, R * 0.7], [h, R * 0.62]], k => ['#5d4f70', '#6a587a', '#7a6488'][k]); F.c(0, 0, h + 0.8, R * 0.58, R * 0.62, 1.6, '#86709a', { seg: 9 }); })()
+          : (lattice(F, 0, 0, 50 + r() * 20, 4, '#9aa3ad', 1), F.c(0, 0, 70, 0.3, 0.3, 1, '#ff5a3c')),
+      },
+      canyon: {
+        near: [
+          F => { // a layered mesa with a leaning spire
+            const strata = ['#9c4a2b', '#b8673a', '#c98a52', '#ddb88a', '#a85a33'], w = 22 + r() * 18, layers = 3 + Math.floor(r() * 3);
+            let y = 0;
+            for (let l = 0; l < layers; l++) { const h = 5 + r() * 6, rb = w * (1 - l * 0.13), rt = rb * (0.92 - r() * 0.06); F.c(0, 0, y + h / 2, rt, rb, h, strata[l % 5], { seg: 7, ry: r() * 3 }); y += h; }
+            F.c(w * 0.8, 0, 14, 2.6, 5, 28, '#a14d2c', { seg: 6 }); F.c(w * 0.8, 0, 28.6, 3.6, 3, 1.4, '#6b3a24', { seg: 6 });
+          },
+          F => { // hoodoos: thin rock towers with hard caprocks
+            const n = 4 + Math.floor(r() * 4);
+            for (let k = 0; k < n; k++) {
+              const a = (k - n / 2) * 6 + r() * 3, f = (r() - 0.5) * 10, h = 12 + r() * 16, rad = 1.6 + r() * 1.4;
+              stack(F, a, f, 0, [[0, rad * 1.7], [h * 0.3, rad * 1.1], [h * 0.55, rad * 1.3], [h * 0.8, rad * 0.8], [h, rad]], j => ['#c98a52', '#b8673a', '#ddb88a', '#a85a33'][j]);
+              F.c(a, f, h + 0.7, rad * 1.5, rad * 1.3, 1.4, '#6b3a24', { seg: 7 });
+            }
+          },
+          F => { // a natural rock arch
+            const span = 22 + r() * 10, h = 16 + r() * 6;
+            for (const s of [-1, 1]) stack(F, s * span / 2, 0, 0, [[0, 6], [h * 0.5, 4.2], [h, 4.6]], j => ['#b8673a', '#c98a52'][j]);
+            F.b(0, 0, h + 2.5, span + 9, 5, 8, '#c98a52'); F.b(0, 0, h + 5.4, span * 0.7, 1.6, 7, '#ddb88a'); F.b(0, 0, h + 0.2, span * 0.55, 1.6, 6.4, '#a85a33');
+          },
+          F => { // an old mining outpost: headframe with its wheel, sheds, a wooden water tank and spoil heap
+            for (const s of [-1, 1]) F.b(s * 3.2, 0, 11, 0.8, 22.5, 0.8, '#6b4a33', s * 0.15);
+            F.b(0, -5, 10, 0.8, 22, 0.8, '#6b4a33', 0); F.b(0, 0, 21.5, 8, 0.8, 1.2, '#6b4a33');
+            F.c(0, 0.8, 22.5, 2.6, 2.6, 0.5, '#2f2b28', { rz: Math.PI / 2, seg: 14 });
+            for (const [a, w] of [[11, 9], [21, 7]]) { F.b(a, 0, 2.2, w, 4.4, 7, '#8d8a84'); F.b(a, 0, 4.9, w + 1, 0.3, 7.6, '#9b5a3a', 0.12); }
+            for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.b(-12 + p * 1.8, q * 1.8, 4, 0.4, 8, 0.4, '#6b4a33');
+            F.c(-12, 0, 10, 2.6, 2.6, 4, '#7a5236'); F.c(-12, 0, 12.6, 0.2, 2.9, 1.2, '#4b3a2c');
+            F.c(-24, 2, 3, 0.8, 9, 6, '#b99876', { seg: 9 });
+          },
+          F => { // a wide butte
+            const w = 34 + r() * 20; F.c(0, 0, 9, w * 0.82, w, 18, '#b8673a', { seg: 8 }); F.c(0, 0, 19.5, w * 0.78, w * 0.82, 3, '#ddb88a', { seg: 8 });
+          },
+        ],
+        far: F => {
+          const strata = ['#9c4a2b', '#b8673a', '#c98a52', '#ddb88a', '#a85a33'], w = 40 + r() * 34, layers = 3 + Math.floor(r() * 3);
+          let y = 0; for (let l = 0; l < layers; l++) { const h = 8 + r() * 8, rb = w * (1 - l * 0.14), rt = rb * 0.9; F.c(0, 0, y + h / 2, rt, rb, h, strata[(l + 1) % 5], { seg: 7, ry: r() * 3 }); y += h; }
+        },
+      },
+    }[mapId];
+    if (B) {
+      // neighbours along a wall are always different kinds; each wall starts at a different kind
+      near.forEach((s, i) => { if (ok(s)) B.near[(Math.floor(i / 4) + (i % 4) * 2) % B.near.length](frame(...s)); });
+      far.forEach(s => { if (ok(s)) B.far(frame(...s)); });
+    }
+    // canal banks: a stone quay kerb on both sides of every canal, a wet dark band at the
+    // waterline and mooring bollards, with gaps where bridges cross and ramps come down.
+    // Decoration only: the arena's own collision is unchanged.
+    if (mapId === 'canals') {
+      const M = (globalThis.SS_DATA && globalThis.SS_DATA.Hn && globalThis.SS_DATA.Hn.canals) || {};
+      const gaps = [...(M.bridges || []).map(b => [b.x, b.z, b.w / 2 + 1, b.d / 2 + 1]),
+        ...(M.ramps || []).map(p => { const e = Math.max(p.w, p.d) / 2 + 2; return [p.x, p.z, e, e]; })];
+      const open = (x, z) => !gaps.some(([gx, gz, hx, hz]) => Math.abs(x - gx) < hx && Math.abs(z - gz) < hz);
+      const STEP = 4;
+      for (const c of M.canals || []) {
+        const alongZ = c.d > c.w, len = alongZ ? c.d : c.w, half = (alongZ ? c.w : c.d) / 2;
+        for (const side of [-1, 1]) {
+          for (let s = -len / 2 + STEP / 2, k = 0; s < len / 2; s += STEP, k++) {
+            const x = alongZ ? c.x + side * (half + 0.8) : c.x + s, z = alongZ ? c.z + s : c.z + side * (half + 0.8);
+            if (!open(x, z)) continue;
+            const wx = alongZ ? c.x + side * (half - 0.7) : x, wz = alongZ ? z : c.z + side * (half - 0.7);
+            box({ x, y: 0.3, z, w: alongZ ? 1.6 : STEP, h: 0.6, d: alongZ ? STEP : 1.6 }, k % 2 ? '#bdb5a8' : '#c7c0b3');
+            box({ x: wx, y: 0.08, z: wz, w: alongZ ? 1.4 : STEP, h: 0.05, d: alongZ ? STEP : 1.4 }, '#4a5a62');
+            if (k % 4 === 2) cyl({ x, y: 0.95, z, rt: 0.32, rb: 0.42, h: 0.7, seg: 8 }, '#3b3d40');
+          }
+        }
+        // kerbs across the two ends of each canal
+        for (const end of [-1, 1]) for (let s = -half + 2; s < half; s += STEP) {
+          const x = alongZ ? c.x + s : c.x + end * (len / 2 + 0.8), z = alongZ ? c.z + end * (len / 2 + 0.8) : c.z + s;
+          if (open(x, z)) box({ x, y: 0.3, z, w: alongZ ? STEP : 1.6, h: 0.6, d: alongZ ? 1.6 : STEP }, '#c7c0b3');
+        }
+      }
+    }
     // one mesh: positions, normals and a colour per vertex, lighter towards the top of each piece
+    const atm = (globalThis.SS_DATA && globalThis.SS_DATA.Hn && globalThis.SS_DATA.Hn[mapId] && globalThis.SS_DATA.Hn[mapId].atmosphere) || {};
+    const HAZE = SRGB(atm.fogColor || '#c8d2da');
     let n = 0;
     const flat = parts.map(([g, c]) => { const f = g.index ? g.toNonIndexed() : g; if (!f.attributes.normal) f.computeVertexNormals(); n += f.attributes.position.count; return [f, SRGB(c)]; });
     if (!n) return null;
@@ -171,7 +386,12 @@
       let lo = Infinity, hi = -Infinity;
       for (let v = 0; v < cnt; v++) { lo = Math.min(lo, p[v * 3 + 1]); hi = Math.max(hi, p[v * 3 + 1]); }
       P.set(p, o * 3); N.set(q, o * 3);
-      for (let v = 0; v < cnt; v++) { const k = 0.72 + 0.28 * ((p[v * 3 + 1] - lo) / Math.max(1, hi - lo)); C[(o + v) * 3] = rgb[0] * k; C[(o + v) * 3 + 1] = rgb[1] * k; C[(o + v) * 3 + 2] = rgb[2] * k; }
+      for (let v = 0; v < cnt; v++) {
+        const k = 0.72 + 0.28 * ((p[v * 3 + 1] - lo) / Math.max(1, hi - lo));
+        // light distance haze towards the map's own fog colour (the scene fog is off for this mesh, it would wash it out)
+        const t = Math.min(0.5, Math.max(0, (Math.hypot(p[v * 3], p[v * 3 + 2]) - 260) / 380));
+        for (let ch = 0; ch < 3; ch++) C[(o + v) * 3 + ch] = rgb[ch] * k * (1 - t) + HAZE[ch] * t;
+      }
       o += cnt;
     }
     const G = flat[0][0].constructor, A = flat[0][0].attributes.position.constructor;
@@ -191,10 +411,17 @@
   };
 
   // build.py calls this the moment the game has made its maps, before anything is drawn: it sets each arena's light
-  // and adds its new cover (SS_COVER, from data/cover.json; the arena program has the same pieces)
+  // and gives it its own layout: new cover and squad routes (SS_COVER, from data/cover.json; the arena program has the same)
   globalThis.SS_PREP = maps => {
     for (const [id, p] of Object.entries(PALETTES)) if (maps[id] && maps[id].atmosphere) Object.assign(maps[id].atmosphere, p);
-    for (const [id, list] of Object.entries(globalThis.SS_COVER || {})) if (maps[id]) maps[id].obstacles.push(...list.map(o => ({ ...o })));
+    for (const [id, m] of Object.entries(globalThis.SS_COVER || {})) {
+      if (!maps[id]) continue;
+      maps[id].obstacles.push(...m.cover.map(o => ({ ...o })));
+      // the map's own squad routes (roads are drawn along them); Canals keeps the game's own
+      if (m.blueLanes) { maps[id].blueLanes = m.blueLanes; maps[id].redLanes = m.redLanes; }
+      // the third and fourth corners' roads, drawn on every map (the program drives them in four-pilot rooms)
+      if (m.cornerLanes) maps[id].ssCornerLanes = m.cornerLanes;
+    }
   };
 
   if (typeof document === 'undefined') return;
