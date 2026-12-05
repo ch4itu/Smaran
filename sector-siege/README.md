@@ -109,6 +109,7 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - embeds the game's three music tracks;
   - inlines Smaran sign-in and `onchain.js`;
   - by default makes the plain public page (Online Rooms only, plain wording, links to the other games); `--full` keeps Direct rooms and the original wording.
+- `menu.js`: the start menu, the online screens and the match controls, laid out for phones. One big PLAY: the first time it walks through three one-tap steps (battle, map, difficulty), after that it starts at once with the last choices (shown under it with Change); weapons, difficulty level, time and weather are in Settings. The game's own menu stays in the page, hidden, and these screens press its buttons. The online lobby is tagged and resized (sign in first, one big Create a room, join with a code, the room list; in a room the Start or Ready button is pinned to the bottom). In a match the right-hand buttons sit in one arc under the thumb: the most used in the corner (FIRE, or MISSILES when auto-fire is on), MISSILES beside it, SPECIAL on the diagonal and TRANSFORM above.
 - `strip_plain.py`: for the plain page, takes the game's old online code out (about 34 KB): the MQTT, BitTorrent-tracker, Cloudflare Worker and WebRTC transports, the STUN servers, invite-code handling and the Direct rooms screens. Helpers are removed only when nothing else uses them; each step must find exactly what it expects, or the build stops.
   
   Each patch must match exactly once, or the build stops.
