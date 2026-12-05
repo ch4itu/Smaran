@@ -528,8 +528,11 @@ body svg circle[stroke="#f97316"]{stroke:#d0663f}
 body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
 [data-ss=squads] button{box-shadow:0 2px 8px rgba(0,0,0,.35)!important}
 [data-ss=squads] button[style*="0, 229, 255"]{border-color:#e9a23b!important}`;
-  const mount = () => { document.head.appendChild(hud); document.head.appendChild(menus); document.head.appendChild(caps); document.head.appendChild(css); document.body.appendChild(cross); };
-  if (document.body) mount(); else addEventListener('DOMContentLoaded', mount);
+  // the colours go in at once (this script runs in the page head, before the game draws its menu), so the game's
+  // own neon colours never show, not even for a moment while the rest of the page loads; only the crosshair waits
+  // for the page body
+  (document.head || document.documentElement).append(hud, menus, caps, css);
+  if (document.body) document.body.appendChild(cross); else addEventListener('DOMContentLoaded', () => document.body.appendChild(cross));
   let shown = false;
   (function frame() {
     const on = !!globalThis.SS_FPS_T && performance.now() - globalThis.SS_FPS_T < 250;
