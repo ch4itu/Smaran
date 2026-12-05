@@ -474,6 +474,10 @@ ${M} [class*="bg-rose-500"]{background-color:#b5523f!important}
 ${M} [class*="border-rose"]{border-color:#6e3a2f!important}
 ${M} [class*="shadow-[0_0"],${M} [class*="drop-shadow"]{box-shadow:0 4px 14px rgba(0,0,0,.35)!important;filter:none!important}
 ${M} input:focus{border-color:#e9a23b!important}
+${M} [class*="from-cyan"]{background-image:none!important;background-color:#e9a23b!important;border-color:#f3b65a!important;color:#1b1916!important}
+${M} [class*="bg-emerald-400"]{background-color:#8fae5a!important;color:#171a12!important}
+${M} [class*="bg-emerald-500/"],${M} [class*="bg-emerald-950"]{background-color:rgba(64,76,44,.55)!important}
+${M} [class*="border-emerald"]{border-color:#8fae5a!important}${M} [class*="text-emerald"]{color:#cfe0b0!important}
 ${M} :is(h1,h2,h3)[class*="text-cyan"],${M} :is(h1,h2,h3){color:#fff!important}`;
 
   // ---- what each round button does, written under it (touch buttons by their action, desktop dials by their title)
@@ -496,7 +500,35 @@ ${cap('[data-ss=heavy],[title$="(V / Alt / Right-Click)"]', 'MISSILES')}${cap('[
 #ssCross i{position:absolute;left:15px;top:15px;width:4px;height:4px;border-radius:50%;background:#f8d34a;box-shadow:0 0 3px rgba(0,0,0,.8)}`;
   const cross = document.createElement('div');
   cross.id = 'ssCross'; cross.innerHTML = '<i></i>';
-  const mount = () => { document.head.appendChild(menus); document.head.appendChild(caps); document.head.appendChild(css); document.body.appendChild(cross); };
+
+  // ---- the match screen in the same field-ops colours as the menus: warm charcoal panels, sand text, amber for
+  // your squads and special, brick for missiles, muted olive for armour and auto-fire, steel blue only where it
+  // means your side. No neon glows. (The menus' own rules are more specific and win inside them.)
+  const hud = document.createElement('style');
+  hud.textContent = `
+body [class*="shadow-[0_0"]{box-shadow:0 2px 8px rgba(0,0,0,.35)!important}
+body [class*="bg-slate-950/"],body [class*="bg-slate-9"]{background-color:rgba(28,26,23,.88)!important}
+body [class*="border-slate"]{border-color:#4a443a!important}
+body [class*="border-cyan"]{border-color:#c99a4e!important}
+body [class*="text-cyan"]{color:#f0d9a8!important}
+body [class*="bg-cyan-400/"],body [class*="bg-cyan-500/"]{background-color:rgba(233,162,59,.2)!important}
+body [class*="border-sky"]{border-color:#7f93a3!important}
+body [class*="text-sky"]{color:#a9c2d6!important}
+body [class*="bg-emerald-400"]{background-color:#8fae5a!important}
+body [class*="bg-emerald-950"],body [class*="bg-emerald-500/"]{background-color:rgba(48,56,34,.9)!important}
+body [class*="border-emerald"]{border-color:#8fae5a!important}
+body [class*="text-emerald"]{color:#dfe9c8!important}
+body [class*="border-orange"]{border-color:#d0663f!important}
+body [class*="text-orange"]{color:#f0a37e!important}
+body [class*="from-cyan"]{background-image:none!important;background-color:#e3d3b3!important}
+body [class*="ring-cyan"]{--tw-ring-color:#c99a4e!important}
+body svg circle[stroke="#00e5ff"]{stroke:#e9a23b}
+body svg circle[stroke="#38bdf8"]{stroke:#a9c2d6}
+body svg circle[stroke="#f97316"]{stroke:#d0663f}
+body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
+[data-ss=squads] button{box-shadow:0 2px 8px rgba(0,0,0,.35)!important}
+[data-ss=squads] button[style*="0, 229, 255"]{border-color:#e9a23b!important}`;
+  const mount = () => { document.head.appendChild(hud); document.head.appendChild(menus); document.head.appendChild(caps); document.head.appendChild(css); document.body.appendChild(cross); };
   if (document.body) mount(); else addEventListener('DOMContentLoaded', mount);
   let shown = false;
   (function frame() {
