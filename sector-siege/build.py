@@ -244,7 +244,8 @@ def build(plain=True):
         sys.exit('build: expected one </head>')
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
     cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
-    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
+    previews = (HERE / 'data' / 'map-previews.json').read_text(encoding='utf-8')
+    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="map-previews">globalThis.SS_MAPVIEW={previews};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
     if plain:
         html = html.replace('<script data-source="cover">', '<script>globalThis.SS_PLAIN=1;</script>\n<script data-source="cover">', 1)
     tail = '</body>'

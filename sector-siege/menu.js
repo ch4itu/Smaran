@@ -50,7 +50,7 @@
 #ssHome .card{display:flex;align-items:center;gap:14px;text-align:left;min-height:76px;padding:12px 14px;border-radius:16px;background:rgba(30,28,25,.92);border:2px solid #4a443a}
 #ssHome .card.sel{border-color:#e9a23b;background:rgba(58,52,43,.95)}
 #ssHome .card b{display:block;font-size:19px;font-weight:900;color:#fff}#ssHome .card div > span{display:block;font-size:13px;color:#cfc4b2;margin-top:2px}
-#ssHome .card .sw{display:block;flex:none;width:58px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.18)}
+#ssHome .card .sw{display:block;flex:none;width:96px;height:58px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.18)}
 #ssHome .card .big{flex:none;width:58px;height:44px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-size:18px;background:#2a2722;border:1px solid #4a443a;color:#f0b45a}
 #ssHome .bar{display:flex;gap:10px;margin-top:12px}
 #ssHome .bar .ghost{flex:0 0 auto;padding:0 18px}#ssHome .bar .play{flex:1;min-height:60px;font-size:22px}
@@ -60,8 +60,14 @@
 #ssHome .wp{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:8px;min-height:56px}
 #ssHome .wp + .wp{border-top:1px solid #3a352d;margin-top:4px;padding-top:4px}
 #ssHome .wp button{height:48px;border-radius:12px;background:#2a2722;border:1px solid #4a443a;font-size:22px;font-weight:900;color:#f0b45a}
-#ssHome .wp div{text-align:center}#ssHome .wp small{display:block;font-size:11px;letter-spacing:.1em;color:#a99d8a;font-weight:800}
-#ssHome .wp b{display:block;font-size:16px;color:#fff}#ssHome .wp span{display:block;font-size:12px;color:#cfc4b2}
+#ssHome .wp > div{text-align:center}#ssHome .wp > div > span{display:block;font-size:12px;color:#cfc4b2}#ssHome .wp small{display:block;font-size:11px;letter-spacing:.1em;color:#a99d8a;font-weight:800}
+#ssHome .wv{display:block;width:150px;height:84px;margin:2px auto 4px;perspective:380px;position:relative}
+#ssHome .wv .rot{position:absolute;left:50%;top:50%;transform-style:preserve-3d;animation:ssspin 7s linear infinite}
+#ssHome .wv b{position:absolute;left:0;top:0;transform-style:preserve-3d;display:block}
+#ssHome .wv i{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+@keyframes ssspin{from{transform:scale3d(1.4,1.4,1.4) rotateX(-24deg) rotateY(0deg)}to{transform:scale3d(1.4,1.4,1.4) rotateX(-24deg) rotateY(360deg)}}
+@media (prefers-reduced-motion:reduce){#ssHome .wv .rot{animation:none;transform:scale3d(1.4,1.4,1.4) rotateX(-24deg) rotateY(-35deg)}}
+#ssHome .wp > div > b{display:block;font-size:16px;color:#fff}
 #ssHome .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 #ssHome .seg button{min-height:48px;border-radius:12px;background:#2a2722;border:1px solid #4a443a;font-weight:800;font-size:14px;color:#e6dccb}
 #ssHome .seg button.sel{background:#3a342b;border:2px solid #e9a23b;color:#fff}
@@ -78,6 +84,7 @@
   #ssHome .head{padding:0 2px 6px}#ssHome .head h2{font-size:22px}
   #ssHome .cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:auto}
   #ssHome .card{flex-direction:column;align-items:flex-start;gap:8px;min-height:0}
+  #ssHome .card .sw{width:100%;height:auto;aspect-ratio:5/3}
   #ssHome .set{grid-template-columns:1fr 1fr}
 }`;
   (document.head || document.documentElement).appendChild(style);
@@ -118,9 +125,34 @@
     return SLOTS.map(([aria, label]) => {
       const prev = document.querySelector(`[aria-label="Previous ${aria}"]`);
       const box = prev && prev.parentElement.querySelector('.text-center');
-      return { aria, label, name: box ? box.children[0]?.textContent : '', desc: box ? box.children[1]?.textContent : '' };
+      const key = (cfg().loadout || {})[{ 'PRIMARY GUN': 'primary', 'HEAVY WEAPON': 'heavy', 'SPECIAL WEAPON': 'special' }[aria]];
+      return { aria, label, key, name: box ? box.children[0]?.textContent : '', desc: box ? box.children[1]?.textContent : '' };
     });
   }
+
+  // ---------------------------------------------------------------- weapon models: blocky like the game, turning
+  // Each weapon is a few boxes drawn with CSS 3D (six shaded faces each); the whole model turns slowly. No images.
+  const shade = (hex, f) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, '0')).join('');
+  function bx(x, y, z, w, h, d, c, rot = '') {
+    const face = (fw, fh, t, f) => `<i style="width:${fw}px;height:${fh}px;background:${shade(c, f)};transform:translate(${-fw / 2}px,${-fh / 2}px) ${t}"></i>`;
+    return `<b style="transform:translate3d(${x}px,${y}px,${z}px) ${rot}">` + face(w, h, `translateZ(${d / 2}px)`, 1) + face(w, h, `rotateY(180deg) translateZ(${d / 2}px)`, .72)
+      + face(d, h, `rotateY(90deg) translateZ(${w / 2}px)`, .86) + face(d, h, `rotateY(-90deg) translateZ(${w / 2}px)`, .8)
+      + face(w, d, `rotateX(90deg) translateZ(${h / 2}px)`, 1.18) + face(w, d, `rotateX(-90deg) translateZ(${h / 2}px)`, .6) + '</b>';
+  }
+  const GUN = '#5d646b', STEEL = '#9aa0a6', DARK = '#3b3d40', AMBER = '#e9a23b', RED = '#c94a2c', GLOW = '#ffcf8a', LIGHT = '#b9b4aa';
+  const MODELS = {
+    gatling: () => bx(-18, 0, 0, 24, 18, 18, GUN) + bx(-18, -9.6, 0, 24, 1.6, 18.6, AMBER) + bx(-20, 12, 0, 8, 8, 8, DARK)
+      + [0, 1, 2, 3, 4, 5].map(k => bx(14, Math.sin(k * 1.047) * 5.5, Math.cos(k * 1.047) * 5.5, 40, 3, 3, STEEL)).join('') + bx(4, 0, 0, 3, 16, 16, DARK) + bx(32, 0, 0, 3, 16, 16, DARK),
+    plasma: () => bx(-10, 0, 0, 36, 14, 14, '#6d747b') + [6, 12, 18].map(x => bx(x, 0, 0, 3, 17, 17, AMBER)).join('') + bx(24, 0, 0, 30, 7, 7, LIGHT) + bx(40, 0, 0, 4, 11, 11, GLOW) + bx(-8, -9, 0, 26, 3, 6, DARK),
+    concussion: () => bx(-14, 0, 0, 28, 19, 19, GUN) + bx(14, 0, 0, 32, 12, 12, '#8c9399') + bx(32, 0, 0, 9, 17, 17, DARK) + bx(-14, -10, 0, 28, 1.6, 19.6, RED),
+    missiles: () => bx(0, 0, 0, 40, 26, 26, '#6d747b') + bx(0, -13.6, 0, 40, 1.6, 26.6, AMBER) + [[-6, -6], [-6, 6], [6, -6], [6, 6]].map(([y, z]) => bx(21, y, z, 4, 8, 8, RED)).join(''),
+    rockets: () => [-9, 0, 9].map(y => bx(0, y, 0, 44, 8, 8, '#8c9399') + bx(23, y, 0, 4, 6, 6, '#d0663f')).join('') + bx(-6, 0, 0, 6, 30, 11, DARK),
+    mortar: () => bx(0, 14, 0, 36, 4, 26, DARK) + bx(2, -2, 0, 42, 11, 11, '#6d747b', 'rotateZ(-38deg)') + bx(18, -14, 0, 6, 14, 14, DARK, 'rotateZ(-38deg)') + bx(-8, 8, 0, 6, 12, 6, GUN),
+    laser: () => bx(-10, 0, 0, 30, 16, 16, LIGHT) + bx(12, 0, 0, 8, 21, 21, DARK) + bx(17, 0, 0, 3, 14, 14, '#ff6a3c') + bx(40, 0, 0, 40, 2, 2, '#ffb08a'),
+    mines: () => bx(-14, 0, 0, 22, 6, 22, GUN) + bx(-14, -4, 0, 4, 2, 4, '#ff4a2c') + bx(14, 5, 8, 22, 6, 22, GUN) + bx(14, 1, 8, 4, 2, 4, '#ff4a2c'),
+    drone: () => bx(0, 0, 0, 14, 8, 14, LIGHT) + bx(0, 0, 0, 42, 3, 3, DARK) + bx(0, 0, 0, 3, 3, 42, DARK) + [[21, 0], [-21, 0], [0, 21], [0, -21]].map(([x, z]) => bx(x, -3, z, 14, 1, 14, '#c8c4bb')).join('') + bx(0, 6, 0, 12, 4, 4, DARK) + bx(0, -5, 0, 4, 2, 4, AMBER),
+  };
+  const model = key => MODELS[key] ? `<span class="wv" aria-hidden="true"><span class="rot">${MODELS[key]()}</span></span>` : '';
 
   // ---------------------------------------------------------------- screens
   const root = document.createElement('div');
@@ -145,7 +177,7 @@
         <button class="second" data-act="online">PLAY ONLINE<small>With friends, up to 4 players</small></button>
         <div class="row"><button class="ghost" data-act="settings">Settings</button><button class="ghost" data-act="help">How to play</button></div>
       </div>
-      ${PLAIN ? `<div class="more"><b>MORE FREE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
+      ${PLAIN ? `<div class="more"><b>MORE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
         <p>One account for all of them. <a href="../index.html" target="_blank" rel="noopener">See everything at Smaran</a></p></div>` : ''}
     </div>`;
   }
@@ -158,7 +190,7 @@
       cards = Object.entries(BATTLES).map(([k, [name, d, , badge]]) => `<button class="card ${c.mode === k ? 'sel' : ''}" data-act="battle" data-v="${k}"><span class="big">${badge}</span><div><b>${name}</b><span>${d}</span></div></button>`).join('');
     } else if (n === 1) {
       title = 'Choose a map'; sub = 'Step 2 of 3';
-      cards = Object.entries(MAPS).map(([k, [name, d, , sw]]) => `<button class="card ${c.mapId === k ? 'sel' : ''}" data-act="map" data-v="${k}"><span class="sw" style="background:${sw}"></span><div><b>${name}</b><span>${d}</span></div></button>`).join('');
+      cards = Object.entries(MAPS).map(([k, [name, d, , sw]]) => `<button class="card ${c.mapId === k ? 'sel' : ''}" data-act="map" data-v="${k}">${(globalThis.SS_MAPVIEW || {})[k] ? `<img class="sw" src="${globalThis.SS_MAPVIEW[k]}" alt="">` : `<span class="sw" style="background:${sw}"></span>`}<div><b>${name}</b><span>${d}</span></div></button>`).join('');
     } else {
       title = 'How hard?'; sub = 'Step 3 of 3. The match starts when you pick';
       cards = LEVELS.map(([lv, name, d]) => `<button class="card ${levelName(c.aiTier || 1) === name ? 'sel' : ''}" data-act="level" data-v="${lv}"><span class="big">${'★'.repeat(lv === 1 ? 1 : lv === 5 ? 2 : 3)}</span><div><b>${name}</b><span>${d}</span></div></button>`).join('');
@@ -172,7 +204,7 @@
     return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button><span></span></div>
       <div class="head"><h2>Settings</h2><p>Your weapons, difficulty and the look of the battle</p></div>
       <div class="set">
-        <div class="box"><h3>YOUR WEAPONS</h3>${weapons().map(w => `<div class="wp"><button data-act="wprev" data-v="${w.aria}" aria-label="Previous ${w.label}">‹</button><div><small>${w.label.toUpperCase()}</small><b>${esc(w.name)}</b><span>${esc(w.desc)}</span></div><button data-act="wnext" data-v="${w.aria}" aria-label="Next ${w.label}">›</button></div>`).join('')}</div>
+        <div class="box"><h3>YOUR WEAPONS</h3>${weapons().map(w => `<div class="wp"><button data-act="wprev" data-v="${w.aria}" aria-label="Previous ${w.label}">‹</button><div>${model(w.key)}<small>${w.label.toUpperCase()}</small><b>${esc(w.name)}</b><span>${esc(w.desc)}</span></div><button data-act="wnext" data-v="${w.aria}" aria-label="Next ${w.label}">›</button></div>`).join('')}</div>
         <div class="box"><h3>DIFFICULTY</h3>${seg('lvset', LEVELS.map(([v, n]) => [String(v), n]), String(lv))}
           <div class="lvl"><span>Fine tune</span><div><button data-act="lvdown" aria-label="Easier">−</button><b>${lv}</b><button data-act="lvup" aria-label="Harder">+</button></div></div></div>
         <div class="box"><h3>BATTLE</h3>${seg('battle2', Object.entries(BATTLES).map(([k, [n]]) => [k, n]), c.mode)}</div>
@@ -322,7 +354,7 @@
 [data-ssh=arc] [data-slot=diag][data-ssh=pill]{display:flex!important;flex-direction:column;align-items:center;justify-content:center;font-size:13px!important;background:rgba(28,26,23,.92)!important;border:2px solid #e9a23b!important;color:#f0d9a8!important;overflow:visible!important}
 [data-ss=squads] button{min-height:44px!important}
 @media (orientation:portrait){[data-ssh=arc]{--arc-w:200px;--arc-h:226px;--main:78px;--btn:60px;--r:96px}
-  [data-ssh=arc] [data-ssh=auto]{left:auto;right:0;top:0;bottom:auto}[data-ssh=arc] [data-ssh=heat]{left:0;top:0;bottom:auto}}`;
+  [data-ssh=arc] [data-ssh=auto]{left:auto;right:52px;top:2px;bottom:auto}[data-ssh=arc] [data-ssh=heat]{left:auto;right:0;top:0;bottom:auto}}`;
   (document.head || document.documentElement).appendChild(hud);
   function tagArc() {
     const heavy = document.querySelector('[data-ss=heavy]');
@@ -346,6 +378,34 @@
     set(arc.querySelector('[data-ss=transform]'), 'data-slot', 'up');
   }
   setInterval(tagArc, 250);
+
+  // ---------------------------------------------------------------- pause menu and colour leftovers
+  // Pause menu: the settings toggles first, then Try again and Quit, and Resume pinned at the bottom under the thumbs.
+  // Colours: the game's own dark navy backgrounds (one-off colour codes) become the same warm charcoal as the rest.
+  const more = document.createElement('style');
+  more.textContent = `
+[data-ssp=panel]{background:#1e1c19!important;border-color:#4a443a!important;padding-bottom:0!important}
+[data-ssp=panel] h2{order:0}[data-ssp=panel] [data-ssp=grid]{order:1}
+[data-ssp=panel] [data-ssp=act]{order:20;min-height:52px!important;font-size:15px!important}
+[data-ssp=panel] [data-ssp=resume]{order:3;position:sticky;bottom:0;z-index:2;min-height:60px!important;font-size:20px!important;border-radius:16px!important;margin-bottom:14px;box-shadow:0 -10px 18px #1e1c19!important}
+[data-ssp=panel] [data-ssp=label]{order:1;width:100%;font:900 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:#e9a23b}
+body [class*="bg-[#0"]{background-color:#16140f!important}
+body [class*="bg-slate-8"]{background-color:#2a2722!important}
+body [class*="hover:bg-slate-7"]:hover{background-color:#36322b!important}
+body [class*="border-cyan-500"],body [class*="border-emerald-500"]{border-color:#5a5246!important}`;
+  (document.head || document.documentElement).appendChild(more);
+  function tagPause() {
+    const h = [...document.querySelectorAll('h2')].find(x => /^GAME MENU$/.test(x.textContent.trim()));
+    if (!h) return;
+    const panel = h.parentElement;
+    if (panel.dataset.ssp !== 'panel') panel.dataset.ssp = 'panel';
+    for (const c of panel.children) {
+      if (c.tagName === 'BUTTON' && /Resume/.test(txt(c)) && c.dataset.ssp !== 'resume') c.dataset.ssp = 'resume';
+      if (c.tagName === 'DIV' && c.querySelector('button') && c.dataset.ssp !== 'grid') c.dataset.ssp = 'grid';
+    }
+    for (const b of panel.querySelectorAll('[data-ssp=grid] > button')) if (/^(Try Level Again|Quit to Menu)$/.test(txt(b)) && b.dataset.ssp !== 'act') b.dataset.ssp = 'act';
+  }
+  setInterval(tagPause, 250);
 
   // shown while the game is at its start menu and nothing else (How to Play, the online lobby) is open over it
   let wasOn = false, restored = false;
