@@ -103,6 +103,9 @@ PATCHES = [
     ('Lt?"OPEN MULTIPLAYER LOBBY":"SINGLEPLAYER DEPLOY"', 'Lt?"BACK TO MY ONLINE ROOM":"PLAY SOLO VS AI"'),
     ('"MULTIPLAYER \\xB7 4P BASE WAR LOBBY"', '"PLAY ONLINE \\xB7 UP TO 4 PILOTS"'),
     ('4-PLAYER BASE WAR LOBBY', 'PLAY ONLINE'),
+    # the camera stops drawing at 380 m instead of 480 m: past 270 m the fog hides everything anyway (the sky dome is
+    # 360 m out), so across the map a phone skips buildings and squads it could not show
+    ('Ine={fov:un("fov"),near:1.2,far:480,', 'Ine={fov:un("fov"),near:1.2,far:380,'),
     # what the buttons do: touch buttons carry their action name (options.js captions them TRANSFORM, SPECIAL,
     # MISSILES, FIRE), the squad strip gets a heading, and a squad's cost reads in points
     ('function rE({touch:t,name:e,className:n="",children:a}){let r=i=>oE(i.currentTarget,!1);return(0,Zt.jsx)("button",{type:"button",',
