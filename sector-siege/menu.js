@@ -362,6 +362,8 @@
 [data-ssh=arc] [data-ssh=heat]{position:absolute!important;left:6px;bottom:54px}
 [data-ssh=arc] [data-slot=diag][data-ssh=pill]{display:flex!important;flex-direction:column;align-items:center;justify-content:center;font-size:13px!important;background:rgba(28,26,23,.92)!important;border:2px solid #e9a23b!important;color:#f0d9a8!important;overflow:visible!important}
 [data-ss=squads] button{min-height:44px!important}
+[data-ss=squads] button[disabled],[data-ss=squads] button[class*="opacity-"]{opacity:1!important;background:rgba(28,26,23,.94)!important}
+[data-ss=squads] button[disabled] > *,[data-ss=squads] button[class*="opacity-"] > *{opacity:.42}
 [data-ssh=arc] [data-ssh=auto]{width:54px!important;height:54px!important;min-height:0!important;border-radius:50%!important;padding:0 4px!important;white-space:normal!important;font-size:9px!important;line-height:1.15!important;text-align:center;display:flex!important;align-items:center;justify-content:center}
 @media (orientation:portrait){[data-ssh=arc]{--arc-w:200px;--arc-h:290px;--main:78px;--btn:60px;--r:96px}
   [data-ssh=arc] [data-ssh=auto]{left:auto;right:4px;top:auto;bottom:178px}

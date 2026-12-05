@@ -402,6 +402,14 @@
     return geo;
   };
 
+  // is the mech or its chase camera under an overpass deck? (then the camera must not rise over walls: it would end up
+  // inside the deck). A 3 m margin around each deck.
+  globalThis.SS_UNDER = (mapId, mx, mz, cx, cz) => {
+    const ov = (globalThis.SS_DATA && globalThis.SS_DATA.Hn && globalThis.SS_DATA.Hn[mapId] && globalThis.SS_DATA.Hn[mapId].overpasses) || [];
+    const inside = (x, z) => ov.some(o => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3);
+    return inside(mx, mz) || inside(cx, cz);
+  };
+
   // each map's own wall colour: plain concrete, harbour blue-grey, hangar white, sandstone
   const WALLS = { ironworks: '#ece7df', canals: '#d6e0e8', spaceport: '#f6f6f3', canyon: '#efcfa6' };
   globalThis.SS_WALL = obstacles => {
