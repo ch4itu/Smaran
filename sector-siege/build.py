@@ -225,6 +225,9 @@ def build(plain=True):
         if html.count(old) != 1:
             sys.exit(f'build (plain): expected 1 of {old[:70]!r}, found {html.count(old)}')
         html = html.replace(old, new)
+    if plain:  # the game's old online code goes (see strip_plain.py)
+        import strip_plain
+        html, _ = strip_plain.strip(html)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
     opts = (HERE / 'options.js').read_text(encoding='utf-8')

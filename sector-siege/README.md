@@ -109,6 +109,7 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - embeds the game's three music tracks;
   - inlines Smaran sign-in and `onchain.js`;
   - by default makes the plain public page (Online Rooms only, plain wording, links to the other games); `--full` keeps Direct rooms and the original wording.
+- `strip_plain.py`: for the plain page, takes the game's old online code out (about 34 KB): the MQTT, BitTorrent-tracker, Cloudflare Worker and WebRTC transports, the STUN servers, invite-code handling and the Direct rooms screens. Helpers are removed only when nothing else uses them; each step must find exactly what it expects, or the build stops.
   
   Each patch must match exactly once, or the build stops.
 - `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.
