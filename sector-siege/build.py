@@ -108,6 +108,9 @@ PATCHES = [
     # lean drops its low side, so it banks over the ground instead of cutting into it
     ('l.current.position.set(fe>0?Math.sin(je*90)*fe:0,Dt+On,fe>0?Math.cos(je*90)*fe:0),l.current.rotation.set(0,Qe.bodyYaw,Qe.bankRoll*(.25+at*.95))',
      'l.current.position.set(fe>0?Math.sin(je*90)*fe:0,Dt+On+1.6*Math.abs(Math.sin(Qe.bankRoll*(.25+at*.95)*.6)),fe>0?Math.cos(je*90)*fe:0),l.current.rotation.set(0,Qe.bodyYaw,Qe.bankRoll*(.25+at*.95)*.6)'),
+    # the radar's rim and the tactical map's frame in sand, not neon sky blue (options.js restyles the rest of the HUD)
+    ('l.strokeStyle=t.radarJammed?"#f59e0b":"#38bdf8"', 'l.strokeStyle=t.radarJammed?"#f59e0b":"#b8a888"'),
+    ('c.strokeStyle="#38bdf8",c.lineWidth=2,c.strokeRect(m,m,g,g)', 'c.strokeStyle="#b8a888",c.lineWidth=2,c.strokeRect(m,m,g,g)'),
     # canal water: deep harbour blue-green instead of neon cyan, so the stone banks read
     ('color:"#38d9f5",emissive:"#065f7a",emissiveIntensity:.35', 'color:"#9fbcc6",emissive:"#0b2a34",emissiveIntensity:.25'),
     ('a.addColorStop(0,"#087f9e"),a.addColorStop(.5,"#0ea5c6"),a.addColorStop(1,"#066d8a")', 'a.addColorStop(0,"#2c5f6c"),a.addColorStop(.5,"#3a7482"),a.addColorStop(1,"#28575f")'),
