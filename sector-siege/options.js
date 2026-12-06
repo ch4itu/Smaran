@@ -405,8 +405,9 @@
   // ---- distance culling for phones: the game draws hundreds of small separate objects (turrets, crates, posts,
   // labels), each a draw call, and on a phone that is what drops frames. Four times a second, small static objects far
   // from the camera are left out of the frame (under 1.6 m beyond 170 m, under 4.5 m beyond 240 m), where fog already
-  // hides most of them. Anything that has moved (mechs, units, shots, drones) is never left out. Measured on
-  // Spaceport from the player's camera: about 440 draw calls down to about 200.
+  // hides most of them. Things that move (mechs, units, shots, drones) keep their shape at fighting range and lose
+  // only fine detail further out (see below). Measured on Spaceport from the player's camera: about 440 draw calls
+  // down to about 200; with about a dozen squads around, the moving-detail rule saves a further share.
   let cullAt = 0;
   const moved = new WeakMap();
   globalThis.SS_FRAME = (scene, cam) => {
@@ -418,8 +419,8 @@
     scene.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || o.frustumCulled === false || !o.geometry) return;
       const e = o.matrixWorld.elements, m = moved.get(o);
-      if (m === true) { if (o.layers.mask !== 1) o.layers.mask = 1; return; }
-      if (m && (Math.abs(m[0] - e[12]) > .05 || Math.abs(m[1] - e[14]) > .05)) { moved.set(o, true); if (o.layers.mask !== 1) o.layers.mask = 1; return; }
+      let mover = m === true;
+      if (!mover && m && (Math.abs(m[0] - e[12]) > .05 || Math.abs(m[1] - e[14]) > .05)) { moved.set(o, true); mover = true; }
       if (!m) moved.set(o, [e[12], e[14]]);
       let r = o.userData.ssR;
       if (r === undefined) {
@@ -428,7 +429,9 @@
         r = o.userData.ssR = (g.boundingSphere ? g.boundingSphere.radius : 99) * sc;
       }
       const d = Math.hypot(e[12] - cx, e[14] - cz);
-      const mask = (r < 1.6 && d > 170) || (r < 4.5 && d > 240) ? 2 : 1;
+      // moving things (mechs, tanks, gunships, shots) keep their shape at fighting range and lose only fine detail
+      // further out: under 0.8 m beyond 70 m, under 1.6 m beyond 140 m, under 3 m beyond 220 m
+      const mask = (mover ? (r < .8 && d > 70) || (r < 1.6 && d > 140) || (r < 3 && d > 220) : (r < 1.6 && d > 170) || (r < 4.5 && d > 240)) ? 2 : 1;
       if (o.layers.mask !== mask) o.layers.mask = mask;
     });
   };
