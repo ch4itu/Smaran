@@ -314,7 +314,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 </script>
 </head><body><main>
 <h1>Ludo <span>Freeflow</span></h1><p>Four players. One board. Zero waiting.</p><small hidden data-smaran-total="ludo-freeflow"></small>
-<div id="smaranBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0"><button id="lfMenu" type="button" style="min-height:42px">Menu</button><button id="smaranSignIn" type="button" style="min-height:42px" title="Your username and password from any app with Smaran login">Sign in</button><span id="smaranStatus" role="status">Guest · local preview</span></div><div class="warn" id="modeNote"><b>LOCAL PREVIEW.</b> You are red, against three bots. Dice here come from your browser. In online matches every die is a fair random draw by MagicBlock (VRF), so nobody can fix a roll.</div>
+<div id="smaranBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0"><button id="lfMenu" type="button" style="min-height:42px">Menu</button><button id="smaranSignIn" type="button" style="min-height:42px" title="Your username and password from any app with Smaran login">Sign in</button><button id="lfBoardBtn" type="button" style="min-height:42px" aria-expanded="false" aria-controls="lfBoardPanel">Leaderboard</button><span id="smaranStatus" role="status">Guest · local preview</span></div><div id="lfBoardPanel" class="lf-rules" aria-label="Leaderboard" hidden></div><div class="warn" id="modeNote"><b>LOCAL PREVIEW.</b> You are red, against three bots. Dice here come from your browser. In online matches every die is a fair random draw by MagicBlock (VRF), so nobody can fix a roll.</div>
 
 <section class="hud" role="status" aria-live="polite"><div><div class="hud-label" id="hudLabel">YOU · RED TEAM</div><div id="hint" class="hud-message">Roll the dice to begin</div></div><div id="dieFace" class="hud-die" aria-label="Latest dice roll"><span class="die-pips p5" id="diePips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></section><canvas id="board" width="750" height="750" aria-label="Ludo board, tap a highlighted token to move"></canvas>
 <div class="control-deck"><div class="control-caption"><span>◈ FREEFLOW CONTROL DECK</span><span id="rollLabel">READY TO ROLL</span></div><nav><button id="roll" aria-label="Roll the dice">ROLL THE DICE <span class="roll-cube" aria-hidden="true">⚄</span></button><button id="pause" title="Pause game" aria-label="Pause game">Ⅱ</button><button id="reset" title="Restart game" aria-label="Restart game">↻</button></nav><div class="control-help" id="controlHelp">Roll, then tap a glowing red token to move it.</div></div><div id="cinema" class="cinema" aria-live="polite" aria-atomic="true"><div class="cinema-flare"></div><div id="cinemaText" class="cinema-text"></div><div id="cinemaSub" class="cinema-sub"></div></div>
@@ -327,6 +327,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     <small>Choose how to play.</small>
     <button id="lfStartBots" class="px-btn choice go" type="button">Play with bots<small>You are red against three bots. No sign-in, works offline.</small></button>
     <button id="lfStartOnline" class="px-btn choice" type="button">Play online<small>With 2 to 4 people. Sign in, then create a match or join one with its code.</small></button>
+    <button id="lfStartBoard" class="px-btn choice" type="button">Leaderboard<small>Wins in online matches, no sign-in needed.</small></button>
     <div class="lf-skin-row"><span>Token style</span><div id="lfSkins" role="group" aria-label="Token style"></div></div>
     <a class="apps" href="../index.html">All Smaran apps</a>
   </form>
@@ -1360,14 +1361,26 @@ globalThis.Smaran = (() => {
     for (let r = 0; r < n; r++) { const o = 16 + r * 56; rows.push({ key: new W.PublicKey(d.slice(o, o + 32)).toBase58(), name: dec.decode(d.slice(o + 33, o + 33 + Math.min(15, d[o + 32]))), wins: v.getUint16(o + 48, true), games: v.getUint16(o + 50, true), captures: v.getUint16(o + 52, true) }); }
     return { matches: v.getUint32(12, true), rows: rows.sort((a, b) => b.wins - a.wins || a.games - b.games || b.captures - a.captures) };
   }
+  // the board's HTML: the top `top` rows, the signed-in player in bold
+  function boardHtml(b, top) {
+      const myKey = O.player && O.player.publicKey;
+      return '<b>Leaderboard</b> · ' + b.matches + ' online match' + (b.matches === 1 ? '' : 'es') + ' recorded' + (b.rows.length ? '<ol>' + b.rows.slice(0, top).map(r => '<li' + (r.key === myKey ? ' style="font-weight:700"' : '') + '>' + esc(r.name || r.key.slice(0, 6)) + ' · ' + r.wins + ' win' + (r.wins === 1 ? '' : 's') + ' in ' + r.games + ' game' + (r.games === 1 ? '' : 's') + ' · ' + r.captures + ' captures</li>').join('') + '</ol>' : '<p>No matches yet. Win the first one.</p>');
+  }
   async function showBoard() {
     try {
       const b = await readBoard();
-      if (!b) { $('olBoard').innerHTML = ''; return; }
-      const myKey = O.player && O.player.publicKey;
-      $('olBoard').innerHTML = '<b>Leaderboard</b> · ' + b.matches + ' online match' + (b.matches === 1 ? '' : 'es') + ' recorded' + (b.rows.length ? '<ol>' + b.rows.slice(0, 10).map(r => '<li' + (r.key === myKey ? ' style="font-weight:700"' : '') + '>' + esc(r.name || r.key.slice(0, 6)) + ' · ' + r.wins + ' win' + (r.wins === 1 ? '' : 's') + ' in ' + r.games + ' game' + (r.games === 1 ? '' : 's') + ' · ' + r.captures + ' captures</li>').join('') + '</ol>' : '<p>No matches yet. Win the first one.</p>');
+      if (!b) { $('olBoard').innerHTML = ''; if (!$('lfBoardPanel').hidden) $('lfBoardPanel').innerHTML = '<p>The leaderboard could not be read right now.</p>'; return; }
+      $('olBoard').innerHTML = boardHtml(b, 10);
+      if (!$('lfBoardPanel').hidden) $('lfBoardPanel').innerHTML = boardHtml(b, 20);
     } catch (e) { /* the board is optional */ }
   }
+  // the Leaderboard button: the same board at the top of the page, top 20, for anyone (no sign-in needed)
+  $('lfBoardBtn').addEventListener('click', () => {
+    const panel = $('lfBoardPanel'), open = panel.hidden;
+    panel.hidden = !open;
+    $('lfBoardBtn').setAttribute('aria-expanded', String(open));
+    if (open) { panel.innerHTML = '<p>Loading…</p>'; showBoard(); }
+  });
   async function readOne(i) { const r = await conn.getAccountInfoAndContext(tableKey(i)); const t = r.value ? parse(r.value.data, i) : null; if (t) t.slot = r.context.slot; return t; }
 
   // One transaction. With `smaran`, the player's Smaran key pays (0 SOL: the rollup charges nothing) and signs in
@@ -1830,6 +1843,7 @@ globalThis.Smaran = (() => {
     if (!$('lfStart').open) $('lfStart').showModal();
   }
   $('lfMenu').onclick = openStart;
+  $('lfStartBoard').onclick = () => { $('lfStart').close(); if ($('lfBoardPanel').hidden) $('lfBoardBtn').click(); $('lfBoardPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('lfStartBots').onclick = () => { $('lfStart').close(); paused = false; update(); $('board').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   $('lfStartOnline').onclick = () => {
     $('lfStart').close();
