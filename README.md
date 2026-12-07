@@ -49,7 +49,8 @@ Most people stop here                The same login works in every Smaran app
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │ APPS        Magic Over · EternalBliss · SmaranWorld              │
-│             Ludo Freeflow · Smaran Streaks · yours               │
+│             Ludo Freeflow · Sector Siege · Sovereign Vale        │
+│             Smaran Streaks · yours                               │
 └──────────────────────────────────────────────────────────────────┘
                                  │ one username and password
                                  ▼
@@ -130,7 +131,16 @@ Everyone rolls and moves at once. Play the bots, or online with 2 to 4 people: a
 | **Read more** | [sector-siege/README.md](sector-siege/README.md) |
 | **Uses MagicBlock** | Every match simulated by the arena program on the public rollup, ticked by a MagicBlock crank 20 times a second |
 
-### 6. Smaran Streaks: daily habits (not a game)
+### 6. Sovereign Vale: a medieval RTS where nobody hosts
+Build a realm through four eras, gather, trade, raise land and naval armies, for 2 to 6 factions (players or AI). In an online room every player's browser plays the same match. The rollup is the shared clock and the one order of everyone's commands.
+
+| | |
+| --- | --- |
+| **Play** | [sovereign-vale](https://ch4itu.github.io/Smaran/sovereign-vale/) |
+| **Read more** | [sovereign-vale/README.md](sovereign-vale/README.md) |
+| **Uses MagicBlock** | Rooms, the 100 ms turn clock (a MagicBlock crank) and the order log on the public rollup; the battle itself is played in each browser |
+
+### 7. Smaran Streaks: daily habits (not a game)
 Keep up to three habits, one check-in a day. It shows the same login works for everyday apps too.
 
 | | |
@@ -243,6 +253,7 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 | [SmaranWorld](smaranworld/README.md) | The world of 144 villages and how its land is made |
 | [Ludo Freeflow](ludo-freeflow/README.md) | Ludo with no turns, and how an online match works |
 | [Sector Siege](sector-siege/README.md) | The mech game, what runs on chain, and the limits we measured |
+| [Sovereign Vale](sovereign-vale/README.md) | The RTS, how a shared match stays the same on every screen, and its limits |
 | [Smaran Streaks](programs/streaks/README.md) | The daily habit app and its rules |
 | [Relics](programs/play/README.md) | Relics and achievements |
 | [Save fund](programs/save-fund/README.md) | The one address that keeps saves going, and its refill script |

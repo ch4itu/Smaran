@@ -1,0 +1,4 @@
+node_modules/
+.build_tmp/
+src/generated_assets.ts
+tests/.out/
