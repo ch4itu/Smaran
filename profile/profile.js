@@ -2,7 +2,9 @@
  * Load after login/smaran.js. Defines globalThis.SmaranProfile. Every transaction here costs the player 0 SOL.
  *
  *   SmaranProfile.readAll()            every profile, newest data from the rollup (Sovereign Vale in the profile itself,
- *                                      Sector Siege from the game pages)
+ *                                      Sector Siege and Ludo Freeflow from the game pages)
+ *   SmaranProfile.magicOver()          Magic Over's totals by player key (base58), from its own leaderboard as saved on
+ *                                      Solana (Magic Over runs on another rollup, so it keeps its results there)
  *   SmaranProfile.find(key)            one player's profile (key: base58), or null
  *   SmaranProfile.ensure(player)       the signed-in player's profile, made first if there is none
  *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
@@ -52,6 +54,7 @@
       joined: u32(68),
       vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
       siege: gameSlot(page, rec, 0),
+      ludo: gameSlot(page, rec, 1),
     };
   }
   function groupState(d) {
@@ -165,10 +168,32 @@
     return saved;
   }
 
+  // Magic Over's leaderboard (programs/leaderboard), as last saved on Solana: friend matches only, a win 3 points, a draw 1
+  const MO_BOARD = new W.PublicKey(CFG.magicOverBoard || 'AbHYLgyXTPC5bUoP1UdZmC8zAVbmddPKGCEjrk4MeJcC');
+  const MO_PROGRAM = CFG.magicOverBoardProgram || 'BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU';
+  const DELEGATION = 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh';
+  const baseConn = new W.Connection(BASE, 'confirmed');
+  async function magicOver() {
+    const out = new Map();
+    const a = await baseConn.getAccountInfo(MO_BOARD, 'confirmed');
+    if (!a || ![MO_PROGRAM, DELEGATION].includes(a.owner.toBase58())) return out;
+    const d = new Uint8Array(a.data);
+    if (d.length !== 10208 || td.decode(d.subarray(0, 8)) !== 'MOBOARD1' || (d[8] !== 1 && d[8] !== 2)) return out;
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength), v2 = d[8] === 2, count = Math.min(140, v.getUint16(10, true));
+    for (let i = 0; i < count; i++) {
+      const o = 128 + i * 72;
+      const [wins, losses, draws] = v2 ? [56, 58, 60].map((f) => v.getUint16(o + f, true)) : [56, 60, 64].map((f) => v.getUint32(o + f, true));
+      const row = {wins, losses, draws, played: wins + losses + draws, points: wins * 3 + draws};
+      if (v2) Object.assign(row, {runs: v.getUint16(o + 62, true), fours: v.getUint16(o + 64, true), sixes: v.getUint16(o + 66, true), wickets: v.getUint16(o + 68, true)});
+      out.set(new W.PublicKey(d.subarray(o, o + 32)).toBase58(), row);
+    }
+    return out;
+  }
+
   async function groupInfo(g) {
     const d = (await readGroups())[g];
     return d ? groupState(d) : null;
   }
 
-  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), PAGES: PAGES.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo});
+  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), PAGES: PAGES.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo, magicOver});
 })();

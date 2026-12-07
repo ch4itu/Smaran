@@ -90,6 +90,7 @@ const WRITER: usize = 19; // Sovereign Vale's profile-writer address
 const STRANGER: usize = 20;
 const PAGE0: usize = 21; // pages at 21..=28
 const SWRITER: usize = 29; // Sector Siege's profile-writer address
+const LWRITER: usize = 30; // Ludo Freeflow's profile-writer address
 
 fn acct(key: [u8; 32], owner: [u8; 32], lamports: u64) -> A {
     A { key, owner, lamports, data: Vec::new() }
@@ -138,6 +139,7 @@ fn world(reserve: u64) -> Vec<A> {
         w.push(acct(host::find_pda(&[PAGE_SEED, &[i]], &PROG).0, SYS, 0));
     }
     w.push(acct(host::find_pda(&[WRITER_SEED], &SIEGE_PROGRAM).0, SYS, 0));
+    w.push(acct(host::find_pda(&[WRITER_SEED], &LUDO_PROGRAM).0, SYS, 0));
     let lamports = rent_minimum(PAGE_SIZE) + reserve;
     for i in 0..NGROUPS as u8 {
         let mut ix = vec![0u8, i];
@@ -414,4 +416,31 @@ fn pages_save_with_the_kind_byte() {
     assert_eq!(w[PAGE0].data[H_UNSAVED], 0);
     assert_eq!(save(&mut w, PAGE0, &[4, 0, KIND_PAGE]), ERR_UNCHANGED);
     assert_eq!(save(&mut w, PAGE0, &[4, 0, 7]), ERR_DATA);
+}
+
+#[test]
+fn ludo_writes_its_own_slot_and_nobody_elses() {
+    let mut w = world(10_000_000);
+    create(&mut w, P, "alice");
+    let a = pentry(&w, P, P, true, false, 0x0500_0001);
+    // Sector Siege's writer cannot write as Ludo, nor Ludo's as Sector Siege
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_LUDO, &[a.clone()], false), ERR_WRITER);
+    assert_eq!(record_page_call(&mut w, LWRITER, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
+    assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[a.clone()], false), 0);
+    let l = slot(&w, P, GAME_LUDO);
+    assert_eq!((rd16(&l, G_PLAYED), rd16(&l, G_WON), rd32(&l, G_POINTS)), (1, 1, 3));
+    // Sector Siege's slot is untouched; the same Ludo match again changes nothing
+    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 0);
+    assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[a], false), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_LUDO), G_PLAYED), 1);
+    // a win with no points (a walkover): counted as a win, no points
+    let mut b = pentry(&w, P, P, true, false, 0x0500_0002);
+    b[37] = 0;
+    b[38] = 0;
+    assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[b], false), 0);
+    let l = slot(&w, P, GAME_LUDO);
+    assert_eq!((rd16(&l, G_PLAYED), rd16(&l, G_WON), rd32(&l, G_POINTS)), (2, 2, 3));
+    // game 4 has no writer
+    let c = pentry(&w, P, P, true, false, 7);
+    assert_eq!(record_page_call(&mut w, LWRITER, 4, &[c], false), ERR_WRITER);
 }

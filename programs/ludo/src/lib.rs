@@ -45,6 +45,12 @@
 //!   7 Leave       ER   [player s, table w]                                  idx, match u32, seat
 //!   8 CommitUndelegate ER [operator s w, table w, magic program, magic context w]           idx
 //!   9 Rebind      ER   [smaran key s, table w]                              idx, match u32, seat, session 32
+//!  11 Profiles   ER   [payer s, table w, profile program, profile writer, profile groups and pages ...]
+//!                      idx, match u32, count, count x (group account, page account, record, seat)
+//!                      Once a match is finished, anyone may send it to the players' Smaran profiles (programs/profile,
+//!                      game 3). Every seated player gets a game (a player who left lost); the winner a win, and 3
+//!                      points only for bringing all four tokens home (a win because everyone else left gives none).
+//!                      The profile counts each match once per player. Instruction 10 (the leaderboard) is unchanged.
 //!   Start, Roll, Move and Leave: [player s, ...] is the seat's Smaran key or its session key.
 //!  "LFVRFCB1" VRF callback [vrf identity s, table w]               randomness 32, idx, match u32, seat, seq u32
 //!  MagicBlock undelegate callback (8-byte discriminator)
@@ -226,7 +232,12 @@ const LOBBY_WAIT: i64 = 30; // seconds a lobby stays open after the second playe
 const ABANDON: i64 = 900; // seconds without any action after which a lobby or match may be replaced
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
-const MAX_ACCOUNTS: usize = 10;
+const MAX_ACCOUNTS: usize = 12;
+// 6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem: Smaran profiles (programs/profile)
+const PROFILE_PROGRAM: [u8; 32] = [79, 208, 99, 205, 95, 143, 15, 111, 31, 155, 49, 243, 25, 82, 198, 247, 131, 217, 51, 158, 149, 97, 91, 97, 86, 246, 74, 80, 19, 20, 193, 70];
+const WRITER_SEED: &[u8] = b"profile-writer";
+const GAME_LUDO: u8 = 3;
+pub const POINTS_PER_WIN: u16 = 3;
 
 // ---------------------------------------------------------------- errors
 const ERR_ACCOUNTS: u32 = 1;
@@ -445,8 +456,8 @@ struct Cpi<'a> {
 #[inline(never)]
 fn invoke(accs: &[Acc], cpi: &Cpi) -> Result<(), u32> {
     const NULL_META: SolAccountMeta = SolAccountMeta { pubkey: core::ptr::null(), is_writable: false, is_signer: false };
-    let mut m: [SolAccountMeta; 8] = [NULL_META; 8];
-    let mut infos: [SolAccountInfo; 8] = [accs[0].info(); 8];
+    let mut m: [SolAccountMeta; 10] = [NULL_META; 10];
+    let mut infos: [SolAccountInfo; 10] = [accs[0].info(); 10];
     for (i, (idx, w, s)) in cpi.metas.iter().enumerate() {
         m[i] = SolAccountMeta { pubkey: accs[*idx].key, is_writable: *w, is_signer: *s };
         infos[i] = accs[*idx].info();
@@ -1330,6 +1341,87 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+/// One profile Record entry (43 bytes) for `seat` of a finished match, with the profile's account indices.
+/// (won, solo, points): a seated player who left lost; solo is a match with one player (Start needs two, so none
+/// today); points only for a win with all four tokens home.
+pub fn profile_entry(t: &[u8], seat: usize, gi: u8, pi: u8, rec: u8) -> Option<[u8; 43]> {
+    if t[T_PHASE] != PH_FINISHED || t[T_WINNER] > 3 || seat > 3 {
+        return None;
+    }
+    let o = seat_at(seat);
+    if t[o + K_FLAGS] & 1 == 0 {
+        return None;
+    }
+    let won = seat == t[T_WINNER] as usize && t[o + K_FLAGS] & 2 == 0;
+    let solo = t[T_SEATED].count_ones() < 2;
+    let points = if won && t[o + K_HOME] >= 4 { POINTS_PER_WIN } else { 0 };
+    let match_id = (t[T_IDX] as u32) << 24 | (rd32(t, T_MATCH) & 0x00ff_ffff);
+    let mut e = [0u8; 43];
+    e[0] = gi;
+    e[1] = pi;
+    e[2] = rec;
+    e[3..35].copy_from_slice(&t[o + K_KEY..o + K_KEY + 32]);
+    e[35] = won as u8;
+    e[36] = solo as u8;
+    e[37..39].copy_from_slice(&points.to_le_bytes());
+    e[39..43].copy_from_slice(&match_id.to_le_bytes());
+    Some(e)
+}
+
+#[inline(never)]
+fn ix_profiles(c: &Ctx) -> Result<(), u32> {
+    // [payer s, table w, profile program, writer, accounts ...]; idx, match u32, count, count x 4
+    let ix = c.ix;
+    if c.n < 5 || ix.len() < 7 {
+        return Err(ERR_DATA);
+    }
+    let count = ix[6] as usize;
+    if count == 0 || count > 4 || ix.len() != 7 + count * 4 {
+        return Err(ERR_DATA);
+    }
+    if !eq32(c.accs[2].key(), &PROFILE_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (writer, bump) = find_pda(&[WRITER_SEED], c.program_id);
+    if !eq32(c.accs[3].key(), &writer) {
+        return Err(ERR_PDA);
+    }
+    let t = table(c, ix[1])?;
+    if rd32(ix, 2) != rd32(t, T_MATCH) {
+        return Err(ERR_MATCH);
+    }
+    // the profile call sees [writer, accounts 4..n]: account i here is i - 3 there
+    let mut data = [0u8; 3 + 4 * 43];
+    data[0] = 6;
+    data[1] = GAME_LUDO;
+    let mut k = 0;
+    for j in 0..count {
+        let e = &ix[7 + j * 4..11 + j * 4];
+        let (gi, pi, rec, seat) = (e[0] as usize, e[1] as usize, e[2], e[3] as usize);
+        if gi < 4 || pi < 4 || gi >= c.n || pi >= c.n {
+            return Err(ERR_ACCOUNTS);
+        }
+        if let Some(entry) = profile_entry(t, seat, (gi - 3) as u8, (pi - 3) as u8, rec) {
+            data[3 + k * 43..3 + (k + 1) * 43].copy_from_slice(&entry);
+            k += 1;
+        }
+    }
+    if k == 0 {
+        return Err(ERR_PHASE);
+    }
+    data[2] = k as u8;
+    let mut metas = [(3usize, false, true); 10];
+    let mut nm = 1;
+    for i in 4..c.n {
+        metas[nm] = (i, c.accs[i].is_writable, false);
+        nm += 1;
+    }
+    let bump_b = [bump];
+    invoke(c.accs, &Cpi { program: &PROFILE_PROGRAM, metas: &metas[..nm], data: &data[..3 + k * 43], seeds: &[&[WRITER_SEED, &bump_b]] })?;
+    log("ludo: results sent to profiles");
+    Ok(())
+}
+
 #[cfg(not(test))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
@@ -1356,6 +1448,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             8 => ix_commit_undelegate(&c),
             9 => ix_rebind(&c),
             10 => ix_record(&c),
+            11 => ix_profiles(&c),
             _ => Err(ERR_TAG),
         }
     };

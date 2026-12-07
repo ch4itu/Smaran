@@ -354,3 +354,36 @@ fn random_games_keep_every_invariant() {
         println!("trace written to {path}: {} lines", out.len());
     }
 }
+
+#[test]
+fn profile_results_win_loss_and_walkover() {
+    // a real win: all four home, 3 points; the other seat lost; nothing before the end
+    let mut t = fresh(0b0011);
+    t[T_IDX] = 5;
+    wr32(&mut t, T_MATCH, 9);
+    t[seat_at(1)..seat_at(1) + 32].copy_from_slice(&[7u8; 32]);
+    for i in 0..3 {
+        put(&mut t, 0, i, HOME_POS);
+    }
+    t[seat_at(0) + K_HOME] = 3;
+    put(&mut t, 0, 3, HOME_POS - 1);
+    assert_eq!(profile_entry(&t, 0, 1, 2, 0), None);
+    assert!(apply_move(&mut t, 0, 3, 1));
+    assert_eq!(t[seat_at(0) + K_HOME], 4);
+    let e = profile_entry(&t, 0, 4, 5, 6).unwrap();
+    assert_eq!((e[0], e[1], e[2], e[35], e[36], u16::from_le_bytes([e[37], e[38]])), (4, 5, 6, 1, 0, 3));
+    assert_eq!(u32::from_le_bytes([e[39], e[40], e[41], e[42]]), 5 << 24 | 9);
+    let l = profile_entry(&t, 1, 4, 5, 7).unwrap();
+    assert_eq!((&l[3..35], l[35], u16::from_le_bytes([l[37], l[38]])), (&[7u8; 32][..], 0, 0));
+    assert_eq!(profile_entry(&t, 2, 4, 5, 7), None, "an empty seat has no result");
+    // a walkover: everyone else left; the winner gets the win but no points, the leavers a loss
+    let mut t = fresh(0b0111);
+    leave_seat(&mut t, 2);
+    leave_seat(&mut t, 0);
+    assert_eq!((t[T_PHASE], t[T_WINNER]), (PH_FINISHED, 1));
+    let w = profile_entry(&t, 1, 1, 2, 0).unwrap();
+    assert_eq!((w[35], w[36], u16::from_le_bytes([w[37], w[38]])), (1, 0, 0));
+    for s in [0, 2] {
+        assert_eq!(profile_entry(&t, s, 1, 2, 0).unwrap()[35], 0);
+    }
+}
