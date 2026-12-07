@@ -46,6 +46,7 @@ More on all the Smaran apps (four games and Smaran Streaks): [BLITZ.md](../BLITZ
 3. "Pass" is allowed only when the waiting die has no legal move left, for example when someone has just formed a block.
 4. The bonus after a six or a capture is shown, as in the preview. With no turns, everyone may always roll again once their die is played.
 5. Every finished match goes on the leaderboard once: a game for each seated player, a win for the winner, and their captures. The page of any seated player records it as soon as the match ends. The board keeps 160 players; when it is full, a new winner replaces a player with no wins.
+6. The same page also sends the match to every seated player's [Smaran Profile](../profile/README.md) (instruction 11): a game each, a win for the winner, and 3 points only when the winner brought all four tokens home. A win because everyone else left counts as a win with no points, and the players who left get a loss. Each match counts once per player. Signing in makes the player's profile if there is none.
 6. A finished match stays on its table for 20 seconds. A lobby or match with no action for 15 minutes can be replaced by a new one.
 
 ## Checks

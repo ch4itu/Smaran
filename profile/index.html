@@ -150,6 +150,16 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
       <h2>Sector Siege</h2>
       <div class="stats" id="siegeStats"></div>
     </section>
+
+    <section>
+      <h2>Ludo Freeflow</h2>
+      <div class="stats" id="ludoStats"></div>
+    </section>
+
+    <section>
+      <h2>Magic Over</h2>
+      <div class="stats" id="moStats"><p class="empty">Loading…</p></div>
+    </section>
   </div>
 
   <section>
@@ -160,10 +170,12 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   <section>
     <h2>Good to know</h2>
     <ul class="notes">
-      <li>Only a game can write its own results to your profile. Today that is Sovereign Vale and Sector Siege.</li>
+      <li>Only a game can write its own results to your profile. Today that is Sovereign Vale, Sector Siege and Ludo Freeflow.</li>
       <li>A Sovereign Vale online match counts when two players' screens report the same result. A win gives 3 points.</li>
       <li>A match with you alone against AI houses is shown as solo, with no points, because nobody else can confirm it.</li>
       <li>A Sector Siege online match is decided on chain when a core falls. A win gives 3 points when there were players on two sides or more. Leaving mid-match counts as a loss. A match against the computer only (co-op included) counts as solo, with no points.</li>
+      <li>A Ludo Freeflow online match counts when it ends. The winner gets 3 points for bringing all four tokens home. A win because everyone else left counts as a win with no points. Leaving counts as a loss.</li>
+      <li>Magic Over runs on MagicBlock's private rollup, so it keeps its results in its own leaderboard. This page shows your figures from that leaderboard as last saved on Solana: friend matches, a win 3 points and a draw 1.</li>
       <li>Your home dynasty is your banner. In a match you can still lead any house.</li>
       <li>Profiles are public, under your username. Changes are free and are saved on Solana's test network at most once an hour. A test network can be reset.</li>
     </ul>
@@ -861,7 +873,9 @@ globalThis.Smaran = (() => {
  * Load after login/smaran.js. Defines globalThis.SmaranProfile. Every transaction here costs the player 0 SOL.
  *
  *   SmaranProfile.readAll()            every profile, newest data from the rollup (Sovereign Vale in the profile itself,
- *                                      Sector Siege from the game pages)
+ *                                      Sector Siege and Ludo Freeflow from the game pages)
+ *   SmaranProfile.magicOver()          Magic Over's totals by player key (base58), from its own leaderboard as saved on
+ *                                      Solana (Magic Over runs on another rollup, so it keeps its results there)
  *   SmaranProfile.find(key)            one player's profile (key: base58), or null
  *   SmaranProfile.ensure(player)       the signed-in player's profile, made first if there is none
  *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
@@ -911,6 +925,7 @@ globalThis.Smaran = (() => {
       joined: u32(68),
       vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
       siege: gameSlot(page, rec, 0),
+      ludo: gameSlot(page, rec, 1),
     };
   }
   function groupState(d) {
@@ -1024,12 +1039,34 @@ globalThis.Smaran = (() => {
     return saved;
   }
 
+  // Magic Over's leaderboard (programs/leaderboard), as last saved on Solana: friend matches only, a win 3 points, a draw 1
+  const MO_BOARD = new W.PublicKey(CFG.magicOverBoard || 'AbHYLgyXTPC5bUoP1UdZmC8zAVbmddPKGCEjrk4MeJcC');
+  const MO_PROGRAM = CFG.magicOverBoardProgram || 'BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU';
+  const DELEGATION = 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh';
+  const baseConn = new W.Connection(BASE, 'confirmed');
+  async function magicOver() {
+    const out = new Map();
+    const a = await baseConn.getAccountInfo(MO_BOARD, 'confirmed');
+    if (!a || ![MO_PROGRAM, DELEGATION].includes(a.owner.toBase58())) return out;
+    const d = new Uint8Array(a.data);
+    if (d.length !== 10208 || td.decode(d.subarray(0, 8)) !== 'MOBOARD1' || (d[8] !== 1 && d[8] !== 2)) return out;
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength), v2 = d[8] === 2, count = Math.min(140, v.getUint16(10, true));
+    for (let i = 0; i < count; i++) {
+      const o = 128 + i * 72;
+      const [wins, losses, draws] = v2 ? [56, 58, 60].map((f) => v.getUint16(o + f, true)) : [56, 60, 64].map((f) => v.getUint32(o + f, true));
+      const row = {wins, losses, draws, played: wins + losses + draws, points: wins * 3 + draws};
+      if (v2) Object.assign(row, {runs: v.getUint16(o + 62, true), fours: v.getUint16(o + 64, true), sixes: v.getUint16(o + 66, true), wickets: v.getUint16(o + 68, true)});
+      out.set(new W.PublicKey(d.subarray(o, o + 32)).toBase58(), row);
+    }
+    return out;
+  }
+
   async function groupInfo(g) {
     const d = (await readGroups())[g];
     return d ? groupState(d) : null;
   }
 
-  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), PAGES: PAGES.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo});
+  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), PAGES: PAGES.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo, magicOver});
 })();
 </script>
 <script>
@@ -1053,6 +1090,14 @@ globalThis.Smaran = (() => {
     $('valeStats').innerHTML = stat(v.points, 'points') + stat(`${v.won} / ${v.played}`, 'won / played online') + stat(`${v.soloWon} / ${v.soloPlayed}`, 'won / played solo');
     const g = mine.siege;
     $('siegeStats').innerHTML = stat(g.points, 'points') + stat(`${g.won} / ${g.played}`, 'won / played online') + stat(`${g.soloWon} / ${g.soloPlayed}`, 'won / played vs computer');
+    const l = mine.ludo;
+    $('ludoStats').innerHTML = stat(l.points, 'points') + stat(`${l.won} / ${l.played}`, 'won / played online');
+    P.magicOver().then((mo) => {
+      if (!mine) return;
+      const m = mo.get(mine.owner);
+      $('moStats').innerHTML = !m ? '<p class="empty">No friend matches on the Magic Over leaderboard yet.</p>'
+        : stat(m.points, 'points') + stat(`${m.wins} / ${m.draws} / ${m.losses}`, 'won / drawn / lost') + (m.runs === undefined ? '' : stat(m.runs, 'runs') + stat(`${m.fours} / ${m.sixes}`, 'fours / sixes') + stat(m.wickets, 'wickets'));
+    }).catch(() => { $('moStats').innerHTML = '<p class="empty">Magic Over\'s leaderboard could not be read right now.</p>'; });
     $('houses').innerHTML = v.houses.map((h, i) => `<tr><td>${esc(P.HOUSES[i])}</td><td class="num">${h.played}</td><td class="num">${h.won}</td></tr>`).join('');
   }
   function renderBoard(all) {
