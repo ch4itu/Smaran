@@ -440,3 +440,115 @@ fn without_ai_fill_empty_bases_sit_out() {
     // and nobody can take an empty base's seat mid-match
     assert_eq!(do_join(&mut w, &[3; 32], slot, 1, 1, &[0; 3], &[13; 32], b"c"), Err(ERR_SEAT));
 }
+
+#[test]
+fn results_for_profiles() {
+    // versus, two pilots: no result while playing; when a core falls the winner wins, the other loses, both count
+    let mut w = fresh();
+    w.idx = 3;
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 101, 1, 1, &[0; 3], &SB, b"b").unwrap();
+    do_ready(&mut w, &SA, 102, 1, 0, true, &[0; 3]).unwrap();
+    do_ready(&mut w, &SB, 103, 1, 1, true, &[0; 3]).unwrap();
+    w.phase = PH_PLAYING;
+    assert_eq!(result_of(&w, 0), None);
+    assert_eq!(profile_entry(&w, 0, 1, 2, 0), None);
+    w.destroy_core(1, 0);
+    assert_eq!((w.phase, w.winner), (PH_FINALE, 0));
+    assert_eq!(result_of(&w, 0), Some((true, false)));
+    assert_eq!(result_of(&w, 1), Some((false, false)));
+    assert_eq!(result_of(&w, 2), None, "an empty seat has no result");
+    let e = profile_entry(&w, 1, 5, 6, 9).unwrap();
+    assert_eq!((e[0], e[1], e[2], &e[3..35], e[35], e[36]), (5, 6, 9, &B[..], 0, 0));
+    assert_eq!(u16::from_le_bytes([e[37], e[38]]), POINTS_PER_WIN);
+    assert_eq!(u32::from_le_bytes([e[39], e[40], e[41], e[42]]), 3 << 24 | 1);
+    // the loser leaving after the core fell still counts
+    do_leave(&mut w, &SB, 1, 1).unwrap();
+    assert_eq!(w.seats[1].flags, 4);
+    assert_eq!(result_of(&w, 1), Some((false, false)));
+}
+
+#[test]
+fn leaving_is_a_loss_even_if_the_ai_wins_for_you() {
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 101, 1, 1, &[0; 3], &SB, b"b").unwrap();
+    w.phase = PH_PLAYING;
+    do_leave(&mut w, &SB, 1, 1).unwrap();
+    w.destroy_core(0, 1);
+    assert_eq!(w.winner, 1);
+    assert_eq!((result_of(&w, 0), result_of(&w, 1)), (Some((false, false)), Some((false, false))));
+}
+
+#[test]
+fn leaving_mid_match_does_not_dodge_the_result() {
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 101, 1, 1, &[0; 3], &SB, b"b").unwrap();
+    do_ready(&mut w, &SA, 102, 1, 0, true, &[0; 3]).unwrap();
+    do_ready(&mut w, &SB, 103, 1, 1, true, &[0; 3]).unwrap();
+    w.phase = PH_PLAYING;
+    do_leave(&mut w, &SB, 1, 1).unwrap();
+    // not seated (the AI flies the mech, the seat can be taken), but the key stays for the result
+    assert_eq!((w.seats[1].flags, w.seats[1].smaran, w.seats[1].session, w.mechs[1].ai), (4, B, [0; 32], 1));
+    assert_eq!(do_input(&mut w, &SB, 104, 1, 1, &[0u8; 20]), Err(ERR_SEAT));
+    w.destroy_core(1, 0);
+    assert_eq!(result_of(&w, 1), Some((false, false)));
+    // coming back to another seat removes the old mark, so a pilot is never counted twice
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_FFA4, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 101, 1, 1, &[0; 3], &SB, b"b").unwrap();
+    w.phase = PH_PLAYING;
+    do_leave(&mut w, &SB, 1, 1).unwrap();
+    do_join(&mut w, &B, 102, 1, 2, &[0; 3], &SB, b"b").unwrap();
+    assert_eq!(w.seats[1].flags, 0);
+    assert_eq!((0..NF).filter(|&f| w.seats[f].smaran == B).count(), 1);
+    // leaving in the lobby still frees the seat completely
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 101, 1, 1, &[0; 3], &SB, b"b").unwrap();
+    do_leave(&mut w, &SB, 1, 1).unwrap();
+    assert_eq!((w.seats[1].flags, w.seats[1].smaran), (0, [0; 32]));
+    // reopening the arena clears every mark
+    let mut w2 = fresh();
+    do_open(&mut w2, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    w2.phase = PH_PLAYING;
+    do_leave(&mut w2, &SA, 1, 0).unwrap();
+    assert_eq!(w2.seats[0].flags, 4);
+    do_open(&mut w2, &B, 200, &settings(MODE_VERSUS, 0, 0), &SB, b"b").unwrap();
+    assert!((0..NF).all(|f| w2.seats[f].smaran != A));
+}
+
+#[test]
+fn matches_against_the_computer_are_solo() {
+    // one pilot with AI fill: solo
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, true, &[0; 3]).unwrap();
+    w.phase = PH_PLAYING;
+    w.destroy_core(1, 0);
+    assert_eq!(result_of(&w, 0), Some((true, true)));
+    // co-op: two pilots on blue, red is the computer: solo for both; a red win is a loss for both
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_COOP, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 110, 1, 2, &[0; 3], &SB, b"b").unwrap();
+    w.phase = PH_PLAYING;
+    w.destroy_core(0, 1);
+    assert_eq!((result_of(&w, 0), result_of(&w, 2)), (Some((false, true)), Some((false, true))));
+    // four-base war, pilots on two bases: not solo; the last core standing wins
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_FFA4, 0, 0), &SA, b"a").unwrap();
+    do_join(&mut w, &B, 110, 1, 3, &[0; 3], &SB, b"b").unwrap();
+    w.phase = PH_PLAYING;
+    w.destroy_core(1, 0);
+    w.destroy_core(2, 0);
+    assert_eq!(result_of(&w, 0), None);
+    w.destroy_core(3, 0);
+    assert_eq!((result_of(&w, 0), result_of(&w, 3)), (Some((true, false)), Some((false, false))));
+    // everyone leaving ends the match with no winner: nothing to record
+    let (mut w, mut slot) = playing(MODE_FFA4, 0);
+    do_leave(&mut w, &SA, 1, 0).unwrap();
+    run(&mut w, &mut slot, 2);
+    assert_eq!((w.phase, w.winner), (PH_ENDED, 255));
+    assert_eq!(result_of(&w, 0), None);
+}

@@ -39,6 +39,7 @@ Everything in a Blockchain room match runs in the arena program on the rollup. T
   - 4-base Open Sector War: a breached base is out, and the last core standing wins.
   - 2-player Co-op: blue and a wingman against red.
 - **The result screen:** points, squads deployed and destroyed, turrets, outposts, shots, hits and damage, all from the arena's own tallies.
+- **Results on Smaran profiles:** when a core falls, the program sends each pilot's result to their [Smaran Profile](../profile/README.md). It decides the result from the arena itself, so no page has to vouch for it. A win gives 3 points when there were pilots on two sides or more. A match against the computer only (one pilot with AI fill, or co-op) counts as "vs computer", with no points. Leaving mid-match counts as a loss, even if the AI that took the mech goes on to win. Each match counts once per pilot. Signing in makes the pilot's profile if there is none.
 
 **Not on chain:** single player (and Direct rooms in the full copy) run in the browser as before. Looks stay in the page: time of day, weather, camera, sounds and music.
 
@@ -125,6 +126,7 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - driving, firing and the strike drone;
   - a pilot leaving and the AI taking over;
   - finishing the match and the result screen;
+  - the result reaching both profiles once (the pilot who left takes a loss);
   - a co-op room;
   - that players spend 0 SOL.
 - `programs/siege`: the arena program. Its host tests cover:
@@ -132,7 +134,8 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - co-op, the drone, roadblocks, barrels and hazards;
   - lobby settings and the AI level;
   - four pilots firing;
-  - the match ending when everyone leaves.
+  - the match ending when everyone leaves;
+  - results for profiles: winner, loser, vs computer, four-base war, leaving as a loss, never counted twice.
 
 ## Credits
 

@@ -9,7 +9,8 @@ Input: source/sector-siege-hybrid.html, the game as delivered (one self-containe
   - embeds the game's three music tracks (music/*.mp3) with a Music button in the game menu; the sounds are the game's own
   - gives each map its new cover (data/cover.json, the same pieces as the arena program)
   - adds a first-person cockpit view to the camera views, with a crosshair (options.js)
-  - inlines login/smaran.js (Smaran sign-in and the Solana libraries) and onchain.js
+  - inlines login/smaran.js (Smaran sign-in and the Solana libraries), profile/profile.js (Smaran profiles: each
+    match's result goes to the pilots' profiles) and onchain.js
 Every patch must match exactly once (or the stated number of times), so a new version of the game stops the build instead of half-patching it.
 The result is one file that runs from disk (file://) or any static host, with no server.
 
@@ -244,9 +245,10 @@ def build(plain=True):
         html, _ = strip_plain.strip(html)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
+    prof = (ROOT / 'profile' / 'profile.js').read_text(encoding='utf-8')
     opts = (HERE / 'options.js').read_text(encoding='utf-8')
     menu = (HERE / 'menu.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('onchain.js', net), ('options.js', opts), ('menu.js', menu)):
+    for name, js in (('smaran.js', smaran), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('menu.js', menu)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
     head = '</head>'
@@ -261,7 +263,7 @@ def build(plain=True):
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')
-    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
+    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="profile.js">\n{prof}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
     return html
 
 

@@ -1,11 +1,13 @@
 /* Smaran profiles: read and write a player's profile (programs/profile) on MagicBlock's devnet rollup.
  * Load after login/smaran.js. Defines globalThis.SmaranProfile. Every transaction here costs the player 0 SOL.
  *
- *   SmaranProfile.readAll()            every profile, newest data from the rollup
+ *   SmaranProfile.readAll()            every profile, newest data from the rollup (Sovereign Vale in the profile itself,
+ *                                      Sector Siege from the game pages)
  *   SmaranProfile.find(key)            one player's profile (key: base58), or null
  *   SmaranProfile.ensure(player)       the signed-in player's profile, made first if there is none
  *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
- *   SmaranProfile.saveIfDue(player, profile)        asks the profile's group to save itself to Solana (once an hour)
+ *   SmaranProfile.saveIfDue(player, profile)        asks the profile's group and game page to save themselves to Solana
+ *                                                   (each at most once an hour, when it has changes)
  * `player` is what Smaran.signIn / signUp return (name, keypair()). */
 (() => {
   'use strict';
@@ -20,13 +22,22 @@
   const te = new TextEncoder(), td = new TextDecoder();
   const NGROUPS = 8, HEADER = 64, REC = 128, RECS = 79, SAVE_EVERY = 3600;
   const GROUPS = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile'), Uint8Array.of(i)], PROGRAM)[0]);
+  // game pages: page g holds 64 bytes for each record of group g, 16 per game (Sector Siege first)
+  const PREC = 64, SLOT = 16, KIND_PAGE = 1;
+  const PAGES = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile-p'), Uint8Array.of(i)], PROGRAM)[0]);
   // Sovereign Vale's houses, in the game's order (the home dynasty is 1 + this index)
   const HOUSES = ['House Veridia', 'House Ironcrest', 'House Windsteppe', 'House Fjordmark', 'House Aurelia', 'House Surajgarh', 'House Soltlan'];
   const conn = new W.Connection(ER, 'confirmed');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ERRORS = {30: 'That username is not registered to this account.', 17: 'All profile places are taken right now.', 33: 'That profile is not yours.', 39: 'Pick a dynasty from the list.'};
 
-  function parse(d, group, rec) {
+  /** one game's results in a page entry (game slot 0: Sector Siege) */
+  function gameSlot(p, rec, slot) {
+    if (!p) return {played: 0, won: 0, points: 0, soloPlayed: 0, soloWon: 0, lastMatch: 0};
+    const v = new DataView(p.buffer, p.byteOffset + HEADER + rec * PREC + slot * SLOT, SLOT);
+    return {played: v.getUint16(0, true), won: v.getUint16(2, true), points: v.getUint32(4, true), soloPlayed: v.getUint16(8, true), soloWon: v.getUint16(10, true), lastMatch: v.getUint32(12, true)};
+  }
+  function parse(d, group, rec, page) {
     const o = HEADER + rec * REC;
     if (!(d[o + 65] & 1)) return null;
     const v = new DataView(d.buffer, d.byteOffset + o, REC);
@@ -40,23 +51,29 @@
       dynasty: d[o + 66],
       joined: u32(68),
       vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
+      siege: gameSlot(page, rec, 0),
     };
   }
   function groupState(d) {
     const v = new DataView(d.buffer, d.byteOffset, HEADER);
     return {unsaved: d[12] === 1, saved: v.getUint32(16, true), used: v.getUint16(10, true)};
   }
+  /** [groups, pages]: account data from the rollup, null for one that is not there */
+  async function readAccounts() {
+    const infos = await conn.getMultipleAccountsInfo([...GROUPS, ...PAGES], 'confirmed');
+    const ds = infos.map((a) => (a && a.owner.equals(PROGRAM) ? new Uint8Array(a.data) : null));
+    return [ds.slice(0, NGROUPS), ds.slice(NGROUPS)];
+  }
   async function readGroups() {
-    const infos = await conn.getMultipleAccountsInfo(GROUPS, 'confirmed');
-    return infos.map((a) => (a && a.owner.equals(PROGRAM) ? new Uint8Array(a.data) : null));
+    return (await readAccounts())[0];
   }
   async function readAll() {
-    const gs = await readGroups();
+    const [gs, ps] = await readAccounts();
     const out = [];
     gs.forEach((d, g) => {
       if (!d) return;
       for (let r = 0; r < RECS; r++) {
-        const p = parse(d, g, r);
+        const p = parse(d, g, r, ps[g]);
         if (p) out.push(p);
       }
     });
@@ -127,14 +144,25 @@
 
   /** a group saves itself to Solana at most once an hour, when it has changes; anyone may ask */
   async function saveIfDue(player, profile) {
-    const gs = await readGroups();
-    const d = gs[profile.group];
-    if (!d) return false;
-    const st = groupState(d);
-    if (!st.unsaved || Date.now() / 1000 - st.saved < SAVE_EVERY) return false;
+    const [gs, ps] = await readAccounts();
     const kp = player.keypair();
-    await send(kp, [k(kp.publicKey, true, false), k(GROUPS[profile.group], false, true), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)], Uint8Array.of(4, profile.group));
-    return true;
+    const due = (d) => {
+      if (!d) return false;
+      const st = groupState(d);
+      return st.unsaved && Date.now() / 1000 - st.saved >= SAVE_EVERY;
+    };
+    const g = profile.group;
+    const saveKeys = (acc) => [k(kp.publicKey, true, false), k(acc, false, true), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)];
+    let saved = false;
+    if (due(gs[g])) {
+      await send(kp, saveKeys(GROUPS[g]), Uint8Array.of(4, g));
+      saved = true;
+    }
+    if (due(ps[g])) {
+      await send(kp, saveKeys(PAGES[g]), Uint8Array.of(4, g, KIND_PAGE));
+      saved = true;
+    }
+    return saved;
   }
 
   async function groupInfo(g) {
@@ -142,5 +170,5 @@
     return d ? groupState(d) : null;
   }
 
-  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo});
+  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), PAGES: PAGES.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo});
 })();

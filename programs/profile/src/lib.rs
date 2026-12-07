@@ -4,12 +4,15 @@
 //! dynasty (one of Sovereign Vale's seven houses, or none), and each game's results. Only a game's own program can
 //! write that game's results: it signs with its "profile-writer" address (a PDA of the game program). Today that is
 //! Sovereign Vale (programs/vale): matches played and won, solo matches, points, and matches played and won per house.
-//! Space for other games' results is kept in each record.
+//! Other games' results live in game pages: page idx holds, for each record of group idx (same record index), 64 bytes
+//! of results, 16 per game. Today Sector Siege (programs/siege) writes there; Ludo Freeflow and Magic Over have slots.
 //! Players never hold SOL: every action is a zero-fee rollup transaction signed by the player's own Smaran key. Each
 //! group saves itself to Solana at most once an hour, paid from its own reserve (as Smaran Streaks does).
 //!
 //! Accounts: 8 groups, PDA ["smaran-profile", idx], 10,176 bytes each: a 64-byte header and 79 records of 128 bytes.
+//! Pages: 8 more, PDA ["smaran-profile-p", idx], 5,120 bytes each: a 64-byte header and 79 entries of 64 bytes.
 //! The operator creates them on Solana (rent plus a save reserve) and delegates them to MagicBlock's devnet rollup.
+//! Init, Delegate, Save and CommitUndelegate take one more data byte, kind (0 group, 1 page); without it, a group.
 //!
 //! Instructions (first data byte):
 //!   0 Init        base [operator s w, group w, system]                                      idx, lamports u64
@@ -24,6 +27,8 @@
 //!   6 Record      ER   [game writer s, group w ...]   game, count, then per player: account index, record idx,
 //!                      owner [32], won, house, solo, points u16, match u32. Called by a game program (cross-program).
 //!                      A match is counted once per player: the record keeps the last match it counted.
+//!                      For a game with a page slot (game 2 and up) each entry is: group account index, page account
+//!                      index, record idx, owner [32], won, solo, points u16, match u32. The owner is checked in the group.
 //!   8 CommitUndelegate ER [operator s w, group w, magic program, magic context w]            idx
 //!   MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -112,6 +117,21 @@ const V_HOUSES: usize = 88; // NHOUSES x (played u16, won u16), every counted ma
 const NHOUSES: usize = 7;
 const R_RESERVED: usize = V_HOUSES + NHOUSES * 4; // 116..128: kept for other games' results
 const _: () = assert!(R_RESERVED <= REC);
+// game pages
+const PAGE_SEED: &[u8] = b"smaran-profile-p";
+const PAGE_MAGIC: &[u8; 8] = b"SMPAGE01";
+const PREC: usize = 64;
+const PAGE_SIZE: usize = HEADER + RECS * PREC; // 5,120 bytes
+/// one game's results in a page entry (16 bytes at (game - 2) * 16)
+const SLOT: usize = 16;
+const G_PLAYED: usize = 0; // u16 matches with players on two or more sides
+const G_WON: usize = 2; // u16
+const G_POINTS: usize = 4; // u32 POINTS_PER_WIN for each of those won
+const G_SOLO_PLAYED: usize = 8; // u16 matches against the computer only
+const G_SOLO_WON: usize = 10; // u16
+const G_LAST_MATCH: usize = 12; // u32 the last match counted
+const KIND_GROUP: u8 = 0;
+const KIND_PAGE: u8 = 1;
 const NAME_MAX: usize = 32;
 const SAVE_EVERY: i64 = 3_600;
 const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
@@ -123,6 +143,9 @@ const OPEN_COMMIT_MS: u32 = u32::MAX;
 
 // ---------------------------------------------------------------- the games that may write results
 const GAME_VALE: u8 = 1;
+const GAME_SIEGE: u8 = 2; // page slot 0; slots 1 and 2 are kept for Ludo Freeflow and Magic Over
+// 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k: Sector Siege's arena program (programs/siege)
+const SIEGE_PROGRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
 // 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW: Sovereign Vale's realm program (programs/vale)
 const VALE_PROGRAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
 const WRITER_SEED: &[u8] = b"profile-writer";
@@ -487,6 +510,26 @@ fn apply_vale(r: &mut [u8], won: bool, house: u8, solo: bool, points: u16, match
     true
 }
 
+/// One match of a game with a page slot into that slot `s` (SLOT bytes). A match already counted is not counted again.
+fn apply_game(s: &mut [u8], won: bool, solo: bool, points: u16, match_id: u32) -> bool {
+    if rd32(s, G_LAST_MATCH) == match_id {
+        return false;
+    }
+    let add16 = |s: &mut [u8], o: usize, v: u16| wr16(s, o, rd16(s, o).saturating_add(v));
+    if solo {
+        add16(s, G_SOLO_PLAYED, 1);
+        add16(s, G_SOLO_WON, won as u16);
+    } else {
+        add16(s, G_PLAYED, 1);
+        add16(s, G_WON, won as u16);
+        if won {
+            wr32(s, G_POINTS, rd32(s, G_POINTS).saturating_add(points as u32));
+        }
+    }
+    wr32(s, G_LAST_MATCH, match_id);
+    true
+}
+
 /// (group, record) of `who`'s record, if any.
 fn find(gs: &[&mut [u8]; NGROUPS], who: &[u8]) -> Option<(usize, usize)> {
     for (g, t) in gs.iter().enumerate() {
@@ -558,25 +601,48 @@ struct Ctx<'a> {
     program_id: &'a [u8; 32],
 }
 
-/// accs[i] must be group `idx` of this program: right address, owned here, writable, initialised.
-fn group_at(c: &Ctx, i: usize, idx: usize) -> Result<&'static mut [u8], u32> {
+/// (seed, size, magic) of an account kind: a group or a page.
+fn kind_of(k: u8) -> Result<(&'static [u8], usize, &'static [u8; 8]), u32> {
+    match k {
+        KIND_GROUP => Ok((SEED, GROUP_SIZE, MAGIC)),
+        KIND_PAGE => Ok((PAGE_SEED, PAGE_SIZE, PAGE_MAGIC)),
+        _ => Err(ERR_DATA),
+    }
+}
+/// The kind byte after `base` bytes of instruction data: none means a group.
+fn kind_arg(ix: &[u8], base: usize) -> Result<u8, u32> {
+    match ix.len() - base {
+        0 => Ok(KIND_GROUP),
+        1 => Ok(ix[base]),
+        _ => Err(ERR_DATA),
+    }
+}
+
+/// accs[i] must be account `idx` of kind `k` of this program: right address, owned here, initialised, and writable
+/// when `write`.
+fn kind_at(c: &Ctx, i: usize, k: u8, idx: usize, write: bool) -> Result<&'static mut [u8], u32> {
     if c.n <= i || idx >= NGROUPS {
         return Err(ERR_ACCOUNTS);
     }
+    let (seed, size, magic) = kind_of(k)?;
     let a = &c.accs[i];
     let idx_b = [idx as u8];
-    let (pda, _) = find_pda(&[SEED, &idx_b], c.program_id);
+    let (pda, _) = find_pda(&[seed, &idx_b], c.program_id);
     if !eq32(&pda, a.key()) {
         return Err(ERR_PDA);
     }
-    if !eq32(a.owner(), c.program_id) || !a.is_writable {
+    if !eq32(a.owner(), c.program_id) || (write && !a.is_writable) {
         return Err(ERR_OWNER);
     }
     let t = unsafe { core::slice::from_raw_parts_mut(a.data, a.len()) };
-    if t.len() != GROUP_SIZE || &t[0..8] != MAGIC || t[H_IDX] != idx as u8 {
+    if t.len() != size || &t[0..8] != magic || t[H_IDX] != idx as u8 {
         return Err(ERR_DATA);
     }
     Ok(t)
+}
+/// accs[i] must be group `idx` of this program: right address, owned here, writable, initialised.
+fn group_at(c: &Ctx, i: usize, idx: usize) -> Result<&'static mut [u8], u32> {
+    kind_at(c, i, KIND_GROUP, idx, true)
 }
 
 /// accs[1..=4] must be groups 0 to 3, in order.
@@ -609,18 +675,18 @@ fn any_group_at(c: &Ctx, i: usize) -> Result<(&'static mut [u8], usize), u32> {
 
 
 fn reserve_ok(a: &Acc) -> bool {
-    a.lamports() >= rent_minimum(GROUP_SIZE) + LIVE_COMMIT_FEE
+    a.lamports() >= rent_minimum(a.len()) + LIVE_COMMIT_FEE
 }
 
 /// Schedules a save of group `idx` (account `gi`) to Solana, with the group as MagicBlock's delegated fee payer: any
 /// live fee comes from the group's own reserve. `ci` is the magic context, `vi` the rollup validator's fee vault.
-fn save(c: &Ctx, idx: usize, gi: usize, ci: usize, vi: usize) -> Result<(), u32> {
+fn save(c: &Ctx, seed: &[u8], idx: usize, gi: usize, ci: usize, vi: usize) -> Result<(), u32> {
     let (vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
     if !eq32(c.accs[vi].key(), &vault) {
         return Err(ERR_ACCOUNTS);
     }
     let idx_b = [idx as u8];
-    let (_, bump) = find_pda(&[SEED, &idx_b], c.program_id);
+    let (_, bump) = find_pda(&[seed, &idx_b], c.program_id);
     let bump_b = [bump];
     invoke(
         c.accs,
@@ -628,7 +694,7 @@ fn save(c: &Ctx, idx: usize, gi: usize, ci: usize, vi: usize) -> Result<(), u32>
             program: &MAGIC_PROGRAM,
             metas: &[(gi, true, true), (ci, true, false), (vi, true, false), (gi, true, false)],
             data: &[1, 0, 0, 0],
-            seeds: &[&[SEED, &idx_b, &bump_b]],
+            seeds: &[&[seed, &idx_b, &bump_b]],
         },
     )
 }
@@ -636,11 +702,12 @@ fn save(c: &Ctx, idx: usize, gi: usize, ci: usize, vi: usize) -> Result<(), u32>
 // ---------------------------------------------------------------- instructions
 #[inline(never)]
 fn ix_init(c: &Ctx) -> Result<(), u32> {
-    // [operator s w, group w, system]; data: tag, idx, lamports u64
+    // [operator s w, group or page w, system]; data: tag, idx, lamports u64, [kind]
     let (accs, ix, program_id) = (c.accs, c.ix, c.program_id);
-    if c.n < 3 || ix.len() != 10 {
+    if c.n < 3 || ix.len() < 10 {
         return Err(ERR_DATA);
     }
+    let (seed, size, magic) = kind_of(kind_arg(ix, 10)?)?;
     if !accs[0].is_signer || !eq32(accs[0].key(), &OPERATOR) {
         return Err(ERR_OPERATOR);
     }
@@ -649,22 +716,22 @@ fn ix_init(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_RANGE);
     }
     let idx_b = [idx];
-    let (pda, bump) = find_pda(&[SEED, &idx_b], program_id);
+    let (pda, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&pda, accs[1].key()) || !eq32(accs[2].key(), &SYSTEM_PROGRAM) {
         return Err(ERR_PDA);
     }
     let lamports = u64::from_le_bytes([ix[2], ix[3], ix[4], ix[5], ix[6], ix[7], ix[8], ix[9]]);
-    if lamports < rent_minimum(GROUP_SIZE) {
+    if lamports < rent_minimum(size) {
         return Err(ERR_RESERVE);
     }
     let bump_b = [bump];
     let mut data = [0u8; 52];
     data[4..12].copy_from_slice(&lamports.to_le_bytes());
-    data[12..20].copy_from_slice(&(GROUP_SIZE as u64).to_le_bytes());
+    data[12..20].copy_from_slice(&(size as u64).to_le_bytes());
     data[20..52].copy_from_slice(program_id);
-    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(0, true, true), (1, true, true)], data: &data, seeds: &[&[SEED, &idx_b, &bump_b]] })?;
+    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(0, true, true), (1, true, true)], data: &data, seeds: &[&[seed, &idx_b, &bump_b]] })?;
     let t = accs[1].data();
-    t[0..8].copy_from_slice(MAGIC);
+    t[0..8].copy_from_slice(magic);
     t[H_IDX] = idx;
     t[H_VERSION] = 1;
     log("profile: group ready");
@@ -754,11 +821,15 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     let writer = &c.accs[0];
     let game_program = match game {
         GAME_VALE => &VALE_PROGRAM,
+        GAME_SIEGE => &SIEGE_PROGRAM,
         _ => return Err(ERR_WRITER),
     };
     let (expected, _) = find_pda(&[WRITER_SEED], game_program);
     if !writer.is_signer || !eq32(writer.key(), &expected) {
         return Err(ERR_WRITER);
+    }
+    if game != GAME_VALE {
+        return record_page(c, game, count);
     }
     for k in 0..count {
         let e = &ix[3 + k * ENTRY..3 + (k + 1) * ENTRY];
@@ -783,12 +854,44 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+/// Record for a game with a page slot: the owner is checked in the group record, the results go to the page entry
+/// with the same index.
+fn record_page(c: &Ctx, game: u8, count: usize) -> Result<(), u32> {
+    let ix = c.ix;
+    let so = (game as usize - GAME_SIEGE as usize) * SLOT;
+    for k in 0..count {
+        let e = &ix[3 + k * ENTRY..3 + (k + 1) * ENTRY];
+        let (gi, pi, r) = (e[0] as usize, e[1] as usize, e[2] as usize);
+        if gi == 0 || pi == 0 || r >= RECS || c.n <= gi {
+            return Err(ERR_RANGE);
+        }
+        let g = c.accs[gi].data().get(H_IDX).copied().ok_or(ERR_DATA)? as usize;
+        let t = kind_at(c, gi, KIND_GROUP, g, false)?;
+        let o = HEADER + r * REC;
+        if t[o + R_FLAGS] & 1 == 0 || !eq32(&t[o + R_OWNER..o + R_OWNER + 32], &e[3..35]) {
+            continue;
+        }
+        let p = kind_at(c, pi, KIND_PAGE, g, true)?;
+        let points = u16::from_le_bytes([e[37], e[38]]);
+        let match_id = u32::from_le_bytes([e[39], e[40], e[41], e[42]]);
+        let s = HEADER + r * PREC + so;
+        if apply_game(&mut p[s..s + SLOT], e[35] != 0, e[36] != 0, points, match_id) {
+            p[H_UNSAVED] = 1;
+            wr32(p, H_RESULTS, rd32(p, H_RESULTS).wrapping_add(1));
+        }
+    }
+    log("profile: results counted");
+    Ok(())
+}
+
 #[inline(never)]
 fn ix_save(c: &Ctx) -> Result<(), u32> {
-    // [caller s, group w, magic program, magic context w, fee vault w]; data: tag, idx
-    if c.n < 5 || c.ix.len() != 2 {
+    // [caller s, group or page w, magic program, magic context w, fee vault w]; data: tag, idx, [kind]
+    if c.n < 5 || c.ix.len() < 2 {
         return Err(ERR_DATA);
     }
+    let kind = kind_arg(c.ix, 2)?;
+    let (seed, _, _) = kind_of(kind)?;
     if !c.accs[0].is_signer {
         return Err(ERR_SIGNER);
     }
@@ -796,7 +899,7 @@ fn ix_save(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_ACCOUNTS);
     }
     let idx = c.ix[1] as usize;
-    let t = group_at(c, 1, idx)?;
+    let t = kind_at(c, 1, kind, idx, true)?;
     let operator = eq32(c.accs[0].key(), &OPERATOR);
     let now = now_unix();
     if !operator {
@@ -810,7 +913,7 @@ fn ix_save(c: &Ctx) -> Result<(), u32> {
     if !reserve_ok(&c.accs[1]) {
         return Err(ERR_RESERVE);
     }
-    save(c, idx, 1, 3, 4)?;
+    save(c, seed, idx, 1, 3, 4)?;
     wr32(t, H_SAVED, now as u32);
     t[H_UNSAVED] = 0;
     log("profile: save scheduled, paid by the group");
@@ -821,9 +924,10 @@ fn ix_save(c: &Ctx) -> Result<(), u32> {
 fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     // [payer, group, this program, buffer, record, metadata, delegation program, system]; data: tag, idx, commit_ms u32
     let (accs, ix, program_id) = (c.accs, c.ix, c.program_id);
-    if c.n < 8 || ix.len() != 6 {
+    if c.n < 8 || ix.len() < 6 {
         return Err(ERR_ACCOUNTS);
     }
+    let (seed, _, _) = kind_of(kind_arg(ix, 6)?)?;
     let (payer, pda, buffer) = (&accs[0], &accs[1], &accs[3]);
     // Anyone may delegate a group that is back on Solana. The validator is always the one below; anyone but the
     // operator must also use the operator's commit setting.
@@ -838,7 +942,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     }
     let idx = ix[1];
     let idx_b = [idx];
-    let (key, bump) = find_pda(&[SEED, &idx_b], program_id);
+    let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
         return Err(ERR_PDA);
     }
@@ -866,7 +970,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     let mut assign = [0u8; 36];
     assign[0] = 1;
     assign[4..36].copy_from_slice(&DELEGATION_PROGRAM);
-    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(1, true, true)], data: &assign, seeds: &[&[SEED, &idx_b, &bump_b]] })?;
+    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(1, true, true)], data: &assign, seeds: &[&[seed, &idx_b, &bump_b]] })?;
     // DelegateArgs: commit frequency ms, seeds Vec<Vec<u8>>, validator Option<Pubkey> (always MagicBlock's devnet rollup)
     let mut args = [0u8; 8 + 4 + 4 + (4 + 16) + (4 + 1) + 1 + 32];
     let mut o = 8;
@@ -874,10 +978,10 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     o += 4;
     args[o..o + 4].copy_from_slice(&2u32.to_le_bytes());
     o += 4;
-    args[o..o + 4].copy_from_slice(&(SEED.len() as u32).to_le_bytes());
+    args[o..o + 4].copy_from_slice(&(seed.len() as u32).to_le_bytes());
     o += 4;
-    args[o..o + SEED.len()].copy_from_slice(SEED);
-    o += SEED.len();
+    args[o..o + seed.len()].copy_from_slice(seed);
+    o += seed.len();
     args[o..o + 4].copy_from_slice(&1u32.to_le_bytes());
     o += 4;
     args[o] = idx;
@@ -892,7 +996,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
             program: &DELEGATION_PROGRAM,
             metas: &[(0, true, true), (1, true, true), (2, false, false), (3, true, false), (4, true, false), (5, true, false), (7, false, false)],
             data: &args[..o],
-            seeds: &[&[SEED, &idx_b, &bump_b]],
+            seeds: &[&[seed, &idx_b, &bump_b]],
         },
     )?;
     unsafe {
@@ -911,9 +1015,10 @@ fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
     // The operator may hand a group back to Solana at any time. Anyone may once its reserve is low, so that it can be
     // refilled on Solana and delegated again without the operator.
     let accs = c.accs;
-    if c.n < 4 || c.ix.len() != 2 {
+    if c.n < 4 || c.ix.len() < 2 {
         return Err(ERR_DATA);
     }
+    let (seed, _, _) = kind_of(kind_arg(c.ix, 2)?)?;
     if !accs[0].is_signer {
         return Err(ERR_OPERATOR);
     }
@@ -921,7 +1026,7 @@ fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_ACCOUNTS);
     }
     let idx_b = [c.ix[1]];
-    let (key, _) = find_pda(&[SEED, &idx_b], c.program_id);
+    let (key, _) = find_pda(&[seed, &idx_b], c.program_id);
     if !eq32(&key, accs[1].key()) {
         return Err(ERR_PDA);
     }
@@ -954,11 +1059,12 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_DATA);
     }
     let l0 = rd32(a, 4) as usize;
-    if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 || &a[8..8 + l0] != SEED {
+    if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 || (&a[8..8 + l0] != SEED && &a[8..8 + l0] != PAGE_SEED) {
         return Err(ERR_DATA);
     }
+    let seed = &a[8..8 + l0];
     let idx_b = [a[a.len() - 1]];
-    let (key, bump) = find_pda(&[SEED, &idx_b], program_id);
+    let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
         return Err(ERR_PDA);
     }
@@ -968,7 +1074,7 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     data[4..12].copy_from_slice(&rent_minimum(space).to_le_bytes());
     data[12..20].copy_from_slice(&(space as u64).to_le_bytes());
     data[20..52].copy_from_slice(program_id);
-    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(2, true, true), (0, true, true)], data: &data, seeds: &[&[SEED, &idx_b, &bump_b]] })?;
+    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(2, true, true), (0, true, true)], data: &data, seeds: &[&[seed, &idx_b, &bump_b]] })?;
     pda.data().copy_from_slice(buffer.data());
     log("profile: returned to Solana");
     Ok(())

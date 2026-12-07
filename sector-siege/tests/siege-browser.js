@@ -4,7 +4,8 @@
 // (Configure on chain), the room in the list, Join by code, loadouts, Ready, the countdown, the match ticking on the
 // rollup by itself (crank), controls reaching the chain, the strike drone, what each page draws, a pilot leaving
 // mid-match (the AI takes the mech), the match finishing on chain with the arena's own result numbers, a co-op room
-// (two pilots on blue against red), and 0 SOL.
+// (two pilots on blue against red), and 0 SOL. Smaran profiles: signing in makes one, and the finished match counts
+// once for both pilots, with 3 points for the winner; the pilot who left counts it as a loss.
 // Credentials of two existing Devnet test players come from the environment and are never written anywhere.
 // usage: SS_P1=name SS_P2=name SS_PASS=... node siege-browser.js [page url]
 const os = require('os'), path = require('path'), fs = require('fs');
@@ -53,6 +54,11 @@ const text = page => page.evaluate(() => document.body.innerText);
   C('callsign becomes the username', (await a.evaluate(() => globalThis.SS_CALLSIGN)) === P1.toUpperCase().slice(0, 15));
   const keyA = await a.evaluate(() => SiegeChain.player.publicKey), keyB = await b.evaluate(() => SiegeChain.player.publicKey);
   const solBefore = await Promise.all([keyA, keyB].map(k => rpc(DEVNET, 'getBalance', [k]).then(r => r?.value ?? 0)));
+  // signing in makes each pilot's Smaran profile (if there was none); note their Sector Siege counts before the match
+  const siegeOf = (page, k) => page.evaluate(async k => { const p = await SmaranProfile.find(k); return p && p.siege; }, k);
+  const hasProfiles = await a.waitForFunction(async ks => { for (const k of ks) if (!await SmaranProfile.find(k)) return false; return true; }, [keyA, keyB], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
+  C('signing in makes each pilot\'s Smaran profile', hasProfiles);
+  const before = { a: await siegeOf(a, keyA), b: await siegeOf(a, keyB) };
 
   // A creates a Blockchain room, then switches it to 1v1 on Canals in the lobby
   t0 = Date.now();
@@ -166,6 +172,24 @@ const text = page => page.evaluate(() => document.body.innerText);
   const earned = await a.evaluate(() => SiegeChain.state.w.factions[0].earned);
   const row = (endTxt.match(/Points Earned \/ Spent\s*(\d+) \/ (\d+)/) || []);
   C('the result screen shows the arena\'s numbers', !/NaN/.test(endTxt) && Number(row[1]) === earned, `points earned ${row[1]} (arena says ${earned})`);
+
+  // the result reaches both profiles: the pilot who left (B) counts it as a loss, even if the AI won red's match;
+  // a win gives 3 points; it counts once
+  const won = w.winner === 0 ? 'a' : null;
+  const counted = await a.waitForFunction(async ([ka, kb, pa, pb]) => {
+    const [x, y] = await Promise.all([SmaranProfile.find(ka), SmaranProfile.find(kb)]);
+    return x && y && x.siege.played === pa + 1 && y.siege.played === pb + 1;
+  }, [keyA, keyB, before.a.played, before.b.played], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
+  const after = { a: await siegeOf(a, keyA), b: await siegeOf(a, keyB) };
+  C('the match counts on both profiles, the pilot who left included', counted, `played ${before.a.played}->${after.a.played} and ${before.b.played}->${after.b.played}`);
+  const winsOk = ['a', 'b'].every(x => after[x].won - before[x].won === (won === x ? 1 : 0) && after[x].points - before[x].points === (won === x ? 3 : 0));
+  C('a win gives 3 points; leaving is a loss even if the AI wins', winsOk, `winner ${w.winner === 0 ? 'blue (' + P1 + ')' : 'red (the AI, for ' + P2 + ' who left)'}: points ${before.a.points}->${after.a.points} and ${before.b.points}->${after.b.points}`);
+  C('not counted as solo (pilots on two sides)', after.a.soloPlayed === before.a.soloPlayed && after.b.soloPlayed === before.b.soloPlayed);
+  // sending the result again (as every page does) changes nothing
+  await a.evaluate(() => SiegeChain.recordAgain()).catch(() => {});
+  await sleep(4000);
+  const again = { a: await siegeOf(a, keyA), b: await siegeOf(a, keyB) };
+  C('sending the result again counts nothing twice', again.a.played === after.a.played && again.b.played === after.b.played && again.a.points === after.a.points);
 
   // co-op: A opens a co-op room, B joins as the blue wingman, both against red
   await a.evaluate(() => SS_NET.leaveRoom());
