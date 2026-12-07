@@ -1,5 +1,5 @@
 [workspace]
-members = ["game", "registry", "leaderboard", "ludo", "city", "siege"]
+members = ["game", "registry", "leaderboard", "ludo", "city", "siege", "vale"]
 resolver = "2"
 
 [workspace.dependencies]
