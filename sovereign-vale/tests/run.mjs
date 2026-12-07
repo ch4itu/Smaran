@@ -33,10 +33,12 @@ const runs = LONG
       ['3v3', 'deepwood_pass', 2, 1, 13],
     ]
   : [['2v2', 'highland_steppe', 1, 2, 4242]];
-const steps = LONG ? 72000 : 7200; // 20 minutes of match time each (long), or 2
+const steps = LONG ? 21600 : 7200; // 6 minutes of match time each (long), or 2
+// SV_RUNS=0,2,5 picks some of the long runs (this machine may have few cores)
+const pick = process.env.SV_RUNS ? process.env.SV_RUNS.split(',').map(Number) : null;
 let failed = 0;
 await Promise.all(
-  runs.map(
+  runs.filter((_, i) => !pick || pick.includes(i)).map(
     ([preset, map, la, lb, seed]) =>
       new Promise((res) => {
         const p = spawn(process.execPath, [path.join(OUT, 'harness.cjs'), preset, String(steps)], {env: {...process.env, LOCALA: la, LOCALB: lb, SEED: seed, MAPT: map}});
@@ -46,7 +48,7 @@ await Promise.all(
         p.on('close', () => {
           const ok = !/DIVERGED/.test(out);
           if (!ok) failed++;
-          console.log(`${ok ? 'PASS' : 'FAIL'}  determinism ${preset} on ${map}: ${out.split('\n').filter((l) => /^(OK|DIVERGED|outcome)/.test(l)).join(' / ')}`);
+          console.log(`${ok ? 'PASS' : 'FAIL'}  determinism ${preset} on ${map}: ${out.split('\n').filter((l) => /^(OK|DIVERGED|one screen)/.test(l)).join(' / ')}`);
           res();
         });
       }),

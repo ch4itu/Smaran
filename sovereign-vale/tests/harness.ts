@@ -82,6 +82,8 @@ function scriptedOrder(w: any): any | null {
   return {kind: 'trade', res: 'wood', mode: orderRng() < 0.5 ? 'buy' : 'sell'};
 }
 let orders = 0;
+let ended = false;
+let ran = 0;
 for (let i = 1; i <= steps; i++) {
   if (i % 120 === 0) {
     const cmd = scriptedOrder(A);
@@ -91,11 +93,16 @@ for (let i = 1; i <= steps; i++) {
       Math.random = rB; EB.executeMultiplayerCommand(B, 0, JSON.parse(JSON.stringify(cmd)));
     }
   }
+  ran = i;
+  if (process.env.PROGRESS && i % 3600 === 0) console.error(`progress ${i}`);
   Math.random = rA; EA.updateWorld(A, DT, false, 1);
   Math.random = rB; EB.updateWorld(B, DT, false, 1);
+  // victory and defeat are each screen's own view; keep both copies running so the whole match is compared
   if (A.outcome !== 'playing' || B.outcome !== 'playing') {
-    console.log(`outcome at step ${i} (t=${(i * DT / 60).toFixed(1)} min): A=${A.outcome} B=${B.outcome}`);
-    break;
+    if (!ended) console.log(`one screen's match ended at step ${i} (${(i * DT / 60).toFixed(1)} min): A=${A.outcome} B=${B.outcome}; comparing on`);
+    ended = true;
+    A.outcome = 'playing';
+    B.outcome = 'playing';
   }
   const da = worldDigest(A), db = worldDigest(B);
   if (da.total !== db.total) {
@@ -106,7 +113,7 @@ for (let i = 1; i <= steps; i++) {
   }
 }
 Math.random = realRandom;
-if (first < 0) console.log(`OK ${steps} steps (${(steps * DT / 60).toFixed(1)} min of match), ${orders} scripted orders, units=${A.units.length} buildings=${A.buildings.length}`);
+if (first < 0) console.log(`OK ${ran} steps (${(ran * DT / 60).toFixed(1)} min of match) compared, ${orders} scripted orders, units=${A.units.length} buildings=${A.buildings.length}`);
 (globalThis as any).__A = A; (globalThis as any).__B = B;
 
 if (first > 0) {

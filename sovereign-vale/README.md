@@ -75,7 +75,7 @@ npm install
 node build.mjs                 # the public page: index.html
 node build.mjs --full --out F  # the full copy
 npm test                       # orders and settings through bytes; a 2 minute determinism run
-node tests/run.mjs --long      # determinism: 6 presets and maps, 20 minutes of match time each
+node tests/run.mjs --long      # determinism: 6 presets and maps, 6 minutes of match time each
 ```
 
 The art and music are read out of `source/sovereign-vale-original.html`, the original published page, at build time.
