@@ -80,7 +80,7 @@ node tests/run.mjs --long      # determinism: 6 presets and maps, 6 minutes of m
 
 The art and music are read out of `source/sovereign-vale-original.html`, the original published page, at build time.
 
-**Determinism test** (`tests/harness.ts`): two copies of the same match, each with its own copy of the engine, a different local player, and different looks-only randomness, step side by side. Seat 0 is a scripted player giving moves, attacks, training, formations, stances, rally points, flares and trades every 2 seconds; the other seats are hard AI. After every step everything that decides the match is compared.
+**Determinism test** (`tests/harness.ts`): two copies of the same match, each with its own copy of the engine, a different local player, and different looks-only randomness, step side by side. Seat 0 is a scripted player giving moves, attacks, training, formations, stances, rally points, flares and trades every 2 seconds; the other seats are hard AI. After every step everything that decides the match is compared. On 7 Dec 2026 the 2v2, 3v3 and 6-player runs (6 minutes of match each, 180 orders, up to 296 units) never differed in a single step.
 
 **Browser test** (`tests/vale-browser.js`): two players in real browsers, one of them a phone held sideways, play a room on the devnet rollup. It covers sign-in, creating a room, the room in the list, joining by code, ready, starting, both pages building the same world, orders from both players reaching both matches, the crank, matching checksums, a player leaving mid-match, and page errors. 15 of 15 checks passed on 7 Dec 2026.
 
