@@ -368,7 +368,7 @@
 @media (orientation:portrait){[data-ssh=arc]{--arc-w:200px;--arc-h:290px;--main:78px;--btn:60px;--r:96px}
   [data-ssh=arc] [data-ssh=auto]{left:auto;right:4px;top:auto;bottom:178px}
   [data-ssh=arc] [data-ssh=heat]{left:auto;right:9px;top:auto;bottom:240px}
-  [data-ss=squads]{top:auto!important;bottom:calc(46% - 60px)!important;gap:8px!important}
+  [data-ss=squads]{gap:8px!important}
   [data-ss=squads] button{width:72px!important;min-height:66px!important;padding:6px 4px!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:3px!important;text-align:center}
   [data-ss=squads] button > div{flex-direction:column!important;gap:2px!important}
   [data-ss=squads] button > div > div{align-items:center!important}
