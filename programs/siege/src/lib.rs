@@ -25,6 +25,12 @@
 //!                                          Tick every 50 ms for this match.
 //!   8 Leave      ER  [pilot s, arena w]    idx, epoch u32, faction. In a running match the AI takes the mech back.
 //!   9 CommitUndelegate ER [operator s w, arena w, magic program, magic context w]                  idx
+//!  11 Record     ER  [payer s, arena w, profile program, profile writer, profile groups and pages ...]
+//!                                          idx, epoch u32, count, count x (group account, page account, record, faction)
+//!                                          After a core falls, anyone may send the match's results to the pilots'
+//!                                          Smaran profiles (programs/profile, game 2). The program decides each
+//!                                          result from the arena itself; the profile counts each match once per pilot.
+//!                                          A pilot who left mid-match counts as a loss (seat flag 4 keeps the key).
 //!   [pilot s] is the seat's Smaran key or its session key.
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -133,7 +139,13 @@ const SEAT_QUIET: u32 = 6000; // slots (60 s) without input after which a seat o
 const NAME_MAX: usize = 15;
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
-const MAX_ACCOUNTS: usize = 10;
+const MAX_ACCOUNTS: usize = 12;
+// 6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem: Smaran profiles (programs/profile)
+const PROFILE_PROGRAM: [u8; 32] = [79, 208, 99, 205, 95, 143, 15, 111, 31, 155, 49, 243, 25, 82, 198, 247, 131, 217, 51, 158, 149, 97, 91, 97, 86, 246, 74, 80, 19, 20, 193, 70];
+const WRITER_SEED: &[u8] = b"profile-writer";
+const GAME_SIEGE: u8 = 2;
+pub const POINTS_PER_WIN: u16 = 3;
+const ERR_NOT_OVER: u32 = 23; // the match has no result yet
 
 const ERR_ACCOUNTS: u32 = 1;
 const ERR_SIGNER: u32 = 2;
@@ -327,8 +339,8 @@ struct Cpi<'a> {
 #[inline(never)]
 fn invoke(accs: &[Acc], cpi: &Cpi) -> Result<(), u32> {
     const NULL_META: SolAccountMeta = SolAccountMeta { pubkey: core::ptr::null(), is_writable: false, is_signer: false };
-    let mut m: [SolAccountMeta; 8] = [NULL_META; 8];
-    let mut infos: [SolAccountInfo; 8] = [accs[0].info(); 8];
+    let mut m: [SolAccountMeta; 10] = [NULL_META; 10];
+    let mut infos: [SolAccountInfo; 10] = [accs[0].info(); 10];
     for (i, (idx, w, s)) in cpi.metas.iter().enumerate() {
         m[i] = SolAccountMeta { pubkey: accs[*idx].key, is_writable: *w, is_signer: *s };
         infos[i] = accs[*idx].info();
@@ -504,7 +516,7 @@ pub fn do_join(w: &mut World, who: &[u8], slot: u64, epoch: u32, f: usize, loado
         return Err(ERR_TAKEN);
     }
     for g in 0..NF {
-        if g != f && w.seats[g].flags & 1 != 0 && eq32(&w.seats[g].smaran, who) {
+        if g != f && w.seats[g].flags & 5 != 0 && eq32(&w.seats[g].smaran, who) {
             w.seats[g] = unsafe { core::mem::zeroed() };
             w.mechs[g].ai = 1;
         }
@@ -608,12 +620,49 @@ pub fn do_leave(w: &mut World, who: &[u8], epoch: u32, f: usize) -> Result<(), u
     if !pilot_of(w, f, who) {
         return Err(ERR_SEAT);
     }
+    let smaran = w.seats[f].smaran;
     w.seats[f] = unsafe { core::mem::zeroed() };
     w.mechs[f].ai = 1;
+    // once the match is under way the pilot took part: the key stays (flag 4, not seated) so the result counts for them
+    if matches!(w.phase, sim::PH_PLAYING | sim::PH_FINALE | sim::PH_ENDED) {
+        w.seats[f].smaran = smaran;
+        w.seats[f].flags = 4;
+    }
     if w.phase == sim::PH_LOBBY && (0..NF).all(|g| w.seats[g].flags & 1 == 0) {
         w.phase = sim::PH_FREE;
     }
     Ok(())
+}
+
+/// Faction `f`'s result once a core has fallen: (won, solo). Every pilot who took part counts. A pilot who left
+/// mid-match lost, even if the AI that took the mech won (so nobody can join, leave and let the AI earn the win).
+/// Solo means nobody took part on another side (only the computer to beat): no points.
+pub fn result_of(w: &World, f: usize) -> Option<(bool, bool)> {
+    let over = matches!(w.phase, sim::PH_FINALE | sim::PH_ENDED) && (w.winner as usize) < NF;
+    if !over || f >= NF || w.seats[f].flags & 5 == 0 {
+        return None;
+    }
+    let sides = (0..NF).filter(|&g| w.seats[g].flags & 5 != 0).fold(0u8, |m, g| m | 1 << w.side(g));
+    let left = w.seats[f].flags & 4 != 0;
+    Some((!left && w.side(f) == w.side(w.winner as usize), sides.count_ones() < 2))
+}
+/// The match's id in profiles: arena index and epoch.
+pub fn match_id(w: &World) -> u32 {
+    (w.idx as u32) << 24 | (w.epoch & 0x00ff_ffff)
+}
+/// One profile Record entry (43 bytes) for faction `f`, with the profile's account indices `gi`, `pi`.
+pub fn profile_entry(w: &World, f: usize, gi: u8, pi: u8, rec: u8) -> Option<[u8; 43]> {
+    let (won, solo) = result_of(w, f)?;
+    let mut e = [0u8; 43];
+    e[0] = gi;
+    e[1] = pi;
+    e[2] = rec;
+    e[3..35].copy_from_slice(&w.seats[f].smaran);
+    e[35] = won as u8;
+    e[36] = solo as u8;
+    e[37..39].copy_from_slice(&POINTS_PER_WIN.to_le_bytes());
+    e[39..43].copy_from_slice(&match_id(w).to_le_bytes());
+    Some(e)
 }
 
 fn name_at(ix: &[u8], at: usize) -> Result<&[u8], u32> {
@@ -729,6 +778,60 @@ fn ix_tick(c: &Ctx) -> Result<(), u32> {
     }
     let w = arena(c, 0)?;
     w.advance(clock_slot(), SLOT_MS);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_record(c: &Ctx) -> Result<(), u32> {
+    // [payer s, arena w, profile program, writer, accounts ...]; data: tag, idx, epoch u32, count, count x 4
+    let ix = c.ix;
+    if c.n < 5 || ix.len() < 7 {
+        return Err(ERR_DATA);
+    }
+    let count = ix[6] as usize;
+    if count == 0 || count > NF || ix.len() != 7 + count * 4 {
+        return Err(ERR_DATA);
+    }
+    if !eq32(c.accs[2].key(), &PROFILE_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (writer, bump) = find_pda(&[WRITER_SEED], c.program_id);
+    if !eq32(c.accs[3].key(), &writer) {
+        return Err(ERR_PDA);
+    }
+    let w = arena(c, 1)?;
+    if w.epoch != rd32(ix, 2) {
+        return Err(ERR_EPOCH);
+    }
+    // the profile call sees [writer, accounts 4..n]: account i here is i - 3 there
+    let mut data = [0u8; 3 + NF * 43];
+    data[0] = 6;
+    data[1] = GAME_SIEGE;
+    let mut k = 0;
+    for j in 0..count {
+        let e = &ix[7 + j * 4..11 + j * 4];
+        let (gi, pi, rec, f) = (e[0] as usize, e[1] as usize, e[2], e[3] as usize);
+        if gi < 4 || pi < 4 || gi >= c.n || pi >= c.n {
+            return Err(ERR_ACCOUNTS);
+        }
+        if let Some(entry) = profile_entry(w, f, (gi - 3) as u8, (pi - 3) as u8, rec) {
+            data[3 + k * 43..3 + (k + 1) * 43].copy_from_slice(&entry);
+            k += 1;
+        }
+    }
+    if k == 0 {
+        return Err(ERR_NOT_OVER);
+    }
+    data[2] = k as u8;
+    let mut metas = [(3usize, false, true); 10];
+    let mut nm = 1;
+    for i in 4..c.n {
+        metas[nm] = (i, c.accs[i].is_writable, false);
+        nm += 1;
+    }
+    let bump_b = [bump];
+    invoke(c.accs, &Cpi { program: &PROFILE_PROGRAM, metas: &metas[..nm], data: &data[..3 + k * 43], seeds: &[&[WRITER_SEED, &bump_b]] })?;
+    log("siege: results sent to profiles");
     Ok(())
 }
 
@@ -964,6 +1067,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             8 => ix_leave(&c),
             9 => ix_commit_undelegate(&c),
             10 => ix_configure(&c),
+            11 => ix_record(&c),
             _ => Err(ERR_TAG),
         }
     };

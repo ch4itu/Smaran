@@ -2,7 +2,7 @@
 
 One profile for every Smaran app: the player's home dynasty and their results, kept on MagicBlock's rollup and saved on Solana.
 
-**Page:** [profile](https://ch4itu.github.io/Smaran/profile/). Sign in with a Smaran username and password. If the player has no profile yet, it is made when they sign in (or when they first enter a Sovereign Vale online room).
+**Page:** [profile](https://ch4itu.github.io/Smaran/profile/). Sign in with a Smaran username and password. If the player has no profile yet, it is made when they sign in (or when they first enter a Sovereign Vale online room, or sign in to Sector Siege).
 
 ## What a profile holds
 
@@ -11,12 +11,13 @@ One profile for every Smaran app: the player's home dynasty and their results, k
 | Username | Checked against the Smaran registry when the profile is made |
 | Home dynasty | One of Sovereign Vale's seven houses, or none. The player's banner. In a match they can still lead any house |
 | Sovereign Vale | Online matches played and won, points, solo matches played and won, and matches played and won with each house |
-| Kept free | 12 bytes in each record for other games' results |
+| Sector Siege | Online matches played and won, points, matches against the computer played and won (in the game pages) |
+| Kept free | 12 bytes in each record; in the game pages, room for Ludo Freeflow, Magic Over and one more game |
 
 ## Who can write what
 
 - **The player** makes their own profile and sets their home dynasty. Nobody else can.
-- **A game** writes its own results, and only that game can. It signs with its "profile-writer" address, a PDA of the game's own program. Today that is Sovereign Vale.
+- **A game** writes its own results, and only that game can. It signs with its "profile-writer" address, a PDA of the game's own program. Today that is Sovereign Vale and Sector Siege.
 - A match is counted once per player: the record keeps the last match it counted.
 
 ## Sovereign Vale results
@@ -27,14 +28,22 @@ One profile for every Smaran app: the player's home dynasty and their results, k
 - A free-for-all player knocked out while two or more sides still fight cannot know who wins. So a win is confirmed by the screens still in the match at the decisive moment. If fewer than two such screens are left, the match is not counted.
 - A match with cheats allowed never counts.
 
+## Sector Siege results
+
+- The arena program decides the match when a core falls, so the result needs no confirming: the program itself sends it.
+- A win gives 3 points when there were pilots on two sides or more. A match against the computer only (one pilot with AI fill, or two pilots in co-op) counts separately, with no points.
+- Leaving mid-match counts as a loss, even if the AI that took the mech goes on to win. A pilot whose seat someone else takes over afterwards is not counted.
+- If every pilot leaves, the match has no winner and is not counted.
+
 ## On chain
 
 | Part | What it is |
 |---|---|
 | Program | `6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem` on Solana Devnet (source: `programs/profile`) |
 | Groups | 8 accounts of 10,176 bytes, PDA `["smaran-profile", i]`, 79 profiles each (632 in all), delegated to MagicBlock's devnet rollup |
-| Saving | Each group saves itself to Solana at most once an hour, when it has changes, paid from its own reserve, as Smaran Streaks does. Anyone may ask for a save |
+| Game pages | 8 accounts of 5,120 bytes, PDA `["smaran-profile-p", i]`. Page i holds 64 bytes for each profile in group i (same place): 16 for Sector Siege, then Ludo Freeflow, Magic Over and a spare. The profiles themselves were full, and MagicBlock delegation caps an account at 10,240 bytes, so the pages sit beside them |
+| Saving | Each group and each page saves itself to Solana at most once an hour, when it has changes, paid from its own reserve, as Smaran Streaks does. Anyone may ask for a save |
 
 The program is built on Smaran Streaks' program: the registry check, the saving and the delegation are the same code.
 
-`setup-groups.js` creates the groups and delegates them (run once per network by the operator after deploying the program). Tests: `cd programs/profile && cargo test`.
+`setup-groups.js` creates the groups and delegates them, and `--pages` does the same for the game pages (run once per network by the operator after deploying the program). Tests: `cargo test --manifest-path programs/profile/Cargo.toml`, run from outside `programs/` (its build settings are for the chain).

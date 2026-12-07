@@ -3,7 +3,8 @@
 // them to MagicBlock's public rollup. Run once per network by the operator after deploying programs/profile; safe to
 // run again (finished groups are skipped). After this the groups
 // look after themselves: players make their own profiles, and games write their results to them.
-// usage: node profile/setup-groups.js <program address> <operator keypair> [--base url] [--er url]
+// With --pages it makes the 8 game pages instead (Sector Siege and the games after it write their results there).
+// usage: node profile/setup-groups.js <program address> <operator keypair> [--pages] [--base url] [--er url]
 // Needs @solana/web3.js (npm install in programs/save-fund/refill is enough).
 const fs = require('fs');
 const path = require('path');
@@ -18,8 +19,11 @@ const op = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(args
 const base = new Connection(opt('--base') || 'https://api.devnet.solana.com', 'confirmed');
 const er = new Connection(opt('--er') || 'https://devnet-as.magicblock.app', 'confirmed');
 const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
-const NARENAS = 8, ARENA_SIZE = 10176; // GROUP_SIZE in programs/profile
-const RESERVE = 50_000_000; // 0.05 SOL a group: 50 saves to Solana at 0.001 SOL each, refilled from the save fund
+const PAGES = args.includes('--pages');
+const NARENAS = 8, ARENA_SIZE = PAGES ? 5120 : 10176; // PAGE_SIZE and GROUP_SIZE in programs/profile
+const SEED = PAGES ? 'smaran-profile-p' : 'smaran-profile', WHAT = PAGES ? 'page' : 'group';
+const KIND = PAGES ? Buffer.from([1]) : Buffer.alloc(0); // the kind byte: none for a group
+const RESERVE = 50_000_000; // 0.05 SOL a group or page: 50 saves to Solana at 0.001 SOL each, refilled from the save fund
 const NO_TIMED_COMMITS = 0xffffffff; // matches live on the rollup: nothing in them needs saving to Solana yet
 
 const pda = (seeds, program) => PublicKey.findProgramAddressSync(seeds, program)[0];
@@ -47,30 +51,30 @@ async function send(label, ix) {
   const before = await base.getBalance(op.publicKey);
   const rent = (await base.getMinimumBalanceForRentExemption(ARENA_SIZE)) + RESERVE;
   for (let i = 0; i < NARENAS; i++) {
-    const room = pda([Buffer.from('smaran-profile'), Buffer.from([i])], PROGRAM);
+    const room = pda([Buffer.from(SEED), Buffer.from([i])], PROGRAM);
     let info = await base.getAccountInfo(room);
     if (!info) {
-      await send(`group ${i} created`, new TransactionInstruction({ programId: PROGRAM,
+      await send(`${WHAT} ${i} created`, new TransactionInstruction({ programId: PROGRAM,
         keys: [k(op.publicKey, true, true), k(room, false, true), k(SystemProgram.programId, false, false)],
-        data: Buffer.concat([Buffer.from([0, i]), u64(rent)]) }));
+        data: Buffer.concat([Buffer.from([0, i]), u64(rent), KIND]) }));
       info = await base.getAccountInfo(room);
     }
     if (info.owner.equals(PROGRAM)) {
-      await send(`group ${i} delegated`, new TransactionInstruction({ programId: PROGRAM, keys: [
+      await send(`${WHAT} ${i} delegated`, new TransactionInstruction({ programId: PROGRAM, keys: [
         k(op.publicKey, true, true), k(room, false, true), k(PROGRAM, false, false),
         k(pda([Buffer.from('buffer'), room.toBuffer()], PROGRAM), false, true),
         k(pda([Buffer.from('delegation'), room.toBuffer()], DELEGATION), false, true),
         k(pda([Buffer.from('delegation-metadata'), room.toBuffer()], DELEGATION), false, true),
         k(DELEGATION, false, false), k(SystemProgram.programId, false, false)],
-        data: Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS)]) }));
-    } else if (!info.owner.equals(DELEGATION)) throw new Error(`group ${i} is owned by ${info.owner.toBase58()}`);
+        data: Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS), KIND]) }));
+    } else if (!info.owner.equals(DELEGATION)) throw new Error(`${WHAT} ${i} is owned by ${info.owner.toBase58()}`);
     let onRollup = false;
     for (let t = 0; t < 20 && !onRollup; t++) {
       const a = await er.getAccountInfo(room).catch(() => null);
       onRollup = !!a && a.owner.equals(PROGRAM);
       if (!onRollup) await sleep(2000);
     }
-    console.log(`group ${i} ${room.toBase58()} ${onRollup ? 'is on the rollup' : 'is NOT on the rollup yet'}`);
+    console.log(`${WHAT} ${i} ${room.toBase58()} ${onRollup ? 'is on the rollup' : 'is NOT on the rollup yet'}`);
   }
   console.log(`spent ${((before - await base.getBalance(op.publicKey)) / 1e9).toFixed(4)} SOL`);
 })().catch(e => { console.error(e.message || e); process.exit(1); });

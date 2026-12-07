@@ -6,6 +6,8 @@
 //     and handed to the game, which draws it exactly as it drew a host's snapshot before
 //   - the pilot's controls (the game's own input message) become zero-fee Input transactions signed by a session key
 //   - a MagicBlock crank ticks the arena every 50 ms; if it ever stops, any pilot's page sends Tick itself
+//   - signing in makes the pilot's Smaran profile if there is none (profile/profile.js); when a core falls, every
+//     pilot's page sends Record: the program sends each pilot's result to their profile, once per pilot
 // It plugs into the game's network object (globalThis.SS_NET) behind the calls the lobby already makes.
 (() => {
   'use strict';
@@ -47,7 +49,9 @@
       w.factions.push({ points: i32(d, o), earned: i32(d, o + 4), spent: i32(d, o + 8), coreCap: i32(d, o + 12), kills: u16(d, o + 20), deaths: u16(d, o + 22), coreAlive: b[o + 24], coresTaken: b[o + 26] });
       o = 216 + f * 108;
       const flags = b[o + 80];
-      w.seats.push({ seated: !!(flags & 1), ready: !!(flags & 2), smaran: flags & 1 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
+      // flag 4: a pilot who left once the match was under way (the key stays so the result counts for them)
+      w.seats.push({ seated: !!(flags & 1), ready: !!(flags & 2), left: !!(flags & 4), smaran: flags & 1 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
+        key: flags & 5 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
         session: flags & 1 ? new W.PublicKey(b.subarray(o + 32, o + 64)).toBase58() : null, name: td.decode(b.subarray(o + 65, o + 65 + Math.min(15, b[o + 64]))),
         loadout: [b[o + 81], b[o + 82], b[o + 83]], inputSlot: u32(d, o + 84) });
       o = 648 + f * 148;
@@ -150,7 +154,35 @@
     tick: a => Uint8Array.of(6, a),
     schedule: (a, epoch, n) => cat(Uint8Array.of(7, a), le32(epoch), le32(n)),
     leave: (a, epoch, f) => cat(Uint8Array.of(8, a), le32(epoch), Uint8Array.of(f)),
+    // entries: [group account, page account, record, faction], account indices in this transaction
+    record: (a, epoch, entries) => cat(Uint8Array.of(11, a), le32(epoch), Uint8Array.of(entries.length), ...entries.map(e => Uint8Array.of(...e))),
   };
+
+  // ---------------------------------------------------------------- results to Smaran profiles
+  const Prof = () => globalThis.SmaranProfile;
+  const WRITER = W.PublicKey.findProgramAddressSync([te.encode('profile-writer')], PROGRAM)[0];
+  /** every pilot's page asks once per match; the profile program counts each pilot once, so repeats change nothing */
+  async function recordResults(w) {
+    const SP = Prof();
+    if (!SP || !S.session) return;
+    const all = await SP.readAll();
+    const byKey = new Map(all.map(p => [p.owner, p]));
+    const extra = [{ pubkey: new W.PublicKey(SP.PROGRAM), isSigner: false, isWritable: false }, { pubkey: WRITER, isSigner: false, isWritable: false }];
+    const at = new Map(); // address -> account index in the transaction ([payer, arena, profile program, writer, ...])
+    const acc = (addr, writable) => {
+      if (!at.has(addr)) { at.set(addr, 2 + extra.length); extra.push({ pubkey: new W.PublicKey(addr), isSigner: false, isWritable: writable }); }
+      return at.get(addr);
+    };
+    const entries = [];
+    w.seats.forEach((s, f) => {
+      const p = s.key && byKey.get(s.key);
+      if (p) entries.push([acc(SP.GROUPS[p.group], false), acc(SP.PAGES[p.group], true), p.rec, f]);
+    });
+    if (!entries.length) return;
+    await send(S.session, w.idx, ix.record(w.idx, w.epoch, entries), { extra });
+    const mine = P.player && byKey.get(P.player.publicKey);
+    if (mine) SP.saveIfDue(P.player, mine).catch(() => {});
+  }
 
   // ---------------------------------------------------------------- Smaran sign-in (in the page)
   const P = { player: null, waiting: [] };
@@ -208,6 +240,8 @@
   function signedIn(me) {
     P.player = me;
     P.keypair = me.keypair();
+    // the pilot's Smaran profile, made now if there is none, so this match's result has somewhere to go
+    if (Prof()) Prof().ensure(me).catch(() => {});
     const call = me.name.toUpperCase().slice(0, 15);
     globalThis.SS_CALLSIGN = call;
     if (typeof globalThis.SS_SET_CALLSIGN === 'function') globalThis.SS_SET_CALLSIGN(call);
@@ -510,6 +544,11 @@
     // the result goes out as the finale starts, so the page shows the arena's numbers (not its own) when the finale ends
     if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && S.sentStart && !S.sentEnd) { S.sentEnd = true; if (w.phase === PH.ENDED) deliver({ type: 'snap', data: snapOf(w) }); S.endAt = Date.now(); }
     if (S.sentEnd && !S.endDone && (w.phase === PH.ENDED || Date.now() - S.endAt > 2400)) { S.endDone = true; matchEnd(w); }
+    // a core fell: send the result to the pilots' profiles (once per match from this page; failures are retried once)
+    if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && w.winner < 4 && S.recorded !== w.epoch) {
+      S.recorded = w.epoch;
+      recordResults(w).catch(() => sleep(1500).then(() => S.w && recordResults(S.w)).catch(() => {}));
+    }
     // keep the clock going: ask MagicBlock for the crank once, and tick ourselves if it ever stalls
     if (w.phase === PH.COUNTDOWN || w.phase === PH.PLAYING || w.phase === PH.FINALE) {
       if (S.scheduled !== w.epoch) { S.scheduled = w.epoch; send(S.session, w.idx, ix.schedule(w.idx, w.epoch, 36000), { extra: [{ pubkey: MAGIC, isSigner: false, isWritable: false }] }).catch(() => {}); }
@@ -699,5 +738,5 @@
   }
   (function wait() { const t = net(); if (t) install(t); else setTimeout(wait, 50); })();
   globalThis.SiegeChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn,
-    get player() { return P.player; }, get state() { return S; } });
+    recordAgain: () => S.w && recordResults(S.w), get player() { return P.player; }, get state() { return S; } });
 })();

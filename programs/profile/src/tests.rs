@@ -88,6 +88,8 @@ const VAULT: usize = 14;
 const REG_BASE: usize = 15; // registry groups 0..3 at 15..=18
 const WRITER: usize = 19; // Sovereign Vale's profile-writer address
 const STRANGER: usize = 20;
+const PAGE0: usize = 21; // pages at 21..=28
+const SWRITER: usize = 29; // Sector Siege's profile-writer address
 
 fn acct(key: [u8; 32], owner: [u8; 32], lamports: u64) -> A {
     A { key, owner, lamports, data: Vec::new() }
@@ -131,6 +133,17 @@ fn world(reserve: u64) -> Vec<A> {
         let mut ix = vec![0u8, i];
         ix.extend_from_slice(&lamports.to_le_bytes());
         assert_eq!(call(&mut w, &[(OPI, true, true), (GROUP0 + i as usize, false, true), (SYSI, false, false)], &ix), 0);
+    }
+    for i in 0..NGROUPS as u8 {
+        w.push(acct(host::find_pda(&[PAGE_SEED, &[i]], &PROG).0, SYS, 0));
+    }
+    w.push(acct(host::find_pda(&[WRITER_SEED], &SIEGE_PROGRAM).0, SYS, 0));
+    let lamports = rent_minimum(PAGE_SIZE) + reserve;
+    for i in 0..NGROUPS as u8 {
+        let mut ix = vec![0u8, i];
+        ix.extend_from_slice(&lamports.to_le_bytes());
+        ix.push(KIND_PAGE);
+        assert_eq!(call(&mut w, &[(OPI, true, true), (PAGE0 + i as usize, false, true), (SYSI, false, false)], &ix), 0);
     }
     register(&mut w, "alice", P);
     register(&mut w, "bob_2", Q);
@@ -212,6 +225,9 @@ fn record_call(w: &mut Vec<A>, signer: usize, game: u8, entries: &[(usize, Vec<u
 
 #[test]
 fn layout() {
+    assert_eq!(PAGE_SIZE, 5_120);
+    assert_eq!(PAGE_SEED.len(), 16);
+    assert!(3 * SLOT <= PREC);
     assert_eq!(GROUP_SIZE, 10_176);
     assert_eq!(R_RESERVED, 116);
     assert_eq!(ENTRY, 2 + 32 + 3 + 2 + 4);
@@ -301,4 +317,101 @@ fn saves_follow_the_streaks_rules() {
     let mut poor = world(0);
     create(&mut poor, P, "alice");
     assert_eq!(save(&mut poor, STRANGER), ERR_RESERVE);
+}
+
+/// A page-game entry: (group, page, record, owner, won, solo, points, match).
+fn pentry(w: &[A], who: usize, owner: usize, won: bool, solo: bool, match_id: u32) -> Vec<u8> {
+    let (g, r) = record(w, who).unwrap();
+    // account indices: 1 + g for the group, 1 + NGROUPS + g for the page (record_page_call passes all of them)
+    let mut e = vec![1 + g as u8, 1 + NGROUPS as u8 + g as u8, r as u8];
+    e.extend_from_slice(&w[owner].key);
+    e.extend([won as u8, solo as u8]);
+    e.extend_from_slice(&3u16.to_le_bytes());
+    e.extend_from_slice(&match_id.to_le_bytes());
+    e
+}
+fn record_page_call(w: &mut Vec<A>, signer: usize, game: u8, entries: &[Vec<u8>], group_writable: bool) -> u32 {
+    let mut ix = vec![6u8, game, entries.len() as u8];
+    for e in entries {
+        ix.extend_from_slice(e);
+    }
+    let mut m: Vec<M> = vec![(signer, true, false)];
+    m.extend((0..NGROUPS).map(|g| (GROUP0 + g, false, group_writable)));
+    m.extend((0..NGROUPS).map(|g| (PAGE0 + g, false, true)));
+    call(w, &m, &ix)
+}
+fn slot(w: &[A], who: usize, game: u8) -> Vec<u8> {
+    let (g, r) = record(w, who).unwrap();
+    let o = HEADER + r * PREC + (game - GAME_SIEGE) as usize * SLOT;
+    w[PAGE0 + g].data[o..o + SLOT].to_vec()
+}
+
+#[test]
+fn pages_are_made_like_groups() {
+    let w = world(10_000_000);
+    for i in 0..NGROUPS {
+        let d = &w[PAGE0 + i].data;
+        assert_eq!((d.len(), &d[..8], d[H_IDX]), (PAGE_SIZE, &PAGE_MAGIC[..], i as u8));
+    }
+    // a page is not a group and a group is not a page
+    let mut w = w;
+    assert_eq!(call(&mut w, &[(OPI, true, true), (PAGE0, false, true), (SYSI, false, false)], &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]), ERR_DATA);
+}
+
+#[test]
+fn sector_siege_writes_its_page_slot_only() {
+    let mut w = world(10_000_000);
+    create(&mut w, P, "alice");
+    create(&mut w, Q, "bob_2");
+    let groups_before: Vec<Vec<u8>> = (0..NGROUPS).map(|g| w[GROUP0 + g].data.clone()).collect();
+    let a = pentry(&w, P, P, true, false, 0x0200_0004);
+    let b = pentry(&w, Q, Q, false, false, 0x0200_0004);
+    // Vale's writer cannot write Sector Siege results, nor a player
+    assert_eq!(record_page_call(&mut w, WRITER, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
+    assert_eq!(record_page_call(&mut w, P, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
+    // groups may be passed read-only
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[a.clone(), b.clone()], false), 0);
+    let (sa, sb) = (slot(&w, P, GAME_SIEGE), slot(&w, Q, GAME_SIEGE));
+    assert_eq!((rd16(&sa, G_PLAYED), rd16(&sa, G_WON), rd32(&sa, G_POINTS)), (1, 1, 3));
+    assert_eq!((rd16(&sb, G_PLAYED), rd16(&sb, G_WON), rd32(&sb, G_POINTS)), (1, 0, 0));
+    assert_eq!(w[PAGE0].data[H_UNSAVED], 1);
+    // the profile records themselves (Vale results, dynasty) are untouched
+    for g in 0..NGROUPS {
+        assert_eq!(w[GROUP0 + g].data, groups_before[g]);
+    }
+    // the same match again changes nothing; a match against the computer: no points, its own counts
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[a, b], true), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 1);
+    let s = pentry(&w, P, P, true, true, 0x0200_0005);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[s], false), 0);
+    let sa = slot(&w, P, GAME_SIEGE);
+    assert_eq!((rd16(&sa, G_PLAYED), rd32(&sa, G_POINTS), rd16(&sa, G_SOLO_PLAYED), rd16(&sa, G_SOLO_WON)), (1, 3, 1, 1));
+    // the other games' slots stay empty
+    let (g, r) = record(&w, P).unwrap();
+    let o = HEADER + r * PREC + SLOT;
+    assert!(w[PAGE0 + g].data[o..o + PREC - SLOT].iter().all(|&x| x == 0));
+    // an owner that does not match the group record is skipped
+    let wrong = pentry(&w, P, Q, true, false, 0x0200_0006);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[wrong], false), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 1);
+    // a page passed where the group should be is refused
+    let mut swapped = pentry(&w, P, P, true, false, 0x0200_0007);
+    swapped.swap(0, 1);
+    assert_ne!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[swapped], false), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 1);
+}
+
+#[test]
+fn pages_save_with_the_kind_byte() {
+    let mut w = world(10_000_000);
+    create(&mut w, P, "alice");
+    let a = pentry(&w, P, P, true, false, 0x0200_0001);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[a], false), 0);
+    let save = |w: &mut Vec<A>, i: usize, ix: &[u8]| call(w, &[(STRANGER, true, false), (i, false, true), (MAGICP, false, false), (MAGICC, false, true), (VAULT, false, true)], ix);
+    // without the kind byte a page is taken for a group and refused
+    assert_eq!(save(&mut w, PAGE0, &[4, 0]), ERR_PDA);
+    assert_eq!(save(&mut w, PAGE0, &[4, 0, KIND_PAGE]), 0);
+    assert_eq!(w[PAGE0].data[H_UNSAVED], 0);
+    assert_eq!(save(&mut w, PAGE0, &[4, 0, KIND_PAGE]), ERR_UNCHANGED);
+    assert_eq!(save(&mut w, PAGE0, &[4, 0, 7]), ERR_DATA);
 }

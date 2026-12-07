@@ -10106,6 +10106,183 @@ globalThis.Smaran = (() => {
 })();
 
 </script>
+<script data-source="profile.js">
+/* Smaran profiles: read and write a player's profile (programs/profile) on MagicBlock's devnet rollup.
+ * Load after login/smaran.js. Defines globalThis.SmaranProfile. Every transaction here costs the player 0 SOL.
+ *
+ *   SmaranProfile.readAll()            every profile, newest data from the rollup (Sovereign Vale in the profile itself,
+ *                                      Sector Siege from the game pages)
+ *   SmaranProfile.find(key)            one player's profile (key: base58), or null
+ *   SmaranProfile.ensure(player)       the signed-in player's profile, made first if there is none
+ *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
+ *   SmaranProfile.saveIfDue(player, profile)        asks the profile's group and game page to save themselves to Solana
+ *                                                   (each at most once an hour, when it has changes)
+ * `player` is what Smaran.signIn / signUp return (name, keypair()). */
+(() => {
+  'use strict';
+  const W = globalThis.solanaWeb3, S = globalThis.SabhaSol;
+  if (!W || !S) throw new Error('SmaranProfile: load login/smaran.js first.');
+  const CFG = Object.assign({program: '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem'}, globalThis.PROFILE_CONFIG || {});
+  const ER = S.DEFAULT_ER, BASE = S.DEFAULT_BASE;
+  const PROGRAM = new W.PublicKey(CFG.program);
+  const MAGIC_PROGRAM = new W.PublicKey('Magic11111111111111111111111111111111111111');
+  const MAGIC_CONTEXT = new W.PublicKey('MagicContext1111111111111111111111111111111');
+  const FEE_VAULT = new W.PublicKey('5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ'); // MagicBlock's fee vault for the devnet rollup
+  const te = new TextEncoder(), td = new TextDecoder();
+  const NGROUPS = 8, HEADER = 64, REC = 128, RECS = 79, SAVE_EVERY = 3600;
+  const GROUPS = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile'), Uint8Array.of(i)], PROGRAM)[0]);
+  // game pages: page g holds 64 bytes for each record of group g, 16 per game (Sector Siege first)
+  const PREC = 64, SLOT = 16, KIND_PAGE = 1;
+  const PAGES = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile-p'), Uint8Array.of(i)], PROGRAM)[0]);
+  // Sovereign Vale's houses, in the game's order (the home dynasty is 1 + this index)
+  const HOUSES = ['House Veridia', 'House Ironcrest', 'House Windsteppe', 'House Fjordmark', 'House Aurelia', 'House Surajgarh', 'House Soltlan'];
+  const conn = new W.Connection(ER, 'confirmed');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ERRORS = {30: 'That username is not registered to this account.', 17: 'All profile places are taken right now.', 33: 'That profile is not yours.', 39: 'Pick a dynasty from the list.'};
+
+  /** one game's results in a page entry (game slot 0: Sector Siege) */
+  function gameSlot(p, rec, slot) {
+    if (!p) return {played: 0, won: 0, points: 0, soloPlayed: 0, soloWon: 0, lastMatch: 0};
+    const v = new DataView(p.buffer, p.byteOffset + HEADER + rec * PREC + slot * SLOT, SLOT);
+    return {played: v.getUint16(0, true), won: v.getUint16(2, true), points: v.getUint32(4, true), soloPlayed: v.getUint16(8, true), soloWon: v.getUint16(10, true), lastMatch: v.getUint32(12, true)};
+  }
+  function parse(d, group, rec, page) {
+    const o = HEADER + rec * REC;
+    if (!(d[o + 65] & 1)) return null;
+    const v = new DataView(d.buffer, d.byteOffset + o, REC);
+    const u16 = (x) => v.getUint16(x, true), u32 = (x) => v.getUint32(x, true);
+    const houses = Array.from({length: 7}, (_, h) => ({played: u16(88 + h * 4), won: u16(90 + h * 4)}));
+    return {
+      group,
+      rec,
+      owner: new W.PublicKey(d.subarray(o, o + 32)).toBase58(),
+      name: td.decode(d.subarray(o + 33, o + 33 + Math.min(32, d[o + 32]))),
+      dynasty: d[o + 66],
+      joined: u32(68),
+      vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
+      siege: gameSlot(page, rec, 0),
+    };
+  }
+  function groupState(d) {
+    const v = new DataView(d.buffer, d.byteOffset, HEADER);
+    return {unsaved: d[12] === 1, saved: v.getUint32(16, true), used: v.getUint16(10, true)};
+  }
+  /** [groups, pages]: account data from the rollup, null for one that is not there */
+  async function readAccounts() {
+    const infos = await conn.getMultipleAccountsInfo([...GROUPS, ...PAGES], 'confirmed');
+    const ds = infos.map((a) => (a && a.owner.equals(PROGRAM) ? new Uint8Array(a.data) : null));
+    return [ds.slice(0, NGROUPS), ds.slice(NGROUPS)];
+  }
+  async function readGroups() {
+    return (await readAccounts())[0];
+  }
+  async function readAll() {
+    const [gs, ps] = await readAccounts();
+    const out = [];
+    gs.forEach((d, g) => {
+      if (!d) return;
+      for (let r = 0; r < RECS; r++) {
+        const p = parse(d, g, r, ps[g]);
+        if (p) out.push(p);
+      }
+    });
+    return out;
+  }
+  async function find(key) {
+    return (await readAll()).find((p) => p.owner === key) || null;
+  }
+
+  let nonce = 0;
+  async function send(signer, keys, data) {
+    nonce = (nonce + 1) % 4096;
+    const tx = new W.Transaction().add(
+      W.ComputeBudgetProgram.setComputeUnitLimit({units: 400_000 + nonce}),
+      new W.TransactionInstruction({programId: PROGRAM, keys, data}),
+    );
+    tx.feePayer = signer.publicKey;
+    tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
+    tx.sign(signer);
+    const raw = tx.serialize();
+    const sig = await conn.sendRawTransaction(raw, {skipPreflight: true});
+    const end = Date.now() + 20000;
+    let sentAt = Date.now();
+    while (Date.now() < end) {
+      const st = (await conn.getSignatureStatuses([sig])).value[0];
+      if (st) {
+        if (st.err) {
+          const c = st.err?.InstructionError?.[1]?.Custom;
+          throw new Error(ERRORS[c] || 'The profile could not be saved. Try again.');
+        }
+        if (st.confirmationStatus) return sig;
+      }
+      if (Date.now() - sentAt > 2000) {
+        sentAt = Date.now();
+        conn.sendRawTransaction(raw, {skipPreflight: true}).catch(() => {});
+      }
+      await sleep(200);
+    }
+    throw new Error('The profile did not reach the network. Check your connection and try again.');
+  }
+  const k = (pubkey, isSigner, isWritable) => ({pubkey, isSigner, isWritable});
+
+  async function ensure(player) {
+    const kp = player.keypair();
+    const mine = kp.publicKey.toBase58();
+    const have = await find(mine);
+    if (have) return have;
+    const name = te.encode(player.name);
+    const reg = new W.PublicKey((await S.lookup(player.name, {erUrl: ER, baseUrl: BASE})).shard);
+    const data = new Uint8Array(2 + name.length);
+    data[0] = 2;
+    data[1] = name.length;
+    data.set(name, 2);
+    await send(kp, [k(kp.publicKey, true, false), ...GROUPS.map((g) => k(g, false, true)), k(reg, false, false)], data);
+    for (let i = 0; i < 10; i++) {
+      const p = await find(mine);
+      if (p) return p;
+      await sleep(400);
+    }
+    throw new Error('The profile was made but could not be read yet. Reload in a moment.');
+  }
+
+  async function setDynasty(player, profile, d) {
+    const kp = player.keypair();
+    await send(kp, [k(kp.publicKey, true, false), k(GROUPS[profile.group], false, true)], Uint8Array.of(3, profile.group, profile.rec, d));
+    return find(kp.publicKey.toBase58());
+  }
+
+  /** a group saves itself to Solana at most once an hour, when it has changes; anyone may ask */
+  async function saveIfDue(player, profile) {
+    const [gs, ps] = await readAccounts();
+    const kp = player.keypair();
+    const due = (d) => {
+      if (!d) return false;
+      const st = groupState(d);
+      return st.unsaved && Date.now() / 1000 - st.saved >= SAVE_EVERY;
+    };
+    const g = profile.group;
+    const saveKeys = (acc) => [k(kp.publicKey, true, false), k(acc, false, true), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)];
+    let saved = false;
+    if (due(gs[g])) {
+      await send(kp, saveKeys(GROUPS[g]), Uint8Array.of(4, g));
+      saved = true;
+    }
+    if (due(ps[g])) {
+      await send(kp, saveKeys(PAGES[g]), Uint8Array.of(4, g, KIND_PAGE));
+      saved = true;
+    }
+    return saved;
+  }
+
+  async function groupInfo(g) {
+    const d = (await readGroups())[g];
+    return d ? groupState(d) : null;
+  }
+
+  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), PAGES: PAGES.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo});
+})();
+
+</script>
 <script data-source="onchain.js">
 /* sector-siege onchain */
 // Sector Siege on MagicBlock: the match runs in the Sector Siege program on MagicBlock's rollup (programs/siege).
@@ -10115,6 +10292,8 @@ globalThis.Smaran = (() => {
 //     and handed to the game, which draws it exactly as it drew a host's snapshot before
 //   - the pilot's controls (the game's own input message) become zero-fee Input transactions signed by a session key
 //   - a MagicBlock crank ticks the arena every 50 ms; if it ever stops, any pilot's page sends Tick itself
+//   - signing in makes the pilot's Smaran profile if there is none (profile/profile.js); when a core falls, every
+//     pilot's page sends Record: the program sends each pilot's result to their profile, once per pilot
 // It plugs into the game's network object (globalThis.SS_NET) behind the calls the lobby already makes.
 (() => {
   'use strict';
@@ -10156,7 +10335,9 @@ globalThis.Smaran = (() => {
       w.factions.push({ points: i32(d, o), earned: i32(d, o + 4), spent: i32(d, o + 8), coreCap: i32(d, o + 12), kills: u16(d, o + 20), deaths: u16(d, o + 22), coreAlive: b[o + 24], coresTaken: b[o + 26] });
       o = 216 + f * 108;
       const flags = b[o + 80];
-      w.seats.push({ seated: !!(flags & 1), ready: !!(flags & 2), smaran: flags & 1 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
+      // flag 4: a pilot who left once the match was under way (the key stays so the result counts for them)
+      w.seats.push({ seated: !!(flags & 1), ready: !!(flags & 2), left: !!(flags & 4), smaran: flags & 1 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
+        key: flags & 5 ? new W.PublicKey(b.subarray(o, o + 32)).toBase58() : null,
         session: flags & 1 ? new W.PublicKey(b.subarray(o + 32, o + 64)).toBase58() : null, name: td.decode(b.subarray(o + 65, o + 65 + Math.min(15, b[o + 64]))),
         loadout: [b[o + 81], b[o + 82], b[o + 83]], inputSlot: u32(d, o + 84) });
       o = 648 + f * 148;
@@ -10259,7 +10440,35 @@ globalThis.Smaran = (() => {
     tick: a => Uint8Array.of(6, a),
     schedule: (a, epoch, n) => cat(Uint8Array.of(7, a), le32(epoch), le32(n)),
     leave: (a, epoch, f) => cat(Uint8Array.of(8, a), le32(epoch), Uint8Array.of(f)),
+    // entries: [group account, page account, record, faction], account indices in this transaction
+    record: (a, epoch, entries) => cat(Uint8Array.of(11, a), le32(epoch), Uint8Array.of(entries.length), ...entries.map(e => Uint8Array.of(...e))),
   };
+
+  // ---------------------------------------------------------------- results to Smaran profiles
+  const Prof = () => globalThis.SmaranProfile;
+  const WRITER = W.PublicKey.findProgramAddressSync([te.encode('profile-writer')], PROGRAM)[0];
+  /** every pilot's page asks once per match; the profile program counts each pilot once, so repeats change nothing */
+  async function recordResults(w) {
+    const SP = Prof();
+    if (!SP || !S.session) return;
+    const all = await SP.readAll();
+    const byKey = new Map(all.map(p => [p.owner, p]));
+    const extra = [{ pubkey: new W.PublicKey(SP.PROGRAM), isSigner: false, isWritable: false }, { pubkey: WRITER, isSigner: false, isWritable: false }];
+    const at = new Map(); // address -> account index in the transaction ([payer, arena, profile program, writer, ...])
+    const acc = (addr, writable) => {
+      if (!at.has(addr)) { at.set(addr, 2 + extra.length); extra.push({ pubkey: new W.PublicKey(addr), isSigner: false, isWritable: writable }); }
+      return at.get(addr);
+    };
+    const entries = [];
+    w.seats.forEach((s, f) => {
+      const p = s.key && byKey.get(s.key);
+      if (p) entries.push([acc(SP.GROUPS[p.group], false), acc(SP.PAGES[p.group], true), p.rec, f]);
+    });
+    if (!entries.length) return;
+    await send(S.session, w.idx, ix.record(w.idx, w.epoch, entries), { extra });
+    const mine = P.player && byKey.get(P.player.publicKey);
+    if (mine) SP.saveIfDue(P.player, mine).catch(() => {});
+  }
 
   // ---------------------------------------------------------------- Smaran sign-in (in the page)
   const P = { player: null, waiting: [] };
@@ -10317,6 +10526,8 @@ globalThis.Smaran = (() => {
   function signedIn(me) {
     P.player = me;
     P.keypair = me.keypair();
+    // the pilot's Smaran profile, made now if there is none, so this match's result has somewhere to go
+    if (Prof()) Prof().ensure(me).catch(() => {});
     const call = me.name.toUpperCase().slice(0, 15);
     globalThis.SS_CALLSIGN = call;
     if (typeof globalThis.SS_SET_CALLSIGN === 'function') globalThis.SS_SET_CALLSIGN(call);
@@ -10619,6 +10830,11 @@ globalThis.Smaran = (() => {
     // the result goes out as the finale starts, so the page shows the arena's numbers (not its own) when the finale ends
     if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && S.sentStart && !S.sentEnd) { S.sentEnd = true; if (w.phase === PH.ENDED) deliver({ type: 'snap', data: snapOf(w) }); S.endAt = Date.now(); }
     if (S.sentEnd && !S.endDone && (w.phase === PH.ENDED || Date.now() - S.endAt > 2400)) { S.endDone = true; matchEnd(w); }
+    // a core fell: send the result to the pilots' profiles (once per match from this page; failures are retried once)
+    if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && w.winner < 4 && S.recorded !== w.epoch) {
+      S.recorded = w.epoch;
+      recordResults(w).catch(() => sleep(1500).then(() => S.w && recordResults(S.w)).catch(() => {}));
+    }
     // keep the clock going: ask MagicBlock for the crank once, and tick ourselves if it ever stalls
     if (w.phase === PH.COUNTDOWN || w.phase === PH.PLAYING || w.phase === PH.FINALE) {
       if (S.scheduled !== w.epoch) { S.scheduled = w.epoch; send(S.session, w.idx, ix.schedule(w.idx, w.epoch, 36000), { extra: [{ pubkey: MAGIC, isSigner: false, isWritable: false }] }).catch(() => {}); }
@@ -10808,7 +11024,7 @@ globalThis.Smaran = (() => {
   }
   (function wait() { const t = net(); if (t) install(t); else setTimeout(wait, 50); })();
   globalThis.SiegeChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn,
-    get player() { return P.player; }, get state() { return S; } });
+    recordAgain: () => S.w && recordResults(S.w), get player() { return P.player; }, get state() { return S; } });
 })();
 
 </script>
