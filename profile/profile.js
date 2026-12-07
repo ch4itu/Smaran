@@ -1,0 +1,146 @@
+/* Smaran profiles: read and write a player's profile (programs/profile) on MagicBlock's devnet rollup.
+ * Load after login/smaran.js. Defines globalThis.SmaranProfile. Every transaction here costs the player 0 SOL.
+ *
+ *   SmaranProfile.readAll()            every profile, newest data from the rollup
+ *   SmaranProfile.find(key)            one player's profile (key: base58), or null
+ *   SmaranProfile.ensure(player)       the signed-in player's profile, made first if there is none
+ *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
+ *   SmaranProfile.saveIfDue(player, profile)        asks the profile's group to save itself to Solana (once an hour)
+ * `player` is what Smaran.signIn / signUp return (name, keypair()). */
+(() => {
+  'use strict';
+  const W = globalThis.solanaWeb3, S = globalThis.SabhaSol;
+  if (!W || !S) throw new Error('SmaranProfile: load login/smaran.js first.');
+  const CFG = Object.assign({program: '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem'}, globalThis.PROFILE_CONFIG || {});
+  const ER = S.DEFAULT_ER, BASE = S.DEFAULT_BASE;
+  const PROGRAM = new W.PublicKey(CFG.program);
+  const MAGIC_PROGRAM = new W.PublicKey('Magic11111111111111111111111111111111111111');
+  const MAGIC_CONTEXT = new W.PublicKey('MagicContext1111111111111111111111111111111');
+  const FEE_VAULT = new W.PublicKey('5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ'); // MagicBlock's fee vault for the devnet rollup
+  const te = new TextEncoder(), td = new TextDecoder();
+  const NGROUPS = 8, HEADER = 64, REC = 128, RECS = 79, SAVE_EVERY = 3600;
+  const GROUPS = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile'), Uint8Array.of(i)], PROGRAM)[0]);
+  // Sovereign Vale's houses, in the game's order (the home dynasty is 1 + this index)
+  const HOUSES = ['House Veridia', 'House Ironcrest', 'House Windsteppe', 'House Fjordmark', 'House Aurelia', 'House Surajgarh', 'House Soltlan'];
+  const conn = new W.Connection(ER, 'confirmed');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ERRORS = {30: 'That username is not registered to this account.', 17: 'All profile places are taken right now.', 33: 'That profile is not yours.', 39: 'Pick a dynasty from the list.'};
+
+  function parse(d, group, rec) {
+    const o = HEADER + rec * REC;
+    if (!(d[o + 65] & 1)) return null;
+    const v = new DataView(d.buffer, d.byteOffset + o, REC);
+    const u16 = (x) => v.getUint16(x, true), u32 = (x) => v.getUint32(x, true);
+    const houses = Array.from({length: 7}, (_, h) => ({played: u16(88 + h * 4), won: u16(90 + h * 4)}));
+    return {
+      group,
+      rec,
+      owner: new W.PublicKey(d.subarray(o, o + 32)).toBase58(),
+      name: td.decode(d.subarray(o + 33, o + 33 + Math.min(32, d[o + 32]))),
+      dynasty: d[o + 66],
+      joined: u32(68),
+      vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
+    };
+  }
+  function groupState(d) {
+    const v = new DataView(d.buffer, d.byteOffset, HEADER);
+    return {unsaved: d[12] === 1, saved: v.getUint32(16, true), used: v.getUint16(10, true)};
+  }
+  async function readGroups() {
+    const infos = await conn.getMultipleAccountsInfo(GROUPS, 'confirmed');
+    return infos.map((a) => (a && a.owner.equals(PROGRAM) ? new Uint8Array(a.data) : null));
+  }
+  async function readAll() {
+    const gs = await readGroups();
+    const out = [];
+    gs.forEach((d, g) => {
+      if (!d) return;
+      for (let r = 0; r < RECS; r++) {
+        const p = parse(d, g, r);
+        if (p) out.push(p);
+      }
+    });
+    return out;
+  }
+  async function find(key) {
+    return (await readAll()).find((p) => p.owner === key) || null;
+  }
+
+  let nonce = 0;
+  async function send(signer, keys, data) {
+    nonce = (nonce + 1) % 4096;
+    const tx = new W.Transaction().add(
+      W.ComputeBudgetProgram.setComputeUnitLimit({units: 400_000 + nonce}),
+      new W.TransactionInstruction({programId: PROGRAM, keys, data}),
+    );
+    tx.feePayer = signer.publicKey;
+    tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
+    tx.sign(signer);
+    const raw = tx.serialize();
+    const sig = await conn.sendRawTransaction(raw, {skipPreflight: true});
+    const end = Date.now() + 20000;
+    let sentAt = Date.now();
+    while (Date.now() < end) {
+      const st = (await conn.getSignatureStatuses([sig])).value[0];
+      if (st) {
+        if (st.err) {
+          const c = st.err?.InstructionError?.[1]?.Custom;
+          throw new Error(ERRORS[c] || 'The profile could not be saved. Try again.');
+        }
+        if (st.confirmationStatus) return sig;
+      }
+      if (Date.now() - sentAt > 2000) {
+        sentAt = Date.now();
+        conn.sendRawTransaction(raw, {skipPreflight: true}).catch(() => {});
+      }
+      await sleep(200);
+    }
+    throw new Error('The profile did not reach the network. Check your connection and try again.');
+  }
+  const k = (pubkey, isSigner, isWritable) => ({pubkey, isSigner, isWritable});
+
+  async function ensure(player) {
+    const kp = player.keypair();
+    const mine = kp.publicKey.toBase58();
+    const have = await find(mine);
+    if (have) return have;
+    const name = te.encode(player.name);
+    const reg = new W.PublicKey((await S.lookup(player.name, {erUrl: ER, baseUrl: BASE})).shard);
+    const data = new Uint8Array(2 + name.length);
+    data[0] = 2;
+    data[1] = name.length;
+    data.set(name, 2);
+    await send(kp, [k(kp.publicKey, true, false), ...GROUPS.map((g) => k(g, false, true)), k(reg, false, false)], data);
+    for (let i = 0; i < 10; i++) {
+      const p = await find(mine);
+      if (p) return p;
+      await sleep(400);
+    }
+    throw new Error('The profile was made but could not be read yet. Reload in a moment.');
+  }
+
+  async function setDynasty(player, profile, d) {
+    const kp = player.keypair();
+    await send(kp, [k(kp.publicKey, true, false), k(GROUPS[profile.group], false, true)], Uint8Array.of(3, profile.group, profile.rec, d));
+    return find(kp.publicKey.toBase58());
+  }
+
+  /** a group saves itself to Solana at most once an hour, when it has changes; anyone may ask */
+  async function saveIfDue(player, profile) {
+    const gs = await readGroups();
+    const d = gs[profile.group];
+    if (!d) return false;
+    const st = groupState(d);
+    if (!st.unsaved || Date.now() / 1000 - st.saved < SAVE_EVERY) return false;
+    const kp = player.keypair();
+    await send(kp, [k(kp.publicKey, true, false), k(GROUPS[profile.group], false, true), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)], Uint8Array.of(4, profile.group));
+    return true;
+  }
+
+  async function groupInfo(g) {
+    const d = (await readGroups())[g];
+    return d ? groupState(d) : null;
+  }
+
+  globalThis.SmaranProfile = Object.freeze({PROGRAM: CFG.program, GROUPS: GROUPS.map((g) => g.toBase58()), HOUSES, readAll, find, ensure, setDynasty, saveIfDue, groupInfo});
+})();

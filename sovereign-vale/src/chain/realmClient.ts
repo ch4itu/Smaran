@@ -8,6 +8,7 @@ const W = (): any => (globalThis as any).solanaWeb3;
 
 export const CHAIN = {
   program: '5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW',
+  profileProgram: '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem',
   erUrl: ((globalThis as any).SMARAN_CONFIG?.erUrl as string) || 'https://devnet-as.magicblock.app',
   ...((globalThis as any).VALE_CONFIG || {}),
 };
@@ -72,6 +73,10 @@ export interface RealmView {
   slots: SlotBytes[];
   seats: RealmSeat[];
   settings: Uint8Array;
+  /** each seat's report of how the match ended (bit i of mask: seat i won) */
+  reports: Array<{turn: number; hash: number; mask: number; done: boolean}>;
+  /** the result is confirmed and on the players' profiles */
+  recorded: boolean;
 }
 
 export interface LogRec {
@@ -133,7 +138,11 @@ export function parseRealm(b: Uint8Array, idx: number, slot = 0): RealmView | nu
       hash: u32(o + 92),
     });
   }
-  const settingsLen = Math.min(320, d.getUint16(52, true));
+  const settingsLen = Math.min(256, d.getUint16(52, true));
+  const reports = Array.from({length: 6}, (_, i) => {
+    const o = 1040 + i * 10;
+    return {turn: u32(o), hash: u32(o + 4), mask: b[o + 8], done: b[o + 9] === 1};
+  });
   return {
     idx,
     slot,
@@ -153,6 +162,8 @@ export function parseRealm(b: Uint8Array, idx: number, slot = 0): RealmView | nu
     slots,
     seats,
     settings: b.slice(784, 784 + settingsLen),
+    reports,
+    recorded: b[1100] === 1,
   };
 }
 
@@ -365,7 +376,7 @@ let nonce = 0;
  *  wait true (lobby actions): confirm before returning, or throw the room's reason.
  *  wait false (orders, checksums, ticks): return at once; in the background the transaction is sent again until the
  *  rollup has it (an order lost on a bad connection would otherwise never be played). */
-export async function send(signer: any, idx: number, data: Uint8Array, opts: {wait?: boolean; noSigner?: boolean; magic?: boolean} = {}): Promise<string> {
+export async function send(signer: any, idx: number, data: Uint8Array, opts: {wait?: boolean; noSigner?: boolean; magic?: boolean; extra?: any[]} = {}): Promise<string> {
   const w = W();
   const {PROGRAM: P, REALMS: R} = keys();
   const realm = R[idx];
@@ -375,6 +386,7 @@ export async function send(signer: any, idx: number, data: Uint8Array, opts: {wa
         {pubkey: signer.publicKey, isSigner: true, isWritable: true},
         {pubkey: realm, isSigner: false, isWritable: true},
         ...(opts.magic ? [{pubkey: new w.PublicKey('Magic11111111111111111111111111111111111111'), isSigner: false, isWritable: false}] : []),
+        ...(opts.extra ?? []),
       ];
   // the compute limit doubles as a nonce: the same order given twice must not be the same transaction (the rollup
   // drops a transaction it has already seen)
@@ -448,6 +460,12 @@ export const ix = {
   tick: (idx: number) => Uint8Array.of(9, idx),
   schedule: (idx: number, epoch: number, iterations: number) => cat(Uint8Array.of(10, idx), le32(epoch), le32(iterations)),
   leave: (idx: number, epoch: number, seat: number) => cat(Uint8Array.of(11, idx), le32(epoch), Uint8Array.of(seat)),
+  /** how the match ended, and where each seat's profile is: 6 x (account index of its group, record index) */
+  report: (idx: number, epoch: number, seat: number, turn: number, hash: number, mask: number, loc: Uint8Array) =>
+    cat(Uint8Array.of(13, idx), le32(epoch), Uint8Array.of(seat), le32(turn), le32(hash >>> 0), Uint8Array.of(mask), loc),
 };
+
+/** the address Sovereign Vale signs profile results with (a PDA of the realm program) */
+export const profileWriter = () => W().PublicKey.findProgramAddressSync([te.encode('profile-writer')], keys().PROGRAM)[0];
 
 export const newSessionKey = () => W().Keypair.generate();

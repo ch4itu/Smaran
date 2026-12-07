@@ -10,6 +10,7 @@
 //   source/sovereign-vale-original.html the original published game, the only copy of its painted sprites and
 //                                      music: they are read out of it into src/generated_assets.ts (not committed)
 //   ../login/smaran.js                 Smaran sign-in and the Solana libraries, inlined
+//   ../profile/profile.js              Smaran profiles (results and the leaderboard), inlined
 // Needs: npm install (in this folder).
 import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
@@ -87,6 +88,7 @@ console.log(`[3/4] game: ${(js.length / 1024 / 1024).toFixed(2)} MB${FULL ? ' (f
 
 // 4. One file
 const smaran = fs.readFileSync(path.join(HERE, '..', 'login', 'smaran.js'), 'utf8').replace(/<\/script>/gi, '<\\/script>');
+const profile = fs.readFileSync(path.join(HERE, '..', 'profile', 'profile.js'), 'utf8').replace(/<\/script>/gi, '<\\/script>');
 const title = FULL ? 'Sovereign Vale: Medieval RTS (Smaran + MagicBlock)' : 'Sovereign Vale: Medieval RTS';
 const html = `<!DOCTYPE html>
 <html lang="en">
@@ -103,6 +105,7 @@ const html = `<!DOCTYPE html>
 <body>
 <div id="root"></div>
 <script>${smaran}</script>
+<script>${profile}</script>
 <script>${js}</script>
 </body>
 </html>

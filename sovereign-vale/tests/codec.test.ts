@@ -63,6 +63,6 @@ ok('a short order is refused', threw);
 const s = {...DEFAULT_MATCH_SETTINGS, gameMode: 'total_war' as const, popCap: 300 as const, treatyMinutes: 10 as const, turboMode: true, allowCheats: true};
 const enc = encodeSettings(s, 'abc123');
 const dec = decodeSettings(enc)!;
-ok('settings through bytes', dec.build === 'abc123' && dec.settings.gameMode === 'total_war' && dec.settings.popCap === 300 && dec.settings.turboMode === true && dec.settings.treatyMinutes === 10, `${enc.length} of 320 bytes`);
+ok('settings through bytes', dec.build === 'abc123' && dec.settings.gameMode === 'total_war' && dec.settings.popCap === 300 && dec.settings.turboMode === true && dec.settings.treatyMinutes === 10, `${enc.length} of 256 bytes`);
 ok('seats: 6 x 5 bytes', encodeSlots(createSlotsForPreset('6p_ffa')).length === 30);
 if (fails) process.exit(1);

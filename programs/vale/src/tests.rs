@@ -251,3 +251,71 @@ fn lobby_rules() {
     assert_eq!(do_open(&mut r, &key(1), 9000, &long, &key(101), b"H", b"T", &[0u8; SETTINGS_MAX + 1]), Err(ERR_DATA));
     do_open(&mut r, &key(1), 9000, &long, &key(101), b"H", b"T", &[1u8; SETTINGS_MAX]).unwrap();
 }
+
+fn started(slot: u64) -> Box<Realm> {
+    let mut r = lobby3(slot);
+    let e = r.epoch;
+    do_seat(&mut r, &key(2), slot + 10, e, 1, &[4, 5, 1, 1]).unwrap();
+    do_start(&mut r, &key(1), slot + 20, e).unwrap();
+    r
+}
+
+#[test]
+fn layout_keeps_its_size_with_reports() {
+    let r = fresh();
+    let base = &*r as *const Realm as usize;
+    assert_eq!(r.reports.as_ptr() as usize - base, 784 + 256);
+    assert_eq!(&r.recorded as *const u8 as usize - base, 1100);
+    assert_eq!(r.log.as_ptr() as usize - base, 1104);
+}
+
+#[test]
+fn two_matching_reports_confirm_the_result_once() {
+    let mut r = started(1000);
+    let (e, s) = (r.epoch, r.start_slot + 500);
+    // a report before the match starts, or with winners outside the seats, is refused
+    let early = r.start_slot - 1;
+    assert_eq!(do_report(&mut r, &key(1), early, e, 0, 40, 7, 0b001), Err(ERR_PHASE));
+    assert_eq!(do_report(&mut r, &key(1), s, e, 0, 40, 7, 0), Err(ERR_DATA));
+    assert_eq!(do_report(&mut r, &key(1), s, e, 0, 40, 7, 0b1000), Err(ERR_DATA));
+    // one report is not enough with two players
+    assert_eq!(do_report(&mut r, &key(1), s, e, 0, 40, 7, 0b001), Ok(None));
+    assert_eq!(do_report(&mut r, &key(1), s, e, 0, 40, 7, 0b001), Err(ERR_REPORTED));
+    // the other player's matching report confirms it: both seated players get the result
+    let (out, n) = do_report(&mut r, &key(102), s + 1, e, 1, 40, 7, 0b001).unwrap().unwrap();
+    assert_eq!(n, 2);
+    assert_eq!(out[0], (0, true, 0, false));
+    assert_eq!(out[1], (1, false, 4, false));
+    assert_eq!(r.recorded, 1);
+}
+
+#[test]
+fn disagreeing_reports_confirm_nothing() {
+    let mut r = started(1000);
+    let (e, s) = (r.epoch, r.start_slot + 500);
+    assert_eq!(do_report(&mut r, &key(1), s, e, 0, 40, 7, 0b001), Ok(None));
+    // a different checksum, turn or winner from the other player
+    assert_eq!(do_report(&mut r, &key(102), s, e, 1, 40, 8, 0b010), Ok(None));
+    assert_eq!(r.recorded, 0);
+}
+
+#[test]
+fn a_solo_match_is_confirmed_by_its_one_player() {
+    let mut r = fresh();
+    open(&mut r, &[SLOT_HUMAN, SLOT_HUMAN], 1000);
+    let e = r.epoch;
+    do_start(&mut r, &key(1), 1010, e).unwrap();
+    let s = r.start_slot + 100;
+    let (out, n) = do_report(&mut r, &key(101), s, e, 0, 12, 3, 0b10).unwrap().unwrap();
+    assert_eq!((n, out[0]), (1, (0, false, 0, true)));
+}
+
+#[test]
+fn a_player_who_left_cannot_report_but_still_gets_the_result() {
+    let mut r = started(1000);
+    let (e, s) = (r.epoch, r.start_slot + 500);
+    do_leave(&mut r, &key(102), s, e, 1).unwrap();
+    assert_eq!(do_report(&mut r, &key(102), s + 1, e, 1, 40, 7, 0b001), Err(ERR_SEAT));
+    // with only one player still in, nobody can confirm: the host's report waits
+    assert_eq!(do_report(&mut r, &key(1), s + 1, e, 0, 40, 7, 0b001), Ok(None));
+}

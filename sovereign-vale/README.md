@@ -45,6 +45,7 @@ A room holds:
 - **The clock**: the turn number, counted from the rollup's own slots (10 ms each). A MagicBlock crank sends Tick every 100 ms; if it ever stops, any player's page sends Tick itself.
 - **The order log**: the last 64 records of 112 bytes. An order is the game's own command in compact bytes (a move of 300 units is 609 bytes, most orders are under 15).
 - **Checksums**: each seat's latest checksum and turn, which are also its sign of life.
+- **Reports**: each seat's report of how the match ended, and whether the result has been confirmed.
 
 **Opening and joining.** "Raise Banner" opens a free room with the player's Smaran key; "Join" takes an empty seat with it. Either way the page makes a session key for the match, and that key signs every order.
 
@@ -53,6 +54,8 @@ A room holds:
 **Starting.** When everyone seated is ready, the host starts. The room sets the seed and a 3 second countdown; orders given in the countdown wait for the first turn.
 
 **Leaving.** A player who leaves, or goes silent for a minute, hands their house to the AI from a stamped turn, the same turn on every screen. When nobody is left, the room is free again.
+
+**Results.** When the match is decided (one side left standing, or a time limit, crownstone or monument victory), each screen still in it reports the turn, the match checksum at that moment, and the winning seats. When two reports agree, the room writes every seated player's result to their [Smaran profile](../profile/README.md): played, won, 3 points for a win, and the house they led. A match with one player and AI houses counts as solo, with no points. Each player gets a profile, free, when they first enter a room. The lobby has a **Leaderboard** of points from online matches.
 
 **Not on chain:** single player (and Direct rooms in the full copy) run in the browser as before. The battle itself is played in each browser. Looks stay in the page: camera, selection, fog drawing, sounds and music.
 
@@ -65,6 +68,7 @@ A room holds:
 - **No pause, no speed change** in a shared match: the speed is the room's setting.
 - **Same version.** A room records its host's build. A player with a different version of the page is asked to reload, because two versions of the simulation would play two different matches.
 - **8 rooms** at a time on this network.
+- **Results need two screens.** A win counts when two players' screens report it. In a free-for-all, a player knocked out while two or more sides still fight cannot know who wins, so if fewer than two screens are left at the decisive moment, the match is not counted. Matches with cheats allowed never count.
 - **The checksum only warns.** If two screens ever disagree, the players are told, but the match is not repaired. In our long test runs (below) they never disagreed.
 
 ## Build and tests
@@ -82,8 +86,8 @@ The art and music are read out of `source/sovereign-vale-original.html`, the ori
 
 **Determinism test** (`tests/harness.ts`): two copies of the same match, each with its own copy of the engine, a different local player, and different looks-only randomness, step side by side. Seat 0 is a scripted player giving moves, attacks, training, formations, stances, rally points, flares and trades every 2 seconds; the other seats are hard AI. After every step everything that decides the match is compared. On 7 Dec 2026 the 2v2, 3v3 and 6-player runs (6 minutes of match each, 180 orders, up to 296 units) never differed in a single step.
 
-**Browser test** (`tests/vale-browser.js`): two players in real browsers, one of them a phone held sideways, play a room on the devnet rollup. It covers sign-in, creating a room, the room in the list, joining by code, ready, starting, both pages building the same world, orders from both players reaching both matches, the crank, matching checksums, a player leaving mid-match, and page errors. 15 of 15 checks passed on 7 Dec 2026.
+**Browser test** (`tests/vale-browser.js`): two players in real browsers, one of them a phone held sideways, play a room on the devnet rollup. It covers sign-in, creating a room, the room in the list, joining by code, ready, starting, both pages building the same world, orders from both players reaching both matches, the crank, matching checksums, a finished match, and page errors. 17 of 17 checks passed on 7 Dec 2026, including a finished match: one player resigns, both screens report the same result, the room confirms it, and both profiles count it once (the winner 1 win and 3 points, the loser 1 played). Leaving mid-match (the AI takes the house over) passed in an earlier run the same day and is unchanged.
 
-**Program tests** (`programs/vale/src/tests.rs`, `cargo test -p sovereign_vale_realms`): the room's rules, the account layout, stamping and sealing turns, the rate limit, the log wrapping, leaving and going silent.
+**Program tests** (`programs/vale/src/tests.rs`, `cargo test -p sovereign_vale_realms`): the room's rules, the account layout, stamping and sealing turns, the rate limit, the log wrapping, leaving and going silent, and results (two matching reports confirm once, disagreeing ones confirm nothing, solo, a player who left).
 
 `setup-realms.js` creates the 8 rooms and delegates them to the rollup (run once per network by the operator after deploying the program).
