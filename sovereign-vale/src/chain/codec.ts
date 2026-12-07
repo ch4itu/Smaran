@@ -385,7 +385,7 @@ export function encodeSettings(s: MatchSettings, build: string): Uint8Array {
     o[k] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
   }
   const bytes = new TextEncoder().encode(JSON.stringify(o));
-  if (bytes.length > 320) throw new Error('settings too long');
+  if (bytes.length > 256) throw new Error('settings too long');
   return bytes;
 }
 

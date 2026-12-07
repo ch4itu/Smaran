@@ -10,10 +10,12 @@ import {colorIndex, decodeSettings, encodeOrder, encodeSettings, encodeSlots, ho
 import {LockstepRunner} from './lockstep';
 import {
   ChainError,
+  CHAIN,
   ix,
   listRealms,
   newSessionKey,
   PH,
+  profileWriter,
   readRecords,
   readRealm,
   REC,
@@ -157,6 +159,7 @@ export class ChainManager {
       this.status = 'hosting';
       this.follow();
       this.onView(v);
+      void this.ensureProfile();
       this.systemChat(`Room ${this.roomCode} is open. ${this.isPublic ? 'It is listed for everyone; you' : 'You'} can also share the code.`);
     } catch (e) {
       this.role = 'offline';
@@ -200,6 +203,7 @@ export class ChainManager {
       this.follow();
       const v = await readRealm(r.idx);
       if (v) this.onView(v);
+      void this.ensureProfile();
     } catch (e) {
       this.role = 'offline';
       this.fail((e as Error).message);
@@ -267,6 +271,10 @@ export class ChainManager {
       this.runner.onView(v);
       this.keepClock(v);
       this.flushHeld(v);
+      if (v.recorded && !this.recordedShown) {
+        this.recordedShown = true;
+        this.cb.onLockstepNotice('The result is saved to everyone\'s profile.', '#E8C87A');
+      }
     }
   }
 
@@ -399,12 +407,74 @@ export class ChainManager {
         this.cb.onLockstepNotice(`This match no longer matches ${name}'s. One of you may need to leave and start a new room.`, '#F87171');
       },
       onBehind: (msg) => this.cb.onLockstepNotice(`${msg}. Leave the match and join a new room.`, '#F87171'),
+      onResult: (turn, hash, mask) => {
+        this.reportPromise = this.sendReport(turn, hash, mask);
+      },
       sendHash: (turn, hash) => {
         if (!this.session) return;
         send(this.session, this.idx, ix.hash(this.idx, this.epoch, this.localSlotIndex, turn, hash), {wait: false}).catch(() => {});
       },
     });
     if (this.view) this.runner.onView(this.view);
+  }
+
+  // ---------------------------------------------------------------- profiles and results
+  private recordedShown = false;
+  private reportPromise: Promise<void> | null = null;
+
+  /** every player gets a Smaran profile (free) when they enter a room, so their results have somewhere to go */
+  private async ensureProfile() {
+    const SP = (globalThis as any).SmaranProfile;
+    const me = currentPlayer();
+    if (!SP || !me) return;
+    try {
+      await SP.ensure({name: me.name, keypair: () => me.keypair});
+    } catch {
+      // the match works without it; this player's results just have no profile to go to
+    }
+  }
+
+  /** this screen saw the match decided: report it, with where every seated player's profile is */
+  private async sendReport(turn: number, hash: number, mask: number) {
+    const v = this.view;
+    const session = this.session;
+    const SP = (globalThis as any).SmaranProfile;
+    if (!v || !session || this.idx < 0) return;
+    const w = (globalThis as any).solanaWeb3;
+    const groups: string[] = [];
+    const loc = new Uint8Array(12);
+    try {
+      const all: Array<{owner: string; group: number; rec: number}> = SP ? await SP.readAll() : [];
+      v.seats.forEach((seat, i) => {
+        if (!seat.taken) return;
+        const p = all.find((x) => x.owner === seat.smaran);
+        if (!p) return;
+        const g = SP.GROUPS[p.group] as string;
+        let gi = groups.indexOf(g);
+        if (gi < 0) {
+          groups.push(g);
+          gi = groups.length - 1;
+        }
+        loc[i * 2] = 4 + gi;
+        loc[i * 2 + 1] = p.rec;
+      });
+    } catch {
+      // without the profiles the report still counts for the match; nobody's profile changes
+    }
+    const extra = [
+      {pubkey: new w.PublicKey(SP?.PROGRAM ?? CHAIN.profileProgram), isSigner: false, isWritable: false},
+      {pubkey: profileWriter(), isSigner: false, isWritable: false},
+      ...groups.map((g) => ({pubkey: new w.PublicKey(g), isSigner: false, isWritable: true})),
+    ];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await send(session, this.idx, ix.report(this.idx, this.epoch, this.localSlotIndex, turn, hash, mask, loc), {extra});
+        return;
+      } catch (e) {
+        if ((e as ChainError).code === 15) return; // already reported
+        if (attempt === 1) this.cb.onLockstepNotice('The result could not be sent. It will not count.', '#F87171');
+      }
+    }
   }
 
   /** run the match for this frame (or for a hidden tab's timer). The match is paced by the real clock, not by the
@@ -494,8 +564,14 @@ export class ChainManager {
 
   public leave(notify = true) {
     if (notify && this.session && this.idx >= 0) {
-      send(this.session, this.idx, ix.leave(this.idx, this.epoch, this.localSlotIndex), {wait: false}).catch(() => {});
+      // a result report must reach the room before the leave does (a player who left cannot report)
+      const [session, idx, epoch, seat, pending] = [this.session, this.idx, this.epoch, this.localSlotIndex, this.reportPromise];
+      const go = () => send(session, idx, ix.leave(idx, epoch, seat), {wait: false}).catch(() => {});
+      if (pending) void pending.finally(go);
+      else go();
     }
+    this.reportPromise = null;
+    this.recordedShown = false;
     this.session = null;
     this.shutdown();
   }

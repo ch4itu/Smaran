@@ -13,6 +13,7 @@ pub const ERR_TAG: u32 = 11;
 pub const ERR_RANGE: u32 = 12;
 pub const ERR_BUSY: u32 = 13; // too many orders from one seat in one turn
 pub const ERR_READY: u32 = 14; // not everyone is ready
+pub const ERR_REPORTED: u32 = 15; // this seat already reported the result
 pub const ERR_TAKEN: u32 = 17; // the realm or seat belongs to someone active
 pub const ERR_OPERATOR: u32 = 22;
 
@@ -22,7 +23,9 @@ pub const NSEATS: usize = 6;
 pub const NREC: usize = 64;
 pub const REC_DATA: usize = 112;
 pub const MAX_PARTS: usize = 8;
-pub const SETTINGS_MAX: usize = 320;
+pub const SETTINGS_MAX: usize = 256;
+/// a win in a confirmed match (two or more players) adds this to the winner's Sovereign Vale points
+pub const POINTS_PER_WIN: u16 = 3;
 pub const NAME_MAX: usize = 15;
 pub const TITLE_MAX: usize = 31;
 /// the rollup's slot length is 10 ms (MagicBlock's devnet and mainnet rollups); a turn is 100 ms
@@ -95,6 +98,17 @@ pub struct Rec {
     pub data: [u8; REC_DATA],
 }
 
+/// One player's screen's view of how the match ended: the turn it was decided, the match checksum at that moment,
+/// and the seats that won (bit i = seat i).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Report {
+    pub turn: [u8; 4],
+    pub hash: [u8; 4],
+    pub mask: u8,
+    pub flag: u8,
+}
+
 #[repr(C)]
 pub struct Realm {
     pub magic: [u8; 8],
@@ -119,13 +133,19 @@ pub struct Realm {
     pub _pad2: [u8; 2],
     pub seats: [Seat; NSEATS],
     pub settings: [u8; SETTINGS_MAX],
+    pub reports: [Report; NSEATS],
+    /// 1 once the result is confirmed and written to the players' profiles
+    pub recorded: u8,
+    pub _pad3: [u8; 3],
     pub log: [Rec; NREC],
 }
 
 pub const REALM_SIZE: usize = core::mem::size_of::<Realm>();
 const _: () = assert!(core::mem::size_of::<Seat>() == 104);
 const _: () = assert!(core::mem::size_of::<Rec>() == 128);
-const _: () = assert!(REALM_SIZE == 784 + SETTINGS_MAX + NREC * 128);
+const _: () = assert!(core::mem::size_of::<Report>() == 10);
+// the same size as before results were reported: the reports take the end of the old 320-byte settings area
+const _: () = assert!(REALM_SIZE == 784 + 320 + NREC * 128);
 
 pub fn eq32(a: &[u8], b: &[u8]) -> bool {
     let mut d = 0u8;
@@ -270,6 +290,8 @@ pub fn do_open(r: &mut Realm, who: &[u8], slot: u64, head: &[u8], session: &[u8]
     for x in r.log.iter_mut() {
         *x = unsafe { core::mem::zeroed() };
     }
+    r.reports = unsafe { core::mem::zeroed() };
+    r.recorded = 0;
     r.epoch = r.epoch.wrapping_add(1);
     r.phase = PH_LOBBY;
     r.flags = flags;
@@ -508,4 +530,53 @@ pub fn do_leave(r: &mut Realm, who: &[u8], slot: u64, epoch: u32, s: usize) -> R
         _ => return Err(ERR_PHASE),
     }
     Ok(())
+}
+
+/// One player's result, once confirmed: (seat, won, house, solo)
+pub type Outcome = (usize, bool, u8, bool);
+
+/// A player's screen reports how the match ended. The result is confirmed when two players' reports are the same
+/// (turn, checksum and winners), or by the only player in a match with one player and AI houses (solo: nobody to
+/// confirm it, so no points). Every player who took a seat when the match started gets the result, leavers too.
+/// Returns the results to write to the profiles, once, when confirmed.
+pub fn do_report(r: &mut Realm, who: &[u8], slot: u64, epoch: u32, s: usize, turn: u32, hash: u32, mask: u8) -> Result<Option<([Outcome; NSEATS], usize)>, u32> {
+    if r.epoch != epoch {
+        return Err(ERR_EPOCH);
+    }
+    if !r.player_of(s, who) || r.seats[s].flags & SEAT_LEFT != 0 {
+        return Err(ERR_SEAT);
+    }
+    if !matches!(r.phase, PH_PLAYING | PH_ENDED) || slot < r.start_slot {
+        return Err(ERR_PHASE);
+    }
+    let seats_mask: u8 = (0..r.nseats as usize).fold(0, |m, i| m | 1 << i);
+    if mask == 0 || mask & !seats_mask != 0 {
+        return Err(ERR_DATA);
+    }
+    if r.reports[s].flag != 0 {
+        return Err(ERR_REPORTED);
+    }
+    r.reports[s] = Report { turn: turn.to_le_bytes(), hash: hash.to_le_bytes(), mask, flag: 1 };
+    r.seats[s].active_slot = slot as u32;
+    if r.recorded != 0 {
+        return Ok(None);
+    }
+    let humans = (0..NSEATS).filter(|&g| r.seated(g)).count();
+    let solo = humans == 1;
+    let mine = r.reports[s];
+    let confirmed = solo
+        || (0..NSEATS).any(|g| g != s && r.reports[g].flag != 0 && r.reports[g].turn == mine.turn && r.reports[g].hash == mine.hash && r.reports[g].mask == mine.mask);
+    if !confirmed {
+        return Ok(None);
+    }
+    r.recorded = 1;
+    let mut out: [Outcome; NSEATS] = [(0, false, 0, false); NSEATS];
+    let mut n = 0;
+    for g in 0..NSEATS {
+        if r.seated(g) {
+            out[n] = (g, mask & (1 << g) != 0, r.seats[g].house, solo);
+            n += 1;
+        }
+    }
+    Ok(Some((out, n)))
 }

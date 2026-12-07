@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Crown,
   Globe,
   Lock,
   Play,
@@ -92,6 +93,27 @@ export const LobbyBrowserView: React.FC<LobbyBrowserViewProps> = ({
 }) => {
   const chainRooms = __SV_PLAIN__ || netKind === 'chain';
   const [signedIn, setSignedIn] = useState<string | null>(() => currentPlayer()?.name ?? null);
+  // the Sovereign Vale leaderboard: points from confirmed online matches, read from the Smaran profiles
+  const [board, setBoard] = useState<null | 'loading' | string | Array<{name: string; dynasty: number; points: number; won: number; played: number; me: boolean}>>(null);
+  const showBoard = async () => {
+    const SP = (globalThis as unknown as {SmaranProfile?: {readAll: () => Promise<Array<{owner: string; name: string; dynasty: number; vale: {points: number; won: number; played: number}}>>; HOUSES: string[]}}).SmaranProfile;
+    if (!SP) return;
+    setBoard('loading');
+    try {
+      const mine = currentPlayer()?.keypair.publicKey.toBase58();
+      const all = await SP.readAll();
+      setBoard(
+        all
+          .filter((p) => p.vale.played > 0)
+          .sort((a, b) => b.vale.points - a.vale.points || b.vale.won - a.vale.won || a.vale.played - b.vale.played)
+          .slice(0, 50)
+          .map((p) => ({name: p.name, dynasty: p.dynasty, points: p.vale.points, won: p.vale.won, played: p.vale.played, me: p.owner === mine})),
+      );
+    } catch (e) {
+      setBoard((e as Error)?.message || 'Could not read the leaderboard.');
+    }
+  };
+  const HOUSE_NAMES = (globalThis as unknown as {SmaranProfile?: {HOUSES: string[]}}).SmaranProfile?.HOUSES ?? [];
   useEffect(() => onPlayerChange((p) => setSignedIn(p?.name ?? null)), []);
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [brokersOnline, setBrokersOnline] = useState(0);
@@ -209,6 +231,16 @@ export const LobbyBrowserView: React.FC<LobbyBrowserViewProps> = ({
                 />
                 <span>{chainRooms ? (brokersOnline > 0 ? 'Rooms online' : 'Rooms offline') : `Heralds online: ${brokersOnline}/3`}</span>
               </div>
+              {chainRooms && (
+                <button
+                  type="button"
+                  onClick={() => (board ? setBoard(null) : void showBoard())}
+                  aria-expanded={!!board}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#2E2318] hover:bg-[#3F3122] border border-[#B48A3E]/70 text-[#F5E6C8] text-xs font-bold flex items-center gap-1.5 transition-colors">
+                  <Crown size={13} className="text-[#E6C272]" />
+                  <span>Leaderboard</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => browserRef.current?.refresh()}
@@ -238,6 +270,51 @@ export const LobbyBrowserView: React.FC<LobbyBrowserViewProps> = ({
                   <div className="text-[10px] leading-tight opacity-80">{note}</div>
                 </button>
               ))}
+            </div>
+          )}
+
+          {chainRooms && board && (
+            <div className="w-full rounded-lg bg-[#1B150F] border border-[#C89B49]/70 p-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] uppercase tracking-widest text-[#E6C272] font-black">Leaderboard · points from online matches</div>
+                <a href="../profile/index.html" target="_blank" rel="noopener" className="text-xs font-bold text-[#E8C87A] underline underline-offset-2">
+                  Your profile
+                </a>
+              </div>
+              {board === 'loading' ? (
+                <div className="text-xs text-[#C8B99B]">Loading…</div>
+              ) : typeof board === 'string' ? (
+                <div className="text-xs text-[#FECACA]">{board}</div>
+              ) : board.length === 0 ? (
+                <div className="text-xs text-[#C8B99B]">No confirmed online matches yet. A match counts when two players' screens report the same result; a win gives 3 points.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-[#EAE0CC]">
+                    <thead>
+                      <tr className="text-[10px] uppercase tracking-wider text-[#C8B99B]">
+                        <th className="text-right pr-2 py-1">#</th>
+                        <th className="text-left py-1">Player</th>
+                        <th className="text-left py-1 hidden sm:table-cell">Dynasty</th>
+                        <th className="text-right py-1">Points</th>
+                        <th className="text-right py-1 pl-2">Won / played</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {board.map((p, i) => (
+                        <tr key={p.name} className={`border-t border-[#4D3D2D]/60 ${p.me ? 'bg-[#3A2916]' : ''}`}>
+                          <td className="text-right pr-2 py-1.5 font-mono">{i + 1}</td>
+                          <td className="py-1.5 font-bold text-[#FFF6DC]">{p.name}</td>
+                          <td className="py-1.5 hidden sm:table-cell">{p.dynasty ? HOUSE_NAMES[p.dynasty - 1] : ''}</td>
+                          <td className="text-right py-1.5 font-black text-[#FDE047]">{p.points}</td>
+                          <td className="text-right py-1.5 pl-2">
+                            {p.won} / {p.played}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 

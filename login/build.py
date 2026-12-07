@@ -49,8 +49,9 @@ smaran_bundle = banner + '\n;\n'.join(parts) + '\n'
 connect_src = (HERE / 'connect.js').read_text(encoding='utf-8')
 relics_src = (ROOT / 'smaran' / 'relics.js').read_text(encoding='utf-8').strip() + '\n'
 totals_src = (ROOT / 'public-totals.js').read_text(encoding='utf-8').strip() + '\n'
+profile_src = (ROOT / 'profile' / 'profile.js').read_text(encoding='utf-8').strip() + '\n'
 
-for name, js in [('smaran.js', smaran_bundle), ('relics.js', relics_src), ('public-totals.js', totals_src)]:
+for name, js in [('smaran.js', smaran_bundle), ('relics.js', relics_src), ('public-totals.js', totals_src), ('profile.js', profile_src)]:
     if '</script>' in js.lower():
         raise SystemExit(f'{name} contains literal </script> which would break HTML inlining')
 
@@ -130,6 +131,18 @@ def inline_smaran_js(html: str) -> str:
     raise SystemExit('could not find smaran.js script tag or inline block')
 
 
+def inline_profile_js(html: str) -> str:
+    tag = f'<script data-source="profile.js">\n{profile_src}</script>'
+    patterns = [
+        re.compile(r'<script data-source="profile\.js">.*?</script>', flags=re.S),
+        re.compile(r'<script\s+src="(?:\.\./profile/)?profile\.js"\s*></script>'),
+    ]
+    for rx in patterns:
+        if rx.search(html):
+            return rx.sub(lambda _: tag, html, count=1)
+    raise SystemExit('could not find profile.js script tag or inline block')
+
+
 def inline_relics_js(html: str) -> str:
     tag = f'<script data-source="relics.js">\n{relics_src}</script>'
     patterns = [
@@ -159,7 +172,7 @@ sync_file(HERE / 'smaran.js', smaran_bundle, 'login/smaran.js')
 sync_file(ROOT / 'smaran' / 'smaran.js', smaran_bundle, 'smaran/smaran.js')
 sync_file(ROOT / 'smaran' / 'connect.js', connect_src, 'smaran/connect.js')
 
-# ---------------------------------------------------------------- sync all 8 HTML pages (100% file:// standalone)
+# ---------------------------------------------------------------- sync all 9 HTML pages (100% file:// standalone)
 transform_html(ROOT / 'index.html', 'index.html', [
     ('arcade.css', inline_arcade_css),
     ('public-totals.js', inline_public_totals_js),
@@ -198,6 +211,11 @@ transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
+])
+transform_html(ROOT / 'profile' / 'index.html', 'profile/index.html', [
+    ('arcade.css', inline_arcade_css),
+    ('smaran.js', inline_smaran_js),
+    ('profile.js', inline_profile_js),
 ])
 
 if drifted:

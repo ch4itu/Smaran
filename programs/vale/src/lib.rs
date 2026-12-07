@@ -29,6 +29,12 @@
 //!  10 Schedule   ER  [payer s w, realm w, magic program]  idx, epoch u32, iterations u32: Tick every 100 ms.
 //!  11 Leave      ER  [player s, realm w]  idx, epoch u32, seat. In a match the AI takes the faction over.
 //!  12 CommitUndelegate ER [operator s w, realm w, magic program, magic context w]               idx
+//!  13 Report     ER  [player s, realm w, profile program, profile writer, profile group w ...]
+//!                                         idx, epoch u32, seat, turn u32, hash u32, winners mask, then for each of the
+//!                                         6 seats: account index of its profile group (0: none), record index.
+//!                                         A player's screen says how the match ended. When two players' reports agree
+//!                                         (or the only player's, in a match with AI houses only), every seated player's
+//!                                         result goes to their Smaran profile (programs/profile), once.
 //!   [player s] is the seat's Smaran key or its session key.
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -128,6 +134,10 @@ const OPERATOR: [u8; 32] = NET_ADMIN;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 
 const REALM_SEED: &[u8] = b"sv-realm";
+// 6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem: the Smaran profile program (programs/profile)
+const PROFILE_PROGRAM: [u8; 32] = [79, 208, 99, 205, 95, 143, 15, 111, 31, 155, 49, 243, 25, 82, 198, 247, 131, 217, 51, 158, 149, 97, 91, 97, 86, 246, 74, 80, 19, 20, 193, 70];
+const WRITER_SEED: &[u8] = b"profile-writer";
+const GAME_VALE: u8 = 1;
 const TICK_MS: i64 = 100;
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
@@ -572,6 +582,74 @@ fn ix_leave(c: &Ctx) -> Result<(), u32> {
     do_leave(r, who, clock_slot(), rd32(c.ix, 2), c.ix[6] as usize)
 }
 
+#[inline(never)]
+fn ix_report(c: &Ctx) -> Result<(), u32> {
+    // [player s, realm w, profile program, profile writer, profile group w ...]
+    // idx, epoch u32, seat, turn u32, hash u32, mask, 6 x (group account index, record index)
+    let who = signer(c)?;
+    if c.n < 4 || c.ix.len() != 28 {
+        return Err(ERR_DATA);
+    }
+    if !eq32(c.accs[2].key(), &PROFILE_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (writer, bump) = find_pda(&[WRITER_SEED], c.program_id);
+    if !eq32(c.accs[3].key(), &writer) {
+        return Err(ERR_PDA);
+    }
+    let r = realm(c, 1)?;
+    let idx = c.ix[1];
+    let epoch = rd32(c.ix, 2);
+    let done = do_report(r, who, clock_slot(), epoch, c.ix[6] as usize, rd32(c.ix, 7), rd32(c.ix, 11), c.ix[15])?;
+    let Some((out, n)) = done else {
+        log("vale: result reported");
+        return Ok(());
+    };
+    // the profile groups named for the seats, each once, after the writer in the profile call
+    let loc = &c.ix[16..28];
+    let mut metas: [(usize, bool, bool); 7] = [(3, false, true); 7];
+    let mut nm = 1;
+    let mut data = [0u8; 3 + 6 * 43];
+    data[0] = 6;
+    data[1] = GAME_VALE;
+    let mut count = 0;
+    let match_id = (idx as u32) << 24 | (epoch & 0x00ff_ffff);
+    for &(seat, won, house, solo) in out.iter().take(n) {
+        let (ai, rec) = (loc[seat * 2] as usize, loc[seat * 2 + 1]);
+        if ai == 0 {
+            continue; // no profile for this player
+        }
+        if ai < 4 || ai >= c.n {
+            return Err(ERR_ACCOUNTS);
+        }
+        let pos = match metas[1..nm].iter().position(|m| m.0 == ai) {
+            Some(p) => p + 1,
+            None => {
+                metas[nm] = (ai, true, false);
+                nm += 1;
+                nm - 1
+            }
+        };
+        let e = &mut data[3 + count * 43..3 + (count + 1) * 43];
+        e[0] = pos as u8;
+        e[1] = rec;
+        e[2..34].copy_from_slice(&r.seats[seat].smaran);
+        e[34] = won as u8;
+        e[35] = house;
+        e[36] = solo as u8;
+        e[37..39].copy_from_slice(&POINTS_PER_WIN.to_le_bytes());
+        e[39..43].copy_from_slice(&match_id.to_le_bytes());
+        count += 1;
+    }
+    if count > 0 {
+        data[2] = count as u8;
+        let bump_b = [bump];
+        invoke(c.accs, &Cpi { program: &PROFILE_PROGRAM, metas: &metas[..nm], data: &data[..3 + count * 43], seeds: &[&[WRITER_SEED, &bump_b]] })?;
+    }
+    log("vale: result confirmed and written to the profiles");
+    Ok(())
+}
+
 /// Ask MagicBlock to run Tick for this realm every 100 ms (ScheduleTask, instruction 6 of the Magic program).
 #[inline(never)]
 fn ix_schedule(c: &Ctx) -> Result<(), u32> {
@@ -791,6 +869,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             10 => ix_schedule(&c),
             11 => ix_leave(&c),
             12 => ix_commit_undelegate(&c),
+            13 => ix_report(&c),
             _ => Err(ERR_TAG),
         }
     };

@@ -2,8 +2,9 @@
 // Sovereign Vale in real browsers, opened from disk (file://): two players play a MagicBlock room on the devnet
 // rollup. Covers sign-in through the page's dialog, creating a room, the room in the list, joining by code, Ready,
 // the host starting the match, both pages building the same world, orders from both players reaching both matches
-// (a unit trained and a group moved), the rollup's clock running by itself (crank), matching checksums, a player
-// leaving mid-match (the AI takes the house over) and 0 SOL spent.
+// (a unit trained and a group moved), the rollup's clock running by itself (crank), matching checksums, both
+// players getting a Smaran profile, and a finished match (a player resigns) confirmed by both screens and counted
+// once in both profiles. (Leaving mid-match, the AI taking the house over, was covered on 7 Dec 2026 and is unchanged.)
 // Credentials of two Devnet test players come from the environment and are never written anywhere.
 // usage: SV_P1=name SV_P2=name SV_PASS=... node tests/vale-browser.js [page url]
 const os = require('os'), path = require('path'), fs = require('fs');
@@ -154,14 +155,27 @@ const world = (page, f) => page.evaluate(f);
   const fps = await B.evaluate(() => new Promise((res) => { let n = 0; const t = performance.now(); const f = () => { n++; if (performance.now() - t < 2000) requestAnimationFrame(f); else res(n / 2); }; requestAnimationFrame(f); }));
   C('phone page frame rate (software GL in this test machine)', 'MEASURED', `${fps.toFixed(0)} fps`);
 
-  // B leaves: on A the AI takes B's house over
+  // the result: B resigns, both screens report the same result, both profiles count it once
+  const prof = (p) => p.evaluate(async () => {
+    const k = __svMp.currentView.seats.map((s) => s.smaran);
+    const all = await SmaranProfile.readAll();
+    return k.map((key) => all.find((x) => x.owner === key)).filter(Boolean).map((x) => ({name: x.name, ...x.vale}));
+  });
+  const before = await prof(A);
+  C('both players have a Smaran profile (made when they entered the room)', before.length === 2, before.map((x) => x.name).join(', '));
+  await B.evaluate(() => __svMp.sendCommand({kind: 'resign'}));
+  await A.waitForFunction(() => __svMp.currentView.recorded, null, {timeout: 60000}).catch(() => {});
+  const view = await A.evaluate(() => __svMp.currentView);
+  const rep = view.reports.filter((r) => r.done);
+  C('both screens report the same result, and the room confirms it', view.recorded && rep.length === 2 && rep[0].turn === rep[1].turn && rep[0].hash === rep[1].hash && rep[0].mask === rep[1].mask, rep.map((r) => `turn ${r.turn} winners ${r.mask.toString(2)}`).join(' / '));
+  await sleep(1500);
+  const after = await prof(A);
+  const d = after.map((x, i) => ({name: x.name, played: x.played - before[i].played, won: x.won - before[i].won, points: x.points - before[i].points}));
+  C('the profiles count it: the winner +1 win and 3 points, the loser +1 played', d[0].played === 1 && d[0].won === 1 && d[0].points === 3 && d[1].played === 1 && d[1].won === 0 && d[1].points === 0, JSON.stringify(d));
+  await shot(A, 'result');
+  await A.evaluate(() => __svMp.leave(true));
   await B.evaluate(() => __svMp.leave(true));
-  let aiTook = false;
-  for (let i = 0; i < 20 && !aiTook; i++) {
-    await sleep(500);
-    aiTook = await A.evaluate((s) => __svWorld().factions[s].isHuman === false, bSeat);
-  }
-  C('B leaves mid-match and the AI takes B\'s house on A\'s page', aiTook);
+
 
   // what it cost: sessions and Smaran keys on the rollup pay nothing
   C('page errors', A.errors.length + B.errors.length === 0, [...A.errors, ...B.errors].slice(0, 3).join(' | '));

@@ -254,6 +254,7 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 | [Ludo Freeflow](ludo-freeflow/README.md) | Ludo with no turns, and how an online match works |
 | [Sector Siege](sector-siege/README.md) | The mech game, what runs on chain, and the limits we measured |
 | [Sovereign Vale](sovereign-vale/README.md) | The RTS, how a shared match stays the same on every screen, and its limits |
+| [Smaran Profile](profile/README.md) | One profile for every app: home dynasty and results, who may write what |
 | [Smaran Streaks](programs/streaks/README.md) | The daily habit app and its rules |
 | [Relics](programs/play/README.md) | Relics and achievements |
 | [Save fund](programs/save-fund/README.md) | The one address that keeps saves going, and its refill script |

@@ -2,7 +2,7 @@
 // realm stamped for that turn, in the realm's order. A turn is played only once the realm has sealed it (the realm's
 // clock reached that turn minus one, so no order can still land in it) and this page holds every record up to the
 // realm's order count at that moment. Nobody waits for anybody: a slow page just runs behind and catches up.
-import {getFaction, updateWorld} from '../gameEngine';
+import {getFaction, getTeamKey, updateWorld} from '../gameEngine';
 import {WorldState} from '../gameTypes';
 import {executeMultiplayerCommand, MpCommand} from '../multiplayer';
 import {decodeOrder} from './codec';
@@ -18,6 +18,28 @@ export interface LockstepEvents {
   onDesync: (seat: number, turn: number) => void;
   onBehind: (fatal: string) => void;
   sendHash: (turn: number, hash: number) => void;
+  /** the match is decided: the turn, the checksum then, and the winning seats (bit i = seat i) */
+  onResult: (turn: number, hash: number, mask: number) => void;
+}
+
+/** The winners once the whole match is decided, the same on every screen (bit i = seat i), or 0 while it is not.
+ *  Decided means: one side left standing, or a time limit, crownstone or monument victory. A match with cheats allowed
+ *  never counts. (The game's own winner for a beaten player is only its view: with two or more sides still fighting,
+ *  nobody has won yet, so that is not used here.) */
+export function matchResult(w: WorldState): number {
+  if (w.settings.allowCheats) return 0;
+  let win: string | null = null;
+  const reason = w.victoryReason;
+  if (w.winningTeamKey && (reason === 'time_limit' || reason === 'crownstones' || reason === 'monument')) {
+    win = w.winningTeamKey;
+  } else {
+    const standing = new Set(w.factions.filter((f) => !f.eliminated).map((f) => getTeamKey(w, f.id)));
+    if (standing.size !== 1) return 0;
+    win = [...standing][0];
+  }
+  let mask = 0;
+  for (const f of w.factions) if (getTeamKey(w, f.id) === win) mask |= 1 << f.id;
+  return mask;
 }
 
 function fnv(h: number, v: number): number {
@@ -72,6 +94,7 @@ export class LockstepRunner {
   private reported = new Set<string>();
   private stepDt: number;
   stopped = false;
+  private resultSent = false;
   /** the last orders played (for the browser tests) */
   applied: string[] = [];
 
@@ -210,6 +233,13 @@ export class LockstepRunner {
         this.applyTurn(this.simTurn);
       }
       updateWorld(this.world, this.stepDt, false, 1);
+      if (!this.resultSent) {
+        const mask = matchResult(this.world);
+        if (mask) {
+          this.resultSent = true;
+          this.ev.onResult(this.simTurn, worldChecksum(this.world), mask);
+        }
+      }
       this.budget -= 1;
       ran++;
       if (++this.stepInTurn === STEPS_PER_TURN) {
