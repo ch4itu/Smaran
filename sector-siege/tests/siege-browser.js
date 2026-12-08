@@ -70,9 +70,10 @@ const text = page => page.evaluate(() => document.body.innerText);
   const keyA = await a.evaluate(() => SiegeChain.player.publicKey), keyB = await b.evaluate(() => SiegeChain.player.publicKey);
   const solBefore = await Promise.all([keyA, keyB].map(k => rpc(DEVNET, 'getBalance', [k]).then(r => r?.value ?? 0)));
   // signing in makes each pilot's Smaran profile (if there was none); note their Sector Siege counts before the match
-  // a read can miss a group for a moment while the rollup updates it, so read again before calling it missing
+  // a brand-new profile can be missing from a read for some seconds (the rollup endpoint answers from more than one
+  // node), so read again for up to 30 s before calling it missing
   const siegeOf = (page, k) => page.evaluate(async k => {
-    for (let i = 0; ; i++) { const p = await SmaranProfile.find(k); if (p || i === 9) return p && p.siege; await new Promise(r => setTimeout(r, 1000)); }
+    for (let i = 0; ; i++) { const p = await SmaranProfile.find(k); if (p || i === 29) return p && p.siege; await new Promise(r => setTimeout(r, 1000)); }
   }, k);
   const hasProfiles = await a.waitForFunction(async ks => { for (const k of ks) if (!await SmaranProfile.find(k)) return false; return true; }, [keyA, keyB], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
   C('signing in makes each pilot\'s Smaran profile', hasProfiles);
