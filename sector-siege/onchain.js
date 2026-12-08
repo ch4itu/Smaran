@@ -121,12 +121,13 @@
   // signer: a web3 Keypair; wait: confirm before returning (lobby actions) or fire and forget (controls)
   async function send(signer, idx, data, { wait = true, extra = [], noArena = false } = {}) {
     const keys = noArena ? [{ pubkey: arenas[idx], isSigner: false, isWritable: true }]
-      : [{ pubkey: signer.publicKey, isSigner: true, isWritable: true }, { pubkey: arenas[idx], isSigner: false, isWritable: true }, ...extra];
+      : [{ pubkey: new W.PublicKey(signer.publicKey), isSigner: true, isWritable: true }, { pubkey: arenas[idx], isSigner: false, isWritable: true }, ...extra];
     // a match step can be heavy in a big fight: allow the most compute a transaction may use (free on the rollup)
     const tx = new W.Transaction().add(W.ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), new W.TransactionInstruction({ programId: PROGRAM, data, keys }));
-    tx.feePayer = signer.publicKey;
+    tx.feePayer = new W.PublicKey(signer.publicKey);
     tx.recentBlockhash = await recentBlockhash();
-    tx.sign(signer);
+    // a session key signs here; the pilot's Smaran key signs in Smaran's window (an Approve tap)
+    if (signer instanceof W.Keypair) tx.sign(signer); else await signer.signTransaction(tx);
     const raw = tx.serialize(), sig = b58(tx.signature);
     const first = conn.sendRawTransaction(raw, { skipPreflight: true }).catch(e => { blockhash.value = null; throw e; });
     if (!wait) { first.catch(() => {}); return sig; }
@@ -180,106 +181,61 @@
     });
     if (!entries.length) return;
     await send(S.session, w.idx, ix.record(w.idx, w.epoch, entries), { extra });
+    // anyone may ask a group to save, so the session key asks: no approval needed
     const mine = P.player && byKey.get(P.player.publicKey);
-    if (mine) SP.saveIfDue(P.player, mine).catch(() => {});
+    if (mine) SP.saveIfDue(S.session, mine).catch(() => {});
   }
 
-  // ---------------------------------------------------------------- Smaran sign-in (in the page)
+  // ---------------------------------------------------------------- Smaran sign-in, in Smaran's own window
+  // The password is typed only in Smaran's sign-in window (login/signin.html), never on this page, and the pilot's key
+  // stays there: opening or joining an arena asks for an Approve tap in that window. The match itself is driven by this
+  // page's short-lived session key, so play needs no taps.
   const P = { player: null, waiting: [] };
-  const dlg = document.createElement('dialog');
-  dlg.id = 'ssSmaran';
-  dlg.innerHTML = `<form method="dialog" id="ssForm">
-    <h2 id="ssTitle">Sign in</h2>
-    <p class="ss-sub">${say('One username and password for every app with Smaran login. No wallet. No seed phrase. No crypto to buy or acquire.', 'Play online with a username and password. Free, no email needed.')}</p>
-    <div class="ss-tabs" role="tablist"><button type="button" id="ssTabIn" role="tab" aria-selected="true">Sign in</button><button type="button" id="ssTabNew" role="tab" aria-selected="false">Create account</button></div>
-    <p id="ssHint" class="ss-hint">First time here? Tap <b>Create account</b>. It takes a few seconds.</p>
-    <label for="ssName">Username</label>
-    <input id="ssName" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" placeholder="Letters, digits, _ -">
-    <label for="ssPass">Password</label>
-    <input id="ssPass" type="password" autocomplete="current-password" required placeholder="16+ characters">
-    <div id="ssConfirmRow" hidden><label for="ssConfirm">Confirm password</label><input id="ssConfirm" type="password" autocomplete="new-password"></div>
-    <p id="ssNote" class="ss-note" hidden>${say('No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.', 'There is no password reset, so choose a password you will remember.')}</p>
-    <div class="ss-stack"><button type="submit" id="ssGo" class="go">Sign in</button><button type="button" id="ssCancel">Not now</button></div>
-    <p id="ssAlert" class="ss-alert" role="alert"></p>
-  </form>`;
+  const SIGNIN_URL = (globalThis.SMARAN_CONFIG && globalThis.SMARAN_CONFIG.signinUrl) || '../login/signin.html';
+  let connecting = false;
   const css = document.createElement('style');
   // field-ops colours (warm charcoal, sand text, amber action), the same as the game's menus (options.js)
-  css.textContent = `#ssSmaran{border:1px solid #4a443a;border-radius:14px;background:#1e1c19;color:#efe7da;padding:22px 22px 16px;width:min(480px,92vw);font:16px/1.45 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.6)}
-#ssSmaran::backdrop{background:rgba(10,9,8,.72)}#ssSmaran [hidden]{display:none!important}
-#ssSmaran h2{margin:0 0 6px;font-size:22px;font-weight:900;letter-spacing:.04em;color:#fff}
-#ssSmaran .ss-sub{color:#b9ad9b;font-size:14px;margin:0 0 14px}#ssSmaran .ss-hint{color:#b9ad9b;font-size:13px;margin:10px 2px 0}#ssSmaran .ss-hint b{color:#f0b45a}#ssSmaran .ss-note{color:#e9c27a;font-size:13px;margin:10px 0 0}
-#ssSmaran label{display:block;margin:14px 0 6px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#e9a23b}
-#ssSmaran input{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #4a443a;background:#141311;color:#f7f1e7;font:600 17px system-ui,sans-serif}
-#ssSmaran input:focus{outline:none;border-color:#e9a23b;box-shadow:0 0 0 3px rgba(233,162,59,.22)}
-#ssSmaran .ss-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border:1px solid #3d3830;border-radius:12px;background:#161513}
-#ssSmaran button{border:1px solid #4a443a;background:#2a2722;color:#efe7da;border-radius:10px;padding:12px 14px;font:800 15px system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;min-height:46px}
-#ssSmaran .ss-tabs button{border-color:transparent;background:transparent;color:#b9ad9b;min-height:40px;padding:8px}
-#ssSmaran .ss-tabs button[aria-selected="true"]{background:#3a342b;border-color:#e9a23b;color:#fff}
-#ssSmaran .ss-stack{display:grid;gap:10px;margin-top:20px}#ssSmaran .go{background:#e9a23b;border-color:#f3b65a;color:#1b1916}
-#ssSmaran .ss-alert{min-height:1.3em;color:#f0a08c;font-size:14px;margin:12px 0 0}#ssSmaran button:disabled{opacity:.5}
-.ss-bar[hidden]{display:none!important}.ss-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 12px;border:1px solid #4a443a;border-radius:10px;background:#1e1c19;color:#d9cfc0;font:13px/1.3 system-ui,sans-serif}
+  css.textContent = `.ss-bar[hidden]{display:none!important}.ss-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 12px;border:1px solid #4a443a;border-radius:10px;background:#1e1c19;color:#d9cfc0;font:13px/1.3 system-ui,sans-serif}
 .ss-bar span{flex:1;min-width:0}.ss-bar b{color:#fff}
 .ss-bar button{flex:none;border:1px solid #f3b65a;background:#e9a23b;color:#1b1916;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ss-bar.in button{border-color:#4a443a;background:#2a2722;color:#efe7da}`;
+.ss-bar button:disabled{opacity:.6}.ss-bar.in button{border-color:#4a443a;background:#2a2722;color:#efe7da}`;
   document.head.append(css);
-  let creating = false;
-  const $ = id => dlg.querySelector('#' + id);
-  function mode(c) {
-    creating = c;
-    $('ssTitle').textContent = c ? 'Create an account' : 'Sign in';
-    $('ssTabIn').setAttribute('aria-selected', String(!c)); $('ssTabNew').setAttribute('aria-selected', String(c));
-    $('ssConfirmRow').hidden = $('ssNote').hidden = !c;
-    $('ssHint').hidden = c;
-    $('ssConfirm').required = c; $('ssConfirm').value = '';
-    $('ssGo').textContent = c ? 'Create account' : 'Sign in';
-    $('ssPass').autocomplete = c ? 'new-password' : 'current-password';
-    $('ssPass').minLength = c ? 16 : 1;
-    $('ssAlert').textContent = '';
-  }
+  let barNote = '';
   function settle(ok) { const w = P.waiting; P.waiting = []; w.forEach(f => f(ok)); }
-  function signedIn(me) {
+  async function signedIn(me) {
     P.player = me;
-    P.keypair = me.keypair();
-    // the pilot's Smaran profile, made now if there is none, so this match's result has somewhere to go
-    if (Prof()) Prof().ensure(me).catch(() => {});
+    me.onDisconnect(() => { if (P.player === me) { P.player = null; paintBars(); } });
     const call = me.name.toUpperCase().slice(0, 15);
     globalThis.SS_CALLSIGN = call;
     if (typeof globalThis.SS_SET_CALLSIGN === 'function') globalThis.SS_SET_CALLSIGN(call);
     paintBars();
+    // the pilot's Smaran profile, made now if there is none (one approval, the first time only), so this match's result
+    // has somewhere to go; done before anything else asks the window for an approval
+    if (Prof()) await Prof().ensure(me).catch(() => {});
     settle(true);
   }
-  function signOut() { if (P.player) P.player.forget(); P.player = null; P.keypair = null; paintBars(); }
+  function signOut() { const was = P.player; P.player = null; paintBars(); if (was) was.disconnect(); }
+  // must run straight from a tap: the browser blocks a window that opens later
   function openSignIn() {
-    if (!dlg.isConnected) document.body.append(dlg);
-    mode(false); $('ssName').value = ''; $('ssPass').value = ''; $('ssConfirm').value = '';
-    if (!dlg.open) dlg.showModal();
-    $('ssName').focus();
+    if (P.player || connecting) return;
+    if (!globalThis.SmaranConnect) { barNote = 'Sign-in could not load. Check your connection and reload.'; paintBars(); settle(false); return; }
+    connecting = true;
+    barNote = 'Signing in, in the Smaran window…';
+    paintBars();
+    SmaranConnect.connect({ signinUrl: SIGNIN_URL }).then(me => { connecting = false; barNote = ''; return signedIn(me); }, err => {
+      connecting = false;
+      barNote = err && err.code === 'closed' ? '' : (err.message || String(err)).replace(/^Smaran: /, '');
+      paintBars();
+      settle(false);
+    });
   }
   function needSignIn() { if (P.player) return Promise.resolve(true); return new Promise(res => { P.waiting.push(res); openSignIn(); }); }
-  dlg.addEventListener('keydown', e => e.stopPropagation()); // typing must not drive the mech
-  dlg.addEventListener('close', () => { $('ssPass').value = ''; $('ssConfirm').value = ''; if (!P.player) settle(false); });
-  $('ssTabIn').onclick = () => mode(false);
-  $('ssTabNew').onclick = () => mode(true);
-  $('ssCancel').onclick = () => dlg.close();
-  $('ssForm').onsubmit = async e => {
-    e.preventDefault();
-    const alert = $('ssAlert');
-    if (creating && $('ssPass').value !== $('ssConfirm').value) { alert.style.color = ''; alert.textContent = 'Passwords do not match.'; $('ssConfirm').focus(); return; }
-    if (!Smaran) { alert.style.color = ''; alert.textContent = 'Sign-in could not load. Check your connection and reload.'; return; }
-    const cred = { name: $('ssName').value.trim(), passphrase: $('ssPass').value };
-    $('ssPass').value = ''; $('ssConfirm').value = '';
-    for (const x of ['ssGo', 'ssTabIn', 'ssTabNew']) $(x).disabled = true;
-    alert.style.color = '#94a3b8';
-    alert.textContent = creating ? 'Creating your account…' : 'Signing in…';
-    try { const me = creating ? await Smaran.signUp(cred) : await Smaran.signIn(cred); alert.textContent = ''; signedIn(me); dlg.close(); }
-    catch (err) { alert.style.color = ''; alert.textContent = err.message || String(err); }
-    finally { for (const x of ['ssGo', 'ssTabIn', 'ssTabNew']) $(x).disabled = false; }
-  };
   function paintBars() {
     for (const bar of document.querySelectorAll('.ss-bar')) {
       bar.classList.toggle('in', !!P.player);
-      bar.querySelector('span').textContent = P.player ? `Signed in as ${P.player.name}` : say('Step 1: sign in to create or join a blockchain room', 'Sign in to create or join a room');
+      bar.querySelector('span').textContent = P.player ? `Signed in as ${P.player.name}` : barNote || say('Step 1: sign in to create or join a blockchain room', 'Sign in to create or join a room');
       bar.querySelector('button').textContent = P.player ? 'Sign out' : 'Sign in';
+      bar.querySelector('button').disabled = connecting;
       bar.querySelector('button').title = say('Your username and password from any app with Smaran login', 'Your username and password');
     }
   }
@@ -692,7 +648,7 @@
       S.session = W.Keypair.generate();
       let got = null;
       for (const w of order) {
-        try { await send(P.keypair, w.idx, ix.open(w.idx, code, mode, map, ai, ad.fillWithAi === false ? 0 : 1, 0, loadoutBytes(cfg.loadout), S.session.publicKey.toBytes(), P.player.name)); got = await readOne(w.idx); break; }
+        try { await send(P.player, w.idx, ix.open(w.idx, code, mode, map, ai, ad.fillWithAi === false ? 0 : 1, 0, loadoutBytes(cfg.loadout), S.session.publicKey.toBytes(), P.player.name)); got = await readOne(w.idx); break; }
         catch (e) { if (e.code !== 17) { this.emitState('error', e.message, e.message); throw e; } }
       }
       if (!got || got.host !== mine) { const msg = `All ${NARENAS} arenas are in use right now. Try again in a minute.`; this.emitState('error', msg, msg); throw new Error(msg); }
@@ -714,7 +670,7 @@
       const lo = loadoutBytes(matchCfg().loadout);
       let seat = null;
       for (const f of order) {
-        try { await send(P.keypair, w.idx, ix.join(w.idx, w.epoch, f, lo, S.session.publicKey.toBytes(), P.player.name)); seat = f; break; }
+        try { await send(P.player, w.idx, ix.join(w.idx, w.epoch, f, lo, S.session.publicKey.toBytes(), P.player.name)); seat = f; break; }
         catch (e) { if (e.code !== 17) fail(e.message); }
       }
       if (seat === null) fail(`Arena ${code} is full.`);
