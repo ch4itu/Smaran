@@ -1,0 +1,84 @@
+'use strict';
+// Builds the page set for one network (mainnet, or the rehearsal network) from the Devnet pages in this repository:
+// Smaran sign-in (login/) and Ludo Freeflow, each with the network's settings (SMARAN_CONFIG) put first in its <head>,
+// and the Devnet wording changed. Only public addresses go in. The pages are otherwise the same files, so a page set
+// is rebuilt after every change to the Devnet pages, and checked with --check.
+//
+// usage: node launch/site.js <network.json> <name> <out dir> [--check]
+//   network.json: the file launch/netgen.py reads (launch/mainnet.json); name: mainnet or rehearsal
+const fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const W = require(path.join(ROOT, 'programs/save-fund/refill/node_modules/@solana/web3.js'));
+const [file, name, outDir] = process.argv.slice(2);
+if (!file || !name || !outDir) { console.error('usage: node launch/site.js <network.json> <name> <out dir> [--check]'); process.exit(2); }
+const CHECK = process.argv.includes('--check');
+const net = JSON.parse(fs.readFileSync(file, 'utf8'));
+const GENESIS = { mainnet: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', rehearsal: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG' }[name];
+if (!GENESIS) { console.error('name must be mainnet or rehearsal'); process.exit(2); }
+const DELEGATION = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+const feeVault = W.PublicKey.findProgramAddressSync([Buffer.from('magic-fee-vault'), new W.PublicKey(net.PUBLIC_ROLLUP).toBuffer()], DELEGATION)[0].toBase58();
+const cfg = {
+  network: name, genesis: GENESIS, baseUrl: net.baseUrl, erUrl: net.erUrl,
+  registryProgram: net.REGISTRY, erValidator: net.PUBLIC_ROLLUP, erFeeVault: feeVault,
+  ludoProgram: net.LUDO, vrfQueue: net.VRF_QUEUE_PUBLIC,
+};
+for (const [k, v] of Object.entries(cfg)) if (!v || v === 'none') { console.error(`network file has no ${k}`); process.exit(2); }
+const tag = `<script data-source="network">globalThis.SMARAN_CONFIG = Object.freeze(${JSON.stringify(cfg)});</script>`;
+const MAINNET = name === 'mainnet';
+
+// each replacement must match exactly the stated number of times ('all': at least once), so a changed page stops
+// the build instead of being half changed
+function edit(text, rel, pairs) {
+  for (const [from, to, want = 1] of pairs) {
+    const n = text.split(from).length - 1;
+    if (want === 'all' ? n < 1 : n !== want) { console.error(`${rel}: expected ${want} of ${JSON.stringify(from.slice(0, 70))}, found ${n}`); process.exit(1); }
+    text = text.split(from).join(to);
+  }
+  return text;
+}
+// the Devnet totals in page headers (public-totals.js) read Devnet accounts: left out of other networks
+function noTotals(text, rel) {
+  const re = /<script data-source="public-totals\.js">[\s\S]*?<\/script>\n?/g;
+  const n = (text.match(re) || []).length;
+  if (n > 1) { console.error(`${rel}: ${n} totals blocks`); process.exit(1); }
+  return text.replace(re, '');
+}
+function page(rel, pairs = []) {
+  let s = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const head = s.indexOf('<head>');
+  if (head < 0 || s.includes('data-source="network"')) { console.error(`${rel}: no <head> or settings already there`); process.exit(1); }
+  s = s.slice(0, head + 6) + '\n' + tag + s.slice(head + 6);
+  return [rel, noTotals(edit(s, rel, pairs), rel)];
+}
+const words = MAINNET ? [['Solana Devnet', 'Solana', 'all']] : [];
+const explorer = MAINNET ? [['?cluster=devnet', '', 'all']] : [];
+const files = [
+  page('login/signin.html', [...words, ...explorer]),
+  page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : []),
+  page('ludo-freeflow/index.html', [...words, ...explorer]),
+  ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
+  ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
+  ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
+  ['index.html', fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8')],
+];
+// nothing in the set may still point at Devnet addresses or endpoints
+const devnet = JSON.parse(fs.readFileSync(path.join(__dirname, 'devnet.json'), 'utf8'));
+const leaks = [];
+for (const [rel, text] of files) {
+  if (!/\.html$/.test(rel)) continue;
+  const settings = text.slice(text.indexOf(tag), text.indexOf(tag) + tag.length);
+  const rest = text.replace(settings, '');
+  if (MAINNET && /devnet/i.test(settings)) leaks.push(`${rel}: Devnet in the settings`);
+  for (const k of ['REGISTRY', 'LUDO']) if (devnet[k] && rest.includes(devnet[k]) && !rest.includes(`CFG.${k === 'LUDO' ? 'ludoProgram' : 'registryProgram'} ||`)) leaks.push(`${rel}: Devnet ${k} used without the settings`);
+}
+if (leaks.length) { console.error(leaks.join('\n')); process.exit(1); }
+let stale = 0;
+for (const [rel, text] of files) {
+  const dest = path.join(outDir, rel);
+  if (CHECK) { if (!fs.existsSync(dest) || fs.readFileSync(dest, 'utf8') !== text) { console.error('out of date: ' + dest); stale++; } continue; }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, text);
+  console.log('wrote', path.relative(ROOT, dest));
+}
+if (CHECK) { if (stale) process.exit(1); console.log(`ok ${outDir}`); }
+else console.log(`settings: ${JSON.stringify(cfg)}`);

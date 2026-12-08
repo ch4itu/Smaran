@@ -130,9 +130,12 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
         await new Promise(r => setTimeout(r, 1000));
       }
     }, names);
-    const made = await A.page.waitForFunction(async ns => { const all = await SmaranProfile.readAll(); return ns.every(n => all.some(p => p.name === n)); }, [P1, P2], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
-    C('Signing in makes each player\'s Smaran profile', made);
-    const ludoBefore = await ludoOf(A, [P1, P2]);
+    // a page set for another network without profiles (launch/site.js) has no SmaranProfile: those checks are skipped
+    const PROFILES = await A.page.evaluate(() => typeof SmaranProfile !== 'undefined');
+    if (!PROFILES) C('Smaran profiles', null, 'this network has no profiles');
+    const made = !PROFILES || await A.page.waitForFunction(async ns => { const all = await SmaranProfile.readAll(); return ns.every(n => all.some(p => p.name === n)); }, [P1, P2], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
+    if (PROFILES) C('Signing in makes each player\'s Smaran profile', made);
+    const ludoBefore = PROFILES ? await ludoOf(A, [P1, P2]) : null;
 
     // A creates
     await A.page.click('#olCreate');
@@ -234,6 +237,7 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
       captures === 0 ? 'no capture happened in this match' : `${captures} captures on chain, ${count(fxA, 'capture')} CAPTURE effects shown`);
     C('Victory / game over reaches both sides', kinds(fa.fx.concat(fxA)).some(k => /VICTORY|GAME OVER/.test(k)) && kinds(fxB).some(k => /VICTORY|GAME OVER/.test(k)), `red side ${JSON.stringify(kinds(fa.fx))}; blue ${JSON.stringify(kinds(fxB))}`);
     // the finished match reaches both profiles, once: red (P1) won, blue (P2) left or lost
+    if (PROFILES) {
     const counted = await A.page.waitForFunction(async ([ns, b]) => { const all = await SmaranProfile.readAll(); return ns.every((n, i) => { const p = all.find(x => x.name === n); return p && p.ludo.played === b[i].played + 1; }); }, [[P1, P2], ludoBefore], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
     await sleep(6000);
     const ludoAfter = await ludoOf(A, [P1, P2]);
@@ -244,6 +248,7 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     const winner = dr.won === 1 ? dr : db.won === 1 ? db : null, loser = winner === dr ? db : dr;
     C('One win and one loss; 3 points only for all four home, none for a win by leaving', !!winner && dr.won + db.won === 1 && loser.points === 0 && winner.points === (sa.over ? 3 : 0) && (sa.over || dr.won === 1),
       `${winner === dr ? 'red' : 'blue'} won, points +${winner ? winner.points : '?'} (${sa.over ? 'all four home' : 'blue left'})`);
+    }
     await shot(players()[0], 'online-end-desktop');
     await shot(B, 'online-end-phone');
 

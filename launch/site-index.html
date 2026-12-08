@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smaran: play on Solana with a name and a password</title>
+<meta name="description" content="Sign up with a name and a password. No wallet, no seed phrase, no SOL. Play Ludo Freeflow on Solana.">
+<style>
+  :root { --bg: #1e1c19; --panel: #26231f; --line: #4a443a; --text: #efe7da; --dim: #b9ad9b; --amber: #e9a23b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 32px max(18px, env(safe-area-inset-left)); }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 18px 0 8px; letter-spacing: .01em; }
+  .lead { color: var(--dim); margin: 0 0 22px; }
+  .card { display: block; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 18px 16px; margin: 0 0 14px; }
+  .card:hover, .card:focus-visible { border-color: var(--amber); outline: none; }
+  .card b { display: block; font-size: 21px; color: #fff; margin-bottom: 4px; }
+  .card span { color: var(--dim); font-size: 15px; }
+  .card .go { display: inline-block; margin-top: 12px; padding: 10px 16px; border-radius: 10px; background: var(--amber); color: #1b1916; font-weight: 800; }
+  .stripes { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
+  .stripes i { flex: 1; } .stripes i:nth-child(1) { background: #c8553d; } .stripes i:nth-child(2) { background: #4a7fb5; }
+  .stripes i:nth-child(3) { background: #d9a23a; } .stripes i:nth-child(4) { background: #5f9a5b; }
+  ul { color: var(--dim); padding-left: 20px; font-size: 15px; } li { margin: 4px 0; }
+  footer { color: #8f8577; font-size: 13px; margin-top: 26px; } footer a { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play on Solana with a name and a password</h1>
+  <p class="lead">No wallet. No seed phrase. No SOL to buy. Your account is yours, kept on Solana, and opens on any device.</p>
+
+  <a class="card" href="ludo-freeflow/">
+    <div class="stripes"><i></i><i></i><i></i><i></i></div>
+    <b>Ludo Freeflow</b>
+    <span>Ludo where nobody waits for a turn. Up to four friends roll at the same time. Every die comes from MagicBlock VRF.</span>
+    <div><span class="go">Play</span></div>
+  </a>
+
+  <a class="card" href="login/">
+    <b>Smaran account</b>
+    <span>Create your account or check it. One name and one password for every Smaran app.</span>
+    <div><span class="go">Open</span></div>
+  </a>
+
+  <ul>
+    <li>Every move is free and instant on MagicBlock's rollup, then saved to Solana.</li>
+    <li>Places are limited for now. When they fill, new places open in steps.</li>
+    <li>There is no password reset. Choose one you will remember.</li>
+  </ul>
+
+  <footer>
+    More Smaran games (Sector Siege, Magic Over, SmaranWorld and others) run on Solana's test network for now:
+    <a href="https://ch4itu.github.io/Smaran/">ch4itu.github.io/Smaran</a>.
+    <br>Open source: <a href="https://github.com/ch4itu/Smaran">github.com/ch4itu/Smaran</a> · <a href="LICENSE">License</a> · <a href="THIRD_PARTY_NOTICES.md">Notices</a>
+  </footer>
+</main>
+</body>
+</html>
