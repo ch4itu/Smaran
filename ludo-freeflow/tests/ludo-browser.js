@@ -1,19 +1,26 @@
 'use strict';
 // Ludo Freeflow in real browsers: the local preview, then an online match between two Smaran players (desktop and
-// phone) on MagicBlock's devnet rollup with MagicBlock VRF dice, through the in-page Smaran sign-in dialog.
+// phone) on MagicBlock's devnet rollup with MagicBlock VRF dice. Players sign in through Smaran's own window
+// (login/signin.html), the password never typed on the game page; the test taps Approve in that window when asked.
 // Covers: start choice modal, local preview, sign-in, create, join, 30s auto-start, concurrent rolls and moves,
 // identical boards on both clients, effects on both clients, a reload mid-match, the same player continuing on
 // another device, sign-out, leaving, zero SOL, and what the page keeps in storage. Smaran profiles: signing in makes
 // one, and the finished match counts once on both (a win, a loss for the player who left, points only for four home).
-// Credentials of two existing test players come from the environment and are never written anywhere.
-// usage: LUDO_P1=name LUDO_P2=name LUDO_PASS=... node ludo-browser.js [base url] [minutes of play]
+// Credentials of two existing test players may come from the environment; without them the test creates two new
+// players with a random password held only in memory. Nothing is written anywhere.
+// usage: [LUDO_P1=name LUDO_P2=name LUDO_PASS=...] node ludo-browser.js [base url] [minutes of play]
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const { chromium, devices } = require('playwright');
 const BASE = process.argv[2] || 'http://127.0.0.1:8091/ludo-freeflow/';
 const PLAY_MINUTES = Number(process.argv[3] || 7);
-const [P1, P2, PASS] = [process.env.LUDO_P1, process.env.LUDO_P2, process.env.LUDO_PASS];
+const crypto = require('crypto');
+const GIVEN = !!(process.env.LUDO_P1 && process.env.LUDO_P2 && process.env.LUDO_PASS);
+const tag6 = () => crypto.randomBytes(3).toString('hex');
+const [P1, P2, PASS] = GIVEN ? [process.env.LUDO_P1, process.env.LUDO_P2, process.env.LUDO_PASS]
+  : ['lt_' + tag6(), 'lt_' + tag6(), crypto.randomBytes(18).toString('base64url') + '#Q7'];
+const created = new Set();
 const ER = process.env.SMARAN_ER || 'https://devnet-as.magicblock.app';
 const DEVNET = process.env.SOLANA_RPC || 'https://api.devnet.solana.com';
 const SHOTS = process.env.LUDO_SHOTS || path.join(os.tmpdir(), 'ludo-shots');
@@ -54,14 +61,26 @@ async function instrument(page) {
     showDie = d => { window.__dice.push(d); return s(d); };
   });
 }
+// Smaran's window: sign in (or create the player the first time, when the test made up the names), then keep tapping
+// Approve whenever the game asks for a signature
 async function signIn(c, name) {
   if (await c.page.isVisible('#lfStartBots')) await c.page.click('#lfStartBots');
-  await c.page.click('#smaranSignIn');
-  await c.page.waitForSelector('#lfSignin[open]', { timeout: 15000 });
-  await c.page.fill('#lfName', name);
-  await c.page.fill('#lfPass', PASS);
-  await c.page.click('#lfSubmit');
-  await c.page.waitForFunction(n => document.getElementById('smaranSignIn').textContent.includes(n), name, { timeout: 90000 });
+  const [w] = await Promise.all([c.ctx.waitForEvent('page'), c.page.click('#smaranSignIn')]);
+  watch(w, c.tag + '-window');
+  c.windows = (c.windows || []).concat(w);
+  await w.waitForSelector('#go', { timeout: 30000 });
+  const create = !GIVEN && !created.has(name);
+  if (create) await w.click('#tabNew');
+  await w.fill('#name', name);
+  await w.fill('#pass', PASS);
+  if (create) { await w.fill('#confirm', PASS); await w.waitForTimeout(600); }
+  await w.click('#go');
+  if (create) created.add(name);
+  const approver = setInterval(() => { w.click('#approve:visible:enabled', { timeout: 300 }).catch(() => {}); }, 700);
+  w.on('close', () => clearInterval(approver));
+  await c.page.waitForFunction(n => document.getElementById('smaranSignIn').textContent.includes(n), name, { timeout: 240000 })
+    .catch(async e => { throw new Error(`${c.tag}: sign-in did not finish: ${await w.textContent('#msg').catch(() => '?')}`); });
+  return w;
 }
 const state = c => c.page.evaluate(() => ({
   online: !!online, me, over, phase: document.getElementById('olInfo').textContent, pieces: pieces.map(a => a.slice()), waiting: waiting.slice(),
@@ -94,17 +113,23 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     s = await state(L);
     C('Preview: the bots play on their own (no turns)', s.last.slice(1).some(v => v !== null), `last dice ${JSON.stringify(s.last)}`);
     await shot(L, 'preview-desktop');
-    if (!P1 || !P2 || !PASS) { C('Online match', null, 'test player credentials not given'); return; }
-
     // ---------------------------------------------------------------- two Smaran players (in-page sign-in)
     const A = await client(browser, 'A-desktop', 'desktop', 'bots'), B = await client(browser, 'B-phone', 'phone', 'bots');
     all.push(A, B);
     await signIn(A, P1);
     await signIn(B, P2);
-    C('Sign-in through in-page Smaran dialog on desktop and phone', true, `${P1}, ${P2}`);
+    C('Sign-in through Smaran\'s own window on desktop and phone' + (GIVEN ? '' : ' (two new players created there)'), true, `${P1}, ${P2}`);
+    C('The game page has no password field', (await A.page.$$('input[type=password]')).length === 0 && (await B.page.$$('input[type=password]')).length === 0);
     C('After sign-in the page still runs the local preview until a match starts', !(await state(A)).online);
     // signing in makes each player's Smaran profile; note their Ludo counts before the match
-    const ludoOf = (c, names) => c.page.evaluate(async ns => { const all = await SmaranProfile.readAll(); return ns.map(n => { const p = all.find(x => x.name === n); return p && p.ludo; }); }, names);
+    // a read can miss a group for a moment while the rollup updates it, so read until every name is there
+    const ludoOf = (c, names) => c.page.evaluate(async ns => {
+      for (let i = 0; ; i++) {
+        const all = await SmaranProfile.readAll(), got = ns.map(n => { const p = all.find(x => x.name === n); return p && p.ludo; });
+        if (got.every(Boolean) || i === 9) return got;
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }, names);
     const made = await A.page.waitForFunction(async ns => { const all = await SmaranProfile.readAll(); return ns.every(n => all.some(p => p.name === n)); }, [P1, P2], { timeout: 60000, polling: 2000 }).then(() => true, () => false);
     C('Signing in makes each player\'s Smaran profile', made);
     const ludoBefore = await ludoOf(A, [P1, P2]);
@@ -231,6 +256,7 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     C('test run', false, 'stopped: ' + (e.message || e).split('\n')[0]);
     for (const c of all) await shot(c, 'stopped-' + c.tag);
   } finally {
+    for (const c of all) for (const w of c.windows || []) if (w.log.errors.length) C(`${w.tag}: no JavaScript errors`, false, JSON.stringify(w.log.errors.slice(0, 3)));
     for (const c of all) {
       C(`${c.tag}: no JavaScript errors`, c.page.log.errors.length === 0, JSON.stringify(c.page.log.errors.slice(0, 3)));
       C(`${c.tag}: no native dialogs`, c.page.log.dialogs.length === 0, JSON.stringify(c.page.log.dialogs));

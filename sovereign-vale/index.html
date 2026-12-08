@@ -488,7 +488,18 @@ const SabhaSol = (() => {
   });
 
   // ------------------------------------------------------------ player flows
-  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {} }) {
+  // The Argon2 setting for a new player's lock: kdf is one setting or a list to try in order (the next only when this
+  // device runs out of memory). None: ChainKey's default. The setting is stored in the locked key, so sign-in reads it.
+  const outOfMemory = e => e instanceof RangeError || /out of memory|memory\.grow|allocat|maximum memory/i.test(String(e && e.message));
+  async function lockSeed(args, kdf) {
+    const tries = kdf ? (Array.isArray(kdf) ? kdf : [kdf]) : [null];
+    for (let i = 0; ; i++) {
+      try { return await C.encryptSeed(tries[i] ? { ...args, kdf: tries[i] } : args); }
+      catch (e) { if (i + 1 >= tries.length || !outOfMemory(e)) throw e; }
+    }
+  }
+
+  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {}, kdf = null }) {
     const normalized = C.normalizeName(name);
     const check = C.validatePassword(password, normalized);
     if (!check.ok) throw new Error(check.errors.join('; '));
@@ -501,7 +512,7 @@ const SabhaSol = (() => {
     try {
       const owner = playerKey(human);
       onProgress({ phase: 'encrypt' });
-      const envelope = await C.encryptSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES });
+      const envelope = await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
       if (envelope.length !== ENVELOPE) throw new Error('Unexpected ChainKey envelope size.');
       onProgress({ phase: 'proof', attempts: 0 });
       const proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }));
@@ -630,8 +641,10 @@ globalThis.Smaran = (() => {
   // Creates the player: a random key, locked with the passphrase in this browser, stored in the registry on
   // MagicBlock's rollup and settled to finalized Solana state so it can be recovered on any device.
   // onProgress gets { phase: 'encrypt' | 'proof' | 'send' | 'save', attempts }.
-  async function signUp({ name, passphrase, onProgress } = {}) {
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress });
+  // kdf (optional): the Argon2 setting { memoryKiB, iterations, parallelism } for the lock, or a list to try in order
+  // when this device runs out of memory. Smaran's sign-in window passes its stronger setting; without it, the default.
+  async function signUp({ name, passphrase, onProgress, kdf } = {}) {
+    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf });
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
@@ -688,7 +701,9 @@ globalThis.Smaran = (() => {
  *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
  *   SmaranProfile.saveIfDue(player, profile)        asks the profile's group and game page to save themselves to Solana
  *                                                   (each at most once an hour, when it has changes)
- * `player` is what Smaran.signIn / signUp return (name, keypair()). */
+ * `player` is what Smaran.signIn / signUp return (name, keypair()), or a player from SmaranConnect (name, publicKey,
+ * signTransaction), which asks for approval in the sign-in window. saveIfDue also takes a plain Keypair (a session key),
+ * since anyone may ask a group to save. */
 (() => {
   'use strict';
   const W = globalThis.solanaWeb3, S = globalThis.SabhaSol;
@@ -764,6 +779,19 @@ globalThis.Smaran = (() => {
     return (await readAll()).find((p) => p.owner === key) || null;
   }
 
+  /** one shape for every kind of player: {publicKey, sign(tx)} */
+  function signerOf(p) {
+    if (p instanceof W.Keypair) return {publicKey: p.publicKey, sign: async (tx) => { tx.sign(p); }};
+    if (p && typeof p.keypair === 'function') {
+      const kp = p.keypair();
+      return {publicKey: kp.publicKey, sign: async (tx) => { tx.sign(kp); }};
+    }
+    if (p && typeof p.signTransaction === 'function') {
+      return {publicKey: new W.PublicKey(p.publicKey), sign: async (tx) => { await p.signTransaction(tx); }};
+    }
+    throw new Error('SmaranProfile: unknown player');
+  }
+
   let nonce = 0;
   async function send(signer, keys, data) {
     nonce = (nonce + 1) % 4096;
@@ -773,7 +801,7 @@ globalThis.Smaran = (() => {
     );
     tx.feePayer = signer.publicKey;
     tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
-    tx.sign(signer);
+    await signer.sign(tx);
     const raw = tx.serialize();
     const sig = await conn.sendRawTransaction(raw, {skipPreflight: true});
     const end = Date.now() + 20000;
@@ -798,7 +826,7 @@ globalThis.Smaran = (() => {
   const k = (pubkey, isSigner, isWritable) => ({pubkey, isSigner, isWritable});
 
   async function ensure(player) {
-    const kp = player.keypair();
+    const kp = signerOf(player);
     const mine = kp.publicKey.toBase58();
     const have = await find(mine);
     if (have) return have;
@@ -818,7 +846,7 @@ globalThis.Smaran = (() => {
   }
 
   async function setDynasty(player, profile, d) {
-    const kp = player.keypair();
+    const kp = signerOf(player);
     await send(kp, [k(kp.publicKey, true, false), k(GROUPS[profile.group], false, true)], Uint8Array.of(3, profile.group, profile.rec, d));
     return find(kp.publicKey.toBase58());
   }
@@ -826,7 +854,7 @@ globalThis.Smaran = (() => {
   /** a group saves itself to Solana at most once an hour, when it has changes; anyone may ask */
   async function saveIfDue(player, profile) {
     const [gs, ps] = await readAccounts();
-    const kp = player.keypair();
+    const kp = signerOf(player);
     const due = (d) => {
       if (!d) return false;
       const st = groupState(d);

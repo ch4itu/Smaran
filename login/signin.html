@@ -93,6 +93,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .go:disabled { opacity: 0.6; cursor: wait; }
   .msg { min-height: 26px; margin: 12px 0 0; color: var(--px-ink-2); }
   .msg.bad { color: var(--px-red); }
+  #strength.weak { color: var(--px-red); }
   .note { margin: 12px 0 0; color: var(--px-ink-2); }
   .box { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; padding: 8px 10px; background: var(--px-paper-2); border: 4px solid var(--px-ink); font: 20px/1.2 var(--px-body); }
   .row { display: flex; gap: 12px; margin-top: 16px; }
@@ -128,6 +129,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
       <label for="confirm">Confirm password</label>
       <input id="confirm" type="password" autocomplete="new-password">
     </div>
+    <p class="note" id="strength" aria-live="polite" hidden></p>
     <button class="go" id="go">Sign in</button>
     <p class="msg" id="msg" role="status"></p>
     <p class="note" id="newNote" hidden>No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.</p>
@@ -624,7 +626,18 @@ const SabhaSol = (() => {
   });
 
   // ------------------------------------------------------------ player flows
-  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {} }) {
+  // The Argon2 setting for a new player's lock: kdf is one setting or a list to try in order (the next only when this
+  // device runs out of memory). None: ChainKey's default. The setting is stored in the locked key, so sign-in reads it.
+  const outOfMemory = e => e instanceof RangeError || /out of memory|memory\.grow|allocat|maximum memory/i.test(String(e && e.message));
+  async function lockSeed(args, kdf) {
+    const tries = kdf ? (Array.isArray(kdf) ? kdf : [kdf]) : [null];
+    for (let i = 0; ; i++) {
+      try { return await C.encryptSeed(tries[i] ? { ...args, kdf: tries[i] } : args); }
+      catch (e) { if (i + 1 >= tries.length || !outOfMemory(e)) throw e; }
+    }
+  }
+
+  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {}, kdf = null }) {
     const normalized = C.normalizeName(name);
     const check = C.validatePassword(password, normalized);
     if (!check.ok) throw new Error(check.errors.join('; '));
@@ -637,7 +650,7 @@ const SabhaSol = (() => {
     try {
       const owner = playerKey(human);
       onProgress({ phase: 'encrypt' });
-      const envelope = await C.encryptSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES });
+      const envelope = await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
       if (envelope.length !== ENVELOPE) throw new Error('Unexpected ChainKey envelope size.');
       onProgress({ phase: 'proof', attempts: 0 });
       const proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }));
@@ -766,8 +779,10 @@ globalThis.Smaran = (() => {
   // Creates the player: a random key, locked with the passphrase in this browser, stored in the registry on
   // MagicBlock's rollup and settled to finalized Solana state so it can be recovered on any device.
   // onProgress gets { phase: 'encrypt' | 'proof' | 'send' | 'save', attempts }.
-  async function signUp({ name, passphrase, onProgress } = {}) {
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress });
+  // kdf (optional): the Argon2 setting { memoryKiB, iterations, parallelism } for the lock, or a list to try in order
+  // when this device runs out of memory. Smaran's sign-in window passes its stronger setting; without it, the default.
+  async function signUp({ name, passphrase, onProgress, kdf } = {}) {
+    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf });
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
@@ -863,12 +878,57 @@ globalThis.Smaran = (() => {
 
   // ------------------------------------------------------------ sign in
   const say = (text, kind = '') => { $('msg').textContent = text; $('msg').className = 'msg ' + kind; };
+
+  // Password strength for new accounts: zxcvbn-ts (strength.js, next to this page), loaded only when someone opens
+  // Create account. The locked key is public, so a guessable password can be cracked offline whatever else we do.
+  // MIN_GUESSES_LOG10 12: about a trillion guesses, each one a full Argon2 run at the setting below.
+  const MIN_GUESSES_LOG10 = 12;
+  let strengthLoad = null;
+  function loadStrength() {
+    if (globalThis.SmaranStrength) return Promise.resolve(globalThis.SmaranStrength);
+    if (!strengthLoad) strengthLoad = new Promise((res, rej) => {
+      const el = document.createElement('script');
+      el.src = new URL('strength.js', location.href).href;
+      el.onload = () => (globalThis.SmaranStrength ? res(globalThis.SmaranStrength) : rej(new Error('missing')));
+      el.onerror = () => { strengthLoad = null; rej(new Error('The password checker could not load. Check your connection and try again.')); };
+      document.head.appendChild(el);
+    });
+    return strengthLoad;
+  }
+  function rateStrength(pass, name) {
+    const r = globalThis.SmaranStrength.check(pass, [name, 'smaran', 'sabha', 'magicblock', 'solana']);
+    const hint = r.warning || r.suggestions[0] || '';
+    if (r.guessesLog10 < MIN_GUESSES_LOG10) return { ok: false, text: 'Too easy to guess. ' + (hint || 'Add another word or two that are not about you.') };
+    return { ok: true, text: r.guessesLog10 < 14 ? 'Good enough. A few more words make it stronger.' : 'Strong.' };
+  }
+  let strengthTimer = 0;
+  $('pass').addEventListener('input', () => {
+    if (mode !== 'new') return;
+    clearTimeout(strengthTimer);
+    strengthTimer = setTimeout(async () => {
+      const pass = $('pass').value, el = $('strength');
+      if (!pass) { el.textContent = ''; el.hidden = true; return; }
+      try { await loadStrength(); } catch (e) { return; }
+      if ($('pass').value !== pass || mode !== 'new') return;
+      let name = '';
+      try { name = Smaran.checkName($('name').value); } catch (e) { /* not a valid name yet */ }
+      const r = rateStrength(pass, name);
+      el.textContent = 'Password strength: ' + r.text;
+      el.className = 'note' + (r.ok ? '' : ' weak');
+      el.hidden = false;
+    }, 200);
+  });
+  // The Argon2 setting for new accounts: 128 MiB and 6 passes; a phone that runs out of memory uses 64 MiB and 12
+  // passes (about the same time). It is stored in the locked key, so sign-in on any device reads it from there.
+  const NEW_KDF = [{ memoryKiB: 131072, iterations: 6, parallelism: 1 }, { memoryKiB: 65536, iterations: 12, parallelism: 1 }];
   function setMode(m) {
     mode = m;
     $('tabIn').setAttribute('aria-selected', String(m === 'in'));
     $('tabNew').setAttribute('aria-selected', String(m === 'new'));
     $('confirmRow').hidden = m !== 'new';
     $('newNote').hidden = m !== 'new';
+    $('strength').hidden = m !== 'new' || !$('strength').textContent;
+    if (m === 'new') loadStrength().catch(() => {});
     $('pass').autocomplete = m === 'new' ? 'new-password' : 'current-password';
     $('go').textContent = m === 'new' ? 'Create account' : 'Sign in';
     $('title').textContent = m === 'new' ? 'Create an account' : 'Sign in';
@@ -887,13 +947,16 @@ globalThis.Smaran = (() => {
       if (pass !== $('confirm').value) return say('Passwords do not match.', 'bad');
       const check = Smaran.checkPassphrase(pass, normalized);
       if (!check.ok) return say('Password: ' + check.errors.join('; ') + '.', 'bad');
+      try { await loadStrength(); } catch (e) { return say(e.message, 'bad'); }
+      const strong = rateStrength(pass, normalized);
+      if (!strong.ok) return say('Password: ' + strong.text, 'bad');
     }
     $('go').disabled = true;
     try {
       let p;
       if (mode === 'new') {
         say('Locking your key with your password…');
-        p = await Smaran.signUp({ name: normalized, passphrase: pass, onProgress: e => {
+        p = await Smaran.signUp({ name: normalized, passphrase: pass, kdf: NEW_KDF, onProgress: e => {
           if (e.phase === 'encrypt') say('Locking your key with your password…');
           if (e.phase === 'proof') say(`Anti-bot check… ${(e.attempts || 0).toLocaleString()} tries`);
           if (e.phase === 'send') say('Saving your account on the rollup…');
