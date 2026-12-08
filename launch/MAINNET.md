@@ -4,7 +4,16 @@ This is the launch checklist. Every step was rehearsed on Devnet on 3 December 2
 addresses, exactly as it will be done on mainnet. Magic Over is not covered yet: it also uses the private rollup and two
 more programs, and comes after this.
 
-## What the rehearsal showed
+## Second rehearsal (8 December 2026)
+
+After password hardening and sign-in in Smaran's own window: the rehearsal Ludo program was upgraded to today's code
+(rehearsal build), the rehearsal page set was made with `launch/site.js launch/rehearsal.json rehearsal`, and the Ludo
+browser test ran against it: two new players created through the sign-in window on the rehearsal registry, a full
+online match, leaderboard, 0 SOL: 31 passed, 0 failed (profiles and one capture check not tested: no profiles on that
+network, no capture in that match). `set-authority.js` handed a throwaway Devnet program to another key and read it
+back. The three programs are built for mainnet (`--features mainnet`, sBPF v3) with only mainnet addresses inside.
+
+## What the first rehearsal showed
 
 - Three programs built for the rehearsal network (`--features rehearsal`) carry only rehearsal addresses. A build for
   mainnet stops with an error until the mainnet addresses are filled in, so nothing can ship with Devnet values.
@@ -85,14 +94,22 @@ All commands run on your computer, from the repository folder. Claude can prepar
    checks the programs are deployed. Then run it without `--dry-run` (add `--steps 2` for 420 places).
 6. **Seed the save fund:** send SOL to the fund address `setup.js` printed, then
    `node programs/save-fund/refill/refill.js --network launch/mainnet.json` reports every reserve.
-7. **Pages:** the mainnet pages need their own settings (registry, Ludo, RPC, mainnet genesis) and their Devnet wording
-   changed. Not done yet: Claude prepares this as a separate page set before launch day.
+7. **Pages:** `node launch/site.js launch/mainnet.json mainnet mainnet` writes the mainnet page set into `mainnet/`
+   (served at `/mainnet/` on GitHub Pages): a short start page, Smaran sign-in (`login/`) and Ludo Freeflow, each with
+   the network's settings first in its `<head>` and the Devnet wording changed. The Devnet totals in page headers and
+   Smaran profiles are left out (profiles are Devnet only for now). Rebuild it after any change to those pages;
+   `--check` says if it is out of date. Commit `mainnet/` only once the programs are deployed and set up.
 8. **Test before telling anyone:** sign up one player, play one online match, check the leaderboard and the refill report.
-9. **Later:** give up the upgrade key once the programs have run well for a while, as the docs promise.
+9. **Hand the programs to the owner:** for each of the three programs,
+   `node launch/set-authority.js <rpc> <operator>.json <program> <owner wallet>` shows what it will do; add `--yes` to
+   hand the upgrade authority over. It reads the result back. After this only the owner's wallet can upgrade them.
+10. **Later:** give up the upgrade key altogether once the programs have run well for a while, as the docs promise.
+
+An upgrade that makes a program bigger must first extend it by at least 10,240 bytes (the loader refuses less):
+`EXTEND_TO=<new size> node tools/deploy.js ... --upgrade` in the rehearsals. That costs rent on the extra bytes.
 
 ## Not covered yet
 
 - Magic Over (private rollup, its game, leaderboard and relics programs) and its mainnet pricing, which MagicBlock has
   not published.
-- The mainnet page set (step 7).
 - A daily refill run (GitHub Actions or similar) for the save fund.

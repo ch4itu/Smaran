@@ -10392,7 +10392,11 @@ globalThis.SmaranConnect = (() => {
   'use strict';
   const W = globalThis.solanaWeb3, S = globalThis.SabhaSol;
   if (!W || !S) throw new Error('SmaranProfile: load login/smaran.js first.');
-  const CFG = Object.assign({program: '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem'}, globalThis.PROFILE_CONFIG || {});
+  // profiles live on Devnet only for now: a page built for another network (SMARAN_CONFIG) gets no SmaranProfile
+  // unless that network names its own profile program, so no game there writes to a Devnet address
+  const NET = globalThis.SMARAN_CONFIG;
+  if (NET && NET.network && NET.network !== 'devnet' && !NET.profileProgram) return;
+  const CFG = Object.assign({program: (NET && NET.profileProgram) || '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem'}, globalThis.PROFILE_CONFIG || {});
   const ER = S.DEFAULT_ER, BASE = S.DEFAULT_BASE;
   const PROGRAM = new W.PublicKey(CFG.program);
   const MAGIC_PROGRAM = new W.PublicKey('Magic11111111111111111111111111111111111111');
