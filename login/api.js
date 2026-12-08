@@ -31,8 +31,10 @@ globalThis.Smaran = (() => {
   // Creates the player: a random key, locked with the passphrase in this browser, stored in the registry on
   // MagicBlock's rollup and settled to finalized Solana state so it can be recovered on any device.
   // onProgress gets { phase: 'encrypt' | 'proof' | 'send' | 'save', attempts }.
-  async function signUp({ name, passphrase, onProgress } = {}) {
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress });
+  // kdf (optional): the Argon2 setting { memoryKiB, iterations, parallelism } for the lock, or a list to try in order
+  // when this device runs out of memory. Smaran's sign-in window passes its stronger setting; without it, the default.
+  async function signUp({ name, passphrase, onProgress, kdf } = {}) {
+    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf });
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))

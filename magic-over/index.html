@@ -2160,7 +2160,18 @@ const SabhaSol = (() => {
   });
 
   // ------------------------------------------------------------ player flows
-  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {} }) {
+  // The Argon2 setting for a new player's lock: kdf is one setting or a list to try in order (the next only when this
+  // device runs out of memory). None: ChainKey's default. The setting is stored in the locked key, so sign-in reads it.
+  const outOfMemory = e => e instanceof RangeError || /out of memory|memory\.grow|allocat|maximum memory/i.test(String(e && e.message));
+  async function lockSeed(args, kdf) {
+    const tries = kdf ? (Array.isArray(kdf) ? kdf : [kdf]) : [null];
+    for (let i = 0; ; i++) {
+      try { return await C.encryptSeed(tries[i] ? { ...args, kdf: tries[i] } : args); }
+      catch (e) { if (i + 1 >= tries.length || !outOfMemory(e)) throw e; }
+    }
+  }
+
+  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {}, kdf = null }) {
     const normalized = C.normalizeName(name);
     const check = C.validatePassword(password, normalized);
     if (!check.ok) throw new Error(check.errors.join('; '));
@@ -2173,7 +2184,7 @@ const SabhaSol = (() => {
     try {
       const owner = playerKey(human);
       onProgress({ phase: 'encrypt' });
-      const envelope = await C.encryptSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES });
+      const envelope = await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
       if (envelope.length !== ENVELOPE) throw new Error('Unexpected ChainKey envelope size.');
       onProgress({ phase: 'proof', attempts: 0 });
       const proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }));

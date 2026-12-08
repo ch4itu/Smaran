@@ -10,7 +10,9 @@
  *   SmaranProfile.setDynasty(player, profile, d)   home dynasty: 0 none, 1..7 (SmaranProfile.HOUSES[d - 1])
  *   SmaranProfile.saveIfDue(player, profile)        asks the profile's group and game page to save themselves to Solana
  *                                                   (each at most once an hour, when it has changes)
- * `player` is what Smaran.signIn / signUp return (name, keypair()). */
+ * `player` is what Smaran.signIn / signUp return (name, keypair()), or a player from SmaranConnect (name, publicKey,
+ * signTransaction), which asks for approval in the sign-in window. saveIfDue also takes a plain Keypair (a session key),
+ * since anyone may ask a group to save. */
 (() => {
   'use strict';
   const W = globalThis.solanaWeb3, S = globalThis.SabhaSol;
@@ -86,6 +88,19 @@
     return (await readAll()).find((p) => p.owner === key) || null;
   }
 
+  /** one shape for every kind of player: {publicKey, sign(tx)} */
+  function signerOf(p) {
+    if (p instanceof W.Keypair) return {publicKey: p.publicKey, sign: async (tx) => { tx.sign(p); }};
+    if (p && typeof p.keypair === 'function') {
+      const kp = p.keypair();
+      return {publicKey: kp.publicKey, sign: async (tx) => { tx.sign(kp); }};
+    }
+    if (p && typeof p.signTransaction === 'function') {
+      return {publicKey: new W.PublicKey(p.publicKey), sign: async (tx) => { await p.signTransaction(tx); }};
+    }
+    throw new Error('SmaranProfile: unknown player');
+  }
+
   let nonce = 0;
   async function send(signer, keys, data) {
     nonce = (nonce + 1) % 4096;
@@ -95,7 +110,7 @@
     );
     tx.feePayer = signer.publicKey;
     tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
-    tx.sign(signer);
+    await signer.sign(tx);
     const raw = tx.serialize();
     const sig = await conn.sendRawTransaction(raw, {skipPreflight: true});
     const end = Date.now() + 20000;
@@ -120,7 +135,7 @@
   const k = (pubkey, isSigner, isWritable) => ({pubkey, isSigner, isWritable});
 
   async function ensure(player) {
-    const kp = player.keypair();
+    const kp = signerOf(player);
     const mine = kp.publicKey.toBase58();
     const have = await find(mine);
     if (have) return have;
@@ -140,7 +155,7 @@
   }
 
   async function setDynasty(player, profile, d) {
-    const kp = player.keypair();
+    const kp = signerOf(player);
     await send(kp, [k(kp.publicKey, true, false), k(GROUPS[profile.group], false, true)], Uint8Array.of(3, profile.group, profile.rec, d));
     return find(kp.publicKey.toBase58());
   }
@@ -148,7 +163,7 @@
   /** a group saves itself to Solana at most once an hour, when it has changes; anyone may ask */
   async function saveIfDue(player, profile) {
     const [gs, ps] = await readAccounts();
-    const kp = player.keypair();
+    const kp = signerOf(player);
     const due = (d) => {
       if (!d) return false;
       const st = groupState(d);

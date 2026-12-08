@@ -51,7 +51,7 @@ relics_src = (ROOT / 'smaran' / 'relics.js').read_text(encoding='utf-8').strip()
 totals_src = (ROOT / 'public-totals.js').read_text(encoding='utf-8').strip() + '\n'
 profile_src = (ROOT / 'profile' / 'profile.js').read_text(encoding='utf-8').strip() + '\n'
 
-for name, js in [('smaran.js', smaran_bundle), ('relics.js', relics_src), ('public-totals.js', totals_src), ('profile.js', profile_src)]:
+for name, js in [('connect.js', connect_src), ('smaran.js', smaran_bundle), ('relics.js', relics_src), ('public-totals.js', totals_src), ('profile.js', profile_src)]:
     if '</script>' in js.lower():
         raise SystemExit(f'{name} contains literal </script> which would break HTML inlining')
 
@@ -143,6 +143,18 @@ def inline_profile_js(html: str) -> str:
     raise SystemExit('could not find profile.js script tag or inline block')
 
 
+def inline_connect_js(html: str) -> str:
+    tag = f'<script data-source="connect.js">\n{connect_src.strip()}\n</script>'
+    patterns = [
+        re.compile(r'<script data-source="connect\.js">.*?</script>', flags=re.S),
+        re.compile(r'<script\s+src="(?:\.\./(?:smaran|login)/)?connect\.js"\s*></script>'),
+    ]
+    for rx in patterns:
+        if rx.search(html):
+            return rx.sub(lambda _: tag, html, count=1)
+    raise SystemExit('could not find connect.js script tag or inline block')
+
+
 def inline_relics_js(html: str) -> str:
     tag = f'<script data-source="relics.js">\n{relics_src}</script>'
     patterns = [
@@ -205,6 +217,7 @@ transform_html(ROOT / 'smaranworld' / 'index.html', 'smaranworld/index.html', [
 transform_html(ROOT / 'ludo-freeflow' / 'index.html', 'ludo-freeflow/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
+    ('connect.js', inline_connect_js),
     ('profile.js', inline_profile_js),
     ('public-totals.js', inline_public_totals_js),
 ])
@@ -216,6 +229,7 @@ transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
 transform_html(ROOT / 'profile' / 'index.html', 'profile/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
+    ('connect.js', inline_connect_js),
     ('profile.js', inline_profile_js),
 ])
 
