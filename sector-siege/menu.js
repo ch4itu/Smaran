@@ -311,6 +311,24 @@
 [data-ssl=seats] .text-xs{font-size:14px!important}[data-ssl=seats] [class*="text-[9px]"],[data-ssl=seats] [class*="text-[10px]"]{font-size:11px!important}
 [data-ssl=settings] button{min-height:44px!important;font-size:12px!important}
 [data-ssl=loadout] button{min-width:40px;min-height:40px!important}
+[data-ssl=settings]{display:flex!important;flex-direction:column;gap:8px}[data-ssl=settings] > *{margin:0!important}
+[data-ssl=adv]{order:6}
+[data-ssl=more]{order:5;min-height:44px;border-radius:10px;border:1px dashed #4a443a;background:none;color:#d9cfc0;font:700 13px/1.2 system-ui,sans-serif;letter-spacing:.04em;padding:8px 12px;text-align:left;cursor:pointer}
+[data-ssl=more]::after{content:" ▾"}.ss-more-open [data-ssl=more]::after{content:" ▴"}
+html:not(.ss-more-open) [data-ssl=adv]{display:none!important}
+[data-ssl=time]::before{content:"TIME  ";opacity:.6}[data-ssl=weather]::before{content:"WEATHER  ";opacity:.6}
+[data-ssl=settings] .grid-cols-4 button{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.15}
+@media (max-width:600px){
+  [data-ssl=settings] .grid-cols-4{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+  [data-ssl=settings] .grid-cols-4 button{font-size:13px!important}
+  [data-ssl=aisub]{display:none!important}
+  [data-ssl=loadout]{grid-template-columns:1fr!important;gap:6px!important}
+  [data-ssl=loadout] > div{flex-direction:row!important;align-items:center!important;gap:10px!important;padding:6px 8px!important}
+  [data-ssl=loadout] > div > span{width:66px;flex:none;font-size:11px!important;text-align:left}
+  [data-ssl=loadout] > div > div{flex:1}
+  [data-ssl=loadout] > div > div > span{flex:1;text-align:center;font-size:15px!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important;width:auto!important}
+  [data-ssl=loadout] button{min-width:48px!important;min-height:44px!important}
+}
 @media (orientation:landscape) and (max-height:540px){[data-ssl=lobby] > div{max-width:none!important}[data-ssl=lobby] [data-ssl=go]{min-height:50px!important}}`;
   (document.head || document.documentElement).appendChild(lob);
   const tag = (el, v) => { if (el && el.dataset.ssl !== v) el.dataset.ssl = v; };
@@ -339,6 +357,29 @@
     if (map) tag(map.closest('[class*="rounded-xl"]'), 'settings');
     const prim = divs.find(d => d.className.includes('grid-cols-3') && /^PRIMARY/.test(d.textContent));
     if (prim) tag(prim, 'loadout');
+    // the AI line on bot seats repeats what the AI BOT badge says: hidden on phones
+    for (const d of divs) if (d.children.length === 0 && /^AI commander/.test(d.textContent.trim())) tag(d, 'aisub');
+    // room settings: mode and map stay in view; empty seats, time, weather and AI level go under one "More options"
+    const settings = map && map.closest('[data-ssl=settings]');
+    if (settings) {
+      const seatsHead = head(/^EMPTY SEATS$/);
+      if (seatsHead && settings.contains(seatsHead)) tag(seatsHead.parentElement, 'adv');
+      const ai = [...settings.querySelectorAll('span')].find(x => x.textContent.trim() === 'AI:');
+      const row = ai && ai.closest('[class*="flex-wrap"]');
+      if (row) {
+        tag(row, 'adv');
+        const [t, w] = row.querySelectorAll(':scope > button');
+        tag(t, 'time'); tag(w, 'weather');
+      }
+      if (!settings.querySelector(':scope > [data-ssl=more]') && settings.querySelector('[data-ssl=adv]')) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.dataset.ssl = 'more';
+        more.textContent = 'More options: empty seats, time, weather, AI level';
+        more.addEventListener('click', () => document.documentElement.classList.toggle('ss-more-open'));
+        settings.appendChild(more);
+      }
+    }
   }
   new MutationObserver(() => { if (!tagQueued) { tagQueued = true; requestAnimationFrame(() => { tagQueued = false; tagLobby(); }); } })
     .observe(document.documentElement, { childList: true, subtree: true });
