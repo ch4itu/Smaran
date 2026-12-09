@@ -4434,11 +4434,11 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
 <script data-source="billboards.js">
 // Sector Siege billboards: four big boards around every arena, just outside the battlefield (one at the middle of
 // each side, raised on two legs, facing the arena), so pilots see them over the walls without them ever getting in
-// the way. They are scenery only: nothing in the match or in the arena program knows about them.
+// the way; and a long banner on the outer face of every base wall (eight, the same walls on every map), facing the
+// battlefield. They are scenery only: nothing in the match or in the arena program knows about them.
 //
 // What they show is set here, in BOARDS, and nowhere else: only whoever controls this repository changes them.
-// Each board turns to the next ad every 15 seconds, the four boards out of step so each side shows something
-// different. The ads are drawn here (canvas), in the game's own field-ops colours; no pictures are loaded from
+// Each board and banner turns to the next ad every 15 seconds, out of step so neighbours show different ads. The ads are drawn here (canvas), in the game's own field-ops colours; no pictures are loaded from
 // anywhere. MagicBlock and Solana appear as words only, until they say their logos may be used.
 //
 // The game's renderer calls SS_FRAME(scene, camera) before each frame (options.js uses it for distance culling);
@@ -4476,7 +4476,30 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
     return c;
   }
 
-  let textures = null, boards = [];
+  // a banner: long and low, the title and the line side by side
+  function drawBanner(ad) {
+    const c = document.createElement('canvas');
+    c.width = 2048; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#1e1c19'; g.fillRect(0, 0, 2048, 256);
+    if (ad.stripes) ad.stripes.forEach((s, i) => { g.fillStyle = s; g.fillRect(0, i * 64, 28, 64); });
+    else { g.fillStyle = ad.accent; g.fillRect(0, 0, 28, 256); }
+    g.fillStyle = '#2a2722'; g.fillRect(28, 0, 2020, 10); g.fillRect(28, 246, 2020, 10);
+    g.textBaseline = 'middle';
+    const fit = (text, weight, size, max) => { let s = size; do { g.font = `${weight} ${s}px system-ui, sans-serif`; s -= 4; } while (g.measureText(text).width > max && s > 20); };
+    g.fillStyle = '#ffffff'; fit(ad.title, 900, 120, 900); g.fillText(ad.title, 80, 132);
+    const x = 80 + g.measureText(ad.title).width + 60;
+    g.fillStyle = ad.accent; fit(ad.line, 800, 70, 2000 - x); g.fillText(ad.line, x, 136);
+    return c;
+  }
+  // the base walls, read from the game's own map (every map has the same eight)
+  function baseWalls() {
+    const H = globalThis.SS_DATA && globalThis.SS_DATA.Hn;
+    const map = H && (H.ironworks || Object.values(H)[0]);
+    return map && Array.isArray(map.obstacles) ? map.obstacles.filter(o => o.kind === 'base_wall') : [];
+  }
+
+  let textures = null, bannerTextures = null, boards = [];
   function build(scene, T) {
     if (!textures) textures = BOARDS.map(ad => {
       const t = new T.CanvasTexture(draw(ad));
@@ -4500,6 +4523,25 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
       b.userData.ssBoard = { mat, shift: i };
       group.add(b);
     });
+    // banners: on the outer face of each base wall (away from its own base, towards the battlefield), just off the
+    // surface so it never flickers, a little narrower and lower than the wall
+    if (!bannerTextures) bannerTextures = BOARDS.map(ad => {
+      const t = new T.CanvasTexture(drawBanner(ad));
+      if (T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    });
+    baseWalls().forEach((w, i) => {
+      const alongX = w.w >= w.d, len = (alongX ? w.w : w.d) - 3, tall = Math.min(3.4, w.h - 1.2);
+      const mat = new T.MeshBasicMaterial({ map: bannerTextures[(i + 1) % bannerTextures.length], toneMapped: true, fog: true });
+      const m = new T.Mesh(new T.PlaneGeometry(len, tall), mat);
+      // the plane faces +z; turn it to face out of the base
+      const out = alongX ? -Math.sign(w.z) : -Math.sign(w.x);
+      if (alongX) { m.position.set(w.x, w.y, w.z + out * (w.d / 2 + 0.06)); m.rotation.y = out > 0 ? 0 : Math.PI; }
+      else { m.position.set(w.x + out * (w.w / 2 + 0.06), w.y, w.z); m.rotation.y = out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+      m.userData.ssBoard = { mat, shift: i + 1, banner: true };
+      group.add(m);
+    });
     // never culled for distance: a board is one big object, cheap to draw
     group.traverse(o => { if (o.isMesh) { o.userData.ssR = 99; o.matrixAutoUpdate = true; } });
     scene.add(group);
@@ -4511,7 +4553,7 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
   function turn(now) {
     if (now - turnAt < TURN_MS) return;
     turnAt = now; step++;
-    for (const b of boards) { const t = textures[(step + b.shift) % textures.length]; if (b.mat.map !== t) { b.mat.map = t; b.mat.needsUpdate = true; } }
+    for (const b of boards) { const set = b.banner ? bannerTextures : textures, t = set[(step + b.shift) % set.length]; if (b.mat.map !== t) { b.mat.map = t; b.mat.needsUpdate = true; } }
   }
 
   const before = globalThis.SS_FRAME;
@@ -4523,7 +4565,7 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
     if (boards.length) turn(performance.now());
     if (before) before(scene, cam);
   };
-  globalThis.SS_BILLBOARDS = { ads: BOARDS.map(b => b.title), get placed() { return boards.length; } };
+  globalThis.SS_BILLBOARDS = { ads: BOARDS.map(b => b.title), get placed() { return boards.filter(b => !b.banner).length; }, get banners() { return boards.filter(b => b.banner).length; } };
 })();
 
 </script>
