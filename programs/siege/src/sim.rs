@@ -64,7 +64,8 @@ pub struct Seat {
     pub session: [u8; 32],
     pub name: [u8; 16], // length, then up to 15 bytes
     pub flags: u8,      // 1 seated, 2 ready
-    pub loadout: [u8; 3], // primary (0 gatling 1 plasma 2 concussion), heavy (0 missiles 1 rockets 2 mortar), special (0 laser 1 mines 2 drone)
+    pub loadout: [u8; 3], // primary (low 4 bits: 0 gatling 1 plasma 2 concussion 3 railgun; high 4 bits: chassis, see TRAITS),
+                          // heavy (0 missiles 1 rockets 2 mortar), special (0 laser 1 mines 2 drone)
     pub input_slot: u32, // rollup slot (low 32 bits) of the last input
     pub input: Input,
 }
@@ -352,11 +353,43 @@ const PICKUP_R: i32 = 230; // 3.6 m
 const CRATE_RESPAWN: i32 = 22000;
 
 /// primary: fire interval ms, damage, shield mult %, speed (1/64 m/s), heat per shot (hundredths), splash, size
-pub const PRIMARY: [(i32, i32, i32, i32, i32, i32, u8); 3] = [
+/// (3, the railgun, is won in the armory: one heavy, very fast slug, slow to fire)
+pub const PRIMARY: [(i32, i32, i32, i32, i32, i32, u8); 4] = [
     (95, 1000, 105, 74 * M, 420, 0, 28),
     (220, 1600, 160, 82 * M, 950, 0, 28),
     (460, 3200, 120, 50 * M, 1700, 307, 38),
+    (900, 6000, 110, 150 * M, 2600, 0, 30),
 ];
+pub const NPRIMARY: u8 = 4;
+/// Chassis traits, per mille of the standard mech: max armor, walk speed, hover speed, gun cooling, special recharge,
+/// nitro recharge. 0 Vanguard (everyone's), 1 Titan, 2 Spectre, 3 Raptor, 4 Inferno, 5 Aegis (won in the armory).
+/// The same numbers as sector-siege/armory/chassis.ts.
+pub const TRAITS: [[i32; 6]; 6] = [
+    [1000, 1000, 1000, 1000, 1000, 1000],
+    [1300, 860, 900, 1000, 1000, 900],
+    [850, 1200, 1120, 1000, 1000, 1350],
+    [920, 1000, 1180, 1000, 1300, 1000],
+    [1080, 960, 1000, 1450, 1000, 1000],
+    [1200, 940, 960, 1000, 1150, 1000],
+];
+pub const NCHASSIS: u8 = 6;
+pub const T_ARMOR: usize = 0;
+pub const T_WALK: usize = 1;
+pub const T_HOVER: usize = 2;
+pub const T_COOL: usize = 3;
+pub const T_ENERGY: usize = 4;
+pub const T_NITRO: usize = 5;
+/// the primary and the chassis in a seat's first loadout byte
+pub fn primary_of(b: u8) -> usize {
+    ((b & 15) % NPRIMARY) as usize
+}
+pub fn chassis_of(b: u8) -> usize {
+    ((b >> 4) % NCHASSIS) as usize
+}
+/// a first loadout byte as the arena keeps it
+pub fn clean_primary(b: u8) -> u8 {
+    (chassis_of(b) as u8) << 4 | primary_of(b) as u8
+}
 /// heavy: cooldown ms, damage, max ammo, speed, splash, burst, kind (1 dumbfire, 2 arc, 3 homing)
 pub const HEAVY: [(i32, i32, u8, i32, i32, u8, u8); 3] = [
     (850, 4400, 10, 38 * M, 256, 1, 3),
@@ -566,8 +599,8 @@ impl World {
             mech.z = sz;
             mech.body = yaw;
             mech.torso = yaw;
-            mech.armor = MAX_ARMOR;
-            mech.max_armor = MAX_ARMOR;
+            mech.max_armor = (MAX_ARMOR * TRAITS[chassis_of(ld[0])][T_ARMOR]).dv(1000);
+            mech.armor = mech.max_armor;
             mech.alive = if in_play { 1 } else { 0 };
             mech.heavy_max = HEAVY[(ld[1] % 3) as usize].2;
             mech.heavy_ammo = mech.heavy_max;
@@ -870,6 +903,7 @@ impl World {
 
     fn mech_drive(&mut self, f: usize, dt: i32) {
         let inp = self.seats[f].input;
+        let tr = TRAITS[chassis_of(self.seats[f].loadout[0])];
         let m = &mut self.mechs[f];
         let seq = inp.seqs;
         let mut hop = false;
@@ -915,10 +949,10 @@ impl World {
             }
         } else {
             m.nitro_on = 0;
-            m.nitro = (m.nitro + dt * 16).min(10000);
+            m.nitro = (m.nitro + (dt * 16 * tr[T_NITRO]).dv(1000)).min(10000);
         }
         let nitro = if m.nitro_on == 1 { 152 } else { 100 };
-        let base = if m.mode == 1 { HOVER_SPEED } else { WALKER_SPEED };
+        let base = if m.mode == 1 { (HOVER_SPEED * tr[T_HOVER]).dv(1000) } else { (WALKER_SPEED * tr[T_WALK]).dv(1000) };
         let speed = ((base * (1000 + (m.momentum * 55).dv(100))).dv(1000) * nitro).dv(100);
         let (throttle, turn, strafe) = (inp.throttle as i32, inp.turn as i32, inp.strafe as i32);
         let (mut wx, mut wz, mut amount); // wish direction ×16384, amount ×100
@@ -1059,11 +1093,12 @@ impl World {
         }
         let _ = &mut hover;
         let lvl_speed = self.ai_speed();
+        let tr = TRAITS[chassis_of(self.seats[f].loadout[0])];
         let m = &mut self.mechs[f];
         m.mode = if hover { 1 } else { 0 };
         let (ddx, ddz) = (gx - m.x, gz - m.z);
         let l = dist(ddx, ddz).max(1);
-        let sp = (if m.mode == 1 { (HOVER_SPEED * 80).dv(100) } else { (WALKER_SPEED * 90).dv(100) } * lvl_speed).dv(1000);
+        let sp = (if m.mode == 1 { (HOVER_SPEED * 8 * tr[T_HOVER]).dv(10000) } else { (WALKER_SPEED * 9 * tr[T_WALK]).dv(10000) } * lvl_speed).dv(1000);
         m.vx = ease(m.vx, (ddx * sp).dv(l), 7000, dt);
         m.vz = ease(m.vz, (ddz * sp).dv(l), 7000, dt);
         if dist(m.vx, m.vz) > 32 {
@@ -1206,6 +1241,7 @@ impl World {
     fn mech_weapons(&mut self, f: usize, dt: i32, human: bool) {
         let lock = self.target_pos(self.mechs[f].lock_kind, self.mechs[f].lock_idx);
         let ld = self.seats[f].loadout;
+        let tr = TRAITS[chassis_of(ld[0])];
         let inp = self.seats[f].input;
         let sd = self.side(f);
         let (fire_rate, spread) = (self.ai_fire(), self.ai_spread());
@@ -1227,18 +1263,18 @@ impl World {
             m.primary_cd -= dt;
             m.heavy_cd -= dt;
             m.special_cd -= dt;
-            m.special = (m.special + (dt * 55).dv(10)).min(10000);
+            m.special = (m.special + (dt * 55 * tr[T_ENERGY]).dv(10000)).min(10000);
         }
         let fire = if human { inp.flags & 1 != 0 } else { lock.is_some() };
         let heavy = if human { inp.flags & 2 != 0 } else { lock.is_some() };
-        let p = PRIMARY[(ld[0] % 3) as usize];
+        let p = PRIMARY[primary_of(ld[0])];
         let h = HEAVY[(ld[1] % 3) as usize];
         // primary: heat
         {
             let m = &mut self.mechs[f];
             if !fire || m.overheated == 1 {
                 let cool = if m.overheated == 1 { 26 } else { 36 };
-                m.heat = (m.heat - (dt * cool).dv(10)).max(0);
+                m.heat = (m.heat - (dt * cool * tr[T_COOL]).dv(10000)).max(0);
                 if m.overheated == 1 && m.heat <= 2200 {
                     m.overheated = 0;
                 }

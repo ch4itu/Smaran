@@ -117,6 +117,8 @@ These numbers come from a script that talks straight to the rollup, not from a b
 - `onchain.js`: the Blockchain rooms backend. It handles sign-in, the arenas behind the game's lobby calls, arena to snapshot, controls to transactions, and the crank and its fallback.
 - `music/`: the game's three music tracks (grid_runner, acid_bass, nitro_circuit), embedded in the page by the build. The game menu's Music button picks one; only the chosen track is decoded, so a phone holds one at a time.
 - `options.js`: the music picker, each arena's light and colours, the captions under the round buttons, and the crosshair for the cockpit view (the fourth camera view on Y or the CAM button). When a wall blocks the chase camera it rises over the wall instead of pulling in close.
+- `armory/`: the six mechs and the Hangar. `mech.tsx` draws a mech in the game's own 3D scene; the body and its sculpted parts (`parts.ts`) come from the mech asset pack, repainted: each chassis keeps its own paint on every team, and the team colour goes on the shoulders, stripes and lights. `chassis.ts` holds each chassis' paint and traits (max armor, walk and hover speed, gun cooling, special and nitro recharge; the same numbers as `programs/siege`, `sim::TRAITS`). `index.tsx` swaps the game's mech for these (`build.py` points the game's five mech calls at it), keeps what the pilot owns and has picked, and runs the Hangar's turntable (drag to turn the mech all the way round). `build.mjs` bundles it into `armory.js` against the game's own React, renderer and three.js (`node sector-siege/armory/build.mjs`, then `python3 sector-siege/build.py`).
+- The Hangar (start screen): pick a mech, see its traits, claim won items. Mechs other than Vanguard and the railgun are won in `programs/armory`: 4 win points per item, a win against pilots 2 points, against the computer in an online room 1. In solo play the traits come from patches in `build.py` on the game's own player numbers; online, the siege program applies them. AI mechs are Vanguards.
 - `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
 - `data/`: the game's maps and tables; `gencover.py`, which writes `cover.json`, 44 new pieces of solid cover for each map in its own setting (buildings and low walls, the same in all four quarters, clear of lanes, roads, turrets, crates, hazards and spawns); and `genmaps.py`, which writes `programs/siege/src/maps.rs` from both. The page adds the same cover to its maps, so a wall blocks shots on screen and on chain alike. Each map also has its own squad roads (a street grid on Ironworks, the game's own on Canals, taxiways on Spaceport, winding trails on Canyon) for all four corners: the third corner's are routed around everything on the map, crossing water only on bridges, and the fourth drives them through the centre. Beyond the walls, `options.js` builds each map's skyline (factories, refinery and cooling towers; canal houses, lighthouse, cranes and ships; control tower, launch pad and hangars; mesas, hoodoos, an arch and an old mine) and the stone banks of the canals.
 - `tests/siege-browser.js`: two signed-in players in real browsers, from `file://`. It covers:
@@ -129,14 +131,16 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - the result reaching both profiles once (the pilot who left takes a loss);
   - a co-op room;
   - that players spend 0 SOL.
+- `tests/armory-browser.js`: claiming won items (against a test copy of `programs/armory` that gives free points) and the siege program refusing a mech the pilot has not won, on devnet.
 - `programs/siege`: the arena program. Its host tests cover:
   - AI matches on every map and mode;
   - co-op, the drone, roadblocks, barrels and hazards;
   - lobby settings and the AI level;
   - four pilots firing;
   - the match ending when everyone leaves;
-  - results for profiles: winner, loser, vs computer, four-base war, leaving as a loss, never counted twice.
+  - results for profiles: winner, loser, vs computer, four-base war, leaving as a loss, never counted twice;
+  - chassis traits (armor, speed, cooling), the railgun, and which won items a loadout needs.
 
 ## Credits
 
-The game, its 3D look, its sounds and its three music tracks came with the game as supplied for this build (the tracks from the music library of the tool it was made with). The arena program, `onchain.js`, `options.js` and the build patches are new.
+The game, its 3D look, its sounds and its three music tracks came with the game as supplied for this build (the tracks from the music library of the tool it was made with). The six mech models came in a mech asset pack supplied for this game; their paint, traits and the Hangar are new. The arena program, `onchain.js`, `options.js` and the build patches are new.

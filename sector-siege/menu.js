@@ -38,6 +38,29 @@
 #ssHome .second{min-height:56px;border-radius:16px;background:#3f5c4c;border:1px solid #5f8a73;color:#eef5f0;font-weight:900;font-size:17px;letter-spacing:.04em}
 #ssHome .second small{display:block;font-size:12px;font-weight:700;opacity:.85;letter-spacing:.01em}
 #ssHome .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#ssHome .row.r3{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+#ssHome .hang .hint{font-size:13px;color:#cfc5b4}
+#ssHome .hg{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+#ssHome .stage{flex:1;min-height:200px;max-height:56vh;border-radius:16px;background:radial-gradient(ellipse at 50% 70%,#4a463f 0%,#24221f 70%);border:1px solid #4a443a;overflow:hidden}
+#ssHome .stage canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#ssHome .side{display:flex;flex-direction:column;gap:10px}
+#ssHome .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#ssHome .chip{min-height:44px;border-radius:12px;background:rgba(30,28,25,.85);border:1px solid #4a443a;font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px;padding:0 8px;color:#efe7da}
+#ssHome .chip i{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid rgba(0,0,0,.4)}
+#ssHome .chip em{font-style:normal;margin-left:auto;font-size:12px}
+#ssHome .chip.sel{border-color:#e9a23b;background:#3a3020}
+#ssHome .hi{background:rgba(30,28,25,.85);border:1px solid #4a443a;border-radius:14px;padding:10px 12px}
+#ssHome .hn{display:flex;align-items:baseline;gap:10px}#ssHome .hn b{font-size:22px;color:#fff}#ssHome .hn span{font-size:13px;color:#f0b45a;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+#ssHome .hi p{margin:4px 0 6px;font-size:14px;color:#ddd3c2}
+#ssHome .tr{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
+#ssHome .tr b{font-weight:900}#ssHome .tr .up b{color:#9fd08a}#ssHome .tr .down b{color:#e88a74}
+#ssHome .use{width:100%;min-height:60px;font-size:20px}
+#ssHome .earn{background:rgba(30,28,25,.85);border:1px solid #4a443a;border-radius:14px;padding:8px 12px;font-size:14px;color:#ddd3c2}
+#ssHome .earn p{margin:0}#ssHome .earn b{color:#f0b45a}#ssHome .earn small{display:block;color:#b8ae9d;font-size:12px;margin-top:2px}
+#ssHome .ghost.sm{min-height:44px;width:100%;margin-top:6px;font-size:14px}
+#ssHome .herr{margin:0;min-height:0;color:#f0a08c;font-size:13px}#ssHome .herr:empty{display:none}
+#ssHome .chips .gun{grid-column:span 3}#ssHome .use[disabled]{background:#5a5348;color:#d8cfbf;box-shadow:none}
+@media (orientation:landscape) and (max-height:560px){#ssHome .hang{max-width:none}#ssHome .hg{flex-direction:row}#ssHome .stage{flex:1.1;max-height:none}#ssHome .side{flex:1;overflow:auto}#ssHome .use{min-height:50px;font-size:17px}#ssHome .hn b{font-size:18px}}
 #ssHome .ghost{min-height:48px;border-radius:14px;background:rgba(30,28,25,.85);border:1px solid #4a443a;font-weight:800;font-size:15px;color:#efe7da}
 #ssHome .more{margin-top:10px;padding:10px 12px;border:1px solid #4a443a;border-radius:14px;background:rgba(22,21,19,.88);font-size:13px;color:#d9cfbf}
 #ssHome .more b{display:block;font-size:11px;letter-spacing:.12em;color:#e9a23b;margin-bottom:6px}
@@ -145,6 +168,7 @@
       + [0, 1, 2, 3, 4, 5].map(k => bx(14, Math.sin(k * 1.047) * 5.5, Math.cos(k * 1.047) * 5.5, 40, 3, 3, STEEL)).join('') + bx(4, 0, 0, 3, 16, 16, DARK) + bx(32, 0, 0, 3, 16, 16, DARK),
     plasma: () => bx(-10, 0, 0, 36, 14, 14, '#6d747b') + [6, 12, 18].map(x => bx(x, 0, 0, 3, 17, 17, AMBER)).join('') + bx(24, 0, 0, 30, 7, 7, LIGHT) + bx(40, 0, 0, 4, 11, 11, GLOW) + bx(-8, -9, 0, 26, 3, 6, DARK),
     concussion: () => bx(-14, 0, 0, 28, 19, 19, GUN) + bx(14, 0, 0, 32, 12, 12, '#8c9399') + bx(32, 0, 0, 9, 17, 17, DARK) + bx(-14, -10, 0, 28, 1.6, 19.6, RED),
+    railgun: () => bx(-16, 0, 0, 24, 16, 16, GUN) + bx(16, -4.5, 0, 52, 3, 6, STEEL) + bx(16, 4.5, 0, 52, 3, 6, STEEL) + bx(14, 0, 0, 46, 2, 3, '#9fc4e0') + bx(-16, -8.6, 0, 24, 1.6, 16.6, AMBER),
     missiles: () => bx(0, 0, 0, 40, 26, 26, '#6d747b') + bx(0, -13.6, 0, 40, 1.6, 26.6, AMBER) + [[-6, -6], [-6, 6], [6, -6], [6, 6]].map(([y, z]) => bx(21, y, z, 4, 8, 8, RED)).join(''),
     rockets: () => [-9, 0, 9].map(y => bx(0, y, 0, 44, 8, 8, '#8c9399') + bx(23, y, 0, 4, 6, 6, '#d0663f')).join('') + bx(-6, 0, 0, 6, 30, 11, DARK),
     mortar: () => bx(0, 14, 0, 36, 4, 26, DARK) + bx(2, -2, 0, 42, 11, 11, '#6d747b', 'rotateZ(-38deg)') + bx(18, -14, 0, 6, 14, 14, DARK, 'rotateZ(-38deg)') + bx(-8, 8, 0, 6, 12, 6, GUN),
@@ -175,7 +199,7 @@
         ${seen() ? `<button class="sum" data-act="change" aria-label="Change battle, map and difficulty">${summary()}<u>Change</u></button>` : ''}
         <button class="play" data-act="play">${room ? 'BACK TO MY ROOM' : 'PLAY'}<small>${room ? 'Your online match' : 'You against the computer'}</small></button>
         <button class="second" data-act="online">PLAY ONLINE<small>With friends, up to 4 players</small></button>
-        <div class="row"><button class="ghost" data-act="settings">Settings</button><button class="ghost" data-act="help">How to play</button></div>
+        <div class="row r3">${globalThis.SS_ARMORY ? `<button class="ghost" data-act="hangar">Hangar</button>` : ''}<button class="ghost" data-act="settings">Settings</button><button class="ghost" data-act="help">How to play</button></div>
       </div>
       ${PLAIN ? `<div class="more"><b>MORE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
         <p>One account for all of them. <a href="../index.html" target="_blank" rel="noopener">See everything at Smaran</a></p></div>` : ''}
@@ -214,12 +238,67 @@
       </div>
       <div class="bar"><button class="play" data-act="start">PLAY</button></div></div>`;
   }
+  // ---------------------------------------------------------------- hangar: the six mechs (armory/), drag to turn one
+  const TRAIT_NAMES = [['armor', 'armor'], ['walk', 'walking speed'], ['hover', 'hover speed'], ['cool', 'gun cooling'], ['energy', 'special recharge'], ['nitro', 'nitro recharge']];
+  let pick = null, hang = null;
+  function traitsHTML(t) {
+    const rows = TRAIT_NAMES.filter(([k]) => Math.abs(t[k] - 1) > 0.004).map(([k, n]) => {
+      const d = Math.round((t[k] - 1) * 100);
+      return `<li class="${d > 0 ? 'up' : 'down'}"><b>${d > 0 ? '+' : '−'}${Math.abs(d)}%</b> ${n}</li>`;
+    });
+    return rows.length ? `<ul class="tr">${rows.join('')}</ul>` : '<ul class="tr"><li>Standard on every count</li></ul>';
+  }
+  const RAIL = { name: 'Railgun', role: 'Gun', line: 'One heavy, very fast slug. Hits for 60 where the rotary gun hits for 10, but fires once every 0.9 s and heats up fast.' };
+  function earnHTML() {
+    const A = globalThis.SS_ARMORY, ch = A.chain;
+    if (!ch || !ch.signedIn) return `<div class="earn"><p>Mechs and the railgun are won. Win online matches to earn them: 4 win points get you one.</p><button class="ghost sm" data-act="hsign">Sign in to see your wins</button></div>`;
+    const left = 4 - ch.points % 4;
+    return `<div class="earn"><p><b>${ch.points}</b> win point${ch.points === 1 ? '' : 's'} · ${ch.unclaimed ? `<b>${ch.unclaimed}</b> to claim` : `${left} more for your next one`}</p><small>A win against other pilots is 2 points, against the computer in an online room 1.</small></div>`;
+  }
+  function hangarInfo() {
+    const A = globalThis.SS_ARMORY, gun = pick === 'railgun', c = gun ? RAIL : A.CHASSIS[pick], own = A.owns(pick);
+    const using = gun ? (cfg().loadout || {}).primary === 'railgun' : A.mine === pick;
+    const canClaim = !own && A.chain && A.chain.signedIn && A.chain.unclaimed > 0;
+    const label = using ? 'IN USE' : own ? (gun ? 'USE THE RAILGUN' : 'USE THIS MECH') : canClaim ? 'CLAIM IT' : 'WIN TO OWN';
+    const sub = using ? (gun ? 'Your main gun for the next match' : 'Your mech for the next match') : own ? esc(c.name) + ' for your next match' : canClaim ? 'Yours to keep, from your win points' : 'Win online matches to earn it';
+    const act = own ? 'usemech' : canClaim ? 'claim' : '';
+    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(c.role)}</span></div><p>${esc(c.line)}</p>${gun ? '' : traitsHTML(c.traits)}</div>
+      ${earnHTML()}<p class="herr" id="ssHangErr"></p>
+      <button class="play use" data-act="${act}" ${act && !using ? '' : 'disabled'}>${label}<small>${sub}</small></button>`;
+  }
+  function hangarHTML() {
+    const A = globalThis.SS_ARMORY;
+    pick = pick || A.mine;
+    const chips = A.CHASSIS_ORDER.map(id => `<button class="chip ${id === pick ? 'sel' : ''}" data-act="chas" data-v="${id}"><i style="background:${A.CHASSIS[id].armor}"></i>${esc(A.CHASSIS[id].name)}${A.owns(id) ? '' : '<em>🔒</em>'}</button>`).join('')
+      + `<button class="chip gun ${pick === 'railgun' ? 'sel' : ''}" data-act="chas" data-v="railgun"><i style="background:#9fc4e0"></i>Railgun${A.owns('railgun') ? '' : '<em>🔒</em>'}</button>`;
+    return `<div class="scr hang"><div class="top"><button class="icon" data-act="home">‹ Back</button><span class="hint">Drag the mech to turn it</span></div>
+      <div class="hg"><div class="stage"><canvas id="ssHangar"></canvas></div>
+      <div class="side"><div class="chips">${chips}</div><div id="ssHangInfo">${hangarInfo()}</div></div></div></div>`;
+  }
+  function mountHangar() {
+    const cv = root.querySelector('#ssHangar');
+    if (!cv || hang) return;
+    hang = globalThis.SS_ARMORY.hangar(cv, { id: pick === 'railgun' ? globalThis.SS_ARMORY.mine : pick, weapon: pick === 'railgun' ? 'railgun' : (cfg().loadout || {}).primary || 'gatling' });
+  }
+  function refreshHangar() {
+    if (screen !== 'hangar' || !root.querySelector('#ssHangInfo')) return;
+    const A = globalThis.SS_ARMORY;
+    for (const c of root.querySelectorAll('.chip')) { const em = c.querySelector('em'); if (A.owns(c.dataset.v) && em) em.remove(); }
+    root.querySelector('#ssHangInfo').innerHTML = hangarInfo();
+  }
+  if (globalThis.SS_ARMORY) globalThis.SS_ARMORY.onChange(refreshHangar);
+  function closeHangar() { if (hang) { hang.close(); hang = null; } }
+  addEventListener('resize', () => hang && hang.resize());
+
   // redrawing keeps the list where it was scrolled (a tap in Settings used to jump it back to the top), and the
   // weapon models keep turning from where they were instead of starting over
   let lastScreen = '';
   function render() {
     const keep = screen === lastScreen ? (root.querySelector('.set, .cards') || {}).scrollTop || 0 : 0;
-    root.innerHTML = screen === 'home' ? homeHTML() : screen === 'settings' ? settingsHTML() : stepHTML(+screen.slice(4));
+    if (screen !== 'hangar') closeHangar();
+    if (screen === 'hangar' && hang) return;
+    root.innerHTML = screen === 'home' ? homeHTML() : screen === 'settings' ? settingsHTML() : screen === 'hangar' ? hangarHTML() : stepHTML(+screen.slice(4));
+    if (screen === 'hangar') { lastScreen = screen; mountHangar(); return; }
     const list = root.querySelector('.set, .cards');
     if (list && keep) list.scrollTop = keep;
     const phase = -(performance.now() % 7000);
@@ -259,6 +338,25 @@
       else if (act === 'online') { await press(/^PLAY ONLINE/); }
       else if (act === 'help') { await press(/^HOW TO PLAY$/); }
       else if (act === 'settings') { await toSetup(); screen = 'settings'; }
+      else if (act === 'hangar') { pick = null; screen = 'hangar'; globalThis.SS_ARMORY.refresh()?.catch(() => {}); }
+      else if (act === 'chas') {
+        pick = v;
+        for (const c of root.querySelectorAll('.chip')) c.classList.toggle('sel', c.dataset.v === v);
+        root.querySelector('#ssHangInfo').innerHTML = hangarInfo();
+        hang && hang.set(v === 'railgun' ? { id: globalThis.SS_ARMORY.mine, weapon: 'railgun' } : { id: v, weapon: (cfg().loadout || {}).primary || 'gatling' });
+      }
+      else if (act === 'usemech') {
+        if (pick === 'railgun') { await toSetup(); for (let n = 0; n < 4 && (cfg().loadout || {}).primary !== 'railgun'; n++) { document.querySelector('[aria-label="Next PRIMARY GUN"]')?.click(); await frame(); await frame(); } saveLast(); }
+        else globalThis.SS_ARMORY.setMine(pick);
+        refreshHangar();
+      }
+      else if (act === 'claim') {
+        const btn = root.querySelector('#ssHome .use'), err = () => root.querySelector('#ssHangErr');
+        if (btn) { btn.disabled = true; btn.firstChild.textContent = 'CLAIMING…'; }
+        try { await globalThis.SS_ARMORY.claim(pick); if (pick !== 'railgun') globalThis.SS_ARMORY.setMine(pick); refreshHangar(); }
+        catch (e) { refreshHangar(); if (err()) err().textContent = e.message || String(e); }
+      }
+      else if (act === 'hsign') { busy = false; if (await globalThis.SiegeChain?.signIn?.()) await globalThis.SS_ARMORY.refresh()?.catch(() => {}); refreshHangar(); return; }
       else if (act === 'home') { await toMain(); screen = 'home'; }
       else if (act === 'back') { screen = screen === 'step0' ? 'home' : 'step' + (+screen.slice(4) - 1); }
       else if (act === 'battle') { await press(BATTLES[v][2]); screen = 'step1'; }
