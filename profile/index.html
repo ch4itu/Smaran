@@ -109,6 +109,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   footer { margin-top: 36px; color: var(--px-ink-2); }
   .stack { display: grid; gap: 10px; margin-top: 18px; }
   .alert { min-height: 1.3em; color: var(--px-red); margin: 12px 0 0; }
+  #signin { width: min(460px, 92vw); }
   .saved { color: var(--px-ink-2); font-size: 14px; margin: 10px 0 0; }
 </style>
 </head>
@@ -125,7 +126,6 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   <div id="out" class="hero px-panel">
     <p>Sign in with your Smaran username and password to see your profile. If you have none yet, it is made when you sign in.</p>
     <button id="start" class="px-btn go" type="button">Sign in</button>
-    <p class="alert" id="signAlert" role="status" aria-live="polite"></p>
   </div>
 
   <div id="in" hidden>
@@ -184,6 +184,24 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   <footer><a href="../index.html">All Smaran apps</a>. Program <a id="programLink" href="#" target="_blank" rel="noopener">6NZWXq…Bjem</a> on Solana Devnet, running on MagicBlock.</footer>
 </main>
 
+<dialog id="signin" class="px-panel">
+  <form method="dialog" id="signForm">
+    <h3 id="signTitle">Sign in</h3>
+    <small>One username and password for every app with Smaran login. No wallet. No seed phrase. No crypto to buy or acquire.</small>
+    <div class="px-tabs" role="tablist"><button id="tabIn" type="button" role="tab" aria-selected="true">Sign in</button><button id="mode" type="button" role="tab" aria-selected="false">Create account</button></div>
+    <label class="px-label" for="name">Username</label>
+    <input id="name" class="px-input" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" placeholder="Letters, digits, _ or -">
+    <label class="px-label" for="pass">Password</label>
+    <input id="pass" class="px-input" type="password" autocomplete="current-password" required placeholder="At least 16 characters">
+    <div id="confirmRow" hidden><label class="px-label" for="confirm">Confirm password</label><input id="confirm" class="px-input" type="password" autocomplete="new-password"></div>
+    <p id="resetNote" class="px-note" hidden>No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.</p>
+    <div class="stack">
+      <button id="submit" class="px-btn go" type="submit">Sign in</button>
+      <button id="cancel" class="px-btn" type="button">Not now</button>
+    </div>
+    <p class="alert" id="signAlert" role="alert"></p>
+  </form>
+</dialog>
 
 <script data-source="smaran.js">
 /*! Smaran 1.1.1: sign up for a Solana app with a player name and a passphrase.
@@ -816,9 +834,52 @@ globalThis.Smaran = (() => {
   // MagicBlock's rollup and settled to finalized Solana state so it can be recovered on any device.
   // onProgress gets { phase: 'encrypt' | 'proof' | 'send' | 'save', attempts }.
   // kdf (optional): the Argon2 setting { memoryKiB, iterations, parallelism } for the lock, or a list to try in order
-  // when this device runs out of memory. Smaran's sign-in window passes its stronger setting; without it, the default.
+  // when this device runs out of memory. Without it, NEW_KDF below. sign-up first refuses an easy password (checkStrength).
+  // Password strength for new accounts: zxcvbn-ts (login/strength.js on the Smaran site), loaded only when someone
+  // creates an account. The locked key is public, so a guessable password can be cracked offline whatever else we do.
+  // MIN_GUESSES_LOG10 12: about a trillion guesses, each one a full Argon2 run at the setting below.
+  const MIN_GUESSES_LOG10 = 12;
+  let strengthLoad = null;
+  function loadStrength() {
+    if (globalThis.SmaranStrength) return Promise.resolve(globalThis.SmaranStrength);
+    if (typeof document === 'undefined') return Promise.reject(new Error('The password checker needs a browser page.'));
+    // every app page sits one folder below the site root, beside login/; the site root page and login/ itself too
+    const places = CFG.strengthUrl ? [CFG.strengthUrl] : ['../login/strength.js', 'login/strength.js', 'strength.js'];
+    if (!strengthLoad) strengthLoad = (async () => {
+      for (const rel of places) {
+        const ok = await new Promise(res => {
+          const el = document.createElement('script');
+          el.src = new URL(rel, location.href).href;
+          el.onload = () => res(!!globalThis.SmaranStrength);
+          el.onerror = () => { el.remove(); res(false); };
+          document.head.appendChild(el);
+        });
+        if (ok) return globalThis.SmaranStrength;
+      }
+      strengthLoad = null;
+      throw new Error('The password checker could not load. Check your connection and try again.');
+    })();
+    return strengthLoad;
+  }
+  // { ok, text, guessesLog10 } for a new password; apps may call it while the player types (it loads the checker)
+  async function checkStrength(passphrase, name = '') {
+    const Z = await loadStrength();
+    const r = Z.check(String(passphrase || ''), [String(name || ''), 'smaran', 'sabha', 'magicblock', 'solana']);
+    const hint = r.warning || r.suggestions[0] || '';
+    if (r.guessesLog10 < MIN_GUESSES_LOG10) return { ok: false, guessesLog10: r.guessesLog10, text: 'Too easy to guess. ' + (hint || 'Add another word or two that are not about you.') };
+    return { ok: true, guessesLog10: r.guessesLog10, text: r.guessesLog10 < 14 ? 'Good enough. A few more words make it stronger.' : 'Strong.' };
+  }
+  // The Argon2 setting for new accounts: 128 MiB and 6 passes; a phone that runs out of memory uses 64 MiB and 12
+  // passes (about the same time). It is stored in the locked key, so sign-in on any device reads it from there.
+  const NEW_KDF = [{ memoryKiB: 131072, iterations: 6, parallelism: 1 }, { memoryKiB: 65536, iterations: 12, parallelism: 1 }];
+
   async function signUp({ name, passphrase, onProgress, kdf } = {}) {
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf });
+    // every app gets the same rules: a password that is hard to guess, and the stronger lock
+    let plain = String(name || '');
+    try { plain = C.normalizeName(name); } catch (e) { /* createPlayer reports a bad name */ }
+    const strength = await checkStrength(passphrase, plain);
+    if (!strength.ok) throw new Error(strength.text);
+    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf: kdf || NEW_KDF });
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
@@ -849,7 +910,7 @@ globalThis.Smaran = (() => {
   }
 
   return Object.freeze({
-    version: '1.1.1',
+    version: '1.2.0',
     network: CFG.network || 'devnet',
     registry: S.PROGRAM_ID,
     rollup: where.erUrl,
@@ -859,164 +920,9 @@ globalThis.Smaran = (() => {
     lookup,
     status,
     checkName: name => C.normalizeName(name), // the stored form of a name; throws with the rule if it is not allowed
-    checkPassphrase: (passphrase, name = '') => C.validatePassword(passphrase, name) // { ok, errors }
+    checkPassphrase: (passphrase, name = '') => C.validatePassword(passphrase, name), // { ok, errors }
+    checkStrength // async { ok, text, guessesLog10 }: how hard a new password is to guess (sign-up refuses ok: false)
   });
-})();
-</script>
-<script data-source="connect.js">
-/*! Smaran connect: players sign in with a name and a passphrase in Smaran's own window, so this site never sees the
- * passphrase or the key. https://github.com/ch4itu/Smaran/tree/main/login (MIT). No dependencies.
- *
- *   button.onclick = async () => {
- *     const player = await SmaranConnect.connect();      // call it from a click, or the browser blocks the window
- *     player.name; player.publicKey;                       // the player name and Solana address (base58)
- *     await player.signMessage('text or bytes');           // the player approves it in the window; 64-byte signature
- *     await player.signTransaction(tx);                    // web3.js Transaction or VersionedTransaction: signed in place
- *     player.onDisconnect(reason => {});                   // the player signed out or closed the window
- *     player.disconnect();
- *   };
- */
-globalThis.SmaranConnect = (() => {
-  'use strict';
-  const FALLBACK_SIGNIN_URL = 'https://ch4itu.github.io/Smaran/login/signin.html';
-  // Sunset-proof default: resolve signin.html next to whichever host served connect.js
-  // (e.g. a mirror or localhost). Falls back to the reference host when copied standalone.
-  const SIGNIN_URL = (() => {
-    try {
-      const cfg = globalThis.SMARAN_CONFIG;
-      if (cfg && typeof cfg.signinUrl === 'string' && cfg.signinUrl) return new URL(cfg.signinUrl, location.href).href;
-      const src = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
-      if (src) return new URL('signin.html', src.replace(/\/smaran\/connect\.js(?=$|[?#])/, '/login/connect.js')).href;
-    } catch (e) { /* fall back */ }
-    return FALLBACK_SIGNIN_URL;
-  })();
-  let current = null; // one sign-in window at a time
-
-  const fail = (message, code) => Object.assign(new Error('Smaran: ' + message), { code });
-
-  function connect({ signinUrl = SIGNIN_URL } = {}) {
-    const url = new URL(signinUrl, location.href);
-    const isFile = url.protocol === 'file:';
-    const origin = url.origin;
-    const targetOrigin = isFile ? '*' : origin;
-    if (current) current('replaced');
-    const w = 420, h = 640;
-    const left = Math.round(Math.max(0, (window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
-    const top = Math.round(Math.max(0, (window.screenY || 0) + 60));
-    const popup = window.open(url.href, '_blank', `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
-    if (!popup) return Promise.reject(fail('the browser blocked the sign-in window. Call connect() from a click.', 'blocked'));
-
-    return new Promise((resolve, reject) => {
-      let player = null, done = false, seq = 0;
-      const pending = new Map();
-      const listeners = new Set();
-
-      function request(type, body) {
-        if (done) return Promise.reject(fail('the player is signed out.', 'signed-out'));
-        const id = ++seq;
-        return new Promise((res, rej) => {
-          pending.set(id, { res, rej });
-          popup.postMessage({ smaran: 1, type, id, ...body }, targetOrigin);
-          try { popup.focus(); } catch (e) { /* the browser may not allow it */ }
-        });
-      }
-
-      // what the window signs (message bytes), and how the signature goes back into the caller's object
-      function prepare(tx) {
-        if (tx instanceof Uint8Array) return { bytes: new Uint8Array(tx), attach: sig => sig };
-        if (tx && typeof tx.serializeMessage === 'function') { // web3.js Transaction
-          const bytes = new Uint8Array(tx.serializeMessage());
-          return {
-            bytes,
-            attach: sig => {
-              const pair = tx.signatures.find(p => p.publicKey.toBase58() === player.publicKey);
-              if (!pair) throw fail('the transaction changed while it was being signed.', 'changed');
-              tx.addSignature(pair.publicKey, sig);
-              return tx;
-            }
-          };
-        }
-        if (tx && tx.message && typeof tx.message.serialize === 'function' && Array.isArray(tx.signatures)) { // VersionedTransaction
-          const bytes = new Uint8Array(tx.message.serialize());
-          return {
-            bytes,
-            attach: sig => {
-              const signers = tx.message.staticAccountKeys.slice(0, tx.message.header.numRequiredSignatures);
-              const i = signers.findIndex(k => k.toBase58() === player.publicKey);
-              if (i < 0) throw fail('the transaction does not need this player\'s signature.', 'refused');
-              tx.signatures[i] = sig;
-              return tx;
-            }
-          };
-        }
-        throw new TypeError('Smaran: pass a web3.js Transaction or VersionedTransaction, or transaction message bytes.');
-      }
-
-      function end(reason, tell) {
-        if (done) return;
-        done = true;
-        window.removeEventListener('message', onMessage);
-        window.removeEventListener('pagehide', onLeave);
-        clearInterval(watch);
-        if (current === end) current = null;
-        if (tell) { try { popup.postMessage({ smaran: 1, type: 'disconnect' }, targetOrigin); } catch (e) { /* already gone */ } }
-        try { popup.close(); } catch (e) { /* already gone */ }
-        for (const p of pending.values()) p.rej(fail('the player signed out.', 'signed-out'));
-        pending.clear();
-        if (!player) return reject(fail('the sign-in window was closed.', 'closed'));
-        for (const fn of listeners) { try { fn(reason); } catch (e) { /* a listener's own error */ } }
-      }
-
-      function onMessage(e) {
-        if (e.source !== popup || (!isFile && e.origin !== origin)) return;
-        const m = e.data;
-        if (!m || typeof m !== 'object' || m.smaran !== 1) return;
-        if (m.type === 'ready') {
-          if (player) return end('reloaded', false); // the window started over, so the player is signed out
-          popup.postMessage({ smaran: 1, type: 'connect' }, targetOrigin);
-        } else if (m.type === 'connected' && !player) {
-          player = Object.freeze({
-            name: m.name,
-            publicKey: m.publicKey,
-            signMessage(message) {
-              const bytes = typeof message === 'string' ? new TextEncoder().encode(message) : new Uint8Array(message);
-              return request('signMessage', { message: bytes }).then(s => s[0]);
-            },
-            async signTransaction(tx) {
-              return (await player.signAllTransactions([tx]))[0];
-            },
-            async signAllTransactions(txs) {
-              const items = Array.from(txs, prepare);
-              const sigs = await request('signTransactions', { messages: items.map(i => i.bytes) });
-              return items.map((item, i) => item.attach(sigs[i]));
-            },
-            onDisconnect(fn) {
-              listeners.add(fn);
-              return () => listeners.delete(fn);
-            },
-            disconnect() { end('disconnected', true); }
-          });
-          resolve(player);
-        } else if (m.type === 'result' || m.type === 'error') {
-          const p = pending.get(m.id);
-          if (!p) return;
-          pending.delete(m.id);
-          if (m.type === 'result') p.res(m.signatures);
-          else p.rej(fail(String(m.message || 'refused.'), m.code));
-        } else if (m.type === 'disconnect') {
-          end('signed-out', false);
-        }
-      }
-      // only when this page is really going away, not when the browser keeps it to come back to (persisted)
-      const onLeave = e => { if (!e.persisted) end('left', true); };
-      window.addEventListener('message', onMessage);
-      window.addEventListener('pagehide', onLeave);
-      const watch = setInterval(() => { if (popup.closed) end('closed', false); }, 500);
-      current = end;
-    });
-  }
-
-  return Object.freeze({ connect, signinUrl: SIGNIN_URL });
 })();
 </script>
 <script data-source="profile.js">
@@ -1243,7 +1149,7 @@ globalThis.SmaranConnect = (() => {
 (() => {
   'use strict';
   const P = globalThis.SmaranProfile, $ = (id) => document.getElementById(id);
-  let me = null, mine = null, busy = false;
+  let me = null, mine = null, creating = false, busy = false;
   $('programLink').href = `https://explorer.solana.com/address/${P.PROGRAM}?cluster=devnet`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
   $('dynasty').innerHTML = '<option value="0">None yet</option>' + P.HOUSES.map((h, i) => `<option value="${i + 1}">${esc(h)}</option>`).join('');
@@ -1319,50 +1225,55 @@ globalThis.SmaranConnect = (() => {
     }
   };
 
-  // ---------------------------------------------------------------- sign in, in Smaran's own window
-  // The password is typed only in Smaran's sign-in window (login/signin.html), never on this page; the player's key stays
-  // there too, so making the profile and keeping a dynasty each ask for an approval tap in that window.
-  const SIGNIN_URL = (globalThis.SMARAN_CONFIG && globalThis.SMARAN_CONFIG.signinUrl) || '../login/signin.html';
-  let connecting = false;
+  // ---------------------------------------------------------------- sign in (as in Smaran Streaks)
+  function setMode(value) {
+    creating = value;
+    $('signTitle').textContent = value ? 'Create an account' : 'Sign in';
+    $('tabIn').setAttribute('aria-selected', String(!value));
+    $('mode').setAttribute('aria-selected', String(value));
+    $('confirmRow').hidden = $('resetNote').hidden = !value;
+    $('confirm').required = value;
+    $('confirm').value = '';
+    $('submit').textContent = value ? 'Create account' : 'Sign in';
+    $('pass').autocomplete = value ? 'new-password' : 'current-password';
+    $('pass').minLength = value ? 16 : 1;
+  }
   function signOut() {
-    const was = me;
+    if (me) me.forget();
     me = null;
     mine = null;
     $('account').textContent = 'Sign in';
     renderMine();
-    if (was) was.disconnect();
   }
-  // must run straight from a tap: the browser blocks a window that opens later
-  function openSignIn() {
-    if (me) { signOut(); return; }
-    if (connecting) return;
-    if (!globalThis.SmaranConnect) { $('signAlert').textContent = 'Sign-in could not load. Check your connection and reload.'; return; }
-    connecting = true;
-    $('account').disabled = $('start').disabled = true;
-    $('signAlert').textContent = 'Signing in, in the Smaran window…';
-    SmaranConnect.connect({signinUrl: SIGNIN_URL}).then(async (player) => {
-      me = player;
-      player.onDisconnect(() => { if (me === player) signOut(); });
-      $('account').textContent = 'Sign out · ' + player.name;
-      $('signAlert').textContent = 'Opening your profile…';
-      try {
-        mine = await P.ensure(player);
-        $('signAlert').textContent = '';
-        // anyone may ask a group to save, so a throwaway key asks: no approval needed
-        P.saveIfDue(solanaWeb3.Keypair.generate(), mine).catch(() => {});
-        await refresh();
-      } catch (err) {
-        $('signAlert').textContent = err.message || String(err);
-      }
-    }, (err) => {
-      $('signAlert').textContent = err && err.code === 'closed' ? '' : (err.message || String(err)).replace(/^Smaran: /, '');
-    }).finally(() => {
-      connecting = false;
-      $('account').disabled = $('start').disabled = false;
-    });
-  }
+  const openSignIn = () => { if (me) { signOut(); return; } setMode(false); $('signAlert').textContent = ''; $('signin').showModal(); $('name').focus(); };
   $('account').onclick = openSignIn;
   $('start').onclick = openSignIn;
+  $('mode').onclick = () => { setMode(true); $('signAlert').textContent = ''; };
+  $('tabIn').onclick = () => { setMode(false); $('signAlert').textContent = ''; };
+  $('cancel').onclick = () => $('signin').close();
+  $('signin').addEventListener('close', () => { $('pass').value = ''; $('confirm').value = ''; });
+  $('signForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (creating && $('pass').value !== $('confirm').value) { $('signAlert').textContent = 'Passwords do not match.'; $('confirm').focus(); return; }
+    const credentials = {name: $('name').value.trim(), passphrase: $('pass').value};
+    $('pass').value = '';
+    $('confirm').value = '';
+    $('submit').disabled = $('mode').disabled = $('tabIn').disabled = true;
+    $('signAlert').textContent = creating ? 'Creating your account…' : 'Signing in…';
+    try {
+      me = creating ? await Smaran.signUp(credentials) : await Smaran.signIn(credentials);
+      $('signAlert').textContent = 'Opening your profile…';
+      mine = await P.ensure(me);
+      P.saveIfDue(me, mine).catch(() => {});
+      $('account').textContent = 'Sign out · ' + me.name;
+      $('signin').close();
+      await refresh();
+    } catch (err) {
+      $('signAlert').textContent = err.message || String(err);
+    } finally {
+      $('submit').disabled = $('mode').disabled = $('tabIn').disabled = false;
+    }
+  };
   addEventListener('pagehide', signOut);
 
   refresh();

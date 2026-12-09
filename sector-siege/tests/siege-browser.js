@@ -1,13 +1,13 @@
 'use strict';
 // Sector Siege in real browsers, opened from disk (file://): two Smaran players play Blockchain rooms on MagicBlock's
-// devnet rollup. Covers sign-in through Smaran's own window (no password on the game page), Create, the creator changing mode and map in the lobby
+// devnet rollup. Covers sign-in in the page's own dialog (no extra window, no approval taps), Create, the creator changing mode and map in the lobby
 // (Configure on chain), the room in the list, Join by code, loadouts, Ready, the countdown, the match ticking on the
 // rollup by itself (crank), controls reaching the chain, the strike drone, what each page draws, a pilot leaving
 // mid-match (the AI takes the mech), the match finishing on chain with the arena's own result numbers, a co-op room
 // (two pilots on blue against red), and 0 SOL. Smaran profiles: signing in makes one, and the finished match counts
 // once for both pilots, with 3 points for the winner; the pilot who left counts it as a loss.
 // Credentials of two existing Devnet test players may come from the environment; without them the test creates two new
-// players in the window with a random password held only in memory. Nothing is written anywhere.
+// players in the page's dialog with a random password held only in memory. Nothing is written anywhere.
 // usage: [SS_P1=name SS_P2=name SS_PASS=...] node siege-browser.js [page url]
 const os = require('os'), path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
@@ -40,19 +40,14 @@ async function client(browser, tag) {
 async function signIn(page, name) {
   await page.click('#ssHome [data-act=online]'); // the start menu's PLAY ONLINE (menu.js)
   await page.waitForSelector('.ss-bar button', { timeout: 20000 });
-  const [w] = await Promise.all([page.context().waitForEvent('page'), page.click('.ss-bar button')]);
-  w.errors = []; w.on('pageerror', e => w.errors.push(e.message));
-  page.window = w;
-  await w.waitForSelector('#go', { timeout: 30000 });
+  await page.click('.ss-bar button');
+  await page.waitForSelector('#ssSmaran[open]');
   const create = !GIVEN && !created.has(name);
-  if (create) await w.click('#tabNew');
-  await w.fill('#name', name); await w.fill('#pass', PASS);
-  if (create) { await w.fill('#confirm', PASS); await w.waitForTimeout(600); }
-  await w.click('#go');
+  if (create) await page.click('#ssTabNew');
+  await page.fill('#ssName', name); await page.fill('#ssPass', PASS);
+  if (create) await page.fill('#ssConfirm', PASS);
+  await page.click('#ssGo');
   if (create) created.add(name);
-  // tap Approve in the window whenever the game asks for the pilot's signature (making the profile, Create, Join)
-  const approver = setInterval(() => { w.click('#approve:visible:enabled', { timeout: 300 }).catch(() => {}); }, 700);
-  w.on('close', () => clearInterval(approver));
   await page.waitForFunction(() => SiegeChain.player, null, { timeout: 240000 });
 }
 const st = page => page.evaluate(() => { const s = SiegeChain.state; return { idx: s.idx, faction: s.faction, role: SS_NET.role, conn: SS_NET.connState, phase: s.w?.phase, tick: s.w?.tick, matchMs: s.w?.matchMs }; });
@@ -64,8 +59,8 @@ const text = page => page.evaluate(() => document.body.innerText);
   const a = await client(browser, 'A'), b = await client(browser, 'B');
   let t0 = Date.now();
   await signIn(a, P1); await signIn(b, P2);
-  C('both players sign in through Smaran\'s own window' + (GIVEN ? '' : ' (two new players created there)'), true, `${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  C('the game page has no password field', (await a.$$('input[type=password]')).length === 0 && (await b.$$('input[type=password]')).length === 0);
+  C('both players sign in in the page, no extra window' + (GIVEN ? '' : ' (two new players created there)'), true, `${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  C('no other window opened for sign-in', a.context().pages().length === 1 && b.context().pages().length === 1);
   C('callsign becomes the username', (await a.evaluate(() => globalThis.SS_CALLSIGN)) === P1.toUpperCase().slice(0, 15));
   const keyA = await a.evaluate(() => SiegeChain.player.publicKey), keyB = await b.evaluate(() => SiegeChain.player.publicKey);
   const solBefore = await Promise.all([keyA, keyB].map(k => rpc(DEVNET, 'getBalance', [k]).then(r => r?.value ?? 0)));
@@ -239,7 +234,6 @@ const text = page => page.evaluate(() => document.body.innerText);
   const solAfter = await Promise.all([keyA, keyB].map(k => rpc(DEVNET, 'getBalance', [k]).then(r => r?.value ?? 0)));
   C('players spent 0 SOL', solBefore.every((v, i) => v === solAfter[i]), `${solAfter.join(', ')} lamports`);
   for (const p of [a, b]) C(`no page errors (${p.tag})`, !p.errors.length, p.errors.slice(0, 3).join(' / '));
-  for (const p of [a, b]) if (p.window) C(`no sign-in window errors (${p.tag})`, !p.window.errors.length, p.window.errors.slice(0, 3).join(" / "));
   await browser.close();
   const fails = results.filter(r => r.s === 'FAIL').length;
   console.log(`\n${results.length - fails} of ${results.length} passed. Screenshots: ${SHOTS}`);
