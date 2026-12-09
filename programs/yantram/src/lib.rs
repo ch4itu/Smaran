@@ -456,7 +456,7 @@ fn set_seat(w: &mut World, f: usize, smaran: &[u8], session: &[u8], name: &[u8],
     s.name[0] = name.len() as u8;
     s.name[1..1 + name.len()].copy_from_slice(name);
     s.flags = 1;
-    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % sim::NSPECIAL];
+    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % sim::NHEAVY, loadout[2] % sim::NSPECIAL];
     s.input_slot = slot as u32;
 }
 /// can a pilot take seat f in this mode? (in co-op the pilots are blue and the wingman, seat 2; red is the enemy)
@@ -554,7 +554,7 @@ pub fn do_ready(w: &mut World, who: &[u8], slot: u64, epoch: u32, f: usize, read
     }
     let s = &mut w.seats[f];
     s.flags = if ready { s.flags | 2 } else { s.flags & !2 };
-    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % sim::NSPECIAL];
+    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % sim::NHEAVY, loadout[2] % sim::NSPECIAL];
     s.input_slot = slot as u32;
     let seated = (0..NF).filter(|&g| w.seats[g].flags & 1 != 0).count();
     let ready_all = (0..NF).all(|g| w.seats[g].flags & 1 == 0 || w.seats[g].flags & 2 != 0);
@@ -678,16 +678,23 @@ pub fn profile_entry(w: &World, f: usize, gi: u8, pi: u8, rec: u8) -> Option<[u8
 
 
 /// The armory items a loadout needs: its chassis (bit 1..5; Vanguard, 0, is everyone's), its primary if it is won
-/// (railgun bit 8, scattergun 9, flamethrower 10, tesla 11) and the EMP nova special (bit 12).
-pub fn items_needed(b0: u8, b2: u8) -> u32 {
+/// (railgun bit 8, scattergun 9, flamethrower 10, tesla 11), its heavy if it is won (cluster 13, swarm 14, volt orb
+/// 15) and its special if it is won (EMP nova 12, orbital strike 16).
+pub fn items_needed(b0: u8, b1: u8, b2: u8) -> u32 {
     let c = sim::chassis_of(b0);
     let mut need = if c > 0 { 1u32 << c } else { 0 };
     let p = sim::primary_of(b0);
     if p >= 3 {
         need |= 1 << (5 + p);
     }
-    if b2 % sim::NSPECIAL == 3 {
-        need |= 1 << 12;
+    let h = sim::heavy_of(b1);
+    if h >= 3 {
+        need |= 1 << (10 + h); // 13 cluster, 14 swarm, 15 volt orb
+    }
+    match b2 % sim::NSPECIAL {
+        3 => need |= 1 << 12,
+        4 => need |= 1 << 16,
+        _ => {}
     }
     need
 }
@@ -706,7 +713,7 @@ pub fn owns(d: &[u8], who: &[u8], need: u32) -> bool {
 }
 /// A pilot bringing a won item must pass their armory shard at accs[at] (any of the eight: their record is in one).
 fn check_owned(c: &Ctx, at: usize, who: &[u8], lo: &[u8]) -> Result<(), u32> {
-    let need = items_needed(lo[0], lo[2]);
+    let need = items_needed(lo[0], lo[1], lo[2]);
     if need == 0 {
         return Ok(());
     }

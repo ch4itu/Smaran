@@ -178,7 +178,8 @@ pub struct Shot {
     pub splash: i32, // 1/64 m
     pub active: u8,
     pub faction: u8,
-    pub kind: u8, // 0 light, 1 heavy, 2 arc (gravity), 3 homing, 4 flak
+    pub kind: u8, // 0 light, 1 heavy, 2 arc (gravity), 3 homing, 4 flak, 5 cluster (arcs, bursts into bomblets),
+                  // 6 volt orb (zaps foes near it), 7 delayed blast (still, goes off when its time runs out)
     pub owner: u8, // 0-3 mech of that faction, 8 unit, 9 structure
     pub shield_mult: u8, // percent / 2 (50 = 100%)
     pub air_mult: u8,    // percent / 2
@@ -407,16 +408,38 @@ pub fn chassis_of(b: u8) -> usize {
 pub fn clean_primary(b: u8) -> u8 {
     (chassis_of(b) as u8) << 4 | primary_of(b) as u8
 }
-/// heavy: cooldown ms, damage, max ammo, speed, splash, burst, kind (1 dumbfire, 2 arc, 3 homing)
-pub const HEAVY: [(i32, i32, u8, i32, i32, u8, u8); 3] = [
+/// heavy: cooldown ms, damage, max ammo, speed, splash, burst, kind (1 dumbfire, 2 arc, 3 homing, 5 cluster, 6 volt orb)
+/// 0 Seeker Missiles, 1 Salvo Rockets, 2 Arcing Mortar; 3 to 5 are won in the armory: 3 Cluster Storm (a lobbed shell
+/// that bursts at the top of its arc into 7 bomblets), 4 Micro-Swarm Pods (8 small homing missiles in a fan),
+/// 5 Ball Lightning Orb (a slow orb that zaps up to 2 foes within 16 m every 0.2 s, then bursts).
+pub const HEAVY: [(i32, i32, u8, i32, i32, u8, u8); 6] = [
     (850, 4400, 10, 38 * M, 256, 1, 3),
     (950, 2400, 8, 52 * M, 230, 3, 1),
     (1150, 5800, 8, 30 * M, 410, 1, 2),
+    (1300, 3200, 6, 32 * M, 307, 1, 5),
+    (1250, 1600, 7, 36 * M, 205, 8, 3),
+    (1150, 4800, 8, 22 * M, 397, 1, 6),
 ];
-/// laser, mines, drone, EMP nova (3, won in the armory: a 28 m blast that hurts foes, more so shields, and wipes
-/// out foes' shots inside it)
-pub const SPECIAL_COST: [i32; 4] = [4500, 3000, 5000, 5500];
-pub const NSPECIAL: u8 = 4;
+pub const NHEAVY: u8 = 6;
+pub const CLUSTER_BOMBLETS: i32 = 7;
+pub const CLUSTER_DAMAGE: i32 = 2800;
+pub const SWARM_STEP: i32 = 924; // half the angle between two swarm missiles (1/65536 of a turn)
+pub const VOLT_REACH: i32 = 16 * M;
+pub const VOLT_ZAP: i32 = 1400;
+pub const VOLT_EVERY_MS: i32 = 200;
+pub const ORBITAL_RANGE: i32 = 26 * M; // where it lands with no locked target: this far ahead
+pub const ORBITAL_RADIUS: i32 = 864; // 13.5 m
+pub const ORBITAL_DAMAGE: i32 = 9500;
+pub const ORBITAL_AFTER: [(i32, i32, i32); 2] = [(380, 128, -96), (760, -96, 128)]; // ms after, x and z offsets
+pub const ORBITAL_AFTER_RADIUS: i32 = 800; // 12.5 m
+pub const ORBITAL_AFTER_DAMAGE: i32 = 5800;
+pub fn heavy_of(b: u8) -> usize {
+    (b % NHEAVY) as usize
+}
+/// laser, mines, drone; won in the armory: 3 EMP nova (a 28 m blast that hurts foes, more so shields, and wipes
+/// out foes' shots inside it), 4 orbital strike (a beam on the locked target, or 26 m ahead, then two aftershocks)
+pub const SPECIAL_COST: [i32; 5] = [4500, 3000, 5000, 5500, 7000];
+pub const NSPECIAL: u8 = 5;
 /// units: cost, hp, speed, range, damage, fire interval ms, bounty, flying, altitude, radius
 pub const UNIT: [(i32, i32, i32, i32, i32, i32, i32, bool, i32, i32); 3] = [
     (10, 13000, 992, 28 * M, 1500, 1000, 3, false, 10, 109),
@@ -622,7 +645,7 @@ impl World {
             mech.max_armor = (MAX_ARMOR * TRAITS[chassis_of(ld[0])][T_ARMOR]).dv(1000);
             mech.armor = mech.max_armor;
             mech.alive = if in_play { 1 } else { 0 };
-            mech.heavy_max = HEAVY[(ld[1] % 3) as usize].2;
+            mech.heavy_max = HEAVY[heavy_of(ld[1])].2;
             mech.heavy_ammo = mech.heavy_max;
             mech.special = 10000;
             mech.nitro = 10000;
@@ -1324,9 +1347,29 @@ impl World {
         let (x, y, z) = (self.mechs[f].x, self.mechs[f].y, self.mechs[f].z);
         self.impact(sd as u8, f as u8, x, y + 96, z, EMP_RADIUS, EMP_DAMAGE, EMP_SHIELD_PCT, 100, 100, false);
         for s in self.shots.iter_mut() {
-            if s.active == 1 && s.faction as usize != sd && dist(s.x - x, s.z - z) <= EMP_RADIUS {
+            if s.active == 1 && s.kind != 7 && s.faction as usize != sd && dist(s.x - x, s.z - z) <= EMP_RADIUS {
                 s.active = 0;
             }
+        }
+    }
+
+    /// Orbital strike: a beam lands on the locked target, or 26 m ahead with none, and two aftershocks follow.
+    fn orbital(&mut self, f: usize, sd: usize, lock: (u8, u8)) {
+        let m = &self.mechs[f];
+        let (x, z) = match self.target_pos(lock.0, lock.1) {
+            Some((tx, _, tz, _, _)) => (tx, tz),
+            None => {
+                let (fx, fz) = fwd(m.torso);
+                (m.x + (fx * ORBITAL_RANGE).dv(16384), m.z + (fz * ORBITAL_RANGE).dv(16384))
+            }
+        };
+        self.impact(sd as u8, f as u8, x, 140, z, ORBITAL_RADIUS, ORBITAL_DAMAGE, 180, 100, 100, false);
+        for (ms, ox, oz) in ORBITAL_AFTER {
+            self.spawn_shot(Shot {
+                x: x + ox, y: 128, z: z + oz, vx: 0, vy: 0, vz: 0, life_ms: ms, damage: ORBITAL_AFTER_DAMAGE,
+                splash: ORBITAL_AFTER_RADIUS, active: 1, faction: sd as u8, kind: 7, owner: f as u8, shield_mult: 70,
+                air_mult: 50, ground_mult: 50, size: 0, tgt_kind: 0, tgt_idx: 0, _pad: [0; 2],
+            });
         }
     }
 
@@ -1384,7 +1427,7 @@ impl World {
         let fire = if human { inp.flags & 1 != 0 } else { lock.is_some() };
         let heavy = if human { inp.flags & 2 != 0 } else { lock.is_some() };
         let p = PRIMARY[primary_of(ld[0])];
-        let h = HEAVY[(ld[1] % 3) as usize];
+        let h = HEAVY[heavy_of(ld[1])];
         // primary: heat
         {
             let m = &mut self.mechs[f];
@@ -1427,29 +1470,33 @@ impl World {
             self.stat(sd).shots += 1;
             let (cp, sp) = (cos(pitch), sin(pitch));
             let burst = if human { h.5 as i32 } else { 1 };
+            let swarm = human && burst == 8;
             for b in 0..burst {
-                let yaw = if burst == 3 { torso + (b - 1) * 885 } else { torso };
+                let yaw = if burst == 3 { torso + (b - 1) * 885 } else if swarm { torso + (2 * b - 7) * SWARM_STEP } else { torso };
                 let (fx, fz) = fwd(yaw);
-                let arc = h.6 == 2 && human;
+                let arc = (h.6 == 2 || h.6 == 5) && human;
+                let orb = h.6 == 6 && human;
                 let speed = h.3;
+                // swarm missiles leave the shoulder pods in turn, left and right, climbing first
+                let side = if swarm { if b % 2 == 0 { -102 } else { 102 } } else { 0 };
                 self.spawn_shot(Shot {
-                    x: x + (fx * 134).dv(16384),
-                    y: y + if arc { 192 } else { 160 },
-                    z: z + (fz * 134).dv(16384),
+                    x: x + (fx * 134).dv(16384) + (cos(torso) * side).dv(16384),
+                    y: y + if arc { 192 } else if swarm { 198 } else { 160 },
+                    z: z + (fz * 134).dv(16384) - (sin(torso) * side).dv(16384),
                     vx: ((fx as i64 * if arc { 16384 } else { cp as i64 } * speed as i64).dv(16384 * 16384)) as i32,
-                    vy: if arc { 992 } else { (sp * speed).dv(16384) },
+                    vy: if arc { 992 } else if swarm { 736 + (b % 3) * 224 } else { (sp * speed).dv(16384) },
                     vz: ((fz as i64 * if arc { 16384 } else { cp as i64 } * speed as i64).dv(16384 * 16384)) as i32,
-                    life_ms: if arc { 3400 } else { 2600 },
+                    life_ms: if arc { 3400 } else if orb { 4200 } else { 2600 },
                     damage: h.1,
                     splash: h.4,
                     active: 1,
                     faction: sd as u8,
-                    kind: if arc { 2 } else if h.6 == 3 || !human { 3 } else { 1 },
+                    kind: if arc { if h.6 == 5 { 5 } else { 2 } } else if orb { 6 } else if h.6 == 3 || !human { 3 } else { 1 },
                     owner: f as u8,
-                    shield_mult: 50,
+                    shield_mult: if orb { 87 } else { 50 },
                     air_mult: 50,
                     ground_mult: 50,
-                    size: if arc { 44 } else { 34 },
+                    size: if orb { 72 } else if arc { 44 } else if swarm { 26 } else { 34 },
                     tgt_kind: lk,
                     tgt_idx: li,
                     _pad: [0; 2],
@@ -1476,6 +1523,9 @@ impl World {
                         }
                     } else if kind == 3 {
                         self.emp(f, sd);
+                    } else if kind == 4 {
+                        let lock = (m.lock_kind, m.lock_idx);
+                        self.orbital(f, sd, lock);
                     } else if let Some(i) = self.drones.iter().position(|d| d.alive == 0) {
                         self.drones[i] = Drone {
                             x: x + 160, y: 269, z, angle: i as i32 * 16384, aim_yaw: torso, aim_pitch: 0, target_dist: 0,
@@ -2231,9 +2281,17 @@ impl World {
             s2.life_ms -= dt;
             if s2.life_ms <= 0 {
                 self.shots[i].active = 0;
+                // a volt orb bursts at the end of its flight; an orbital aftershock goes off
+                if s.kind == 6 || s.kind == 7 {
+                    self.impact(s.faction, s.owner, s.x, s.y.max(0), s.z, s.splash, s.damage, s.shield_mult as i32 * 2, s.air_mult as i32 * 2, s.ground_mult as i32 * 2, false);
+                }
                 continue;
             }
-            if s.kind == 2 {
+            if s.kind == 7 {
+                self.shots[i] = s2;
+                continue;
+            }
+            if s.kind == 2 || s.kind == 5 {
                 s2.vy += (GRAVITY * dt).dv(1000);
             } else if s.kind == 3 {
                 if let Some((tx, ty, tz, _, _)) = self.target_pos(s.tgt_kind, s.tgt_idx) {
@@ -2249,8 +2307,31 @@ impl World {
             s2.y += (s2.vy * dt).dv(1000);
             s2.z += (s2.vz * dt).dv(1000);
             self.shots[i] = s2;
+            // a cluster shell bursts at the top of its arc into bomblets that fan out and fall
+            if s.kind == 5 && s2.vy < -96 && s2.y > 256 {
+                self.shots[i].active = 0;
+                for c in 0..CLUSTER_BOMBLETS {
+                    let (ox, oz) = fwd(c * 65536 / CLUSTER_BOMBLETS);
+                    let out = 640 + (c % 3) * 96;
+                    self.spawn_shot(Shot {
+                        vx: s2.vx * 2 / 5 + (ox * out).dv(16384), vy: 160 + (c % 2) * 96, vz: s2.vz * 2 / 5 + (oz * out).dv(16384),
+                        life_ms: 2000, damage: CLUSTER_DAMAGE, kind: 2, size: 30, ..s2
+                    });
+                }
+                continue;
+            }
+            // a volt orb zaps up to 2 foes near it every 0.2 s
+            if s.kind == 6 && s.life_ms / VOLT_EVERY_MS != s2.life_ms / VOLT_EVERY_MS {
+                let sd = s.faction as usize;
+                let mut struck = [(255u8, 255u8); 2];
+                for n in 0..2 {
+                    let Some((k, ix, tx, ty, tz)) = self.nearest_foe(sd, s2.x, s2.z, VOLT_REACH, &struck[..n]) else { break };
+                    self.impact(s.faction, s.owner, tx, ty, tz, 154, VOLT_ZAP, 175, 100, 100, true);
+                    struck[n] = (k, ix);
+                }
+            }
             // what it passed through this step
-            let hit = self.shot_hit(&s, &s2) || s2.y <= 0 || (s.kind != 2 && self.blocked(s2.x, s2.z, 0, false) && s2.y < 640);
+            let hit = self.shot_hit(&s, &s2) || s2.y <= 0 || (s.kind != 2 && s.kind != 5 && self.blocked(s2.x, s2.z, 0, false) && s2.y < 640);
             if hit {
                 self.shots[i].active = 0;
                 let shield = s.shield_mult as i32 * 2;

@@ -27,7 +27,7 @@ shard `g` belongs to the pilot of profile group `g`, record `r`. See the top of 
 ## Build, deploy, set up
 
 - Build: `cargo build-bpf` in this folder (sBPF v3, `programs/.cargo/config.toml`). sha256 of the deployed build:
-  `e547934e1a705ed45ffae53df9f33fcbf718d707f07351b1ac2178eda882cb83`.
+  `33aa5dd9f285d5a790325129b7bc19e766f0dd0f3c870e155d6e52e720977cef`.
 - Deploy: `node tools/deploy.js <rpc> <operator keypair> <program keypair> <file.so>`.
 - Shards: `node programs/armory/setup.js <program> <operator keypair>` makes and delegates all eight (rent plus a
   0.05 SOL reserve each, which pays for saving claims to Solana).
