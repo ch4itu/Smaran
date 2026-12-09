@@ -3,61 +3,25 @@
 // the way; and a long banner on the outer face of every base wall (eight, the same walls on every map), facing the
 // battlefield. They are scenery only: nothing in the match or in the arena program knows about them.
 //
-// What they show is set here, in BOARDS, and nowhere else: only whoever controls this repository changes them.
-// Each board and banner turns to the next ad every 15 seconds, out of step so neighbours show different ads. The ads are drawn here (canvas), in the game's own field-ops colours; no pictures are loaded from
-// anywhere. MagicBlock and Solana appear as words only, until they say their logos may be used.
+// What they show comes from the owner's ads account on MagicBlock's rollup (programs/ads), which only the owner's
+// Smaran account can change, from the ads dashboard (ads/index.html); until it is read, and if it is empty or can't be
+// read, the built-in ads in ads/ads.js.
+// Each board and banner turns to the next ad every 15 seconds, out of step so neighbours show different ads. Ads are
+// words and colours only, drawn on canvas (ads/ads.js); no pictures are loaded from anywhere.
 //
 // The game's renderer calls SS_FRAME(scene, camera) before each frame (options.js uses it for distance culling);
 // this file wraps it to add the boards to the battle scene once, the first time that scene is drawn.
 (function () {
-  const BOARDS = [
-    { title: 'SMARAN', line: 'One name. One password. Every game.', sub: 'No wallet. No seed phrase. Free.', accent: '#e9a23b', site: 'ch4itu.github.io/Smaran' },
-    { title: 'LUDO FREEFLOW', line: 'Nobody waits for a turn.', sub: 'Four friends roll at the same time.', accent: '#c8553d', stripes: ['#c8553d', '#4a7fb5', '#d9a23a', '#5f9a5b'], site: 'ch4itu.github.io/Smaran' },
-    { title: 'BUILT ON SOLANA', line: 'Powered by MagicBlock', sub: 'Every move instant. Zero fees.', accent: '#b9a2e0', site: 'solana.com  ·  magicblock.app' },
-    { title: 'MAGIC OVER', line: 'Real-time cricket duels.', sub: 'Six balls. One over. Your timing.', accent: '#7ea65a', site: 'ch4itu.github.io/Smaran' },
-    { title: 'SMARANWORLD', line: 'Keep your own village.', sub: 'A shared world, built by its players.', accent: '#d08a4e', site: 'ch4itu.github.io/Smaran' },
-    { title: 'SOVEREIGN VALE', line: 'Medieval real-time strategy.', sub: 'Build. Defend. Conquer.', accent: '#a8885a', site: 'ch4itu.github.io/Smaran' },
-  ];
+  // the ads: built in (ads/ads.js), replaced by the owner's ads from the rollup once they are read (see load below)
+  const A = globalThis.SmaranAds;
+  let BOARDS = A.shown([]);
   const EDGE = 262;          // metres from the arena's centre (the battlefield ends about 240 m out)
   const W = 44, H = 22;      // board size in metres
   const LIFT = 16;           // bottom edge above the ground
   const TURN_MS = 15000;
 
-  function draw(ad) {
-    const c = document.createElement('canvas');
-    c.width = 1024; c.height = 512;
-    const g = c.getContext('2d');
-    g.fillStyle = '#1e1c19'; g.fillRect(0, 0, 1024, 512);
-    // a worn frame and an accent band, like painted steel
-    g.fillStyle = '#2a2722'; g.fillRect(0, 0, 1024, 24); g.fillRect(0, 488, 1024, 24);
-    if (ad.stripes) ad.stripes.forEach((s, i) => { g.fillStyle = s; g.fillRect(i * 256, 24, 256, 18); });
-    else { g.fillStyle = ad.accent; g.fillRect(0, 24, 1024, 18); }
-    g.fillStyle = ad.accent; g.fillRect(56, 112, 10, 250);
-    g.textBaseline = 'alphabetic';
-    const fit = (text, weight, size, max) => { let s = size; do { g.font = `${weight} ${s}px system-ui, sans-serif`; s -= 4; } while (g.measureText(text).width > max && s > 20); };
-    g.fillStyle = '#ffffff'; fit(ad.title, 900, 112, 880); g.fillText(ad.title, 96, 200);
-    g.fillStyle = ad.accent; fit(ad.line, 800, 56, 880); g.fillText(ad.line, 96, 282);
-    g.fillStyle = '#d9cfc0'; fit(ad.sub, 600, 40, 880); g.fillText(ad.sub, 96, 344);
-    g.fillStyle = '#8f8577'; g.font = '600 30px system-ui, sans-serif'; g.fillText(ad.site, 96, 440);
-    return c;
-  }
+  const draw = ad => A.drawBoard(ad), drawBanner = ad => A.drawBanner(ad);
 
-  // a banner: long and low, the title and the line side by side
-  function drawBanner(ad) {
-    const c = document.createElement('canvas');
-    c.width = 2048; c.height = 256;
-    const g = c.getContext('2d');
-    g.fillStyle = '#1e1c19'; g.fillRect(0, 0, 2048, 256);
-    if (ad.stripes) ad.stripes.forEach((s, i) => { g.fillStyle = s; g.fillRect(0, i * 64, 28, 64); });
-    else { g.fillStyle = ad.accent; g.fillRect(0, 0, 28, 256); }
-    g.fillStyle = '#2a2722'; g.fillRect(28, 0, 2020, 10); g.fillRect(28, 246, 2020, 10);
-    g.textBaseline = 'middle';
-    const fit = (text, weight, size, max) => { let s = size; do { g.font = `${weight} ${s}px system-ui, sans-serif`; s -= 4; } while (g.measureText(text).width > max && s > 20); };
-    g.fillStyle = '#ffffff'; fit(ad.title, 900, 120, 900); g.fillText(ad.title, 80, 132);
-    const x = 80 + g.measureText(ad.title).width + 60;
-    g.fillStyle = ad.accent; fit(ad.line, 800, 70, 2000 - x); g.fillText(ad.line, x, 136);
-    return c;
-  }
   // the base walls, read from the game's own map (every map has the same eight)
   function baseWalls() {
     const H = globalThis.SS_DATA && globalThis.SS_DATA.Hn;
@@ -67,12 +31,7 @@
 
   let textures = null, bannerTextures = null, boards = [];
   function build(scene, T) {
-    if (!textures) textures = BOARDS.map(ad => {
-      const t = new T.CanvasTexture(draw(ad));
-      if (T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    });
+    if (!textures) textures = texturesFor(T, draw);
     const group = new T.Group();
     group.name = 'ss-billboards';
     const steel = new T.MeshLambertMaterial({ color: '#4a443a' });
@@ -91,12 +50,7 @@
     });
     // banners: on the outer face of each base wall (away from its own base, towards the battlefield), just off the
     // surface so it never flickers, a little narrower and lower than the wall
-    if (!bannerTextures) bannerTextures = BOARDS.map(ad => {
-      const t = new T.CanvasTexture(drawBanner(ad));
-      if (T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    });
+    if (!bannerTextures) bannerTextures = texturesFor(T, drawBanner);
     baseWalls().forEach((w, i) => {
       const alongX = w.w >= w.d, len = (alongX ? w.w : w.d) - 3, tall = Math.min(3.4, w.h - 1.2);
       const mat = new T.MeshBasicMaterial({ map: bannerTextures[(i + 1) % bannerTextures.length], toneMapped: true, fog: true });
@@ -115,6 +69,38 @@
     scene.userData.ssBoards = true;
   }
 
+  function texturesFor(T, drawFn) {
+    return BOARDS.map(ad => {
+      const t = new T.CanvasTexture(drawFn(ad));
+      if (T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    });
+  }
+  // the owner's ads from the rollup (programs/ads): read when the page opens and again before each new battle scene
+  // if a minute has passed; when they differ from what is shown, the boards and banners are drawn again
+  let loadedAt = 0, shownJson = JSON.stringify(BOARDS);
+  async function load() {
+    loadedAt = Date.now();
+    try {
+      const erUrl = (globalThis.SMARAN_CONFIG && globalThis.SMARAN_CONFIG.network && globalThis.SMARAN_CONFIG.network !== 'devnet') ? null : A.ER;
+      if (!erUrl) return; // the ads account is on Devnet only for now
+      const got = A.decode(await A.readAccount(A.ACCOUNTS.siege, erUrl));
+      if (!got) return;
+      const next = A.shown(got.ads), json = JSON.stringify(next);
+      if (json === shownJson) return;
+      BOARDS = next; shownJson = json;
+      const T = globalThis.SS_THREE;
+      if (textures && T) {
+        const old = [...textures, ...bannerTextures];
+        textures = texturesFor(T, draw); bannerTextures = texturesFor(T, drawBanner);
+        for (const b of boards) { const set = b.banner ? bannerTextures : textures; b.mat.map = set[(step + b.shift) % set.length]; b.mat.needsUpdate = true; }
+        old.forEach(t => t.dispose());
+      }
+    } catch (e) { /* the built-in or last ads stay */ }
+  }
+  load();
+
   let turnAt = 0, step = 0;
   function turn(now) {
     if (now - turnAt < TURN_MS) return;
@@ -126,10 +112,11 @@
   globalThis.SS_FRAME = (scene, cam) => {
     // only the battle scene: the game's camera there sees 380 m (menus and previews see less)
     if (scene && scene.isScene && cam && cam.isPerspectiveCamera && cam.far >= 300 && !scene.userData.ssBoards && globalThis.SS_THREE) {
+      if (Date.now() - loadedAt > 60000) load();
       try { build(scene, globalThis.SS_THREE); } catch (e) { scene.userData.ssBoards = true; }
     }
     if (boards.length) turn(performance.now());
     if (before) before(scene, cam);
   };
-  globalThis.SS_BILLBOARDS = { ads: BOARDS.map(b => b.title), get placed() { return boards.filter(b => !b.banner).length; }, get banners() { return boards.filter(b => b.banner).length; } };
+  globalThis.SS_BILLBOARDS = { get ads() { return BOARDS.map(b => b.title); }, reload: load, get placed() { return boards.filter(b => !b.banner).length; }, get banners() { return boards.filter(b => b.banner).length; } };
 })();

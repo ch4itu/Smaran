@@ -155,6 +155,17 @@ def inline_connect_js(html: str) -> str:
     raise SystemExit('could not find connect.js script tag or inline block')
 
 
+ads_src = (ROOT / 'ads' / 'ads.js').read_text(encoding='utf-8')
+
+
+def inline_ads_js(html: str) -> str:
+    tag = f'<script data-source="ads.js">\n{ads_src.strip()}\n</script>'
+    rx = re.compile(r'<script data-source="ads\.js">.*?</script>', flags=re.S)
+    if rx.search(html):
+        return rx.sub(lambda _: tag, html, count=1)
+    raise SystemExit('could not find ads.js inline block')
+
+
 def inline_relics_js(html: str) -> str:
     tag = f'<script data-source="relics.js">\n{relics_src}</script>'
     patterns = [
@@ -225,6 +236,12 @@ transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
 ])
+transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
+    ('arcade.css', inline_arcade_css),
+    ('ads.js', inline_ads_js),
+    ('smaran.js', inline_smaran_js),
+])
+
 transform_html(ROOT / 'profile' / 'index.html', 'profile/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
