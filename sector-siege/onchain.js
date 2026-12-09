@@ -15,6 +15,7 @@
   const CFG = Object.assign({
     program: '5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k',
     erUrl: (globalThis.SMARAN_CONFIG || {}).erUrl || 'https://devnet-as.magicblock.app',
+    armory: 'GDJRPvRNp1tgbsWbzRp7HGDG8YSjjCrMibTfihprQrq2', // programs/armory: the mechs and guns each pilot has won
   }, globalThis.SIEGE_CONFIG || {});
   const PROGRAM = new W.PublicKey(CFG.program);
   const MAGIC = new W.PublicKey('Magic11111111111111111111111111111111111111');
@@ -25,13 +26,15 @@
   const arenas = Array.from({ length: NARENAS }, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('ss-arena2'), Uint8Array.of(i)], PROGRAM)[0]);
   const FACTIONS = ['blue', 'red', 'amber', 'violet'];
   const MAPS = ['ironworks', 'canals', 'spaceport', 'canyon'];
-  const PRIMARY = ['gatling', 'plasma', 'concussion'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone'];
+  const PRIMARY = ['gatling', 'plasma', 'concussion', 'railgun'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone'];
   const UNITS = ['tank', 'gunship', 'dreadnought'];
+  // loadout byte 0: the primary in the low 4 bits, the chassis in the high 4 (programs/siege, sim::TRAITS)
+  const CHASSIS = ['vanguard', 'titan', 'spectre', 'raptor', 'inferno', 'aegis'];
   const PH = { FREE: 0, LOBBY: 1, COUNTDOWN: 2, PLAYING: 3, FINALE: 4, ENDED: 5 };
   // the plain build (the public page) speaks like any web game: no blockchain, rollup or Smaran wording
   const PLAIN = !!globalThis.SS_PLAIN, say = (full, plain) => PLAIN ? plain : full;
   const ERR = { 5: 'Not possible at this point of the match.', 6: 'That seat is not yours.', 7: 'The arena was opened again. Pick it from the list again.',
-    17: 'Someone else holds that arena or seat right now.', 4: say('The rollup refused the request (bad data).', 'The game could not accept that. Try again.') };
+    17: 'Someone else holds that arena or seat right now.', 24: 'You have not won that mech or gun yet. Pick another one in the Hangar.', 4: say('The rollup refused the request (bad data).', 'The game could not accept that. Try again.') };
   const D = () => globalThis.SS_DATA;
   const matchCfg = () => (globalThis.SS_CFG && globalThis.SS_CFG.current) || {};
   const RAD = Math.PI * 2 / 65536, MPU = 1 / 64;
@@ -145,7 +148,8 @@
     }
     throw new Error(say('That did not reach the MagicBlock rollup.', 'That did not reach the game.') + ' Check your connection and try again.');
   }
-  const loadoutBytes = lo => Uint8Array.of(Math.max(0, PRIMARY.indexOf(lo?.primary)), Math.max(0, HEAVY.indexOf(lo?.heavy)), Math.max(0, SPECIAL.indexOf(lo?.special)));
+  const mineChassis = () => Math.max(0, CHASSIS.indexOf(globalThis.SS_ARMORY?.mine));
+  const loadoutBytes = lo => Uint8Array.of(mineChassis() << 4 | Math.max(0, PRIMARY.indexOf(lo?.primary)), Math.max(0, HEAVY.indexOf(lo?.heavy)), Math.max(0, SPECIAL.indexOf(lo?.special)));
   const ix = {
     open: (a, code, mode, map, ai, flags, f, lo, session, name) => cat(Uint8Array.of(2, a), te.encode(code.padEnd(6, '\0')).slice(0, 6), Uint8Array.of(mode, map, ai, flags, f), lo, session, nameBytes(name)),
     join: (a, epoch, f, lo, session, name) => cat(Uint8Array.of(3, a), le32(epoch), Uint8Array.of(f), lo, session, nameBytes(name)),
@@ -158,6 +162,72 @@
     // entries: [group account, page account, record, faction], account indices in this transaction
     record: (a, epoch, entries) => cat(Uint8Array.of(11, a), le32(epoch), Uint8Array.of(entries.length), ...entries.map(e => Uint8Array.of(...e))),
   };
+
+  // ---------------------------------------------------------------- the armory: what this pilot has won (programs/armory)
+  // Every 4 win points earn one item of the pilot's choice: a win against pilots is 2 points, a win against the
+  // computer in an online room 1 (the Siege counts in the pilot's Smaran profile). Owned items show in the Hangar;
+  // the siege program checks them when a pilot takes a seat with one.
+  const Armory = (() => {
+    const ARMORY = new W.PublicKey(CFG.armory);
+    const ITEM = { titan: 1, spectre: 2, raptor: 3, inferno: 4, aegis: 5, railgun: 8 };
+    const shardOf = g => W.PublicKey.findProgramAddressSync([te.encode('ss-armory'), Uint8Array.of(g)], ARMORY)[0];
+    const VALIDATOR = new W.PublicKey('MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57');
+    const DELEGATION = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+    const VAULT = W.PublicKey.findProgramAddressSync([te.encode('magic-fee-vault'), VALIDATOR.toBytes()], DELEGATION)[0];
+    const CONTEXT = new W.PublicKey('MagicContext1111111111111111111111111111111');
+    let mine = null; // { group, rec, points, owned: [ids], unclaimed }
+    async function read() {
+      const SP = Prof();
+      if (!P.player || !SP) { mine = null; publish(); return null; }
+      // a new profile can be missing from a read for a few seconds (the rollup answers from more than one node)
+      let prof = null;
+      for (let i = 0; i < 8 && !prof; i++) { prof = await SP.find(P.player.publicKey); if (!prof) await sleep(1000); }
+      if (!prof) { mine = { group: null, rec: null, points: 0, owned: [], unclaimed: 0 }; return mine; }
+      const a = await conn.getAccountInfo(shardOf(prof.group), 'confirmed');
+      let bits = 0;
+      if (a && a.data.length === 5120) {
+        const o = 64 + prof.rec * 64, owner = new W.PublicKey(a.data.subarray(o, o + 32)).toBase58();
+        if (owner === P.player.publicKey) bits = new DataView(a.data.buffer, a.data.byteOffset + o + 32, 4).getUint32(0, true);
+      }
+      const points = 2 * prof.siege.won + prof.siege.soloWon;
+      const owned = Object.keys(ITEM).filter(k => bits & (1 << ITEM[k]));
+      mine = { group: prof.group, rec: prof.rec, points, owned, unclaimed: Math.max(0, Math.floor(points / 4) - owned.length) };
+      publish();
+      return mine;
+    }
+    function publish() { globalThis.SS_ARMORY?.setChain?.(mine && { signedIn: !!P.player, ...mine }); }
+    // the shard account the siege program reads, when this loadout brings a won item
+    async function extra() {
+      const lo = matchCfg().loadout || {};
+      if (mineChassis() === 0 && lo.primary !== 'railgun') return [];
+      if (!mine || mine.group === null) await read().catch(() => {});
+      return mine && mine.group !== null ? [{ pubkey: shardOf(mine.group), isSigner: false, isWritable: false }] : [];
+    }
+    async function claim(id) {
+      if (!await needSignIn()) throw new Error('Sign in first.');
+      const st = await read();
+      if (!st || st.group === null) throw new Error('Your profile is still being made. Try again in a few seconds.');
+      if (!ITEM[id]) throw new Error('That is not an item.');
+      const SP = Prof();
+      const keys = [{ pubkey: P.keypair.publicKey, isSigner: true, isWritable: true }, { pubkey: shardOf(st.group), isSigner: false, isWritable: true },
+        { pubkey: new W.PublicKey(SP.GROUPS[st.group]), isSigner: false, isWritable: false }, { pubkey: new W.PublicKey(SP.PAGES[st.group]), isSigner: false, isWritable: false },
+        { pubkey: MAGIC, isSigner: false, isWritable: false }, { pubkey: CONTEXT, isSigner: false, isWritable: true }, { pubkey: VAULT, isSigner: false, isWritable: true }];
+      const tx = new W.Transaction().add(new W.TransactionInstruction({ programId: ARMORY, keys, data: Uint8Array.of(2, st.group, st.rec, ITEM[id]) }));
+      tx.feePayer = P.keypair.publicKey;
+      tx.recentBlockhash = await recentBlockhash();
+      tx.sign(P.keypair);
+      const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+      const MSG = { 13: 'This profile is not yours.', 14: 'You already own it.', 15: 'Not enough wins yet.', 16: 'That is not an item.' };
+      for (let i = 0; i < 60; i++) {
+        const v = (await conn.getSignatureStatuses([sig]).catch(() => ({ value: [null] }))).value[0];
+        if (v && v.err) { const c = v.err?.InstructionError?.[1]?.Custom; throw new Error(MSG[c] || 'The game could not accept that. Try again.'); }
+        if (v && v.confirmationStatus) return read();
+        await sleep(250);
+      }
+      throw new Error('That did not reach the game. Check your connection and try again.');
+    }
+    return { read, extra, claim, ITEM };
+  })();
 
   // ---------------------------------------------------------------- results to Smaran profiles
   const Prof = () => globalThis.SmaranProfile;
@@ -243,14 +313,14 @@
     P.player = me;
     P.keypair = me.keypair();
     // the pilot's Smaran profile, made now if there is none, so this match's result has somewhere to go
-    if (Prof()) Prof().ensure(me).catch(() => {});
+    if (Prof()) Prof().ensure(me).then(() => Armory.read()).catch(() => {});
     const call = me.name.toUpperCase().slice(0, 15);
     globalThis.SS_CALLSIGN = call;
     if (typeof globalThis.SS_SET_CALLSIGN === 'function') globalThis.SS_SET_CALLSIGN(call);
     paintBars();
     settle(true);
   }
-  function signOut() { if (P.player) P.player.forget(); P.player = null; P.keypair = null; paintBars(); }
+  function signOut() { if (P.player) P.player.forget(); P.player = null; P.keypair = null; paintBars(); Armory.read().catch(() => {}); }
   function openSignIn() {
     if (!dlg.isConnected) document.body.append(dlg);
     mode(false); $('ssName').value = ''; $('ssPass').value = ''; $('ssConfirm').value = '';
@@ -441,7 +511,7 @@
     const slots = FACTIONS.map(fac => {
       const f = seatOfUi(w, fac), s = isCoop(w) && (fac === 'amber' || fac === 'violet') ? empty : w.seats[f], mine = f === S.faction && s !== empty;
       return { faction: fac, peerId: mine ? t.localPeerId : (s.seated ? 'mb-' + fac : null), callsign: s.seated ? s.name.toUpperCase() : `${D().Rn[fac].name} (BOT)`,
-        isHuman: s.seated, isHost: s.seated && s.smaran === w.host, ready: s.ready, loadout: { primary: PRIMARY[s.loadout[0]], heavy: HEAVY[s.loadout[1]], special: SPECIAL[s.loadout[2]] }, pingMs: 0 };
+        isHuman: s.seated, isHost: s.seated && s.smaran === w.host, ready: s.ready, loadout: { primary: PRIMARY[s.loadout[0] & 15], heavy: HEAVY[s.loadout[1]], special: SPECIAL[s.loadout[2]] }, chassis: CHASSIS[s.loadout[0] >> 4] || 'vanguard', pingMs: 0 };
     });
     void seats;
     const mp = MODES[w.mode] || 'versus';
@@ -549,7 +619,7 @@
     // a core fell: send the result to the pilots' profiles (once per match from this page; failures are retried once)
     if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && w.winner < 4 && S.recorded !== w.epoch) {
       S.recorded = w.epoch;
-      recordResults(w).catch(() => sleep(1500).then(() => S.w && recordResults(S.w)).catch(() => {}));
+      recordResults(w).catch(() => sleep(1500).then(() => S.w && recordResults(S.w))).catch(() => {}).finally(() => sleep(4000).then(() => Armory.read()).catch(() => {}));
     }
     // keep the clock going: ask MagicBlock for the crank once, and tick ourselves if it ever stalls
     if (w.phase === PH.COUNTDOWN || w.phase === PH.PLAYING || w.phase === PH.FINALE) {
@@ -628,7 +698,7 @@
     const lo = loadoutBytes(m.loadout), key = `${m.ready}:${lo}`;
     if (key === S.lastLoadout) return;
     S.lastLoadout = key;
-    send(S.session, S.idx, ix.ready(S.idx, S.epoch, S.faction, !!m.ready, lo)).catch(e => { S.lastLoadout = ''; net().emitState('connected', e.message); });
+    Armory.extra().then(extra => send(S.session, S.idx, ix.ready(S.idx, S.epoch, S.faction, !!m.ready, lo), { extra })).catch(e => { S.lastLoadout = ''; net().emitState('connected', e.message); });
   }
 
   // ---------------------------------------------------------------- the lobby, behind the game's own calls
@@ -694,7 +764,7 @@
       S.session = W.Keypair.generate();
       let got = null;
       for (const w of order) {
-        try { await send(P.keypair, w.idx, ix.open(w.idx, code, mode, map, ai, ad.fillWithAi === false ? 0 : 1, 0, loadoutBytes(cfg.loadout), S.session.publicKey.toBytes(), P.player.name)); got = await readOne(w.idx); break; }
+        try { await send(P.keypair, w.idx, ix.open(w.idx, code, mode, map, ai, ad.fillWithAi === false ? 0 : 1, 0, loadoutBytes(cfg.loadout), S.session.publicKey.toBytes(), P.player.name), { extra: await Armory.extra() }); got = await readOne(w.idx); break; }
         catch (e) { if (e.code !== 17) { this.emitState('error', e.message, e.message); throw e; } }
       }
       if (!got || got.host !== mine) { const msg = `All ${NARENAS} arenas are in use right now. Try again in a minute.`; this.emitState('error', msg, msg); throw new Error(msg); }
@@ -716,7 +786,7 @@
       const lo = loadoutBytes(matchCfg().loadout);
       let seat = null;
       for (const f of order) {
-        try { await send(P.keypair, w.idx, ix.join(w.idx, w.epoch, f, lo, S.session.publicKey.toBytes(), P.player.name)); seat = f; break; }
+        try { await send(P.keypair, w.idx, ix.join(w.idx, w.epoch, f, lo, S.session.publicKey.toBytes(), P.player.name), { extra: await Armory.extra() }); seat = f; break; }
         catch (e) { if (e.code !== 17) fail(e.message); }
       }
       if (seat === null) fail(`Arena ${code} is full.`);
@@ -740,5 +810,5 @@
   }
   (function wait() { const t = net(); if (t) install(t); else setTimeout(wait, 50); })();
   globalThis.SiegeChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn,
-    recordAgain: () => S.w && recordResults(S.w), get player() { return P.player; }, get state() { return S; } });
+    recordAgain: () => S.w && recordResults(S.w), armory: Armory, get player() { return P.player; }, get state() { return S; } });
 })();

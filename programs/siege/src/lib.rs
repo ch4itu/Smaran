@@ -32,6 +32,10 @@
 //!                                          result from the arena itself; the profile counts each match once per pilot.
 //!                                          A pilot who left mid-match counts as a loss (seat flag 4 keeps the key).
 //!   [pilot s] is the seat's Smaran key or its session key.
+//!   Loadout byte 0 is the primary (low 4 bits: 0 gatling 1 plasma 2 concussion 3 railgun) and the chassis (high 4 bits:
+//!   0 Vanguard 1 Titan 2 Spectre 3 Raptor 4 Inferno 5 Aegis, sim::TRAITS). Every chassis but Vanguard and the railgun
+//!   are won in the armory (programs/armory): Open, Join and Ready with one of them take a third account, the pilot's
+//!   armory shard, and are refused (24) unless the seat's Smaran key owns the item there.
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
 use solana_compiler_builtins as _;
@@ -146,6 +150,12 @@ const WRITER_SEED: &[u8] = b"profile-writer";
 const GAME_SIEGE: u8 = 2;
 pub const POINTS_PER_WIN: u16 = 3;
 const ERR_NOT_OVER: u32 = 23; // the match has no result yet
+const ERR_NOT_OWNED: u32 = 24; // a mech or gun the pilot has not won in the armory
+// GDJRPvRNp1tgbsWbzRp7HGDG8YSjjCrMibTfihprQrq2: the Sector Siege armory (programs/armory), what each pilot has won
+const ARMORY_PROGRAM: [u8; 32] = [226, 5, 248, 157, 23, 49, 198, 71, 62, 237, 47, 98, 67, 19, 170, 116, 50, 184, 174, 13, 135, 96, 38, 2, 234, 222, 22, 31, 237, 228, 99, 77];
+const ARMORY_SEED: &[u8] = b"ss-armory";
+const ARMORY_MAGIC: &[u8; 8] = b"SSARMRY1";
+const ARMORY_SIZE: usize = 64 + 79 * 64;
 
 const ERR_ACCOUNTS: u32 = 1;
 const ERR_SIGNER: u32 = 2;
@@ -445,7 +455,7 @@ fn set_seat(w: &mut World, f: usize, smaran: &[u8], session: &[u8], name: &[u8],
     s.name[0] = name.len() as u8;
     s.name[1..1 + name.len()].copy_from_slice(name);
     s.flags = 1;
-    s.loadout = [loadout[0] % 3, loadout[1] % 3, loadout[2] % 3];
+    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % 3];
     s.input_slot = slot as u32;
 }
 /// can a pilot take seat f in this mode? (in co-op the pilots are blue and the wingman, seat 2; red is the enemy)
@@ -543,7 +553,7 @@ pub fn do_ready(w: &mut World, who: &[u8], slot: u64, epoch: u32, f: usize, read
     }
     let s = &mut w.seats[f];
     s.flags = if ready { s.flags | 2 } else { s.flags & !2 };
-    s.loadout = [loadout[0] % 3, loadout[1] % 3, loadout[2] % 3];
+    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % 3];
     s.input_slot = slot as u32;
     let seated = (0..NF).filter(|&g| w.seats[g].flags & 1 != 0).count();
     let ready_all = (0..NF).all(|g| w.seats[g].flags & 1 == 0 || w.seats[g].flags & 2 != 0);
@@ -665,6 +675,53 @@ pub fn profile_entry(w: &World, f: usize, gi: u8, pi: u8, rec: u8) -> Option<[u8
     Some(e)
 }
 
+
+/// The armory items a first loadout byte needs: its chassis (bit 1..5; Vanguard, 0, is everyone's) and the railgun (bit 8).
+pub fn items_needed(b: u8) -> u32 {
+    let c = sim::chassis_of(b);
+    let mut need = if c > 0 { 1u32 << c } else { 0 };
+    if sim::primary_of(b) == 3 {
+        need |= 1 << 8;
+    }
+    need
+}
+/// Does `who` own every item in `need`, by the armory shard bytes `d`? (records: owner 32, owned u32 at 32)
+pub fn owns(d: &[u8], who: &[u8], need: u32) -> bool {
+    if need == 0 {
+        return true;
+    }
+    if d.len() != ARMORY_SIZE || &d[..8] != ARMORY_MAGIC {
+        return false;
+    }
+    (0..79).any(|r| {
+        let o = 64 + r * 64;
+        eq32(&d[o..o + 32], who) && rd32(d, o + 32) & need == need
+    })
+}
+/// A pilot bringing a won item must pass their armory shard at accs[at] (any of the eight: their record is in one).
+fn check_owned(c: &Ctx, at: usize, who: &[u8], b: u8) -> Result<(), u32> {
+    let need = items_needed(b);
+    if need == 0 {
+        return Ok(());
+    }
+    if c.n <= at || !eq32(c.accs[at].owner(), &ARMORY_PROGRAM) {
+        log("siege: no armory shard");
+        return Err(ERR_NOT_OWNED);
+    }
+    let d = c.accs[at].data();
+    let ok_shard = d.len() == ARMORY_SIZE && d[9] < 8 && eq32(&find_pda(&[ARMORY_SEED, &[d[9]]], &ARMORY_PROGRAM).0, c.accs[at].key());
+    if !ok_shard {
+        log("siege: not an armory shard");
+        return Err(ERR_NOT_OWNED);
+    }
+    if !owns(d, who, need) {
+        log("siege: item not owned");
+        return Err(ERR_NOT_OWNED);
+    }
+    log("siege: won item checked");
+    Ok(())
+}
+
 fn name_at(ix: &[u8], at: usize) -> Result<&[u8], u32> {
     if ix.len() <= at {
         return Err(ERR_DATA);
@@ -716,6 +773,7 @@ fn ix_open(c: &Ctx) -> Result<(), u32> {
     }
     let w = arena(c, 1)?;
     let name = name_at(c.ix, 48)?;
+    check_owned(c, 2, c.accs[0].key(), c.ix[13])?;
     do_open(w, c.accs[0].key(), clock_slot(), &c.ix[2..16], &c.ix[16..48], name)?;
     log("siege: arena open");
     Ok(())
@@ -729,6 +787,7 @@ fn ix_join(c: &Ctx) -> Result<(), u32> {
     }
     let w = arena(c, 1)?;
     let name = name_at(c.ix, 42)?;
+    check_owned(c, 2, c.accs[0].key(), c.ix[7])?;
     do_join(w, c.accs[0].key(), clock_slot(), rd32(c.ix, 2), c.ix[6] as usize, &c.ix[7..10], &c.ix[10..42], name)?;
     log("siege: seated");
     Ok(())
@@ -741,7 +800,14 @@ fn ix_ready(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_DATA);
     }
     let w = arena(c, 1)?;
-    if do_ready(w, c.accs[0].key(), clock_slot(), rd32(c.ix, 2), c.ix[6] as usize, c.ix[7] != 0, &c.ix[8..11])? {
+    // the seat's Smaran key owns the items (Ready is signed by the session key)
+    let f = c.ix[6] as usize;
+    if f >= NF {
+        return Err(ERR_SEAT);
+    }
+    let smaran = w.seats[f].smaran;
+    check_owned(c, 2, &smaran, c.ix[8])?;
+    if do_ready(w, c.accs[0].key(), clock_slot(), rd32(c.ix, 2), f, c.ix[7] != 0, &c.ix[8..11])? {
         log("siege: countdown");
     }
     Ok(())

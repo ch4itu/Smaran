@@ -31,6 +31,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sector_siege_armory"
+version = "0.1.0"
+dependencies = [
+ "solana-compiler-builtins",
+]
+
+[[package]]
 name = "sector_siege_rooms"
 version = "0.1.0"
 dependencies = [

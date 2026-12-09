@@ -31,6 +31,20 @@ PATCHES = [
     ('var fl="hybrid",', 'var fl="magicblock",'),
     # the game's three.js, for the arena billboards (billboards.js)
     ('var oc={};qH(oc,{', 'var oc={};globalThis.SS_THREE=oc;qH(oc,{'),
+    # the armory's six chassis (armory/armory.js) draw with the game's own React, renderer hooks and HP bar
+    ('function Bg({faction:t,', 'globalThis.SS_RT={React:Ee,jsx:T,useFrame:mr,useThree:Es,HpBar:Ng,createRoot:y_};function Bg({faction:t,'),
+    ('(0,fa.jsx)(Bg,{', '(0,fa.jsx)(globalThis.SS_MECH||Bg,{ssMine:Y,ssMp:v,ssCfg:i,ssCoop:Z,', 5),
+    # the railgun, a primary won in the armory (programs/armory; programs/siege PRIMARY[3] has the same numbers):
+    # one heavy, very fast slug, slow to fire. The weapon pickers offer it only to a pilot who owns it.
+    ('statDmg:95,statRate:42,statRange:64}},el={', 'statDmg:95,statRate:42,statRange:64},railgun:{name:"Railgun",short:"RAIL",desc:"One heavy, very fast slug. Slow to fire",fireInterval:.9,damage:60,shieldMult:1.1,speed:150,heatPerShot:26,splash:0,color:"#d8ecff",statDmg:100,statRate:22,statRange:100}},el={'),
+    ('let Dt=gE.indexOf(w.primary);V({...w,primary:gE[(Dt+ue+gE.length)%gE.length]})', 'let L=globalThis.SS_ARMORY?SS_ARMORY.primaries():gE,Dt=L.indexOf(w.primary);V({...w,primary:L[(Dt+ue+L.length)%L.length]})'),
+    ('S(ye=>{let Le=to.indexOf(ye.loadout.primary),He=to[(Le+J+to.length)%to.length];', 'S(ye=>{let L=globalThis.SS_ARMORY?SS_ARMORY.primaries():to,Le=L.indexOf(ye.loadout.primary),He=L[(Le+J+L.length)%L.length];'),
+    # the chassis traits in a solo match (armory/chassis.ts): max armor, walk and hover speed, gun cooling, special and nitro recharge
+    ('pArmor:un("maxArmor"),pMaxArmor:un("maxArmor")', 'pArmor:Math.round(un("maxArmor")*(globalThis.SS_TRAIT?.("armor")??1)),pMaxArmor:Math.round(un("maxArmor")*(globalThis.SS_TRAIT?.("armor")??1))'),
+    ('Yt=(p.pMode==="hover"?un("hoverSpeed"):un("walkerSpeed"))', 'Yt=(p.pMode==="hover"?un("hoverSpeed")*(globalThis.SS_TRAIT?.("hover")??1):un("walkerSpeed")*(globalThis.SS_TRAIT?.("walk")??1))'),
+    ('p.pPrimaryHeat=Math.max(0,p.pPrimaryHeat-N*(p.pOverheated?34:26))', 'p.pPrimaryHeat=Math.max(0,p.pPrimaryHeat-N*(p.pOverheated?34:26)*(globalThis.SS_TRAIT?.("cool")??1))'),
+    ('let zb=Yu[i.loadout.special].energyCost;p.pSpecialEnergy=Math.min(100,p.pSpecialEnergy+N*5.5);', 'let zb=Yu[i.loadout.special].energyCost;p.pSpecialEnergy=Math.min(100,p.pSpecialEnergy+N*5.5*(globalThis.SS_TRAIT?.("energy")??1));'),
+    ('(p.pNitroActive=!1,p.pNitroEnergy=Math.min(100,p.pNitroEnergy+N*16))', '(p.pNitroActive=!1,p.pNitroEnergy=Math.min(100,p.pNitroEnergy+N*16*(globalThis.SS_TRAIT?.("nitro")??1)))'),
     ('},tn=new Q_;', '},tn=new Q_;globalThis.SS_NET=tn;globalThis.SS_DATA={Hn,Rn,$r,v0,br,H4,qu,Fr,Bh,wa,Pi,D1,Qc,P1,k1,z1,N1,Ua,Oh};globalThis.SS_PREP&&globalThis.SS_PREP(Hn);'),
     ('[at,Ft]=(0,ut.useState)(()=>`PILOT-${Math.floor(10+Math.random()*89)}`)',
      '[at,Ft]=(0,ut.useState)(()=>globalThis.SS_CALLSIGN||`PILOT-${Math.floor(10+Math.random()*89)}`)'),
@@ -254,7 +268,8 @@ def build(plain=True):
     menu = (HERE / 'menu.js').read_text(encoding='utf-8')
     adsjs = (ROOT / 'ads' / 'ads.js').read_text(encoding='utf-8')
     boards = (HERE / 'billboards.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('ads.js', adsjs), ('billboards.js', boards), ('menu.js', menu)):
+    armory = (HERE / 'armory' / 'armory.js').read_text(encoding='utf-8')
+    for name, js in (('smaran.js', smaran), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('ads.js', adsjs), ('billboards.js', boards), ('armory.js', armory), ('menu.js', menu)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
     head = '</head>'
@@ -263,7 +278,7 @@ def build(plain=True):
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
     cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
     previews = (HERE / 'data' / 'map-previews.json').read_text(encoding='utf-8')
-    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="map-previews">globalThis.SS_MAPVIEW={previews};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="ads.js">\n{adsjs}\n</script>\n<script data-source="billboards.js">\n{boards}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
+    html = html.replace(head, f'<script data-source="cover">globalThis.SS_COVER={cover};</script>\n<script data-source="map-previews">globalThis.SS_MAPVIEW={previews};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="ads.js">\n{adsjs}\n</script>\n<script data-source="billboards.js">\n{boards}\n</script>\n<script data-source="armory.js">\n{armory}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
     if plain:
         html = html.replace('<script data-source="cover">', '<script>globalThis.SS_PLAIN=1;</script>\n<script data-source="cover">', 1)
     tail = '</body>'

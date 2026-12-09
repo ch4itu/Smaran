@@ -552,3 +552,99 @@ fn matches_against_the_computer_are_solo() {
     assert_eq!((w.phase, w.winner), (PH_ENDED, 255));
     assert_eq!(result_of(&w, 0), None);
 }
+
+/// distance walked by seat 0 in 0.2 s at full throttle, and its max armor, with this first loadout byte
+fn walk_with(b0: u8) -> (i32, i32) {
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, true, &[b0, 0, 0]).unwrap();
+    let mut slot = 101u64;
+    while w.phase != PH_PLAYING {
+        slot += 5;
+        w.advance(slot, 10);
+    }
+    let (x0, z0) = (w.mechs[0].x, w.mechs[0].z);
+    let mut inp = [0u8; 20];
+    inp[0] = 100;
+    inp[3] = 8;
+    do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+    run(&mut w, &mut slot, 20);
+    (dist(w.mechs[0].x - x0, w.mechs[0].z - z0), w.mechs[0].max_armor)
+}
+
+#[test]
+fn each_chassis_has_its_traits() {
+    let (v_walk, v_armor) = walk_with(0);
+    assert_eq!(v_armor, MAX_ARMOR);
+    let (t_walk, t_armor) = walk_with(1 << 4); // Titan
+    assert_eq!(t_armor, MAX_ARMOR * 13 / 10);
+    assert!(t_walk < v_walk, "titan {t_walk} vanguard {v_walk}");
+    let (s_walk, s_armor) = walk_with(2 << 4); // Spectre
+    assert_eq!(s_armor, MAX_ARMOR * 85 / 100);
+    assert!(s_walk > v_walk, "spectre {s_walk} vanguard {v_walk}");
+    // the primary stays in the low bits next to the chassis
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, false, &[4 << 4 | 2, 0, 0]).unwrap();
+    assert_eq!((sim::chassis_of(w.seats[0].loadout[0]), sim::primary_of(w.seats[0].loadout[0])), (4, 2));
+    // out-of-range values fold into the real ones
+    do_ready(&mut w, &SA, 102, 1, 0, false, &[0xff, 0, 0]).unwrap();
+    assert!(sim::chassis_of(w.seats[0].loadout[0]) < 6 && sim::primary_of(w.seats[0].loadout[0]) < 4);
+}
+
+#[test]
+fn inferno_cools_faster() {
+    let heat_after = |b0: u8| {
+        let mut w = fresh();
+        do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+        do_ready(&mut w, &SA, 101, 1, 0, true, &[b0, 0, 0]).unwrap();
+        let mut slot = 101u64;
+        while w.phase != PH_PLAYING {
+            slot += 5;
+            w.advance(slot, 10);
+        }
+        w.mechs[0].heat = 8000;
+        run(&mut w, &mut slot, 20);
+        w.mechs[0].heat
+    };
+    assert!(heat_after(4 << 4) < heat_after(0));
+}
+
+#[test]
+fn railgun_fires_one_fast_heavy_slug() {
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, true, &[3, 0, 0]).unwrap();
+    let mut slot = 101u64;
+    while w.phase != PH_PLAYING {
+        slot += 5;
+        w.advance(slot, 10);
+    }
+    let mut inp = [0u8; 20];
+    inp[3] = 8 | 1;
+    do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+    run(&mut w, &mut slot, 10); // 0.5 s of holding fire: one shot (it fires every 0.9 s), 26% heat
+    assert_eq!(w.mechs[0].heat, 2600);
+    run(&mut w, &mut slot, 10); // 1 s: the second shot
+    assert_eq!(w.mechs[0].heat, 5200);
+}
+
+#[test]
+fn won_items_need_the_armory() {
+    assert_eq!(items_needed(0), 0);
+    assert_eq!(items_needed(2), 0); // concussion on Vanguard
+    assert_eq!(items_needed(1 << 4), 1 << 1);
+    assert_eq!(items_needed(5 << 4 | 3), 1 << 5 | 1 << 8);
+    let mut d = vec![0u8; ARMORY_SIZE];
+    d[..8].copy_from_slice(ARMORY_MAGIC);
+    let o = 64 + 7 * 64;
+    d[o..o + 32].copy_from_slice(&A);
+    d[o + 32..o + 36].copy_from_slice(&(1u32 << 1 | 1 << 8).to_le_bytes());
+    assert!(owns(&d, &A, 0));
+    assert!(owns(&d, &A, items_needed(1 << 4 | 3))); // Titan with the railgun
+    assert!(!owns(&d, &A, items_needed(2 << 4))); // Spectre: not won
+    assert!(!owns(&d, &B, items_needed(1 << 4))); // someone else's record
+    let mut bad = d.clone();
+    bad[0] = b'X';
+    assert!(!owns(&bad, &A, items_needed(1 << 4)));
+}
