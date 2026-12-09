@@ -1,0 +1,8 @@
+{
+  "name": "yantram-armory",
+  "private": true,
+  "description": "Builds armory.js (npm install, then node build.mjs)",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

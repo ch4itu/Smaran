@@ -1,8 +1,8 @@
 /* Smaran profiles: read and write a player's profile (programs/profile) on MagicBlock's devnet rollup.
  * Load after login/smaran.js. Defines globalThis.SmaranProfile. Every transaction here costs the player 0 SOL.
  *
- *   SmaranProfile.readAll()            every profile, newest data from the rollup (Sovereign Vale in the profile itself,
- *                                      Sector Siege and Ludo Freeflow from the game pages)
+ *   SmaranProfile.readAll()            every profile, newest data from the rollup (Yugam in the profile itself,
+ *                                      Yantram and Ludo Freeflow from the game pages)
  *   SmaranProfile.magicOver()          Magic Over's totals by player key (base58), from its own leaderboard as saved on
  *                                      Solana (Magic Over runs on another rollup, so it keeps its results there)
  *   SmaranProfile.find(key)            one player's profile (key: base58), or null
@@ -30,16 +30,16 @@
   const te = new TextEncoder(), td = new TextDecoder();
   const NGROUPS = 8, HEADER = 64, REC = 128, RECS = 79, SAVE_EVERY = 3600;
   const GROUPS = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile'), Uint8Array.of(i)], PROGRAM)[0]);
-  // game pages: page g holds 64 bytes for each record of group g, 16 per game (Sector Siege first)
+  // game pages: page g holds 64 bytes for each record of group g, 16 per game (Yantram first)
   const PREC = 64, SLOT = 16, KIND_PAGE = 1;
   const PAGES = Array.from({length: NGROUPS}, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('smaran-profile-p'), Uint8Array.of(i)], PROGRAM)[0]);
-  // Sovereign Vale's houses, in the game's order (the home dynasty is 1 + this index)
+  // Yugam's houses, in the game's order (the home dynasty is 1 + this index)
   const HOUSES = ['House Veridia', 'House Ironcrest', 'House Windsteppe', 'House Fjordmark', 'House Aurelia', 'House Surajgarh', 'House Soltlan'];
   const conn = new W.Connection(ER, 'confirmed');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ERRORS = {30: 'That username is not registered to this account.', 17: 'All profile places are taken right now.', 33: 'That profile is not yours.', 39: 'Pick a dynasty from the list.'};
 
-  /** one game's results in a page entry (game slot 0: Sector Siege) */
+  /** one game's results in a page entry (game slot 0: Yantram) */
   function gameSlot(p, rec, slot) {
     if (!p) return {played: 0, won: 0, points: 0, soloPlayed: 0, soloWon: 0, lastMatch: 0};
     const v = new DataView(p.buffer, p.byteOffset + HEADER + rec * PREC + slot * SLOT, SLOT);
@@ -58,8 +58,8 @@
       name: td.decode(d.subarray(o + 33, o + 33 + Math.min(32, d[o + 32]))),
       dynasty: d[o + 66],
       joined: u32(68),
-      vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
-      siege: gameSlot(page, rec, 0),
+      yugam: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
+      yantram: gameSlot(page, rec, 0),
       ludo: gameSlot(page, rec, 1),
     };
   }

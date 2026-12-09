@@ -2,7 +2,7 @@
 // Makes the ads account for one app (rent plus a reserve that pays for saving changes to Solana) and delegates it to
 // MagicBlock's public rollup, where the ads authority changes it with no SOL. Run once per app by the operator after
 // deploying programs/ads; safe to run again (a finished step is skipped).
-// usage: node programs/ads/setup.js <program address> <operator keypair> [app id, 0 = Sector Siege] [--base url] [--er url]
+// usage: node programs/ads/setup.js <program address> <operator keypair> [app id, 0 = Yantram] [--base url] [--er url]
 const fs = require('fs');
 const path = require('path');
 const web3 = require(require.resolve('@solana/web3.js', { paths: [__dirname, path.join(__dirname, '../save-fund/refill')] }));

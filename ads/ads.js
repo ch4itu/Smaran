@@ -1,4 +1,4 @@
-// Smaran ads: the ads on billboards and banners in Smaran apps, shared by the apps that show them (Sector Siege's
+// Smaran ads: the ads on billboards and banners in Smaran apps, shared by the apps that show them (Yantram's
 // billboards.js) and the owner's ads dashboard (ads/index.html), so a preview looks exactly like the game.
 //
 // The ads live in one account per app on MagicBlock's rollup (programs/ads), which only the owner's Smaran account can
@@ -11,7 +11,7 @@
   const PROGRAM = OVR.program || 'E2gPpQwqUQdWuqnZL1EQBAnAgtUaLtWyRqWxQKgZkKD8'; // programs/ads on Devnet
   const ER = 'https://devnet-as.magicblock.app';
   // each app's ads account: the program's address for seeds ["smaran-ads2", app id] (programs/ads/setup.js)
-  const ACCOUNTS = Object.freeze(OVR.accounts || { siege: '6qFyEspTymohN1Th3Eh9dFAhxFpoYiyjfcv7RwMCA2zm' });
+  const ACCOUNTS = Object.freeze(OVR.accounts || { yantram: '6qFyEspTymohN1Th3Eh9dFAhxFpoYiyjfcv7RwMCA2zm' });
   const SIZE = 4096, HEADER = 64, MAX_JSON = 2048 - HEADER, MAX_ADS = 8; // the live ads; a change is staged at 2048
   const LIMITS = { title: 24, line: 48, sub: 48, site: 40 };
   const LUDO = ['#c8553d', '#4a7fb5', '#d9a23a', '#5f9a5b'];
@@ -21,7 +21,7 @@
     { title: 'BUILT ON SOLANA', line: 'Powered by MagicBlock', sub: 'Every move instant. Zero fees.', accent: '#b9a2e0', site: 'solana.com  ·  magicblock.app' },
     { title: 'MAGIC OVER', line: 'Real-time cricket duels.', sub: 'Six balls. One over. Your timing.', accent: '#7ea65a', site: 'ch4itu.github.io/Smaran' },
     { title: 'SMARANWORLD', line: 'Keep your own village.', sub: 'A shared world, built by its players.', accent: '#d08a4e', site: 'ch4itu.github.io/Smaran' },
-    { title: 'SOVEREIGN VALE', line: 'Medieval real-time strategy.', sub: 'Build. Defend. Conquer.', accent: '#a8885a', site: 'ch4itu.github.io/Smaran' },
+    { title: 'YUGAM', line: 'Medieval real-time strategy.', sub: 'Build. Defend. Conquer.', accent: '#a8885a', site: 'ch4itu.github.io/Smaran' },
   ].map(a => ({ ...a, stripes: !!a.stripes, on: true }));
 
   // one ad, made safe to draw: plain text within its limits, a #rrggbb colour

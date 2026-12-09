@@ -1,4 +1,4 @@
-//! Smaran ads: the ads shown on billboards and banners in Smaran apps, one account per app (app 0: Sector Siege).
+//! Smaran ads: the ads shown on billboards and banners in Smaran apps, one account per app (app 0: Yantram).
 //! Only the ads authority (the owner's Smaran account) can change them; anyone can read them. The account lives on
 //! MagicBlock's rollup, so the owner changes ads with no SOL, and each change is saved to Solana.
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -115,7 +115,7 @@ const ADS_SIZE: usize = 4096;
 const HEADER: usize = 64;
 const MAX_PAYLOAD: usize = 2048 - HEADER;
 const STAGE: usize = 2048;
-const APPS: u8 = 8; // app ids 0..7 (0: Sector Siege)
+const APPS: u8 = 8; // app ids 0..7 (0: Yantram)
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 // MagicBlock's charge per save once the free saves of a delegation are used (announced 0.001 SOL; 0.0001 today)
 const LIVE_COMMIT_FEE: u64 = 1_000_000;

@@ -3,14 +3,14 @@
 // account (built with --features test-owner): the real program only lets the owner's own account change the ads.
 // usage: ADS_TEST=<json file with NAME, PASS of the owner> node ads/test-ads-browser.js <test program> <test ads account>
 // Checks: the dashboard shows the current ads to anyone; a non-owner can't sign in to edit; the owner edits, sees the
-// preview change, saves with no SOL; the account then holds the new ads; Sector Siege draws them on its boards.
+// preview change, saves with no SOL; the account then holds the new ads; Yantram draws them on its boards.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium, devices } = require(require.resolve('playwright', { paths: [path.join(__dirname, '../ludo-freeflow/tests'), __dirname] }));
 const [PROGRAM, ACCOUNT] = process.argv.slice(2);
 const OWNER = JSON.parse(fs.readFileSync(process.env.ADS_TEST, 'utf8'));
 const results = [];
 const C = (name, ok, detail = '') => { results.push(ok); console.log(`${(ok ? 'PASS' : 'FAIL').padEnd(6)} ${name}${detail ? ' | ' + detail : ''}`); };
-const OVR = `globalThis.SMARAN_ADS_CONFIG = ${JSON.stringify({ program: PROGRAM, accounts: { siege: ACCOUNT } })};`;
+const OVR = `globalThis.SMARAN_ADS_CONFIG = ${JSON.stringify({ program: PROGRAM, accounts: { yantram: ACCOUNT } })};`;
 const TITLE = 'TEST AD ' + crypto.randomBytes(2).toString('hex').toUpperCase();
 
 (async () => {
@@ -41,14 +41,14 @@ const TITLE = 'TEST AD ' + crypto.randomBytes(2).toString('hex').toUpperCase();
   const t0 = Date.now(); await p.click('#save');
   await p.waitForFunction(() => /^Saved/.test(document.getElementById('state').textContent) || document.getElementById('saveAlert').textContent, null, { timeout: 90000 });
   C('saving works with no SOL', /^Saved/.test(await p.textContent('#state')), `${await p.textContent('#state')} ${await p.textContent('#saveAlert')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-  const onchain = await p.evaluate(async () => SmaranAds.decode(await SmaranAds.readAccount(SmaranAds.ACCOUNTS.siege, SmaranAds.ER)));
+  const onchain = await p.evaluate(async () => SmaranAds.decode(await SmaranAds.readAccount(SmaranAds.ACCOUNTS.yantram, SmaranAds.ER)));
   C('the account holds the new ads', onchain && onchain.ads[0].title === await p.evaluate(() => document.getElementById('f0title').value) && onchain.ads[2].on === false, JSON.stringify(onchain && onchain.ads.map(a => a.title + (a.on ? '' : ' (off)'))));
-  // the game: Sector Siege reads the account and draws the switched-on ads
-  const g = await ctx.newPage(); g.on('pageerror', e => errs.push('siege ' + e.message));
-  await g.goto('file://' + path.resolve(__dirname, '../sector-siege/index.html'));
-  await g.waitForFunction(t => globalThis.SS_BILLBOARDS && SS_BILLBOARDS.ads[0] === t, TITLE, { timeout: 60000 }).catch(() => {});
-  const shown = await g.evaluate(() => SS_BILLBOARDS.ads);
-  C('Sector Siege shows the new ads, without the switched-off one', shown[0] === TITLE && !shown.includes(onchain.ads[2].title), JSON.stringify(shown));
+  // the game: Yantram reads the account and draws the switched-on ads
+  const g = await ctx.newPage(); g.on('pageerror', e => errs.push('yantram ' + e.message));
+  await g.goto('file://' + path.resolve(__dirname, '../yantram/index.html'));
+  await g.waitForFunction(t => globalThis.YT_BILLBOARDS && YT_BILLBOARDS.ads[0] === t, TITLE, { timeout: 60000 }).catch(() => {});
+  const shown = await g.evaluate(() => YT_BILLBOARDS.ads);
+  C('Yantram shows the new ads, without the switched-off one', shown[0] === TITLE && !shown.includes(onchain.ads[2].title), JSON.stringify(shown));
   C('no page errors', !errs.length, errs.slice(0, 3).join(' / '));
   await b.close();
   const fails = results.filter(r => !r).length;

@@ -31,7 +31,7 @@ async function send(conn, ixs) {
 }
 (async () => {
   for (let g = 0; g < 8; g++) {
-    const ADS = pda([Buffer.from('ss-armory'), Buffer.from([g])], PROGRAM), APP = g;
+    const ADS = pda([Buffer.from('yt-armory'), Buffer.from([g])], PROGRAM), APP = g;
     console.log(`shard ${g}: ${ADS.toBase58()}`);
     let a = await base.getAccountInfo(ADS);
     if (!a) {
@@ -51,7 +51,7 @@ async function send(conn, ixs) {
   }
   for (let i = 0; i < 40; i++) {
     let ok = 0;
-    for (let g = 0; g < 8; g++) { const e = await er.getAccountInfo(pda([Buffer.from('ss-armory'), Buffer.from([g])], PROGRAM)); if (e && e.data.length === SIZE) ok++; }
+    for (let g = 0; g < 8; g++) { const e = await er.getAccountInfo(pda([Buffer.from('yt-armory'), Buffer.from([g])], PROGRAM)); if (e && e.data.length === SIZE) ok++; }
     if (ok === 8) { console.log('all eight readable on the rollup'); return; }
     await new Promise(r => setTimeout(r, 1500));
   }

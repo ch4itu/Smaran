@@ -49,7 +49,7 @@ Most people stop here                The same login works in every Smaran app
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │ APPS        Magic Over · EternalBliss · SmaranWorld              │
-│             Ludo Freeflow · Sector Siege · Sovereign Vale        │
+│             Ludo Freeflow · Yantram · Yugam        │
 │             Smaran Streaks · yours                               │
 └──────────────────────────────────────────────────────────────────┘
                                  │ one username and password
@@ -122,22 +122,22 @@ Everyone rolls and moves at once. Play the bots, or online with 2 to 4 people: a
 | **Read more** | [ludo-freeflow/README.md](ludo-freeflow/README.md) |
 | **Uses MagicBlock** | Tables and the leaderboard on the public rollup; every die from VRF |
 
-### 5. Sector Siege: mech battles that run on the rollup
+### 5. Yantram: mech battles that run on the rollup
 3D transforming mechs, outposts, squads and cores, for 2 to 4 pilots or co-op. In a Blockchain room the whole match runs on MagicBlock's rollup: no host, no server.
 
 | | |
 | --- | --- |
-| **Play** | [sector-siege](https://ch4itu.github.io/Smaran/sector-siege/) |
-| **Read more** | [sector-siege/README.md](sector-siege/README.md) |
+| **Play** | [yantram](https://ch4itu.github.io/Smaran/yantram/) |
+| **Read more** | [yantram/README.md](yantram/README.md) |
 | **Uses MagicBlock** | Every match simulated by the arena program on the public rollup, ticked by a MagicBlock crank 20 times a second |
 
-### 6. Sovereign Vale: a medieval RTS where nobody hosts
+### 6. Yugam: a medieval RTS where nobody hosts
 Build a realm through four eras, gather, trade, raise land and naval armies, for 2 to 6 factions (players or AI). In an online room every player's browser plays the same match. The rollup is the shared clock and the one order of everyone's commands.
 
 | | |
 | --- | --- |
-| **Play** | [sovereign-vale](https://ch4itu.github.io/Smaran/sovereign-vale/) |
-| **Read more** | [sovereign-vale/README.md](sovereign-vale/README.md) |
+| **Play** | [yugam](https://ch4itu.github.io/Smaran/yugam/) |
+| **Read more** | [yugam/README.md](yugam/README.md) |
 | **Uses MagicBlock** | Rooms, the 100 ms turn clock (a MagicBlock crank) and the order log on the public rollup; the battle itself is played in each browser |
 
 ### 7. Smaran Streaks: daily habits (not a game)
@@ -252,8 +252,8 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 | [EternalBliss](eternalbliss/README.md) | The adventure game and its shared worlds |
 | [SmaranWorld](smaranworld/README.md) | The world of 144 villages and how its land is made |
 | [Ludo Freeflow](ludo-freeflow/README.md) | Ludo with no turns, and how an online match works |
-| [Sector Siege](sector-siege/README.md) | The mech game, what runs on chain, and the limits we measured |
-| [Sovereign Vale](sovereign-vale/README.md) | The RTS, how a shared match stays the same on every screen, and its limits |
+| [Yantram](yantram/README.md) | The mech game, what runs on chain, and the limits we measured |
+| [Yugam](yugam/README.md) | The RTS, how a shared match stays the same on every screen, and its limits |
 | [Smaran Profile](profile/README.md) | One profile for every app: home dynasty and results, who may write what |
 | [Smaran Streaks](programs/streaks/README.md) | The daily habit app and its rules |
 | [Relics](programs/play/README.md) | Relics and achievements |

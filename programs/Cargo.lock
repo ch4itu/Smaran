@@ -31,20 +31,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sector_siege_armory"
-version = "0.1.0"
-dependencies = [
- "solana-compiler-builtins",
-]
-
-[[package]]
-name = "sector_siege_rooms"
-version = "0.1.0"
-dependencies = [
- "solana-compiler-builtins",
-]
-
-[[package]]
 name = "smaran_ads"
 version = "0.1.0"
 dependencies = [
@@ -65,7 +51,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf13f89e67fce1ee57bd4e03b49ef0deeaf57a19b9ba0f33c0180a3569b0385c"
 
 [[package]]
-name = "sovereign_vale_realms"
+name = "yantram_armory"
+version = "0.1.0"
+dependencies = [
+ "solana-compiler-builtins",
+]
+
+[[package]]
+name = "yantram_rooms"
+version = "0.1.0"
+dependencies = [
+ "solana-compiler-builtins",
+]
+
+[[package]]
+name = "yugam_realms"
 version = "0.1.0"
 dependencies = [
  "solana-compiler-builtins",
