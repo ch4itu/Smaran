@@ -58,8 +58,8 @@
       name: td.decode(d.subarray(o + 33, o + 33 + Math.min(32, d[o + 32]))),
       dynasty: d[o + 66],
       joined: u32(68),
-      vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
-      siege: gameSlot(page, rec, 0),
+      yugam: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
+      yantram: gameSlot(page, rec, 0),
       ludo: gameSlot(page, rec, 1),
     };
   }

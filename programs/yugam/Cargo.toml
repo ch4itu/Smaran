@@ -1,0 +1,15 @@
+[package]
+name = "yugam_realms"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+solana-compiler-builtins.workspace = true
+
+[features]
+rehearsal = []
+mainnet = []

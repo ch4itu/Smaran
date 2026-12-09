@@ -1,12 +1,12 @@
 //! Yantram armory: what each pilot owns. Mechs (chassis) and weapons are won, not bought.
 //!
-//! A pilot's Siege wins are counted on chain by the Smaran profile program (programs/profile, game page slot 0),
-//! written there only by the siege program from the arena itself. This program reads those counts and lets the pilot
+//! A pilot's Yantram wins are counted on chain by the Smaran profile program (programs/profile, game page slot 0),
+//! written there only by the Yantram program from the arena itself. This program reads those counts and lets the pilot
 //! turn them into items: every 4 win points earn one item of the pilot's choice. A win against other pilots is worth
 //! 2 points, a win against the computer in an online room 1. Vanguard is everyone's. Owned items never go away.
-//! The siege program reads these records when a pilot takes a seat, so only an owner can bring an item into a match.
+//! The Yantram program reads these records when a pilot takes a seat, so only an owner can bring an item into a match.
 //!
-//! Accounts: 8 shards, PDA ["ss-armory", g], 5,120 bytes: a 64-byte header and 79 records of 64 bytes. Shard g record
+//! Accounts: 8 shards, PDA ["yt-armory", g], 5,120 bytes: a 64-byte header and 79 records of 64 bytes. Shard g record
 //! r belongs to the pilot of profile group g record r (the same index), so a record is found without a search.
 //! Record: owner [32] (the Smaran key, set on the first claim), owned u32 (bit per item), claims u16.
 //! Items: 1 Titan, 2 Spectre, 3 Raptor, 4 Inferno, 5 Aegis (chassis; 0 Vanguard is free), main guns 8 Railgun,
@@ -136,7 +136,7 @@ const G_WON: usize = 2;
 const G_SOLO_WON: usize = 10;
 
 // ---------------------------------------------------------------- this program's accounts
-const SEED: &[u8] = b"ss-armory";
+const SEED: &[u8] = b"yt-armory";
 const MAGIC: &[u8; 8] = b"SSARMRY1";
 const NSHARDS: u8 = 8;
 const HEADER: usize = 64;
@@ -481,7 +481,7 @@ fn init(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
-/// Win points of profile record r in a Siege page: 2 per win against pilots, 1 per win against the computer.
+/// Win points of profile record r in a Yantram page: 2 per win against pilots, 1 per win against the computer.
 fn points_of(page: &[u8], r: usize) -> u32 {
     let s = P_HEADER + r * P_PREC;
     2 * rd16(page, s + G_WON) as u32 + rd16(page, s + G_SOLO_WON) as u32 + TEST_POINTS

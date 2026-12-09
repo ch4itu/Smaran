@@ -13,7 +13,7 @@ What the billboards and base-wall banners in Yantram show, changed by the owner 
   a game never shows half of it.
 - **Words and colours only:** no pictures, no links. `ads/ads.js` checks and trims everything read from the account,
   and draws the billboards and banners for both the game and the dashboard preview.
-- **In the game:** `sector-siege/billboards.js` reads the account when the page opens and before each new battle (if a
+- **In the game:** `yantram/billboards.js` reads the account when the page opens and before each new battle (if a
   minute has passed). Empty or unreadable means the built-in ads.
 - **Setup (once per app, by the operator):** `node programs/ads/setup.js <program> <operator keypair> <app id>`.
 - **Tests:** `cargo test --manifest-path programs/ads/Cargo.toml` from outside `programs/` (6 tests: staged parts must

@@ -986,8 +986,8 @@ globalThis.Smaran = (() => {
       name: td.decode(d.subarray(o + 33, o + 33 + Math.min(32, d[o + 32]))),
       dynasty: d[o + 66],
       joined: u32(68),
-      vale: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
-      siege: gameSlot(page, rec, 0),
+      yugam: {played: u16(72), won: u16(74), points: u32(76), soloPlayed: u16(80), soloWon: u16(82), lastMatch: u32(84), houses},
+      yantram: gameSlot(page, rec, 0),
       ludo: gameSlot(page, rec, 1),
     };
   }
@@ -1161,10 +1161,10 @@ globalThis.Smaran = (() => {
     $('who').textContent = mine.name;
     $('joined').textContent = mine.joined ? `since ${new Date(mine.joined * 1000).toLocaleDateString()}` : '';
     $('dynasty').value = String(mine.dynasty);
-    const v = mine.vale;
+    const v = mine.yugam;
     const stat = (n, l) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
     $('valeStats').innerHTML = stat(v.points, 'points') + stat(`${v.won} / ${v.played}`, 'won / played online') + stat(`${v.soloWon} / ${v.soloPlayed}`, 'won / played solo');
-    const g = mine.siege;
+    const g = mine.yantram;
     $('siegeStats').innerHTML = stat(g.points, 'points') + stat(`${g.won} / ${g.played}`, 'won / played online') + stat(`${g.soloWon} / ${g.soloPlayed}`, 'won / played vs computer');
     const l = mine.ludo;
     $('ludoStats').innerHTML = stat(l.points, 'points') + stat(`${l.won} / ${l.played}`, 'won / played online');
@@ -1177,14 +1177,14 @@ globalThis.Smaran = (() => {
     $('houses').innerHTML = v.houses.map((h, i) => `<tr><td>${esc(P.HOUSES[i])}</td><td class="num">${h.played}</td><td class="num">${h.won}</td></tr>`).join('');
   }
   function renderBoard(all) {
-    const ranked = all.filter((p) => p.vale.played > 0).sort((a, b) => b.vale.points - a.vale.points || b.vale.won - a.vale.won || a.vale.played - b.vale.played).slice(0, 50);
+    const ranked = all.filter((p) => p.yugam.played > 0).sort((a, b) => b.yugam.points - a.yugam.points || b.yugam.won - a.yugam.won || a.yugam.played - b.yugam.played).slice(0, 50);
     if (!ranked.length) {
       $('board').innerHTML = '<p class="empty">No confirmed online matches yet.</p>';
       return;
     }
     const myKey = me && me.publicKey;
     $('board').innerHTML = `<table><thead><tr><th class="num">#</th><th>Player</th><th>Dynasty</th><th class="num">Points</th><th class="num">Won / played</th></tr></thead><tbody>${ranked
-      .map((p, i) => `<tr class="${p.owner === myKey ? 'me' : ''}"><td class="num">${i + 1}</td><td>${esc(p.name)}</td><td>${p.dynasty ? esc(P.HOUSES[p.dynasty - 1]) : ''}</td><td class="num">${p.vale.points}</td><td class="num">${p.vale.won} / ${p.vale.played}</td></tr>`)
+      .map((p, i) => `<tr class="${p.owner === myKey ? 'me' : ''}"><td class="num">${i + 1}</td><td>${esc(p.name)}</td><td>${p.dynasty ? esc(P.HOUSES[p.dynasty - 1]) : ''}</td><td class="num">${p.yugam.points}</td><td class="num">${p.yugam.won} / ${p.yugam.played}</td></tr>`)
       .join('')}</tbody></table>`;
   }
   async function refresh() {

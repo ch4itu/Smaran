@@ -3,9 +3,9 @@
 //! A record holds the username (checked against the Smaran registry when the record is made), the player's home
 //! dynasty (one of Yugam's seven houses, or none), and each game's results. Only a game's own program can
 //! write that game's results: it signs with its "profile-writer" address (a PDA of the game program). Today that is
-//! Yugam (programs/vale): matches played and won, solo matches, points, and matches played and won per house.
+//! Yugam (programs/yugam): matches played and won, solo matches, points, and matches played and won per house.
 //! Other games' results live in game pages: page idx holds, for each record of group idx (same record index), 64 bytes
-//! of results, 16 per game. Yantram (programs/siege, slot 0) and Ludo Freeflow (programs/ludo, slot 1) write there.
+//! of results, 16 per game. Yantram (programs/yantram, slot 0) and Ludo Freeflow (programs/ludo, slot 1) write there.
 //! Players never hold SOL: every action is a zero-fee rollup transaction signed by the player's own Smaran key. Each
 //! group saves itself to Solana at most once an hour, paid from its own reserve (as Smaran Streaks does).
 //!
@@ -142,16 +142,16 @@ const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE;
 const OPEN_COMMIT_MS: u32 = u32::MAX;
 
 // ---------------------------------------------------------------- the games that may write results
-const GAME_VALE: u8 = 1;
-const GAME_SIEGE: u8 = 2; // page slot 0
+const GAME_YUGAM: u8 = 1;
+const GAME_YANTRAM: u8 = 2; // page slot 0
 const GAME_LUDO: u8 = 3; // page slot 1; slots 2 and 3 are spare (Magic Over runs on another rollup: its profile
                          // figures are read from its own leaderboard, as saved on Solana)
 // 2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp: Ludo Freeflow's table program (programs/ludo)
 const LUDO_PROGRAM: [u8; 32] = [25, 94, 26, 109, 195, 179, 152, 181, 111, 44, 245, 132, 183, 239, 198, 29, 240, 80, 118, 83, 190, 34, 201, 5, 225, 213, 53, 204, 1, 91, 62, 15];
-// 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k: Yantram's arena program (programs/siege)
-const SIEGE_PROGRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
-// 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW: Yugam's realm program (programs/vale)
-const VALE_PROGRAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
+// 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k: Yantram's arena program (programs/yantram)
+const YANTRAM_PROGRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
+// 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW: Yugam's realm program (programs/yugam)
+const YUGAM_PROGRAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
 const WRITER_SEED: &[u8] = b"profile-writer";
 const ENTRY: usize = 43;
 
@@ -490,7 +490,7 @@ fn valid_name(name: &[u8]) -> bool {
 
 /// One Yugam match into a record `r` (REC bytes). A match already counted is not counted again.
 /// Returns true if the record changed.
-fn apply_vale(r: &mut [u8], won: bool, house: u8, solo: bool, points: u16, match_id: u32) -> bool {
+fn apply_yugam(r: &mut [u8], won: bool, house: u8, solo: bool, points: u16, match_id: u32) -> bool {
     if rd32(r, V_LAST_MATCH) == match_id {
         return false;
     }
@@ -824,8 +824,8 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     }
     let writer = &c.accs[0];
     let game_program = match game {
-        GAME_VALE => &VALE_PROGRAM,
-        GAME_SIEGE => &SIEGE_PROGRAM,
+        GAME_YUGAM => &YUGAM_PROGRAM,
+        GAME_YANTRAM => &YANTRAM_PROGRAM,
         GAME_LUDO => &LUDO_PROGRAM,
         _ => return Err(ERR_WRITER),
     };
@@ -833,7 +833,7 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     if !writer.is_signer || !eq32(writer.key(), &expected) {
         return Err(ERR_WRITER);
     }
-    if game != GAME_VALE {
+    if game != GAME_YUGAM {
         return record_page(c, game, count);
     }
     for k in 0..count {
@@ -850,7 +850,7 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
         }
         let points = u16::from_le_bytes([e[37], e[38]]);
         let match_id = u32::from_le_bytes([e[39], e[40], e[41], e[42]]);
-        if apply_vale(&mut t[o..o + REC], e[34] != 0, e[35], e[36] != 0, points, match_id) {
+        if apply_yugam(&mut t[o..o + REC], e[34] != 0, e[35], e[36] != 0, points, match_id) {
             t[H_UNSAVED] = 1;
             wr32(t, H_RESULTS, rd32(t, H_RESULTS).wrapping_add(1));
         }
@@ -863,7 +863,7 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
 /// with the same index.
 fn record_page(c: &Ctx, game: u8, count: usize) -> Result<(), u32> {
     let ix = c.ix;
-    let so = (game as usize - GAME_SIEGE as usize) * SLOT;
+    let so = (game as usize - GAME_YANTRAM as usize) * SLOT;
     for k in 0..count {
         let e = &ix[3 + k * ENTRY..3 + (k + 1) * ENTRY];
         let (gi, pi, r) = (e[0] as usize, e[1] as usize, e[2] as usize);

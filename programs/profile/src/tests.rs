@@ -127,7 +127,7 @@ fn world(reserve: u64) -> Vec<A> {
         a.data[8] = i;
         w.push(a);
     }
-    w.push(acct(host::find_pda(&[WRITER_SEED], &VALE_PROGRAM).0, SYS, 0));
+    w.push(acct(host::find_pda(&[WRITER_SEED], &YUGAM_PROGRAM).0, SYS, 0));
     w.push(acct(pk(0x52), SYS, 0));
     let lamports = rent_minimum(GROUP_SIZE) + reserve;
     for i in 0..NGROUPS as u8 {
@@ -138,7 +138,7 @@ fn world(reserve: u64) -> Vec<A> {
     for i in 0..NGROUPS as u8 {
         w.push(acct(host::find_pda(&[PAGE_SEED, &[i]], &PROG).0, SYS, 0));
     }
-    w.push(acct(host::find_pda(&[WRITER_SEED], &SIEGE_PROGRAM).0, SYS, 0));
+    w.push(acct(host::find_pda(&[WRITER_SEED], &YANTRAM_PROGRAM).0, SYS, 0));
     w.push(acct(host::find_pda(&[WRITER_SEED], &LUDO_PROGRAM).0, SYS, 0));
     let lamports = rent_minimum(PAGE_SIZE) + reserve;
     for i in 0..NGROUPS as u8 {
@@ -277,28 +277,28 @@ fn only_a_game_writer_records_results_and_each_match_counts_once() {
     let a = entry(&w, P, true, 2, false, 3, 0x0100_0007);
     let b = entry(&w, Q, false, 5, false, 3, 0x0100_0007);
     // a player, or a writer signing for an unknown game, cannot write results
-    assert_eq!(record_call(&mut w, STRANGER, GAME_VALE, &[a.clone()]), ERR_WRITER);
-    assert_eq!(record_call(&mut w, P, GAME_VALE, &[a.clone()]), ERR_WRITER);
+    assert_eq!(record_call(&mut w, STRANGER, GAME_YUGAM, &[a.clone()]), ERR_WRITER);
+    assert_eq!(record_call(&mut w, P, GAME_YUGAM, &[a.clone()]), ERR_WRITER);
     assert_eq!(record_call(&mut w, WRITER, 9, &[a.clone()]), ERR_WRITER);
-    assert_eq!(record_call(&mut w, WRITER, GAME_VALE, &[a.clone(), b.clone()]), 0);
+    assert_eq!(record_call(&mut w, WRITER, GAME_YUGAM, &[a.clone(), b.clone()]), 0);
     let (ra, rb) = (rec(&w, P), rec(&w, Q));
     assert_eq!((rd16(&ra, V_PLAYED), rd16(&ra, V_WON), rd32(&ra, V_POINTS)), (1, 1, 3));
     assert_eq!((rd16(&rb, V_PLAYED), rd16(&rb, V_WON), rd32(&rb, V_POINTS)), (1, 0, 0));
     assert_eq!((rd16(&ra, V_HOUSES + 2 * 4), rd16(&ra, V_HOUSES + 2 * 4 + 2)), (1, 1));
     assert_eq!((rd16(&rb, V_HOUSES + 5 * 4), rd16(&rb, V_HOUSES + 5 * 4 + 2)), (1, 0));
     // the same match again changes nothing
-    assert_eq!(record_call(&mut w, WRITER, GAME_VALE, &[a, b]), 0);
+    assert_eq!(record_call(&mut w, WRITER, GAME_YUGAM, &[a, b]), 0);
     assert_eq!(rd16(&rec(&w, P), V_PLAYED), 1);
     // a solo match: no points, its own counts
     let s = entry(&w, P, true, 2, true, 3, 0x0100_0008);
-    assert_eq!(record_call(&mut w, WRITER, GAME_VALE, &[s]), 0);
+    assert_eq!(record_call(&mut w, WRITER, GAME_YUGAM, &[s]), 0);
     let ra = rec(&w, P);
     assert_eq!((rd16(&ra, V_PLAYED), rd32(&ra, V_POINTS), rd16(&ra, V_SOLO_PLAYED), rd16(&ra, V_SOLO_WON)), (1, 3, 1, 1));
     assert_eq!(rd16(&ra, V_HOUSES + 2 * 4), 2);
     // an entry whose owner does not match the record is skipped, not written
     let mut wrong = entry(&w, P, true, 1, false, 3, 0x0100_0009);
     wrong.1[2..34].copy_from_slice(&w[Q].key);
-    assert_eq!(record_call(&mut w, WRITER, GAME_VALE, &[wrong]), 0);
+    assert_eq!(record_call(&mut w, WRITER, GAME_YUGAM, &[wrong]), 0);
     assert_eq!(rd16(&rec(&w, P), V_PLAYED), 1);
 }
 
@@ -344,7 +344,7 @@ fn record_page_call(w: &mut Vec<A>, signer: usize, game: u8, entries: &[Vec<u8>]
 }
 fn slot(w: &[A], who: usize, game: u8) -> Vec<u8> {
     let (g, r) = record(w, who).unwrap();
-    let o = HEADER + r * PREC + (game - GAME_SIEGE) as usize * SLOT;
+    let o = HEADER + r * PREC + (game - GAME_YANTRAM) as usize * SLOT;
     w[PAGE0 + g].data[o..o + SLOT].to_vec()
 }
 
@@ -361,32 +361,32 @@ fn pages_are_made_like_groups() {
 }
 
 #[test]
-fn sector_siege_writes_its_page_slot_only() {
+fn yantram_writes_its_page_slot_only() {
     let mut w = world(10_000_000);
     create(&mut w, P, "alice");
     create(&mut w, Q, "bob_2");
     let groups_before: Vec<Vec<u8>> = (0..NGROUPS).map(|g| w[GROUP0 + g].data.clone()).collect();
     let a = pentry(&w, P, P, true, false, 0x0200_0004);
     let b = pentry(&w, Q, Q, false, false, 0x0200_0004);
-    // Vale's writer cannot write Yantram results, nor a player
-    assert_eq!(record_page_call(&mut w, WRITER, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
-    assert_eq!(record_page_call(&mut w, P, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
+    // Yugam's writer cannot write Yantram results, nor a player
+    assert_eq!(record_page_call(&mut w, WRITER, GAME_YANTRAM, &[a.clone()], false), ERR_WRITER);
+    assert_eq!(record_page_call(&mut w, P, GAME_YANTRAM, &[a.clone()], false), ERR_WRITER);
     // groups may be passed read-only
-    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[a.clone(), b.clone()], false), 0);
-    let (sa, sb) = (slot(&w, P, GAME_SIEGE), slot(&w, Q, GAME_SIEGE));
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[a.clone(), b.clone()], false), 0);
+    let (sa, sb) = (slot(&w, P, GAME_YANTRAM), slot(&w, Q, GAME_YANTRAM));
     assert_eq!((rd16(&sa, G_PLAYED), rd16(&sa, G_WON), rd32(&sa, G_POINTS)), (1, 1, 3));
     assert_eq!((rd16(&sb, G_PLAYED), rd16(&sb, G_WON), rd32(&sb, G_POINTS)), (1, 0, 0));
     assert_eq!(w[PAGE0].data[H_UNSAVED], 1);
-    // the profile records themselves (Vale results, dynasty) are untouched
+    // the profile records themselves (Yugam results, dynasty) are untouched
     for g in 0..NGROUPS {
         assert_eq!(w[GROUP0 + g].data, groups_before[g]);
     }
     // the same match again changes nothing; a match against the computer: no points, its own counts
-    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[a, b], true), 0);
-    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 1);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[a, b], true), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_YANTRAM), G_PLAYED), 1);
     let s = pentry(&w, P, P, true, true, 0x0200_0005);
-    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[s], false), 0);
-    let sa = slot(&w, P, GAME_SIEGE);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[s], false), 0);
+    let sa = slot(&w, P, GAME_YANTRAM);
     assert_eq!((rd16(&sa, G_PLAYED), rd32(&sa, G_POINTS), rd16(&sa, G_SOLO_PLAYED), rd16(&sa, G_SOLO_WON)), (1, 3, 1, 1));
     // the other games' slots stay empty
     let (g, r) = record(&w, P).unwrap();
@@ -394,13 +394,13 @@ fn sector_siege_writes_its_page_slot_only() {
     assert!(w[PAGE0 + g].data[o..o + PREC - SLOT].iter().all(|&x| x == 0));
     // an owner that does not match the group record is skipped
     let wrong = pentry(&w, P, Q, true, false, 0x0200_0006);
-    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[wrong], false), 0);
-    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 1);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[wrong], false), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_YANTRAM), G_PLAYED), 1);
     // a page passed where the group should be is refused
     let mut swapped = pentry(&w, P, P, true, false, 0x0200_0007);
     swapped.swap(0, 1);
-    assert_ne!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[swapped], false), 0);
-    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 1);
+    assert_ne!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[swapped], false), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_YANTRAM), G_PLAYED), 1);
 }
 
 #[test]
@@ -408,7 +408,7 @@ fn pages_save_with_the_kind_byte() {
     let mut w = world(10_000_000);
     create(&mut w, P, "alice");
     let a = pentry(&w, P, P, true, false, 0x0200_0001);
-    assert_eq!(record_page_call(&mut w, SWRITER, GAME_SIEGE, &[a], false), 0);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[a], false), 0);
     let save = |w: &mut Vec<A>, i: usize, ix: &[u8]| call(w, &[(STRANGER, true, false), (i, false, true), (MAGICP, false, false), (MAGICC, false, true), (VAULT, false, true)], ix);
     // without the kind byte a page is taken for a group and refused
     assert_eq!(save(&mut w, PAGE0, &[4, 0]), ERR_PDA);
@@ -425,12 +425,12 @@ fn ludo_writes_its_own_slot_and_nobody_elses() {
     let a = pentry(&w, P, P, true, false, 0x0500_0001);
     // Yantram's writer cannot write as Ludo, nor Ludo's as Yantram
     assert_eq!(record_page_call(&mut w, SWRITER, GAME_LUDO, &[a.clone()], false), ERR_WRITER);
-    assert_eq!(record_page_call(&mut w, LWRITER, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
+    assert_eq!(record_page_call(&mut w, LWRITER, GAME_YANTRAM, &[a.clone()], false), ERR_WRITER);
     assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[a.clone()], false), 0);
     let l = slot(&w, P, GAME_LUDO);
     assert_eq!((rd16(&l, G_PLAYED), rd16(&l, G_WON), rd32(&l, G_POINTS)), (1, 1, 3));
     // Yantram's slot is untouched; the same Ludo match again changes nothing
-    assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 0);
+    assert_eq!(rd16(&slot(&w, P, GAME_YANTRAM), G_PLAYED), 0);
     assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[a], false), 0);
     assert_eq!(rd16(&slot(&w, P, GAME_LUDO), G_PLAYED), 1);
     // a win with no points (a walkover): counted as a win, no points

@@ -11,7 +11,7 @@
   const PROGRAM = OVR.program || 'E2gPpQwqUQdWuqnZL1EQBAnAgtUaLtWyRqWxQKgZkKD8'; // programs/ads on Devnet
   const ER = 'https://devnet-as.magicblock.app';
   // each app's ads account: the program's address for seeds ["smaran-ads2", app id] (programs/ads/setup.js)
-  const ACCOUNTS = Object.freeze(OVR.accounts || { siege: '6qFyEspTymohN1Th3Eh9dFAhxFpoYiyjfcv7RwMCA2zm' });
+  const ACCOUNTS = Object.freeze(OVR.accounts || { yantram: '6qFyEspTymohN1Th3Eh9dFAhxFpoYiyjfcv7RwMCA2zm' });
   const SIZE = 4096, HEADER = 64, MAX_JSON = 2048 - HEADER, MAX_ADS = 8; // the live ads; a change is staged at 2048
   const LIMITS = { title: 24, line: 48, sub: 48, site: 40 };
   const LUDO = ['#c8553d', '#4a7fb5', '#d9a23a', '#5f9a5b'];
