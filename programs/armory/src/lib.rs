@@ -1,4 +1,4 @@
-//! Sector Siege armory: what each pilot owns. Mechs (chassis) and weapons are won, not bought.
+//! Yantram armory: what each pilot owns. Mechs (chassis) and weapons are won, not bought.
 //!
 //! A pilot's Siege wins are counted on chain by the Smaran profile program (programs/profile, game page slot 0),
 //! written there only by the siege program from the arena itself. This program reads those counts and lets the pilot
@@ -9,7 +9,8 @@
 //! Accounts: 8 shards, PDA ["ss-armory", g], 5,120 bytes: a 64-byte header and 79 records of 64 bytes. Shard g record
 //! r belongs to the pilot of profile group g record r (the same index), so a record is found without a search.
 //! Record: owner [32] (the Smaran key, set on the first claim), owned u32 (bit per item), claims u16.
-//! Items: 1 Titan, 2 Spectre, 3 Raptor, 4 Inferno, 5 Aegis (chassis; 0 Vanguard is free), 8 Railgun (primary gun).
+//! Items: 1 Titan, 2 Spectre, 3 Raptor, 4 Inferno, 5 Aegis (chassis; 0 Vanguard is free), main guns 8 Railgun,
+//! 9 Scattergun, 10 Flamethrower, 11 Tesla, and 12 the EMP nova (special).
 //!
 //! Instructions (first data byte):
 //!   0 Init     base [operator s w, shard w, system]                                         g, lamports u64
@@ -130,7 +131,7 @@ const P_GROUP_SIZE: usize = P_HEADER + P_RECS * P_REC;
 const P_PAGE_SIZE: usize = P_HEADER + P_RECS * P_PREC;
 const R_OWNER: usize = 0;
 const R_FLAGS: usize = 65;
-// Sector Siege's slot in a page entry: won u16 at 2 (against pilots), solo won u16 at 10 (against the computer)
+// Yantram's slot in a page entry: won u16 at 2 (against pilots), solo won u16 at 10 (against the computer)
 const G_WON: usize = 2;
 const G_SOLO_WON: usize = 10;
 
@@ -147,8 +148,8 @@ const H_CLAIMS: usize = 12; // u32 claims made in this shard
 const A_OWNER: usize = 0;
 const A_OWNED: usize = 32; // u32
 const A_CLAIMS: usize = 36; // u16
-/// items a pilot can claim: chassis 1..=5, the railgun (8)
-const ITEMS: u32 = 0b1_0011_1110;
+/// items a pilot can claim: chassis 1..=5, the railgun (8), scattergun (9), flamethrower (10), tesla (11), EMP nova (12)
+const ITEMS: u32 = 0b1_1111_0011_1110;
 const POINTS_PER_ITEM: u32 = 4;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 const LIVE_COMMIT_FEE: u64 = 1_000_000;
@@ -785,7 +786,7 @@ mod tests {
     #[test]
     fn only_real_items() {
         let (mut sh, gr, pg) = bufs(0, 50, 0);
-        for bad in [0u8, 6, 7, 9, 31, 32, 200] {
+        for bad in [0u8, 6, 7, 13, 31, 32, 200] {
             assert_eq!(apply_claim(&mut sh, &gr, &pg, 0, &WHO, bad), Err(ERR_ITEM), "item {bad}");
         }
     }
@@ -812,6 +813,6 @@ mod tests {
         assert!(SEED.len() <= 16);
         assert_eq!(P_GROUP_SIZE, 10_176);
         assert_eq!(P_PAGE_SIZE, 5_120);
-        assert_eq!(ITEMS.count_ones(), 6);
+        assert_eq!(ITEMS.count_ones(), 10);
     }
 }

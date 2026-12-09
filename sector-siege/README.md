@@ -1,4 +1,6 @@
-# Sector Siege
+# Yantram
+
+Yantram (Sanskrit yantra, machine) was called Sector Siege until 9 December 2026. The folder, the program names and the on-chain addresses keep the old name, so nothing already deployed moves.
 
 A 3D mech battle game. Your mech walks or transforms into a hovercraft. You capture outposts and turrets, send squads of hovertanks, gunships and dreadnoughts down the lanes, and break the enemy core. It is one HTML file that opens straight from disk, no server needed.
 
@@ -118,7 +120,8 @@ These numbers come from a script that talks straight to the rollup, not from a b
 - `music/`: the game's three music tracks (grid_runner, acid_bass, nitro_circuit), embedded in the page by the build. The game menu's Music button picks one; only the chosen track is decoded, so a phone holds one at a time.
 - `options.js`: the music picker, each arena's light and colours, the captions under the round buttons, and the crosshair for the cockpit view (the fourth camera view on Y or the CAM button). When a wall blocks the chase camera it rises over the wall instead of pulling in close.
 - `armory/`: the six mechs and the Hangar. `mech.tsx` draws a mech in the game's own 3D scene; the body and its sculpted parts (`parts.ts`) come from the mech asset pack, repainted: each chassis keeps its own paint on every team, and the team colour goes on the shoulders, stripes and lights. `chassis.ts` holds each chassis' paint and traits (max armor, walk and hover speed, gun cooling, special and nitro recharge; the same numbers as `programs/siege`, `sim::TRAITS`). `index.tsx` swaps the game's mech for these (`build.py` points the game's five mech calls at it), keeps what the pilot owns and has picked, and runs the Hangar's turntable (drag to turn the mech all the way round). `build.mjs` bundles it into `armory.js` against the game's own React, renderer and three.js (`node sector-siege/armory/build.mjs`, then `python3 sector-siege/build.py`).
-- The Hangar (start screen): pick a mech, see its traits, claim won items. Mechs other than Vanguard and the railgun are won in `programs/armory`: 4 win points per item, a win against pilots 2 points, against the computer in an online room 1. In solo play the traits come from patches in `build.py` on the game's own player numbers; online, the siege program applies them. AI mechs are Vanguards.
+- `armory/weapons.ts`: the won weapons in solo play (scattergun, flamethrower, tesla, EMP nova; the railgun is a plain shot). Online the siege program fires them (`fire_primary`, `emp`), with the same numbers. The computer's mechs keep to the standard weapons.
+- The Hangar (start screen): pick a mech or a won weapon, see what it does, claim won items. Mechs other than Vanguard, the four won guns and the EMP nova are won in `programs/armory`: 4 win points per item, a win against pilots 2 points, against the computer in an online room 1. In solo play the traits come from patches in `build.py` on the game's own player numbers; online, the siege program applies them. AI mechs are Vanguards.
 - `setup-arenas.js`: creates and delegates the 8 arenas (operator only, about 0.19 SOL on Devnet).
 - `data/`: the game's maps and tables; `gencover.py`, which writes `cover.json`, 44 new pieces of solid cover for each map in its own setting (buildings and low walls, the same in all four quarters, clear of lanes, roads, turrets, crates, hazards and spawns); and `genmaps.py`, which writes `programs/siege/src/maps.rs` from both. The page adds the same cover to its maps, so a wall blocks shots on screen and on chain alike. Each map also has its own squad roads (a street grid on Ironworks, the game's own on Canals, taxiways on Spaceport, winding trails on Canyon) for all four corners: the third corner's are routed around everything on the map, crossing water only on bridges, and the fourth drives them through the centre. Beyond the walls, `options.js` builds each map's skyline (factories, refinery and cooling towers; canal houses, lighthouse, cranes and ships; control tower, launch pad and hangars; mesas, hoodoos, an arch and an old mine) and the stone banks of the canals.
 - `tests/siege-browser.js`: two signed-in players in real browsers, from `file://`. It covers:
@@ -131,6 +134,7 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - the result reaching both profiles once (the pilot who left takes a loss);
   - a co-op room;
   - that players spend 0 SOL.
+- `tests/won-item-online.js`: earning items for real on devnet: four online wins (a script drives the mech to the red core, deciding from what the page sees), claiming Titan and the Tesla gun, and a match with both, which the siege program accepts.
 - `tests/armory-browser.js`: claiming won items (against a test copy of `programs/armory` that gives free points) and the siege program refusing a mech the pilot has not won, on devnet.
 - `programs/siege`: the arena program. Its host tests cover:
   - AI matches on every map and mode;
@@ -139,7 +143,8 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - four pilots firing;
   - the match ending when everyone leaves;
   - results for profiles: winner, loser, vs computer, four-base war, leaving as a loss, never counted twice;
-  - chassis traits (armor, speed, cooling), the railgun, and which won items a loadout needs.
+  - chassis traits (armor, speed, cooling), the railgun, scattergun, flamethrower, tesla arcs and EMP nova, and which won items a loadout needs;
+  - a pilot walking to the red core and taking it from a view 2 s late (the rules the online test's script follows).
 
 ## Credits
 

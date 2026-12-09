@@ -1,4 +1,4 @@
-//! The Sector Siege world and its rules, as one fixed-size account. Pure: no syscalls, so it runs and is tested on the
+//! The Yantram world and its rules, as one fixed-size account. Pure: no syscalls, so it runs and is tested on the
 //! host exactly as on the rollup. Units: positions in 1/64 m, angles in 1/65536 of a turn, armor, shields, heat and
 //! energy in hundredths, time in milliseconds. The game's own numbers (sector-siege/data/game-data.json) throughout.
 #![allow(clippy::too_many_arguments)]
@@ -353,14 +353,31 @@ const PICKUP_R: i32 = 230; // 3.6 m
 const CRATE_RESPAWN: i32 = 22000;
 
 /// primary: fire interval ms, damage, shield mult %, speed (1/64 m/s), heat per shot (hundredths), splash, size
-/// (3, the railgun, is won in the armory: one heavy, very fast slug, slow to fire)
-pub const PRIMARY: [(i32, i32, i32, i32, i32, i32, u8); 4] = [
+/// 3 to 6 are won in the armory: 3 railgun (one heavy, very fast slug), 4 scattergun (7 pellets in a cone, short
+/// range), 5 flamethrower (a short stream of fire that splashes), 6 tesla (a bolt that arcs on to up to 3 more foes).
+/// Damage is per shot (per pellet for the scattergun, the first bolt for the tesla).
+pub const PRIMARY: [(i32, i32, i32, i32, i32, i32, u8); 7] = [
     (95, 1000, 105, 74 * M, 420, 0, 28),
     (220, 1600, 160, 82 * M, 950, 0, 28),
     (460, 3200, 120, 50 * M, 1700, 307, 38),
     (900, 6000, 110, 150 * M, 2600, 0, 30),
+    (480, 900, 115, 64 * M, 1500, 0, 24),
+    (100, 700, 135, 32 * M, 450, 128, 44),
+    (500, 2500, 185, 120 * M, 1050, 0, 26),
 ];
-pub const NPRIMARY: u8 = 4;
+pub const NPRIMARY: u8 = 7;
+pub const P_SCATTER: usize = 4;
+pub const P_FLAMER: usize = 5;
+pub const P_TESLA: usize = 6;
+pub const SCATTER_PELLETS: i32 = 7;
+pub const SCATTER_STEP: i32 = 600; // angle between pellets (1/65536 of a turn, about 3.3°)
+pub const SHORT_LIFE_MS: i32 = 550; // scattergun pellets about 35 m, flames about 18 m
+pub const TESLA_JUMPS: usize = 3;
+pub const TESLA_REACH: i32 = 14 * M; // how far a bolt jumps from one foe to the next
+pub const TESLA_KEEP: i32 = 70; // percent of the damage each jump keeps
+pub const EMP_RADIUS: i32 = 28 * M;
+pub const EMP_DAMAGE: i32 = 3000;
+pub const EMP_SHIELD_PCT: i32 = 185;
 /// Chassis traits, per mille of the standard mech: max armor, walk speed, hover speed, gun cooling, special recharge,
 /// nitro recharge. 0 Vanguard (everyone's), 1 Titan, 2 Spectre, 3 Raptor, 4 Inferno, 5 Aegis (won in the armory).
 /// The same numbers as sector-siege/armory/chassis.ts.
@@ -396,7 +413,10 @@ pub const HEAVY: [(i32, i32, u8, i32, i32, u8, u8); 3] = [
     (950, 2400, 8, 52 * M, 230, 3, 1),
     (1150, 5800, 8, 30 * M, 410, 1, 2),
 ];
-pub const SPECIAL_COST: [i32; 3] = [4500, 3000, 5000];
+/// laser, mines, drone, EMP nova (3, won in the armory: a 28 m blast that hurts foes, more so shields, and wipes
+/// out foes' shots inside it)
+pub const SPECIAL_COST: [i32; 4] = [4500, 3000, 5000, 5500];
+pub const NSPECIAL: u8 = 4;
 /// units: cost, hp, speed, range, damage, fire interval ms, bounty, flying, altitude, radius
 pub const UNIT: [(i32, i32, i32, i32, i32, i32, i32, bool, i32, i32); 3] = [
     (10, 13000, 992, 28 * M, 1500, 1000, 3, false, 10, 109),
@@ -1214,6 +1234,102 @@ impl World {
         }
     }
 
+
+    /// One pull of the primary trigger: one shot, the scattergun's pellets, or the tesla's bolt and its arcs.
+    fn fire_primary(&mut self, f: usize, sd: usize, pk: usize, at: (i32, i32, i32), torso: i32, pitch: i32, muzzle: i32, lock: (u8, u8)) {
+        let p = PRIMARY[pk];
+        let (x, y, z) = at;
+        let (cp, sp) = (cos(pitch), sin(pitch));
+        let side = 76 * muzzle; // 1.18 m
+        let (mx, mz) = { let (fx, fz) = fwd(torso); (x + (fx * 141).dv(16384) + (cos(torso) * side).dv(16384), z + (fz * 141).dv(16384) - (sin(torso) * side).dv(16384)) };
+        let my = y + 150 + (sp * 90).dv(16384);
+        let base = Shot {
+            x: mx, y: my, z: mz, vx: 0, vy: (sp * p.3).dv(16384), vz: 0,
+            life_ms: if pk == P_SCATTER || pk == P_FLAMER { SHORT_LIFE_MS } else { 2200 },
+            damage: p.1, splash: p.5, active: 1, faction: sd as u8, kind: 0, owner: f as u8,
+            shield_mult: ((p.2).dv(2)) as u8, air_mult: 50, ground_mult: 50, size: p.6, tgt_kind: 0, tgt_idx: 0, _pad: [0; 2],
+        };
+        let aimed = |yaw: i32| -> (i32, i32) {
+            let (fx, fz) = fwd(yaw);
+            (((fx as i64 * cp as i64 * p.3 as i64).dv((16384 * 16384))) as i32, ((fz as i64 * cp as i64 * p.3 as i64).dv((16384 * 16384))) as i32)
+        };
+        if pk == P_SCATTER {
+            for k in 0..SCATTER_PELLETS {
+                let (vx, vz) = aimed(torso + (k - SCATTER_PELLETS / 2) * SCATTER_STEP);
+                self.spawn_shot(Shot { vx, vz, ..base });
+            }
+            return;
+        }
+        let (vx, vz) = aimed(torso);
+        if pk != P_TESLA || self.target_pos(lock.0, lock.1).is_none() {
+            self.spawn_shot(Shot { vx, vz, ..base });
+            return;
+        }
+        // tesla: a homing bolt at the locked foe, then from it on to the nearest foe not yet struck, up to 3 times
+        self.spawn_shot(Shot { vx, vz, kind: 3, life_ms: 1200, tgt_kind: lock.0, tgt_idx: lock.1, ..base });
+        let mut struck = [(lock.0, lock.1); 1 + TESLA_JUMPS];
+        let mut n = 1;
+        let mut dmg = p.1;
+        while n < 1 + TESLA_JUMPS {
+            let Some((fx0, fy0, fz0, _, _)) = self.target_pos(struck[n - 1].0, struck[n - 1].1) else { break };
+            let Some((k, i, tx, ty, tz)) = self.nearest_foe(sd, fx0, fz0, TESLA_REACH, &struck[..n]) else { break };
+            dmg = (dmg * TESLA_KEEP).dv(100);
+            let (dx, dy, dz) = (tx - fx0, ty - fy0, tz - fz0);
+            let l = dist(dx, dz).max(1);
+            let start = 2 * M; // leave the struck foe so the arc does not hit it again
+            self.spawn_shot(Shot {
+                x: fx0 + (dx * start).dv(l), y: fy0, z: fz0 + (dz * start).dv(l),
+                vx: (dx * p.3).dv(l), vy: (dy * p.3).dv(l), vz: (dz * p.3).dv(l),
+                kind: 3, life_ms: 600, damage: dmg, tgt_kind: k, tgt_idx: i, ..base
+            });
+            struck[n] = (k, i);
+            n += 1;
+        }
+    }
+
+    /// The nearest foe of side `sd` within `r` of (x, z), leaving out `skip`: (kind, index, x, aim y, z).
+    fn nearest_foe(&self, sd: usize, x: i32, z: i32, r: i32, skip: &[(u8, u8)]) -> Option<(u8, u8, i32, i32, i32)> {
+        let mut best: Option<(i32, u8, u8, i32, i32, i32)> = None;
+        let mut consider = |kind: u8, idx: u8, pos: Option<(i32, i32, i32, i32, i32)>| {
+            if skip.contains(&(kind, idx)) {
+                return;
+            }
+            if let Some((tx, ty, tz, _, _)) = pos {
+                let d = dist(tx - x, tz - z);
+                if d <= r && best.map_or(true, |b| d < b.0) {
+                    best = Some((d, kind, idx, tx, ty, tz));
+                }
+            }
+        };
+        for e in 0..NF {
+            if self.side(e) != sd && self.in_play(e) {
+                consider(1, e as u8, self.target_pos(1, e as u8));
+            }
+        }
+        for i in 0..NUNITS {
+            if self.units[i].faction as usize != sd {
+                consider(2, i as u8, self.target_pos(2, i as u8));
+            }
+        }
+        for i in 0..self.map().structs.len().min(NSTRUCTS) {
+            if self.structs[i].faction as usize != sd {
+                consider(3, i as u8, self.target_pos(3, i as u8));
+            }
+        }
+        best.map(|b| (b.1, b.2, b.3, b.4, b.5))
+    }
+
+    /// EMP nova: hurts every foe within 28 m (shields 85% more) and wipes out foes' shots inside it.
+    fn emp(&mut self, f: usize, sd: usize) {
+        let (x, y, z) = (self.mechs[f].x, self.mechs[f].y, self.mechs[f].z);
+        self.impact(sd as u8, f as u8, x, y + 96, z, EMP_RADIUS, EMP_DAMAGE, EMP_SHIELD_PCT, 100, 100, false);
+        for s in self.shots.iter_mut() {
+            if s.active == 1 && s.faction as usize != sd && dist(s.x - x, s.z - z) <= EMP_RADIUS {
+                s.active = 0;
+            }
+        }
+    }
+
     fn target_pos(&self, kind: u8, idx: u8) -> Option<(i32, i32, i32, i32, i32)> {
         // x, y (aim height), z, vx, vz
         match kind {
@@ -1295,31 +1411,9 @@ impl World {
                 (m.x, m.y, m.z, m.torso + wobble, m.pitch, m.muzzle as i32)
             };
             self.stat(sd).shots += 1;
-            let (fx, fz) = fwd(torso);
-            let (cp, sp) = (cos(pitch), sin(pitch));
-            let side = 76 * muzzle; // 1.18 m
-            self.spawn_shot(Shot {
-                x: x + (fx * 141).dv(16384) + (cos(torso) * side).dv(16384),
-                y: y + 150 + (sp * 90).dv(16384),
-                z: z + (fz * 141).dv(16384) - (sin(torso) * side).dv(16384),
-                vx: ((fx as i64 * cp as i64 * p.3 as i64).dv((16384 * 16384))) as i32,
-                vy: (sp * p.3).dv(16384),
-                vz: ((fz as i64 * cp as i64 * p.3 as i64).dv((16384 * 16384))) as i32,
-                life_ms: 2200,
-                damage: p.1,
-                splash: p.5,
-                active: 1,
-                faction: sd as u8,
-                kind: 0,
-                owner: f as u8,
-                shield_mult: ((p.2).dv(2)) as u8,
-                air_mult: 50,
-                ground_mult: 50,
-                size: p.6,
-                tgt_kind: 0,
-                tgt_idx: 0,
-                _pad: [0; 2],
-            });
+            let pk = primary_of(ld[0]);
+            let lock = (self.mechs[f].lock_kind, self.mechs[f].lock_idx);
+            self.fire_primary(f, sd, pk, (x, y, z), torso, pitch, muzzle, lock);
         }
         if heavy && self.mechs[f].heavy_cd <= 0 && (self.mechs[f].heavy_ammo > 0 || !human) {
             let (x, y, z, torso, pitch, lk, li) = {
@@ -1365,7 +1459,7 @@ impl World {
         // special: laser sweep, a mine, or a strike drone
         if human {
             let seq = inp.seqs[S_SPECIAL];
-            let kind = (ld[2] % 3) as usize;
+            let kind = (ld[2] % NSPECIAL) as usize;
             let m = &mut self.mechs[f];
             if seq != m.prev[S_SPECIAL] {
                 m.prev[S_SPECIAL] = seq;
@@ -1380,6 +1474,8 @@ impl World {
                         if let Some(mn) = self.mines.iter_mut().find(|mn| mn.alive == 0) {
                             *mn = Mine { x, z, arm_ms: 900, alive: 1, faction: sd as u8, _pad: [0; 2] };
                         }
+                    } else if kind == 3 {
+                        self.emp(f, sd);
                     } else if let Some(i) = self.drones.iter().position(|d| d.alive == 0) {
                         self.drones[i] = Drone {
                             x: x + 160, y: 269, z, angle: i as i32 * 16384, aim_yaw: torso, aim_pitch: 0, target_dist: 0,

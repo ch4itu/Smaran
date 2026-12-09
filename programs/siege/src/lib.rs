@@ -1,4 +1,4 @@
-//! Sector Siege on MagicBlock: the whole match runs in a rollup program. Nobody's browser hosts it.
+//! Yantram on MagicBlock: the whole match runs in a rollup program. Nobody's browser hosts it.
 //!
 //! An arena is one account delegated to MagicBlock's public rollup. It holds the lobby (four faction seats, each a
 //! Smaran player with a session key), the settings, and the entire world: mechs, AI squads, projectiles, turrets,
@@ -32,9 +32,10 @@
 //!                                          result from the arena itself; the profile counts each match once per pilot.
 //!                                          A pilot who left mid-match counts as a loss (seat flag 4 keeps the key).
 //!   [pilot s] is the seat's Smaran key or its session key.
-//!   Loadout byte 0 is the primary (low 4 bits: 0 gatling 1 plasma 2 concussion 3 railgun) and the chassis (high 4 bits:
-//!   0 Vanguard 1 Titan 2 Spectre 3 Raptor 4 Inferno 5 Aegis, sim::TRAITS). Every chassis but Vanguard and the railgun
-//!   are won in the armory (programs/armory): Open, Join and Ready with one of them take a third account, the pilot's
+//!   Loadout byte 0 is the primary (low 4 bits: 0 gatling 1 plasma 2 concussion 3 railgun 4 scattergun 5 flamethrower
+//!   6 tesla) and the chassis (high 4 bits:
+//!   0 Vanguard 1 Titan 2 Spectre 3 Raptor 4 Inferno 5 Aegis, sim::TRAITS); byte 2 the special (0 laser 1 mines 2 drone
+//!   3 EMP nova). Every chassis but Vanguard, primaries 3 to 6 and the EMP nova are won in the armory (programs/armory): Open, Join and Ready with one of them take a third account, the pilot's
 //!   armory shard, and are refused (24) unless the seat's Smaran key owns the item there.
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -151,7 +152,7 @@ const GAME_SIEGE: u8 = 2;
 pub const POINTS_PER_WIN: u16 = 3;
 const ERR_NOT_OVER: u32 = 23; // the match has no result yet
 const ERR_NOT_OWNED: u32 = 24; // a mech or gun the pilot has not won in the armory
-// GDJRPvRNp1tgbsWbzRp7HGDG8YSjjCrMibTfihprQrq2: the Sector Siege armory (programs/armory), what each pilot has won
+// GDJRPvRNp1tgbsWbzRp7HGDG8YSjjCrMibTfihprQrq2: the Yantram armory (programs/armory), what each pilot has won
 const ARMORY_PROGRAM: [u8; 32] = [226, 5, 248, 157, 23, 49, 198, 71, 62, 237, 47, 98, 67, 19, 170, 116, 50, 184, 174, 13, 135, 96, 38, 2, 234, 222, 22, 31, 237, 228, 99, 77];
 const ARMORY_SEED: &[u8] = b"ss-armory";
 const ARMORY_MAGIC: &[u8; 8] = b"SSARMRY1";
@@ -455,7 +456,7 @@ fn set_seat(w: &mut World, f: usize, smaran: &[u8], session: &[u8], name: &[u8],
     s.name[0] = name.len() as u8;
     s.name[1..1 + name.len()].copy_from_slice(name);
     s.flags = 1;
-    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % 3];
+    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % sim::NSPECIAL];
     s.input_slot = slot as u32;
 }
 /// can a pilot take seat f in this mode? (in co-op the pilots are blue and the wingman, seat 2; red is the enemy)
@@ -553,7 +554,7 @@ pub fn do_ready(w: &mut World, who: &[u8], slot: u64, epoch: u32, f: usize, read
     }
     let s = &mut w.seats[f];
     s.flags = if ready { s.flags | 2 } else { s.flags & !2 };
-    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % 3];
+    s.loadout = [sim::clean_primary(loadout[0]), loadout[1] % 3, loadout[2] % sim::NSPECIAL];
     s.input_slot = slot as u32;
     let seated = (0..NF).filter(|&g| w.seats[g].flags & 1 != 0).count();
     let ready_all = (0..NF).all(|g| w.seats[g].flags & 1 == 0 || w.seats[g].flags & 2 != 0);
@@ -676,12 +677,17 @@ pub fn profile_entry(w: &World, f: usize, gi: u8, pi: u8, rec: u8) -> Option<[u8
 }
 
 
-/// The armory items a first loadout byte needs: its chassis (bit 1..5; Vanguard, 0, is everyone's) and the railgun (bit 8).
-pub fn items_needed(b: u8) -> u32 {
-    let c = sim::chassis_of(b);
+/// The armory items a loadout needs: its chassis (bit 1..5; Vanguard, 0, is everyone's), its primary if it is won
+/// (railgun bit 8, scattergun 9, flamethrower 10, tesla 11) and the EMP nova special (bit 12).
+pub fn items_needed(b0: u8, b2: u8) -> u32 {
+    let c = sim::chassis_of(b0);
     let mut need = if c > 0 { 1u32 << c } else { 0 };
-    if sim::primary_of(b) == 3 {
-        need |= 1 << 8;
+    let p = sim::primary_of(b0);
+    if p >= 3 {
+        need |= 1 << (5 + p);
+    }
+    if b2 % sim::NSPECIAL == 3 {
+        need |= 1 << 12;
     }
     need
 }
@@ -699,8 +705,8 @@ pub fn owns(d: &[u8], who: &[u8], need: u32) -> bool {
     })
 }
 /// A pilot bringing a won item must pass their armory shard at accs[at] (any of the eight: their record is in one).
-fn check_owned(c: &Ctx, at: usize, who: &[u8], b: u8) -> Result<(), u32> {
-    let need = items_needed(b);
+fn check_owned(c: &Ctx, at: usize, who: &[u8], lo: &[u8]) -> Result<(), u32> {
+    let need = items_needed(lo[0], lo[2]);
     if need == 0 {
         return Ok(());
     }
@@ -773,7 +779,7 @@ fn ix_open(c: &Ctx) -> Result<(), u32> {
     }
     let w = arena(c, 1)?;
     let name = name_at(c.ix, 48)?;
-    check_owned(c, 2, c.accs[0].key(), c.ix[13])?;
+    check_owned(c, 2, c.accs[0].key(), &c.ix[13..16])?;
     do_open(w, c.accs[0].key(), clock_slot(), &c.ix[2..16], &c.ix[16..48], name)?;
     log("siege: arena open");
     Ok(())
@@ -787,7 +793,7 @@ fn ix_join(c: &Ctx) -> Result<(), u32> {
     }
     let w = arena(c, 1)?;
     let name = name_at(c.ix, 42)?;
-    check_owned(c, 2, c.accs[0].key(), c.ix[7])?;
+    check_owned(c, 2, c.accs[0].key(), &c.ix[7..10])?;
     do_join(w, c.accs[0].key(), clock_slot(), rd32(c.ix, 2), c.ix[6] as usize, &c.ix[7..10], &c.ix[10..42], name)?;
     log("siege: seated");
     Ok(())
@@ -806,7 +812,7 @@ fn ix_ready(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SEAT);
     }
     let smaran = w.seats[f].smaran;
-    check_owned(c, 2, &smaran, c.ix[8])?;
+    check_owned(c, 2, &smaran, &c.ix[8..11])?;
     if do_ready(w, c.accs[0].key(), clock_slot(), rd32(c.ix, 2), f, c.ix[7] != 0, &c.ix[8..11])? {
         log("siege: countdown");
     }

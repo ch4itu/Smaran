@@ -1,4 +1,4 @@
-// Talking to the Sovereign Vale realms on MagicBlock's rollup (programs/vale). Every transaction here costs 0 SOL.
+// Talking to the Yugam realms on MagicBlock's rollup (programs/vale). Every transaction here costs 0 SOL.
 // The page follows one realm through the rollup's websocket, but only its first 1,104 bytes (the clock, seats and
 // settings), about ten times a second. When the realm's order count moves on, it fetches just the new log records.
 import type {SlotBytes} from './codec';
@@ -465,7 +465,7 @@ export const ix = {
     cat(Uint8Array.of(13, idx), le32(epoch), Uint8Array.of(seat), le32(turn), le32(hash >>> 0), Uint8Array.of(mask), loc),
 };
 
-/** the address Sovereign Vale signs profile results with (a PDA of the realm program) */
+/** the address Yugam signs profile results with (a PDA of the realm program) */
 export const profileWriter = () => W().PublicKey.findProgramAddressSync([te.encode('profile-writer')], keys().PROGRAM)[0];
 
 export const newSessionKey = () => W().Keypair.generate();

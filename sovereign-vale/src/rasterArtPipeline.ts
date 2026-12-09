@@ -1,7 +1,7 @@
 import {ArchitectureSetId, EraIndex} from './constants';
 
 /**
- * Sovereign Vale — High-Resolution Painted Raster Processing & Caching Pipeline
+ * Yugam — High-Resolution Painted Raster Processing & Caching Pipeline
  *
  * Processes all 70+ high-resolution hand-painted PNG & animated spritesheet assets
  * into bounded LRU offscreen canvases with:

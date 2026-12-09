@@ -2,7 +2,7 @@ import {INLINE_ASSETS_MANIFEST, INLINE_BGM_URL} from './generated_assets';
 import {SpriteConfig} from './utils/helper';
 
 /**
- * Sovereign Vale — Master Configuration & Data Tables
+ * Yugam — Master Configuration & Data Tables
  */
 export const CONFIG = {
   // Preserved template key
@@ -15,7 +15,7 @@ export const CONFIG = {
 
   // Core game initialization values
   title: {
-    value: 'Sovereign Vale',
+    value: 'Yugam',
     type: 'string',
     label: 'Game Title',
     group: 'GAME',

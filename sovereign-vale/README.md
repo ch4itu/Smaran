@@ -1,6 +1,8 @@
-# Sovereign Vale
+# Yugam
 
-A medieval real-time strategy game for phone and desktop. Build a realm through four eras, gather and trade, raise land and naval armies, and take the Vale. 2 to 6 factions, 7 houses, 6 maps, 4 game modes. It is one HTML file that opens straight from disk, no server needed.
+Yugam (Sanskrit yuga, an age) was called Sovereign Vale until 9 December 2026. The folder, the program names and the on-chain addresses keep the old name, so nothing already deployed moves.
+
+A medieval real-time strategy game for phone and desktop. Build a realm through four eras, gather and trade, raise land and naval armies, and take the land. 2 to 6 factions, 7 houses, 6 maps, 4 game modes. It is one HTML file that opens straight from disk, no server needed.
 
 - **Single player**: you and AI houses, in your browser, as the game always was. No sign-in.
 - **Online rooms** (sign in with Smaran): 2 to 6 players, with AI in any seat nobody takes. **Nobody hosts the match.** Every player's browser plays the same battle, and MagicBlock's rollup keeps everyone's orders in step.
@@ -13,7 +15,7 @@ The game comes from [ch4itu/SovereignVale](https://github.com/ch4itu/SovereignVa
 
 ## How an online match works
 
-Sector Siege runs its whole match inside a rollup program. Sovereign Vale cannot: a match can have up to 1,800 units, and the game's engine and AI are about 470 KB of code, far more than one rollup transaction can run. So Sovereign Vale uses the other classic way for strategy games, **lockstep**:
+Yantram runs its whole match inside a rollup program. Yugam cannot: a match can have up to 1,800 units, and the game's engine and AI are about 470 KB of code, far more than one rollup transaction can run. So Yugam uses the other classic way for strategy games, **lockstep**:
 
 1. Every browser builds the same world from the room's settings and seed.
 2. Time is cut into turns of 100 ms. Every order a player gives goes to the room on the rollup, which stamps it with the turn it takes effect in: two turns after it arrives.

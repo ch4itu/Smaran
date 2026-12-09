@@ -1,5 +1,5 @@
 'use strict';
-// Sovereign Vale in real browsers, opened from disk (file://): two players play a MagicBlock room on the devnet
+// Yugam in real browsers, opened from disk (file://): two players play a MagicBlock room on the devnet
 // rollup. Covers sign-in through the page's dialog, creating a room, the room in the list, joining by code, Ready,
 // the host starting the match, both pages building the same world, orders from both players reaching both matches
 // (a unit trained and a group moved), the rollup's clock running by itself (crank), matching checksums, both

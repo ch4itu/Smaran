@@ -1,4 +1,4 @@
-//! Sovereign Vale on MagicBlock: shared matches with nobody hosting.
+//! Yugam on MagicBlock: shared matches with nobody hosting.
 //!
 //! A realm is one account delegated to MagicBlock's public rollup. It holds a lobby (six faction seats, each a Smaran
 //! player with a session key), the match settings, and the match's order log. The match itself runs in every

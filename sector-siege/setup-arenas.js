@@ -1,5 +1,5 @@
 'use strict';
-// Creates Sector Siege's 8 arenas on Solana and delegates them to MagicBlock's public rollup. Run once per network by
+// Creates Yantram's 8 arenas on Solana and delegates them to MagicBlock's public rollup. Run once per network by
 // the operator after deploying programs/siege; safe to run again (finished arenas are skipped). After this the arenas
 // look after themselves: nobody has to run anything for players to open, join and play matches.
 // usage: node sector-siege/setup-arenas.js <program address> <operator keypair> [--base url] [--er url]

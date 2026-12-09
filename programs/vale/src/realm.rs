@@ -24,7 +24,7 @@ pub const NREC: usize = 64;
 pub const REC_DATA: usize = 112;
 pub const MAX_PARTS: usize = 8;
 pub const SETTINGS_MAX: usize = 256;
-/// a win in a confirmed match (two or more players) adds this to the winner's Sovereign Vale points
+/// a win in a confirmed match (two or more players) adds this to the winner's Yugam points
 pub const POINTS_PER_WIN: u16 = 3;
 pub const NAME_MAX: usize = 15;
 pub const TITLE_MAX: usize = 31;

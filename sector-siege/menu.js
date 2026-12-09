@@ -1,4 +1,4 @@
-// Sector Siege: the start menu, redesigned for phones.
+// Yantram: the start menu, redesigned for phones.
 //
 // One big PLAY first. The first time, PLAY walks through three short steps (battle, map, difficulty), one tap each,
 // and the match starts. After that, PLAY starts straight away with the last choices, which show under it with a
@@ -59,7 +59,7 @@
 #ssHome .earn p{margin:0}#ssHome .earn b{color:#f0b45a}#ssHome .earn small{display:block;color:#b8ae9d;font-size:12px;margin-top:2px}
 #ssHome .ghost.sm{min-height:44px;width:100%;margin-top:6px;font-size:14px}
 #ssHome .herr{margin:0;min-height:0;color:#f0a08c;font-size:13px}#ssHome .herr:empty{display:none}
-#ssHome .chips .gun{grid-column:span 3}#ssHome .use[disabled]{background:#5a5348;color:#d8cfbf;box-shadow:none}
+#ssHome .wlab{grid-column:1/-1;font-size:11px;font-weight:900;letter-spacing:.1em;color:#b8ae9d;margin-top:2px}#ssHome .use[disabled]{background:#5a5348;color:#d8cfbf;box-shadow:none}
 @media (orientation:landscape) and (max-height:560px){#ssHome .hang{max-width:none}#ssHome .hg{flex-direction:row}#ssHome .stage{flex:1.1;max-height:none}#ssHome .side{flex:1;overflow:auto}#ssHome .use{min-height:50px;font-size:17px}#ssHome .hn b{font-size:18px}}
 #ssHome .ghost{min-height:48px;border-radius:14px;background:rgba(30,28,25,.85);border:1px solid #4a443a;font-weight:800;font-size:15px;color:#efe7da}
 #ssHome .more{margin-top:10px;padding:10px 12px;border:1px solid #4a443a;border-radius:14px;background:rgba(22,21,19,.88);font-size:13px;color:#d9cfbf}
@@ -169,6 +169,10 @@
     plasma: () => bx(-10, 0, 0, 36, 14, 14, '#6d747b') + [6, 12, 18].map(x => bx(x, 0, 0, 3, 17, 17, AMBER)).join('') + bx(24, 0, 0, 30, 7, 7, LIGHT) + bx(40, 0, 0, 4, 11, 11, GLOW) + bx(-8, -9, 0, 26, 3, 6, DARK),
     concussion: () => bx(-14, 0, 0, 28, 19, 19, GUN) + bx(14, 0, 0, 32, 12, 12, '#8c9399') + bx(32, 0, 0, 9, 17, 17, DARK) + bx(-14, -10, 0, 28, 1.6, 19.6, RED),
     railgun: () => bx(-16, 0, 0, 24, 16, 16, GUN) + bx(16, -4.5, 0, 52, 3, 6, STEEL) + bx(16, 4.5, 0, 52, 3, 6, STEEL) + bx(14, 0, 0, 46, 2, 3, '#9fc4e0') + bx(-16, -8.6, 0, 24, 1.6, 16.6, AMBER),
+    scatter: () => bx(-14, 0, 0, 26, 18, 18, GUN) + bx(16, -4, 0, 34, 7, 7, '#c9a23b') + bx(16, 4, 0, 34, 7, 7, '#c9a23b') + bx(34, 0, 0, 4, 18, 18, DARK),
+    flamethrower: () => bx(-12, 0, 0, 28, 16, 16, '#6d4a3a') + bx(-10, 11, 0, 20, 8, 10, '#c0542a') + bx(14, 0, 0, 26, 9, 9, DARK) + bx(30, 0, 0, 8, 12, 12, '#ff7a2a'),
+    tesla: () => bx(-12, 0, 0, 26, 16, 16, '#8a6a3a') + [0, 8, 16].map(x => bx(x + 2, 0, 0, 3, 19, 19, '#5ec4dc')).join('') + bx(26, 0, 0, 10, 10, 10, '#d8f6ff'),
+    emp: () => bx(0, 0, 0, 26, 10, 26, GUN) + bx(0, -6, 0, 18, 3, 18, '#5ec4dc') + bx(0, 7, 0, 12, 6, 12, DARK) + bx(0, 11, 0, 4, 4, 4, '#d8f6ff'),
     missiles: () => bx(0, 0, 0, 40, 26, 26, '#6d747b') + bx(0, -13.6, 0, 40, 1.6, 26.6, AMBER) + [[-6, -6], [-6, 6], [6, -6], [6, 6]].map(([y, z]) => bx(21, y, z, 4, 8, 8, RED)).join(''),
     rockets: () => [-9, 0, 9].map(y => bx(0, y, 0, 44, 8, 8, '#8c9399') + bx(23, y, 0, 4, 6, 6, '#d0663f')).join('') + bx(-6, 0, 0, 6, 30, 11, DARK),
     mortar: () => bx(0, 14, 0, 36, 4, 26, DARK) + bx(2, -2, 0, 42, 11, 11, '#6d747b', 'rotateZ(-38deg)') + bx(18, -14, 0, 6, 14, 14, DARK, 'rotateZ(-38deg)') + bx(-8, 8, 0, 6, 12, 6, GUN),
@@ -194,7 +198,7 @@
     const room = inRoom();
     return `<div class="scr home">
       <div class="top"><span></span><button class="icon" data-act="full" aria-label="Fullscreen">⛶ Full screen</button></div>
-      <div class="brand"><h1>SECTOR<br>SIEGE</h1><p>Walk, transform, capture bases, win.</p></div>
+      <div class="brand"><h1>YANTRAM</h1><p>Walk, transform, capture bases, win.</p></div>
       <div class="actions">
         ${seen() ? `<button class="sum" data-act="change" aria-label="Change battle, map and difficulty">${summary()}<u>Change</u></button>` : ''}
         <button class="play" data-act="play">${room ? 'BACK TO MY ROOM' : 'PLAY'}<small>${room ? 'Your online match' : 'You against the computer'}</small></button>
@@ -248,21 +252,29 @@
     });
     return rows.length ? `<ul class="tr">${rows.join('')}</ul>` : '<ul class="tr"><li>Standard on every count</li></ul>';
   }
-  const RAIL = { name: 'Railgun', role: 'Gun', line: 'One heavy, very fast slug. Hits for 60 where the rotary gun hits for 10, but fires once every 0.9 s and heats up fast.' };
+  // the weapons won in the armory: what each does, in plain words (the numbers are programs/siege's)
+  const WON = {
+    railgun: { name: 'Railgun', role: 'Main gun', slot: 'primary', line: 'One heavy, very fast slug. Hits for 60 where the rotary gun hits for 10, but fires once every 0.9 s and heats up fast.' },
+    scatter: { name: 'Scattergun', role: 'Main gun', slot: 'primary', line: '7 pellets in a cone, 9 each. Strong up close, gone after about 35 m.' },
+    flamethrower: { name: 'Flamethrower', role: 'Main gun', slot: 'primary', line: 'A stream of fire that splashes. Burns everything in front of you, out to about 18 m.' },
+    tesla: { name: 'Tesla', role: 'Main gun', slot: 'primary', line: 'A bolt at your target, then it arcs on to up to 3 more foes within 14 m, losing 30% each jump. Strong against shields.' },
+    emp: { name: 'EMP Nova', role: 'Special', slot: 'special', line: 'A 28 m blast around you that hurts every foe in it, shields most, and wipes out their shots in the air.' },
+  };
+  const WON_COLOR = { railgun: '#9fc4e0', scatter: '#f2c14e', flamethrower: '#ff6a1a', tesla: '#7fe8ff', emp: '#5aa6c8' };
   function earnHTML() {
     const A = globalThis.SS_ARMORY, ch = A.chain;
-    if (!ch || !ch.signedIn) return `<div class="earn"><p>Mechs and the railgun are won. Win online matches to earn them: 4 win points get you one.</p><button class="ghost sm" data-act="hsign">Sign in to see your wins</button></div>`;
+    if (!ch || !ch.signedIn) return `<div class="earn"><p>Mechs and weapons are won. Win online matches to earn them: 4 win points get you one.</p><button class="ghost sm" data-act="hsign">Sign in to see your wins</button></div>`;
     const left = 4 - ch.points % 4;
     return `<div class="earn"><p><b>${ch.points}</b> win point${ch.points === 1 ? '' : 's'} · ${ch.unclaimed ? `<b>${ch.unclaimed}</b> to claim` : `${left} more for your next one`}</p><small>A win against other pilots is 2 points, against the computer in an online room 1.</small></div>`;
   }
   function hangarInfo() {
-    const A = globalThis.SS_ARMORY, gun = pick === 'railgun', c = gun ? RAIL : A.CHASSIS[pick], own = A.owns(pick);
-    const using = gun ? (cfg().loadout || {}).primary === 'railgun' : A.mine === pick;
+    const A = globalThis.SS_ARMORY, wpn = WON[pick], c = wpn || A.CHASSIS[pick], own = A.owns(pick);
+    const using = wpn ? (cfg().loadout || {})[wpn.slot] === pick : A.mine === pick;
     const canClaim = !own && A.chain && A.chain.signedIn && A.chain.unclaimed > 0;
-    const label = using ? 'IN USE' : own ? (gun ? 'USE THE RAILGUN' : 'USE THIS MECH') : canClaim ? 'CLAIM IT' : 'WIN TO OWN';
-    const sub = using ? (gun ? 'Your main gun for the next match' : 'Your mech for the next match') : own ? esc(c.name) + ' for your next match' : canClaim ? 'Yours to keep, from your win points' : 'Win online matches to earn it';
+    const label = using ? 'IN USE' : own ? (wpn ? 'USE THIS ' + (wpn.slot === 'special' ? 'SPECIAL' : 'GUN') : 'USE THIS MECH') : canClaim ? 'CLAIM IT' : 'WIN TO OWN';
+    const sub = using ? (wpn ? `Your ${wpn.slot === 'special' ? 'special' : 'main gun'} for the next match` : 'Your mech for the next match') : own ? esc(c.name) + ' for your next match' : canClaim ? 'Yours to keep, from your win points' : 'Win online matches to earn it';
     const act = own ? 'usemech' : canClaim ? 'claim' : '';
-    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(c.role)}</span></div><p>${esc(c.line)}</p>${gun ? '' : traitsHTML(c.traits)}</div>
+    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(c.role)}</span></div><p>${esc(c.line)}</p>${wpn ? '' : traitsHTML(c.traits)}</div>
       ${earnHTML()}<p class="herr" id="ssHangErr"></p>
       <button class="play use" data-act="${act}" ${act && !using ? '' : 'disabled'}>${label}<small>${sub}</small></button>`;
   }
@@ -270,7 +282,7 @@
     const A = globalThis.SS_ARMORY;
     pick = pick || A.mine;
     const chips = A.CHASSIS_ORDER.map(id => `<button class="chip ${id === pick ? 'sel' : ''}" data-act="chas" data-v="${id}"><i style="background:${A.CHASSIS[id].armor}"></i>${esc(A.CHASSIS[id].name)}${A.owns(id) ? '' : '<em>🔒</em>'}</button>`).join('')
-      + `<button class="chip gun ${pick === 'railgun' ? 'sel' : ''}" data-act="chas" data-v="railgun"><i style="background:#9fc4e0"></i>Railgun${A.owns('railgun') ? '' : '<em>🔒</em>'}</button>`;
+      + `<div class="wlab">WEAPONS</div>` + Object.entries(WON).map(([id, x]) => `<button class="chip gun ${pick === id ? 'sel' : ''}" data-act="chas" data-v="${id}"><i style="background:${WON_COLOR[id]}"></i>${esc(x.name)}${A.owns(id) ? '' : '<em>🔒</em>'}</button>`).join('');
     return `<div class="scr hang"><div class="top"><button class="icon" data-act="home">‹ Back</button><span class="hint">Drag the mech to turn it</span></div>
       <div class="hg"><div class="stage"><canvas id="ssHangar"></canvas></div>
       <div class="side"><div class="chips">${chips}</div><div id="ssHangInfo">${hangarInfo()}</div></div></div></div>`;
@@ -278,7 +290,12 @@
   function mountHangar() {
     const cv = root.querySelector('#ssHangar');
     if (!cv || hang) return;
-    hang = globalThis.SS_ARMORY.hangar(cv, { id: pick === 'railgun' ? globalThis.SS_ARMORY.mine : pick, weapon: pick === 'railgun' ? 'railgun' : (cfg().loadout || {}).primary || 'gatling' });
+    hang = globalThis.SS_ARMORY.hangar(cv, viewOf(pick));
+  }
+  // what the turntable shows: a mech with its gun, or the mech in use holding a won gun
+  function viewOf(id) {
+    const A = globalThis.SS_ARMORY, w = WON[id], gun = (cfg().loadout || {}).primary || 'gatling';
+    return w ? { id: A.mine, weapon: w.slot === 'primary' ? id : gun } : { id, weapon: gun };
   }
   function refreshHangar() {
     if (screen !== 'hangar' || !root.querySelector('#ssHangInfo')) return;
@@ -343,17 +360,18 @@
         pick = v;
         for (const c of root.querySelectorAll('.chip')) c.classList.toggle('sel', c.dataset.v === v);
         root.querySelector('#ssHangInfo').innerHTML = hangarInfo();
-        hang && hang.set(v === 'railgun' ? { id: globalThis.SS_ARMORY.mine, weapon: 'railgun' } : { id: v, weapon: (cfg().loadout || {}).primary || 'gatling' });
+        hang && hang.set(viewOf(v));
       }
       else if (act === 'usemech') {
-        if (pick === 'railgun') { await toSetup(); for (let n = 0; n < 4 && (cfg().loadout || {}).primary !== 'railgun'; n++) { document.querySelector('[aria-label="Next PRIMARY GUN"]')?.click(); await frame(); await frame(); } saveLast(); }
+        const w = WON[pick];
+        if (w) { const aria = w.slot === 'special' ? 'SPECIAL WEAPON' : 'PRIMARY GUN'; await toSetup(); for (let n = 0; n < 8 && (cfg().loadout || {})[w.slot] !== pick; n++) { document.querySelector(`[aria-label="Next ${aria}"]`)?.click(); await frame(); await frame(); } saveLast(); }
         else globalThis.SS_ARMORY.setMine(pick);
         refreshHangar();
       }
       else if (act === 'claim') {
         const btn = root.querySelector('#ssHome .use'), err = () => root.querySelector('#ssHangErr');
         if (btn) { btn.disabled = true; btn.firstChild.textContent = 'CLAIMING…'; }
-        try { await globalThis.SS_ARMORY.claim(pick); if (pick !== 'railgun') globalThis.SS_ARMORY.setMine(pick); refreshHangar(); }
+        try { await globalThis.SS_ARMORY.claim(pick); if (!WON[pick]) globalThis.SS_ARMORY.setMine(pick); refreshHangar(); }
         catch (e) { refreshHangar(); if (err()) err().textContent = e.message || String(e); }
       }
       else if (act === 'hsign') { busy = false; if (await globalThis.SiegeChain?.signIn?.()) await globalThis.SS_ARMORY.refresh()?.catch(() => {}); refreshHangar(); return; }

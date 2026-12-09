@@ -86,10 +86,10 @@ const MAGICP: usize = 12;
 const MAGICC: usize = 13;
 const VAULT: usize = 14;
 const REG_BASE: usize = 15; // registry groups 0..3 at 15..=18
-const WRITER: usize = 19; // Sovereign Vale's profile-writer address
+const WRITER: usize = 19; // Yugam's profile-writer address
 const STRANGER: usize = 20;
 const PAGE0: usize = 21; // pages at 21..=28
-const SWRITER: usize = 29; // Sector Siege's profile-writer address
+const SWRITER: usize = 29; // Yantram's profile-writer address
 const LWRITER: usize = 30; // Ludo Freeflow's profile-writer address
 
 fn acct(key: [u8; 32], owner: [u8; 32], lamports: u64) -> A {
@@ -368,7 +368,7 @@ fn sector_siege_writes_its_page_slot_only() {
     let groups_before: Vec<Vec<u8>> = (0..NGROUPS).map(|g| w[GROUP0 + g].data.clone()).collect();
     let a = pentry(&w, P, P, true, false, 0x0200_0004);
     let b = pentry(&w, Q, Q, false, false, 0x0200_0004);
-    // Vale's writer cannot write Sector Siege results, nor a player
+    // Vale's writer cannot write Yantram results, nor a player
     assert_eq!(record_page_call(&mut w, WRITER, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
     assert_eq!(record_page_call(&mut w, P, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
     // groups may be passed read-only
@@ -423,13 +423,13 @@ fn ludo_writes_its_own_slot_and_nobody_elses() {
     let mut w = world(10_000_000);
     create(&mut w, P, "alice");
     let a = pentry(&w, P, P, true, false, 0x0500_0001);
-    // Sector Siege's writer cannot write as Ludo, nor Ludo's as Sector Siege
+    // Yantram's writer cannot write as Ludo, nor Ludo's as Yantram
     assert_eq!(record_page_call(&mut w, SWRITER, GAME_LUDO, &[a.clone()], false), ERR_WRITER);
     assert_eq!(record_page_call(&mut w, LWRITER, GAME_SIEGE, &[a.clone()], false), ERR_WRITER);
     assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[a.clone()], false), 0);
     let l = slot(&w, P, GAME_LUDO);
     assert_eq!((rd16(&l, G_PLAYED), rd16(&l, G_WON), rd32(&l, G_POINTS)), (1, 1, 3));
-    // Sector Siege's slot is untouched; the same Ludo match again changes nothing
+    // Yantram's slot is untouched; the same Ludo match again changes nothing
     assert_eq!(rd16(&slot(&w, P, GAME_SIEGE), G_PLAYED), 0);
     assert_eq!(record_page_call(&mut w, LWRITER, GAME_LUDO, &[a], false), 0);
     assert_eq!(rd16(&slot(&w, P, GAME_LUDO), G_PLAYED), 1);

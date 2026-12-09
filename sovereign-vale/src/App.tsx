@@ -3591,7 +3591,7 @@ export default function App() {
           <div
             className="text-2xl font-bold tracking-widest text-[#EAB308]"
             style={{fontFamily: THEME.fontDisplay}}>
-            SOVEREIGN VALE
+            YUGAM
           </div>
           <div className="text-xs text-[#A6947A]">
             Preparing Highland Steppe &amp; Stronghold Forces...

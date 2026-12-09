@@ -1,5 +1,5 @@
 /* sector-siege onchain */
-// Sector Siege on MagicBlock: the match runs in the Sector Siege program on MagicBlock's rollup (programs/siege).
+// Yantram on MagicBlock: the match runs in the Yantram program on MagicBlock's rollup (programs/siege).
 // Nobody hosts. This page is a window on an arena account:
 //   - the lobby lists the 8 arenas; Host opens one, Join takes a faction seat (Smaran sign-in, 0 SOL)
 //   - every pilot is a guest of the rollup: the arena account is turned into the game's own host snapshot ("snap")
@@ -26,7 +26,7 @@
   const arenas = Array.from({ length: NARENAS }, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('ss-arena2'), Uint8Array.of(i)], PROGRAM)[0]);
   const FACTIONS = ['blue', 'red', 'amber', 'violet'];
   const MAPS = ['ironworks', 'canals', 'spaceport', 'canyon'];
-  const PRIMARY = ['gatling', 'plasma', 'concussion', 'railgun'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone'];
+  const PRIMARY = ['gatling', 'plasma', 'concussion', 'railgun', 'scatter', 'flamethrower', 'tesla'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone', 'emp'];
   const UNITS = ['tank', 'gunship', 'dreadnought'];
   // loadout byte 0: the primary in the low 4 bits, the chassis in the high 4 (programs/siege, sim::TRAITS)
   const CHASSIS = ['vanguard', 'titan', 'spectre', 'raptor', 'inferno', 'aegis'];
@@ -165,11 +165,11 @@
 
   // ---------------------------------------------------------------- the armory: what this pilot has won (programs/armory)
   // Every 4 win points earn one item of the pilot's choice: a win against pilots is 2 points, a win against the
-  // computer in an online room 1 (the Siege counts in the pilot's Smaran profile). Owned items show in the Hangar;
+  // computer in an online room 1 (the Yantram counts in the pilot's Smaran profile). Owned items show in the Hangar;
   // the siege program checks them when a pilot takes a seat with one.
   const Armory = (() => {
     const ARMORY = new W.PublicKey(CFG.armory);
-    const ITEM = { titan: 1, spectre: 2, raptor: 3, inferno: 4, aegis: 5, railgun: 8 };
+    const ITEM = { titan: 1, spectre: 2, raptor: 3, inferno: 4, aegis: 5, railgun: 8, scatter: 9, flamethrower: 10, tesla: 11, emp: 12 };
     const shardOf = g => W.PublicKey.findProgramAddressSync([te.encode('ss-armory'), Uint8Array.of(g)], ARMORY)[0];
     const VALIDATOR = new W.PublicKey('MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57');
     const DELEGATION = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
@@ -199,7 +199,7 @@
     // the shard account the siege program reads, when this loadout brings a won item
     async function extra() {
       const lo = matchCfg().loadout || {};
-      if (mineChassis() === 0 && lo.primary !== 'railgun') return [];
+      if (mineChassis() === 0 && PRIMARY.indexOf(lo.primary) < 3 && lo.special !== 'emp') return [];
       if (!mine || mine.group === null) await read().catch(() => {});
       return mine && mine.group !== null ? [{ pubkey: shardOf(mine.group), isSigner: false, isWritable: false }] : [];
     }
@@ -482,8 +482,10 @@
     w.mechs.forEach((m, f) => {
       const before = S.prevMechs[f];
       if (before && before.alive && !m.alive) ev.push({ kind: 'explosion', x: before.x * MPU, y: 2, z: before.z * MPU, scale: 2.2, color: factionColor(sideOf(w, f)) });
+      // the EMP nova has no shot of its own: its blast shows where a mech carrying it spent the energy
+      if (before && m.alive && w.seats[f].loadout[2] === 3 && before.special - m.special >= 5000) ev.push({ kind: 'explosion', x: m.x * MPU, y: 1.5, z: m.z * MPU, scale: 5, color: '#7fe8ff' });
     });
-    S.prevMechs = w.mechs.map(m => ({ alive: m.alive, x: m.x, z: m.z }));
+    S.prevMechs = w.mechs.map(m => ({ alive: m.alive, x: m.x, z: m.z, special: m.special }));
     md.hazards.forEach((h, i) => {
       if (S.prevProps[i] && !w.props[i]) {
         const big = h.kind === 'subsilo';

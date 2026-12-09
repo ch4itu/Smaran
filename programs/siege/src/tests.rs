@@ -589,7 +589,7 @@ fn each_chassis_has_its_traits() {
     assert_eq!((sim::chassis_of(w.seats[0].loadout[0]), sim::primary_of(w.seats[0].loadout[0])), (4, 2));
     // out-of-range values fold into the real ones
     do_ready(&mut w, &SA, 102, 1, 0, false, &[0xff, 0, 0]).unwrap();
-    assert!(sim::chassis_of(w.seats[0].loadout[0]) < 6 && sim::primary_of(w.seats[0].loadout[0]) < 4);
+    assert!(sim::chassis_of(w.seats[0].loadout[0]) < 6 && sim::primary_of(w.seats[0].loadout[0]) < 7);
 }
 
 #[test]
@@ -631,20 +631,207 @@ fn railgun_fires_one_fast_heavy_slug() {
 
 #[test]
 fn won_items_need_the_armory() {
-    assert_eq!(items_needed(0), 0);
-    assert_eq!(items_needed(2), 0); // concussion on Vanguard
-    assert_eq!(items_needed(1 << 4), 1 << 1);
-    assert_eq!(items_needed(5 << 4 | 3), 1 << 5 | 1 << 8);
+    assert_eq!(items_needed(0, 0), 0);
+    assert_eq!(items_needed(2, 2), 0); // concussion and the drone on Vanguard
+    assert_eq!(items_needed(1 << 4, 0), 1 << 1);
+    assert_eq!(items_needed(5 << 4 | 3, 0), 1 << 5 | 1 << 8);
+    assert_eq!(items_needed(4, 0), 1 << 9);
+    assert_eq!(items_needed(5, 0), 1 << 10);
+    assert_eq!(items_needed(6, 3), 1 << 11 | 1 << 12);
     let mut d = vec![0u8; ARMORY_SIZE];
     d[..8].copy_from_slice(ARMORY_MAGIC);
     let o = 64 + 7 * 64;
     d[o..o + 32].copy_from_slice(&A);
     d[o + 32..o + 36].copy_from_slice(&(1u32 << 1 | 1 << 8).to_le_bytes());
     assert!(owns(&d, &A, 0));
-    assert!(owns(&d, &A, items_needed(1 << 4 | 3))); // Titan with the railgun
-    assert!(!owns(&d, &A, items_needed(2 << 4))); // Spectre: not won
-    assert!(!owns(&d, &B, items_needed(1 << 4))); // someone else's record
+    assert!(owns(&d, &A, items_needed(1 << 4 | 3, 0))); // Titan with the railgun
+    assert!(!owns(&d, &A, items_needed(2 << 4, 0))); // Spectre: not won
+    assert!(!owns(&d, &B, items_needed(1 << 4, 0))); // someone else's record
     let mut bad = d.clone();
     bad[0] = b'X';
-    assert!(!owns(&bad, &A, items_needed(1 << 4)));
+    assert!(!owns(&bad, &A, items_needed(1 << 4, 0)));
+}
+
+/// A pilot walks to the red core and holds its pad, deciding from a view 2 s late (as a page on the rollup sees the
+/// arena): the top-down controls (screen-relative, camera looking north) aim the mech, so a script can play a whole
+/// match. sector-siege/tests/won-item-online.js drives a real online match the same way.
+#[test]
+fn a_pilot_can_take_the_red_core() {
+    let mut w = fresh();
+    let mut s = settings(MODE_VERSUS, 0, 0);
+    s[8] = 1; // the easiest AI
+    do_open(&mut w, &A, 100, &s, &SA, b"a").unwrap();
+    // the red pilot is seated and stays idle: their side deploys no squads (only the computer's mechs spend)
+    do_join(&mut w, &B, 100, 1, 1, &[0; 3], &SB, b"b").unwrap();
+    do_ready(&mut w, &SB, 101, 1, 1, true, &[0, 0, 0]).unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, true, &[0, 0, 0]).unwrap();
+    let mut slot = 101u64;
+    while w.phase != PH_PLAYING {
+        slot += 5;
+        w.advance(slot, 10);
+    }
+    let (tx, tz) = sim_core(1);
+    let route = autopilot_route(tx, tz);
+    // the page sees the arena late (about 1.5 s on the rollup, at a few frames a second): decide from old positions
+    let lag: usize = 8; // steps of 250 ms: 2 s late
+    let mut seen: std::collections::VecDeque<(i32, i32, i32, i32, u8, u8)> = Default::default();
+    let mut ap = Auto::default();
+    while w.phase == PH_PLAYING && w.match_ms < 300_000 {
+        let m = w.mechs[0];
+        seen.push_back((m.x, m.z, m.vx, m.vz, m.mode, m.alive));
+        if seen.len() > lag { seen.pop_front(); }
+        let (x, z, vx, vz, mode, alive) = seen[0];
+        // where the mech is likely to be by the time these controls land: its velocity, carried forward
+        let ahead = AHEAD_MS;
+        let near = ap.wp + 1 == route.len();
+        let (px, pz) = if near { (x, z) } else { (x + vx * ahead / 1000, z + vz * ahead / 1000) };
+        let inp = ap.step(&route, px, pz, mode, alive, w.match_ms as i32);
+        do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+        run(&mut w, &mut slot, 5);
+    }
+    assert!(w.phase >= PH_FINALE && w.winner == 0, "phase {} winner {} after {} s", w.phase, w.winner, w.match_ms / 1000);
+    println!("blue took the red core in {} s", w.match_ms / 1000);
+}
+/// The autopilot sector-siege/tests/won-item-online.js runs in the page (the same rules, written twice).
+/// how far ahead the page carries the mech's last seen velocity (it does not know the exact lag)
+const AHEAD_MS: i32 = 1500;
+/// walking only: hover is fast enough that a late view carries the mech past its turns
+const HOVER: bool = false;
+#[derive(Default)]
+struct Auto { wp: usize, seq: u8, n: u8, last: (i32, i32), last_ms: i32, dodge_ms: i32, dir: i32, toggled_ms: i32 }
+impl Auto {
+    fn step(&mut self, route: &[(i32, i32)], x: i32, z: i32, mode: u8, alive: u8, now: i32) -> [u8; 20] {
+        if self.dir == 0 { self.dir = 1; self.toggled_ms = -10_000; }
+        if alive == 0 { self.wp = 0; }
+        let (gx, gz) = route[self.wp];
+        let (dx, dz) = ((gx - x) as f64, (gz - z) as f64);
+        let l = (dx * dx + dz * dz).sqrt().max(1.0);
+        let last = self.wp + 1 == route.len();
+        if l < 14.0 * 64.0 && !last { self.wp += 1; }
+        // no headway for 3 s: slide sideways for a second
+        if dist(x - self.last.0, z - self.last.1) > 4 * 64 { self.last = (x, z); self.last_ms = now; }
+        if now - self.last_ms > 3000 && !(last && l < 15.0 * 64.0) { self.dodge_ms = now + 1200; self.dir = -self.dir; self.last = (x, z); self.last_ms = now; }
+        let (mut ux, mut uz) = (dx / l, dz / l);
+        if now < self.dodge_ms && !(last && l < 15.0 * 64.0) { let (px, pz) = (-uz * self.dir as f64, ux * self.dir as f64); ux = px * 0.8 + ux * 0.2; uz = pz * 0.8 + uz * 0.2; }
+        // ease off near a turn, so the late view does not carry the mech past it
+        let k = if last { if l < 3.0 * 64.0 { 0.0 } else { (l / (60.0 * 64.0)).clamp(0.12, 1.0) } } else { (l / (30.0 * 64.0)).clamp(0.35, 1.0) };
+        let want_hover = HOVER && !last && self.wp > 0;
+        if alive == 1 && (mode == 1) != want_hover && now - self.toggled_ms > 6000 { self.seq = self.seq.wrapping_add(1); self.toggled_ms = now; }
+        let mut inp = [0u8; 20];
+        inp[0] = ((uz * 100.0 * k) as i8) as u8;
+        inp[1] = ((ux * 100.0 * k) as i8) as u8;
+        inp[3] = 1;
+        inp[7] = 100;
+        inp[8] = self.seq;
+        inp[17] = 255;
+        self.n = self.n.wrapping_add(1);
+        inp[19] = self.n;
+        inp
+    }
+}
+/// out of the blue base by its east gate, across, into the red base by its north gate, onto the core
+fn autopilot_route(tx: i32, tz: i32) -> [(i32, i32); 5] {
+    let m = |x: i32, z: i32| (x * 64, z * 64);
+    [m(-130, 196), m(60, 60), m(196, -120), m(196, -165), (tx, tz)]
+}
+fn sim_core(f: usize) -> (i32, i32) {
+    crate::maps::CORE[f]
+}
+
+/// a versus match under way with seat 0 a pilot using this loadout; the AI's own units are cleared away
+fn armed(b0: u8, b2: u8) -> (Box<World>, u64) {
+    let mut w = fresh();
+    do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, true, &[b0, 0, b2]).unwrap();
+    let mut slot = 101u64;
+    while w.phase != PH_PLAYING {
+        slot += 5;
+        w.advance(slot, 10);
+    }
+    (w, slot)
+}
+/// a red tank parked at (x, z) metres
+fn tank_at(w: &mut World, i: usize, x: i32, z: i32) {
+    let u = &mut w.units[i];
+    *u = unsafe { core::mem::zeroed() };
+    u.x = x * M;
+    u.z = z * M;
+    u.hp = 13000;
+    u.faction = 1;
+    u.alive = 1;
+}
+fn fire_once(w: &mut World, slot: &mut u64) {
+    let mut inp = [0u8; 20];
+    inp[3] = 8 | 1;
+    do_input(w, &SA, *slot, 1, 0, &inp).unwrap();
+    run(w, slot, 1);
+    inp[3] = 8;
+    do_input(w, &SA, *slot, 1, 0, &inp).unwrap();
+}
+
+#[test]
+fn scattergun_fires_seven_pellets_that_fall_short() {
+    let (mut w, mut slot) = armed(4, 0);
+    fire_once(&mut w, &mut slot);
+    let n = w.shots.iter().filter(|s| s.active == 1 && s.faction == 0).count();
+    assert_eq!(n, 7);
+    let vx: Vec<i32> = w.shots.iter().filter(|s| s.active == 1 && s.faction == 0).map(|s| s.vx).collect();
+    assert!(vx.windows(2).any(|p| p[0] != p[1]), "the pellets spread");
+    run(&mut w, &mut slot, 60); // 0.6 s
+    assert_eq!(w.shots.iter().filter(|s| s.active == 1 && s.faction == 0).count(), 0, "gone within 0.55 s (about 35 m)");
+}
+
+#[test]
+fn flamethrower_is_a_short_stream() {
+    let (mut w, mut slot) = armed(5, 0);
+    let mut inp = [0u8; 20];
+    inp[3] = 8 | 1;
+    do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+    run(&mut w, &mut slot, 50); // 0.5 s of fire: a flame every 0.1 s, 4.5% heat each
+    assert!(w.mechs[0].heat >= 4 * 450, "heat {}", w.mechs[0].heat);
+    let live: Vec<_> = w.shots.iter().filter(|s| s.active == 1 && s.faction == 0).collect();
+    assert!(!live.is_empty() && live.iter().all(|s| s.splash > 0 && s.life_ms <= SHORT_LIFE_MS));
+    run(&mut w, &mut slot, 60);
+    inp[3] = 8;
+    do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+    run(&mut w, &mut slot, 60);
+    assert_eq!(w.shots.iter().filter(|s| s.active == 1 && s.faction == 0).count(), 0, "every flame is gone 0.55 s after the trigger is let go");
+}
+
+#[test]
+fn tesla_arcs_on_to_nearby_foes() {
+    let (mut w, mut slot) = armed(6, 0);
+    // three red tanks in a row ahead of the blue mech, 8 m apart; the pilot locks the first
+    let (mx, mz) = (w.mechs[0].x / M, w.mechs[0].z / M);
+    for i in 0..3 {
+        tank_at(&mut w, i, mx + 14 + i as i32 * 6, mz - 14 - i as i32 * 6);
+    }
+    w.mechs[0].lock_kind = 2;
+    w.mechs[0].lock_idx = 0;
+    w.mechs[0].manual_kind = 2;
+    w.mechs[0].manual_idx = 0;
+    fire_once(&mut w, &mut slot);
+    run(&mut w, &mut slot, 30);
+    let lost: Vec<i32> = (0..3).map(|i| 13000 - w.units[i].hp).collect();
+    // the bolt hits the first for 25, the arcs the second for 17.5 and the third for 12.25 (70% each jump)
+    assert_eq!(lost, vec![2500, 1750, 1225], "damage taken by the three tanks");
+}
+
+#[test]
+fn emp_nova_hurts_foes_around_and_wipes_their_shots() {
+    let (mut w, mut slot) = armed(0, 3);
+    let (mx, mz) = (w.mechs[0].x / M, w.mechs[0].z / M);
+    tank_at(&mut w, 0, mx + 10, mz - 10); // 14 m: inside
+    tank_at(&mut w, 1, mx + 30, mz - 30); // 42 m: outside
+    w.spawn_shot(Shot { x: w.mechs[0].x + 5 * M, y: 150, z: w.mechs[0].z, vx: 0, vy: 0, vz: 0, life_ms: 2000, damage: 100, splash: 0, active: 1, faction: 1, kind: 0, owner: 8,
+        shield_mult: 50, air_mult: 50, ground_mult: 50, size: 30, tgt_kind: 0, tgt_idx: 0, _pad: [0; 2] });
+    let mut inp = [0u8; 20];
+    inp[3] = 8;
+    inp[9] = 1; // special
+    do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+    run(&mut w, &mut slot, 1);
+    assert!(w.units[0].hp < 13000, "the tank inside is hurt");
+    assert_eq!(w.units[1].hp, 13000, "the tank outside is not");
+    assert!(w.shots.iter().all(|s| !(s.active == 1 && s.faction == 1 && s.owner == 8 && s.damage == 100)), "the red shot is gone");
+    assert!(w.mechs[0].special <= 10000 - 5500 + 100);
 }

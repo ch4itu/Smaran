@@ -8,7 +8,7 @@ import {
 import {WorldState} from './gameTypes';
 
 /**
- * Sovereign Vale — Offscreen Painterly Environment Bakery
+ * Yugam — Offscreen Painterly Environment Bakery
  *
  * Pre-bakes deterministic painterly isometric terrain tiles (6 variants per biome),
  * feathered organic biome edge-blending stamps, pre-baked stepped rocky cliff faces,

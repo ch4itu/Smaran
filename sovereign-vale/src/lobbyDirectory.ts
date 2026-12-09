@@ -640,7 +640,7 @@ interface BrokerConnState {
 }
 
 /**
- * Discovers active Sovereign Vale rooms across all public MQTT brokers,
+ * Discovers active Yugam rooms across all public MQTT brokers,
  * deduplicates by room code (newest timestamp wins), and prunes stale rooms.
  */
 export class LobbyBrowser {

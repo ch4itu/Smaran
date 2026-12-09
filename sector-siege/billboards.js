@@ -1,4 +1,4 @@
-// Sector Siege billboards: four big boards around every arena, just outside the battlefield (one at the middle of
+// Yantram billboards: four big boards around every arena, just outside the battlefield (one at the middle of
 // each side, raised on two legs, facing the arena), so pilots see them over the walls without them ever getting in
 // the way; and a long banner on the outer face of every base wall (eight, the same walls on every map), facing the
 // battlefield. They are scenery only: nothing in the match or in the arena program knows about them.

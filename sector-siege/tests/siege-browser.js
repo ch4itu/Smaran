@@ -1,5 +1,5 @@
 'use strict';
-// Sector Siege in real browsers, opened from disk (file://): two Smaran players play Blockchain rooms on MagicBlock's
+// Yantram in real browsers, opened from disk (file://): two Smaran players play Blockchain rooms on MagicBlock's
 // devnet rollup. Covers sign-in in the page's own dialog (no extra window, no approval taps), Create, the creator changing mode and map in the lobby
 // (Configure on chain), the room in the list, Join by code, loadouts, Ready, the countdown, the match ticking on the
 // rollup by itself (crank), controls reaching the chain, the strike drone, what each page draws, a pilot leaving
@@ -64,7 +64,7 @@ const text = page => page.evaluate(() => document.body.innerText);
   C('callsign becomes the username', (await a.evaluate(() => globalThis.SS_CALLSIGN)) === P1.toUpperCase().slice(0, 15));
   const keyA = await a.evaluate(() => SiegeChain.player.publicKey), keyB = await b.evaluate(() => SiegeChain.player.publicKey);
   const solBefore = await Promise.all([keyA, keyB].map(k => rpc(DEVNET, 'getBalance', [k]).then(r => r?.value ?? 0)));
-  // signing in makes each pilot's Smaran profile (if there was none); note their Sector Siege counts before the match
+  // signing in makes each pilot's Smaran profile (if there was none); note their Yantram counts before the match
   // a brand-new profile can be missing from a read for some seconds (the rollup endpoint answers from more than one
   // node), so read again for up to 30 s before calling it missing
   const siegeOf = (page, k) => page.evaluate(async k => {

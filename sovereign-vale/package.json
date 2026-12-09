@@ -2,7 +2,7 @@
   "name": "sovereign-vale",
   "version": "1.0.0",
   "private": true,
-  "description": "Sovereign Vale: medieval RTS. Single player, and online rooms through Smaran and MagicBlock",
+  "description": "Yugam: medieval RTS. Single player, and online rooms through Smaran and MagicBlock",
   "scripts": {
     "build": "node build.mjs",
     "build:full": "node build.mjs --full --out .build_tmp/sovereign-vale-full.html",

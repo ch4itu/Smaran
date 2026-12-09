@@ -1,4 +1,4 @@
-// Sector Siege options: the background music picker, the arenas' colours, button captions and the cockpit crosshair.
+// Yantram options: the background music picker, the arenas' colours, button captions and the cockpit crosshair.
 //
 // Music: the three tracks that came with the game (grid_runner, acid_bass, nitro_circuit) are embedded in the page
 // (build.py puts them in globalThis.SS_TRACK_DATA as base64 MP3). Only the chosen track is decoded, and the last one is let go, so a phone holds one track in memory at a time.

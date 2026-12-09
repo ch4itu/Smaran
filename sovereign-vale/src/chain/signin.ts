@@ -54,7 +54,7 @@ function build(): HTMLDialogElement {
       'There is no password change or reset. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens or NFTs.',
       'There is no password reset, so choose a password you will remember.',
     )}</p>
-    <p class="sv-same">${say('The same username and password work in Magic Over, Ludo Freeflow, Sector Siege and every other Smaran app.', 'The same username and password work in all our games.')}</p>
+    <p class="sv-same">${say('The same username and password work in Magic Over, Ludo Freeflow, Yantram and every other Smaran app.', 'The same username and password work in all our games.')}</p>
     <div class="sv-stack"><button type="submit" id="svGo" class="go">Sign in</button><button type="button" id="svCancel">Not now</button></div>
     <p id="svAlert" class="sv-alert" role="alert"></p>
   </form>`;

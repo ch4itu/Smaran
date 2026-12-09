@@ -93,7 +93,7 @@ export const LobbyBrowserView: React.FC<LobbyBrowserViewProps> = ({
 }) => {
   const chainRooms = __SV_PLAIN__ || netKind === 'chain';
   const [signedIn, setSignedIn] = useState<string | null>(() => currentPlayer()?.name ?? null);
-  // the Sovereign Vale leaderboard: points from confirmed online matches, read from the Smaran profiles
+  // the Yugam leaderboard: points from confirmed online matches, read from the Smaran profiles
   const [board, setBoard] = useState<null | 'loading' | string | Array<{name: string; dynasty: number; points: number; won: number; played: number; me: boolean}>>(null);
   const showBoard = async () => {
     const SP = (globalThis as unknown as {SmaranProfile?: {readAll: () => Promise<Array<{owner: string; name: string; dynasty: number; vale: {points: number; won: number; played: number}}>>; HOUSES: string[]}}).SmaranProfile;
@@ -187,7 +187,7 @@ export const LobbyBrowserView: React.FC<LobbyBrowserViewProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Sovereign Vale Multiplayer Lobby"
+      aria-label="Yugam Multiplayer Lobby"
       data-overlay-container=""
       data-playground-modal="true"
       style={{touchAction: 'pan-y'}}
@@ -213,7 +213,7 @@ export const LobbyBrowserView: React.FC<LobbyBrowserViewProps> = ({
                   MULTIPLAYER LOBBY
                 </h1>
                 <p className="text-[10px] sm:text-xs text-[#C8B99B] line-clamp-1">
-                  Realms seeking allies across the Vale
+                  Realms seeking allies across the land
                 </p>
               </div>
             </div>

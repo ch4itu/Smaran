@@ -4,6 +4,7 @@ import {useEffect, useRef} from 'react';
 import {useFrame, useThree} from '@react-three/fiber';
 import {MechVisual} from './mech';
 import {CHASSIS, CHASSIS_ORDER, TEAM, type ChassisId} from './chassis';
+import * as weapons from './weapons';
 
 const KEY = 'ss-chassis';
 const OWNED_KEY = 'ss-owned'; // the last list read from the armory, so solo play keeps won items while signed out
@@ -37,13 +38,14 @@ let chosen: string = store.get(KEY) || 'vanguard';
 let chain: Chain | null = null;
 let owned: string[] = cachedOwned();
 
-// Win-to-own (programs/armory): Vanguard and the three standard guns are everyone's; the other five mechs and the
-// railgun are won. Online, the siege program checks ownership itself; here it decides what the Hangar offers.
+// Win-to-own (programs/armory): Vanguard and the standard guns and specials are everyone's; the other five mechs, the
+// won guns and the EMP nova are won. Online, the siege program checks ownership itself; here it decides what the Hangar offers.
 const armory = {
   CHASSIS,
   CHASSIS_ORDER,
   TEAM,
-  ITEMS: ['titan', 'spectre', 'raptor', 'inferno', 'aegis', 'railgun'],
+  ITEMS: ['titan', 'spectre', 'raptor', 'inferno', 'aegis', 'railgun', 'scatter', 'flamethrower', 'tesla', 'emp'],
+  GUNS: ['railgun', 'scatter', 'flamethrower', 'tesla'],
   get mine(): ChassisId {
     return (chosen in CHASSIS && armory.owns(chosen) ? chosen : 'vanguard') as ChassisId;
   },
@@ -83,7 +85,10 @@ const armory = {
     return A.claim(id);
   },
   primaries() {
-    return ['gatling', 'plasma', 'concussion', ...(armory.owns('railgun') ? ['railgun'] : [])];
+    return ['gatling', 'plasma', 'concussion', ...armory.GUNS.filter((g) => armory.owns(g))];
+  },
+  specials() {
+    return ['laser', 'mines', 'drone', ...(armory.owns('emp') ? ['emp'] : [])];
   },
   traits(id?: string) {
     return (CHASSIS[(id ?? armory.mine) as ChassisId] ?? CHASSIS.vanguard).traits;
@@ -111,6 +116,7 @@ function SSMech(props: any) {
 }
 
 (globalThis as any).SS_MECH = SSMech;
+(globalThis as any).SS_WPN = weapons;
 
 // ---------------------------------------------------------------- hangar: one mech on a turntable, drag to turn it
 const still = () => ({

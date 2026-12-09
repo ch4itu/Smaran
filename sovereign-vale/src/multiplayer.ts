@@ -82,7 +82,7 @@ import {
 } from './gameTypes';
 
 // ============================================================================
-// SOVEREIGN VALE — WEBRTC P2P MULTIPLAYER ENGINE (HOST-AUTHORITATIVE)
+// YUGAM — WEBRTC P2P MULTIPLAYER ENGINE (HOST-AUTHORITATIVE)
 // Works on static hosting (GitHub Pages) and local file:// with zero backend!
 // ============================================================================
 

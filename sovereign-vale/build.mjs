@@ -1,4 +1,4 @@
-// Builds sovereign-vale/index.html: Sovereign Vale with online rooms through Smaran and MagicBlock, as one file
+// Builds sovereign-vale/index.html: Yugam with online rooms through Smaran and MagicBlock, as one file
 // that opens from disk (file://) or any static host, with no server.
 //
 //   node sovereign-vale/build.mjs                 the public page: index.html (plain wording, rooms on MagicBlock only)
@@ -89,7 +89,7 @@ console.log(`[3/4] game: ${(js.length / 1024 / 1024).toFixed(2)} MB${FULL ? ' (f
 // 4. One file
 const smaran = fs.readFileSync(path.join(HERE, '..', 'login', 'smaran.js'), 'utf8').replace(/<\/script>/gi, '<\\/script>');
 const profile = fs.readFileSync(path.join(HERE, '..', 'profile', 'profile.js'), 'utf8').replace(/<\/script>/gi, '<\\/script>');
-const title = FULL ? 'Sovereign Vale: Medieval RTS (Smaran + MagicBlock)' : 'Sovereign Vale: Medieval RTS';
+const title = FULL ? 'Yugam: Medieval RTS (Smaran + MagicBlock)' : 'Yugam: Medieval RTS';
 const html = `<!DOCTYPE html>
 <html lang="en">
 <head>

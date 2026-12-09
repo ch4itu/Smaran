@@ -1,11 +1,11 @@
 //! Smaran profiles: one record per Smaran username, shared by every Smaran app, on MagicBlock's devnet rollup.
 //!
 //! A record holds the username (checked against the Smaran registry when the record is made), the player's home
-//! dynasty (one of Sovereign Vale's seven houses, or none), and each game's results. Only a game's own program can
+//! dynasty (one of Yugam's seven houses, or none), and each game's results. Only a game's own program can
 //! write that game's results: it signs with its "profile-writer" address (a PDA of the game program). Today that is
-//! Sovereign Vale (programs/vale): matches played and won, solo matches, points, and matches played and won per house.
+//! Yugam (programs/vale): matches played and won, solo matches, points, and matches played and won per house.
 //! Other games' results live in game pages: page idx holds, for each record of group idx (same record index), 64 bytes
-//! of results, 16 per game. Sector Siege (programs/siege, slot 0) and Ludo Freeflow (programs/ludo, slot 1) write there.
+//! of results, 16 per game. Yantram (programs/siege, slot 0) and Ludo Freeflow (programs/ludo, slot 1) write there.
 //! Players never hold SOL: every action is a zero-fee rollup transaction signed by the player's own Smaran key. Each
 //! group saves itself to Solana at most once an hour, paid from its own reserve (as Smaran Streaks does).
 //!
@@ -106,7 +106,7 @@ const R_NAME: usize = 32; // length + up to 32 bytes: the username, as in the re
 const R_FLAGS: usize = 65; // 1 in use
 const R_DYNASTY: usize = 66; // 0 none, 1..=NHOUSES: the home dynasty
 const R_JOINED: usize = 68; // u32 unix seconds the record was made
-// Sovereign Vale
+// Yugam
 const V_PLAYED: usize = 72; // u16 matches with two or more players, counted
 const V_WON: usize = 74; // u16 of those, won
 const V_POINTS: usize = 76; // u32 points: POINTS_PER_WIN for each counted win
@@ -148,9 +148,9 @@ const GAME_LUDO: u8 = 3; // page slot 1; slots 2 and 3 are spare (Magic Over run
                          // figures are read from its own leaderboard, as saved on Solana)
 // 2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp: Ludo Freeflow's table program (programs/ludo)
 const LUDO_PROGRAM: [u8; 32] = [25, 94, 26, 109, 195, 179, 152, 181, 111, 44, 245, 132, 183, 239, 198, 29, 240, 80, 118, 83, 190, 34, 201, 5, 225, 213, 53, 204, 1, 91, 62, 15];
-// 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k: Sector Siege's arena program (programs/siege)
+// 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k: Yantram's arena program (programs/siege)
 const SIEGE_PROGRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
-// 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW: Sovereign Vale's realm program (programs/vale)
+// 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW: Yugam's realm program (programs/vale)
 const VALE_PROGRAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
 const WRITER_SEED: &[u8] = b"profile-writer";
 const ENTRY: usize = 43;
@@ -488,7 +488,7 @@ fn valid_name(name: &[u8]) -> bool {
     (3..=NAME_MAX).contains(&name.len()) && alnum(name[0]) && name.iter().all(|&c| alnum(c) || c == b'-' || c == b'_')
 }
 
-/// One Sovereign Vale match into a record `r` (REC bytes). A match already counted is not counted again.
+/// One Yugam match into a record `r` (REC bytes). A match already counted is not counted again.
 /// Returns true if the record changed.
 fn apply_vale(r: &mut [u8], won: bool, house: u8, solo: bool, points: u16, match_id: u32) -> bool {
     if rd32(r, V_LAST_MATCH) == match_id {

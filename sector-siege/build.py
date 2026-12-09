@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds sector-siege/index.html: the Sector Siege game with online play through Smaran and MagicBlock.
+"""Builds sector-siege/index.html: the Yantram game with online play through Smaran and MagicBlock.
 
 Input: source/sector-siege-hybrid.html, the game as delivered (one self-contained file). The build:
   - exposes the game's network object, data tables and match settings (globalThis.SS_NET, SS_DATA, SS_CFG) for onchain.js
@@ -26,19 +26,31 @@ SRC = HERE / 'source' / 'sector-siege-hybrid.html'
 OUT = HERE / 'index.html'
 
 PATCHES = [
+    # the game's name: Yantram (it came as Sector Siege)
     ('<title>Sector Siege — 4P Multiplayer (Hybrid Zero-Deploy Edition)</title>',
-     '<title>Sector Siege — 4P Multiplayer (Smaran + MagicBlock Edition)</title>'),
+     '<title>Yantram — 4P Multiplayer (Smaran + MagicBlock Edition)</title>'),
+    ('H4={title:{value:"Sector Siege",', 'H4={title:{value:"Yantram",'),
+    ('children:"SECTOR SIEGE \\xB7 TACTICAL COMMAND TERMINAL"', 'children:"YANTRAM \\xB7 TACTICAL COMMAND TERMINAL"'),
     ('var fl="hybrid",', 'var fl="magicblock",'),
     # the game's three.js, for the arena billboards (billboards.js)
     ('var oc={};qH(oc,{', 'var oc={};globalThis.SS_THREE=oc;qH(oc,{'),
     # the armory's six chassis (armory/armory.js) draw with the game's own React, renderer hooks and HP bar
     ('function Bg({faction:t,', 'globalThis.SS_RT={React:Ee,jsx:T,useFrame:mr,useThree:Es,HpBar:Ng,createRoot:y_};function Bg({faction:t,'),
     ('(0,fa.jsx)(Bg,{', '(0,fa.jsx)(globalThis.SS_MECH||Bg,{ssMine:Y,ssMp:v,ssCfg:i,ssCoop:Z,', 5),
-    # the railgun, a primary won in the armory (programs/armory; programs/siege PRIMARY[3] has the same numbers):
-    # one heavy, very fast slug, slow to fire. The weapon pickers offer it only to a pilot who owns it.
-    ('statDmg:95,statRate:42,statRange:64}},el={', 'statDmg:95,statRate:42,statRange:64},railgun:{name:"Railgun",short:"RAIL",desc:"One heavy, very fast slug. Slow to fire",fireInterval:.9,damage:60,shieldMult:1.1,speed:150,heatPerShot:26,splash:0,color:"#d8ecff",statDmg:100,statRate:22,statRange:100}},el={'),
+    # the guns won in the armory (programs/armory; programs/siege PRIMARY[3..6] has the same numbers): railgun, one
+    # heavy, very fast slug; scattergun, 7 pellets in a cone; flamethrower, a short stream of fire; tesla, a bolt that
+    # arcs on to nearby foes (armory/weapons.ts fires the last three). The weapon pickers offer them only to an owner.
+    ('statDmg:95,statRate:42,statRange:64}},el={', 'statDmg:95,statRate:42,statRange:64},railgun:{name:"Railgun",short:"RAIL",desc:"One heavy, very fast slug. Slow to fire",fireInterval:.9,damage:60,shieldMult:1.1,speed:150,heatPerShot:26,splash:0,color:"#d8ecff",statDmg:100,statRate:22,statRange:100},scatter:{name:"Scattergun",short:"SCATTER",desc:"7 pellets in a cone. Short range, about 35 m",fireInterval:.48,damage:9,shieldMult:1.15,speed:64,heatPerShot:15,splash:0,color:"#f2c14e",statDmg:94,statRate:52,statRange:35},flamethrower:{name:"Flamethrower",short:"FLAMER",desc:"A stream of fire that splashes. About 18 m",fireInterval:.1,damage:7,shieldMult:1.35,speed:32,heatPerShot:4.5,splash:2,color:"#ff6a1a",statDmg:84,statRate:100,statRange:18},tesla:{name:"Tesla",short:"TESLA",desc:"A bolt that arcs on to up to 3 more foes nearby",fireInterval:.5,damage:25,shieldMult:1.85,speed:120,heatPerShot:10.5,splash:0,color:"#7fe8ff",statDmg:92,statRate:60,statRange:80}},el={'),
     ('let Dt=gE.indexOf(w.primary);V({...w,primary:gE[(Dt+ue+gE.length)%gE.length]})', 'let L=globalThis.SS_ARMORY?SS_ARMORY.primaries():gE,Dt=L.indexOf(w.primary);V({...w,primary:L[(Dt+ue+L.length)%L.length]})'),
     ('S(ye=>{let Le=to.indexOf(ye.loadout.primary),He=to[(Le+J+to.length)%to.length];', 'S(ye=>{let L=globalThis.SS_ARMORY?SS_ARMORY.primaries():to,Le=L.indexOf(ye.loadout.primary),He=L[(Le+J+L.length)%L.length];'),
+    ('p.blueShotsFired+=1,Wr({faction:"blue",x:rn,y:Sf,z:la,vx:ja*Is.speed', 'p.blueShotsFired+=1,(globalThis.SS_WPN&&SS_WPN.fire(i.loadout.primary,{Wr,x:rn,y:Sf,z:la,dx:ja,dy:Er,dz:ri,na,p,se:se.current,G:G.current,ge:ge.current}))||Wr({faction:"blue",x:rn,y:Sf,z:la,vx:ja*Is.speed'),
+    # the EMP nova, a special won in the armory (programs/siege emp): a 28 m blast that wipes out foes' shots in it
+    ('energyCost:50,color:"#38bdf8",statDmg:72,statRate:80,statRange:82}}', 'energyCost:50,color:"#38bdf8",statDmg:72,statRate:80,statRange:82},emp:{name:"EMP Nova",short:"EMP",desc:"28 m blast around you. Wipes out enemy shots inside it",energyCost:55,color:"#7fe8ff",statDmg:80,statRate:60,statRange:28}}'),
+    ('else if(i.loadout.special==="drone"){let Ye=Xe.current', 'else if(i.loadout.special==="emp")globalThis.SS_WPN&&SS_WPN.emp({x:p.px,z:p.pz,De,ia,Ze:Ze.current}),Te.playBoomExplosion(!1);else if(i.loadout.special==="drone"){let Ye=Xe.current'),
+    ('W=J=>{Te.playCrispClick(),S(ye=>{let Le=Wr.indexOf(ye.loadout.special),He=Wr[(Le+J+Wr.length)%Wr.length];', 'W=J=>{Te.playCrispClick(),S(ye=>{let L=globalThis.SS_ARMORY?SS_ARMORY.specials():Wr,Le=L.indexOf(ye.loadout.special),He=L[(Le+J+L.length)%L.length];'),
+    ('je=ue=>{Te.playCrispClick();let Dt=yE.indexOf(w.special);V({...w,special:yE[(Dt+ue+yE.length)%yE.length]})}', 'je=ue=>{Te.playCrispClick();let L=globalThis.SS_ARMORY?SS_ARMORY.specials():yE,Dt=L.indexOf(w.special);V({...w,special:L[(Dt+ue+L.length)%L.length]})}'),
+    # the computer's mechs keep to the standard weapons
+    ('h=t.slotsRef.current.find(ge=>ge.faction===n)?.loadout??t.matchConfig.loadout', 'h=(globalThis.SS_WPN?SS_WPN.forBot:x=>x)(t.slotsRef.current.find(ge=>ge.faction===n)?.loadout??t.matchConfig.loadout)'),
     # the chassis traits in a solo match (armory/chassis.ts): max armor, walk and hover speed, gun cooling, special and nitro recharge
     ('pArmor:un("maxArmor"),pMaxArmor:un("maxArmor")', 'pArmor:Math.round(un("maxArmor")*(globalThis.SS_TRAIT?.("armor")??1)),pMaxArmor:Math.round(un("maxArmor")*(globalThis.SS_TRAIT?.("armor")??1))'),
     ('Yt=(p.pMode==="hover"?un("hoverSpeed"):un("walkerSpeed"))', 'Yt=(p.pMode==="hover"?un("hoverSpeed")*(globalThis.SS_TRAIT?.("hover")??1):un("walkerSpeed")*(globalThis.SS_TRAIT?.("walk")??1))'),
@@ -231,7 +243,7 @@ def track_data():
 # Smaran, Solana or rollup wording; onchain.js reads SS_PLAIN for its own text), Direct Rooms taken out, and links
 # to the other games. `--full` builds the private copy with Direct Rooms and the original wording.
 PLAIN_PATCHES = [
-    ('<title>Sector Siege — 4P Multiplayer (Smaran + MagicBlock Edition)</title>', '<title>Sector Siege</title>'),
+    ('<title>Yantram — 4P Multiplayer (Smaran + MagicBlock Edition)</title>', '<title>Yantram</title>'),
     ('rt=e==="magicblock"?"MAGICBLOCK ROLLUP":', 'rt=e==="magicblock"?"ONLINE":'),
     ('children:["BLOCKCHAIN ROOMS (",l.length,")"]', 'children:["ONLINE ROOMS (",l.length,")"]'),
     ('children:"Sign in \\xB7 Runs on MagicBlock (Solana) \\xB7 No host"', 'children:"Up to 4 players \\xB7 Sign in to play"'),

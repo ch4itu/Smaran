@@ -1,4 +1,4 @@
-// Sector Siege armory: the six mech chassis, drawn inside our game.
+// Yantram armory: the six mech chassis, drawn inside our game.
 // The mech body and its sculpted parts come from the uploaded asset pack (MechVisual + SculptedMechParts).
 // Changes from the pack: every chassis keeps its own paint whatever its team, the team shows on the
 // shoulders, stripes and lights; the overhead callsign and HP bar of our game are kept; five teams.

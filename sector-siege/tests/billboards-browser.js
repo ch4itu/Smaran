@@ -1,5 +1,5 @@
 'use strict';
-// Sector Siege billboards and base-wall banners: a solo match, desktop and a phone held sideways. Checks the four boards and
+// Yantram billboards and base-wall banners: a solo match, desktop and a phone held sideways. Checks the four boards and
 // eight banners are in
 // the battle scene, at the arena's edges, facing its centre, that they turn to the next ad, that the game runs with
 // no page errors, and takes a picture of a board from inside the arena (the camera is pointed at it for the picture).

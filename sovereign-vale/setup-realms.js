@@ -1,5 +1,5 @@
 'use strict';
-// Creates Sovereign Vale's 8 realms on Solana and delegates them to MagicBlock's public rollup. Run once per network by
+// Creates Yugam's 8 realms on Solana and delegates them to MagicBlock's public rollup. Run once per network by
 // the operator after deploying programs/vale; safe to run again (finished realms are skipped). After this the realms
 // look after themselves: nobody has to run anything for players to open, join and play matches.
 // usage: node sovereign-vale/setup-realms.js <program address> <operator keypair> [--base url] [--er url]

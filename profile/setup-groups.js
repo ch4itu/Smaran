@@ -3,7 +3,7 @@
 // them to MagicBlock's public rollup. Run once per network by the operator after deploying programs/profile; safe to
 // run again (finished groups are skipped). After this the groups
 // look after themselves: players make their own profiles, and games write their results to them.
-// With --pages it makes the 8 game pages instead (Sector Siege and the games after it write their results there).
+// With --pages it makes the 8 game pages instead (Yantram and the games after it write their results there).
 // usage: node profile/setup-groups.js <program address> <operator keypair> [--pages] [--base url] [--er url]
 // Needs @solana/web3.js (npm install in programs/save-fund/refill is enough).
 const fs = require('fs');
