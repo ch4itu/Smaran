@@ -97,7 +97,7 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     const L = await client(browser, 'preview', 'desktop', 'bots');
     all.push(L);
     let s = await state(L);
-    C('Preview: loads as the local preview with bots, labelled LOCAL PREVIEW', !s.online && (await L.page.textContent('#modeNote')).includes('LOCAL PREVIEW'));
+    C('Preview: loads as the local preview with bots, labelled Playing with bots', !s.online && (await L.page.textContent('#modeNote')).includes('Playing with bots'));
     const geo = await L.page.evaluate(() => { const b = document.getElementById('board').getBoundingClientRect(), r = document.getElementById('roll').getBoundingClientRect(); return { boardBottom: b.bottom, rollTop: r.top, rollBottom: r.bottom, vh: innerHeight }; });
     C('Preview: board and roll button are visible', geo.boardBottom > 0 && geo.rollBottom > geo.rollTop, JSON.stringify(geo));
     await L.page.click('#roll');
