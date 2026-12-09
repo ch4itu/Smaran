@@ -780,9 +780,52 @@ globalThis.Smaran = (() => {
   // MagicBlock's rollup and settled to finalized Solana state so it can be recovered on any device.
   // onProgress gets { phase: 'encrypt' | 'proof' | 'send' | 'save', attempts }.
   // kdf (optional): the Argon2 setting { memoryKiB, iterations, parallelism } for the lock, or a list to try in order
-  // when this device runs out of memory. Smaran's sign-in window passes its stronger setting; without it, the default.
+  // when this device runs out of memory. Without it, NEW_KDF below. sign-up first refuses an easy password (checkStrength).
+  // Password strength for new accounts: zxcvbn-ts (login/strength.js on the Smaran site), loaded only when someone
+  // creates an account. The locked key is public, so a guessable password can be cracked offline whatever else we do.
+  // MIN_GUESSES_LOG10 12: about a trillion guesses, each one a full Argon2 run at the setting below.
+  const MIN_GUESSES_LOG10 = 12;
+  let strengthLoad = null;
+  function loadStrength() {
+    if (globalThis.SmaranStrength) return Promise.resolve(globalThis.SmaranStrength);
+    if (typeof document === 'undefined') return Promise.reject(new Error('The password checker needs a browser page.'));
+    // every app page sits one folder below the site root, beside login/; the site root page and login/ itself too
+    const places = CFG.strengthUrl ? [CFG.strengthUrl] : ['../login/strength.js', 'login/strength.js', 'strength.js'];
+    if (!strengthLoad) strengthLoad = (async () => {
+      for (const rel of places) {
+        const ok = await new Promise(res => {
+          const el = document.createElement('script');
+          el.src = new URL(rel, location.href).href;
+          el.onload = () => res(!!globalThis.SmaranStrength);
+          el.onerror = () => { el.remove(); res(false); };
+          document.head.appendChild(el);
+        });
+        if (ok) return globalThis.SmaranStrength;
+      }
+      strengthLoad = null;
+      throw new Error('The password checker could not load. Check your connection and try again.');
+    })();
+    return strengthLoad;
+  }
+  // { ok, text, guessesLog10 } for a new password; apps may call it while the player types (it loads the checker)
+  async function checkStrength(passphrase, name = '') {
+    const Z = await loadStrength();
+    const r = Z.check(String(passphrase || ''), [String(name || ''), 'smaran', 'sabha', 'magicblock', 'solana']);
+    const hint = r.warning || r.suggestions[0] || '';
+    if (r.guessesLog10 < MIN_GUESSES_LOG10) return { ok: false, guessesLog10: r.guessesLog10, text: 'Too easy to guess. ' + (hint || 'Add another word or two that are not about you.') };
+    return { ok: true, guessesLog10: r.guessesLog10, text: r.guessesLog10 < 14 ? 'Good enough. A few more words make it stronger.' : 'Strong.' };
+  }
+  // The Argon2 setting for new accounts: 128 MiB and 6 passes; a phone that runs out of memory uses 64 MiB and 12
+  // passes (about the same time). It is stored in the locked key, so sign-in on any device reads it from there.
+  const NEW_KDF = [{ memoryKiB: 131072, iterations: 6, parallelism: 1 }, { memoryKiB: 65536, iterations: 12, parallelism: 1 }];
+
   async function signUp({ name, passphrase, onProgress, kdf } = {}) {
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf });
+    // every app gets the same rules: a password that is hard to guess, and the stronger lock
+    let plain = String(name || '');
+    try { plain = C.normalizeName(name); } catch (e) { /* createPlayer reports a bad name */ }
+    const strength = await checkStrength(passphrase, plain);
+    if (!strength.ok) throw new Error(strength.text);
+    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf: kdf || NEW_KDF });
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
@@ -813,7 +856,7 @@ globalThis.Smaran = (() => {
   }
 
   return Object.freeze({
-    version: '1.1.1',
+    version: '1.2.0',
     network: CFG.network || 'devnet',
     registry: S.PROGRAM_ID,
     rollup: where.erUrl,
@@ -823,7 +866,8 @@ globalThis.Smaran = (() => {
     lookup,
     status,
     checkName: name => C.normalizeName(name), // the stored form of a name; throws with the rule if it is not allowed
-    checkPassphrase: (passphrase, name = '') => C.validatePassword(passphrase, name) // { ok, errors }
+    checkPassphrase: (passphrase, name = '') => C.validatePassword(passphrase, name), // { ok, errors }
+    checkStrength // async { ok, text, guessesLog10 }: how hard a new password is to guess (sign-up refuses ok: false)
   });
 })();
 </script>

@@ -249,11 +249,10 @@ def build(plain=True):
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
     prof = (ROOT / 'profile' / 'profile.js').read_text(encoding='utf-8')
-    connect = (ROOT / 'login' / 'connect.js').read_text(encoding='utf-8')
     opts = (HERE / 'options.js').read_text(encoding='utf-8')
     menu = (HERE / 'menu.js').read_text(encoding='utf-8')
     boards = (HERE / 'billboards.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('connect.js', connect), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('billboards.js', boards), ('menu.js', menu)):
+    for name, js in (('smaran.js', smaran), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('billboards.js', boards), ('menu.js', menu)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
     head = '</head>'
@@ -268,7 +267,7 @@ def build(plain=True):
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')
-    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="connect.js">\n{connect}\n</script>\n<script data-source="profile.js">\n{prof}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
+    html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="profile.js">\n{prof}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
     return html
 
 

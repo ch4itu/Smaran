@@ -1,7 +1,7 @@
 'use strict';
 // Ludo Freeflow in real browsers: the local preview, then an online match between two Smaran players (desktop and
-// phone) on MagicBlock's devnet rollup with MagicBlock VRF dice. Players sign in through Smaran's own window
-// (login/signin.html), the password never typed on the game page; the test taps Approve in that window when asked.
+// phone) on MagicBlock's devnet rollup with MagicBlock VRF dice. Players sign in in the page's own dialog: no extra
+// window, no approval taps.
 // Covers: start choice modal, local preview, sign-in, create, join, 30s auto-start, concurrent rolls and moves,
 // identical boards on both clients, effects on both clients, a reload mid-match, the same player continuing on
 // another device, sign-out, leaving, zero SOL, and what the page keeps in storage. Smaran profiles: signing in makes
@@ -61,26 +61,20 @@ async function instrument(page) {
     showDie = d => { window.__dice.push(d); return s(d); };
   });
 }
-// Smaran's window: sign in (or create the player the first time, when the test made up the names), then keep tapping
-// Approve whenever the game asks for a signature
+// the page's own sign-in dialog: sign in (or create the player the first time, when the test made up the names)
 async function signIn(c, name) {
   if (await c.page.isVisible('#lfStartBots')) await c.page.click('#lfStartBots');
-  const [w] = await Promise.all([c.ctx.waitForEvent('page'), c.page.click('#smaranSignIn')]);
-  watch(w, c.tag + '-window');
-  c.windows = (c.windows || []).concat(w);
-  await w.waitForSelector('#go', { timeout: 30000 });
+  await c.page.click('#smaranSignIn');
+  await c.page.waitForSelector('#lfSignin[open]', { timeout: 15000 });
   const create = !GIVEN && !created.has(name);
-  if (create) await w.click('#tabNew');
-  await w.fill('#name', name);
-  await w.fill('#pass', PASS);
-  if (create) { await w.fill('#confirm', PASS); await w.waitForTimeout(600); }
-  await w.click('#go');
+  if (create) await c.page.click('#lfTabNew');
+  await c.page.fill('#lfName', name);
+  await c.page.fill('#lfPass', PASS);
+  if (create) await c.page.fill('#lfConfirm', PASS);
+  await c.page.click('#lfSubmit');
   if (create) created.add(name);
-  const approver = setInterval(() => { w.click('#approve:visible:enabled', { timeout: 300 }).catch(() => {}); }, 700);
-  w.on('close', () => clearInterval(approver));
   await c.page.waitForFunction(n => document.getElementById('smaranSignIn').textContent.includes(n), name, { timeout: 240000 })
-    .catch(async e => { throw new Error(`${c.tag}: sign-in did not finish: ${await w.textContent('#msg').catch(() => '?')}`); });
-  return w;
+    .catch(async () => { throw new Error(`${c.tag}: sign-in did not finish: ${await c.page.textContent('#lfAlert').catch(() => '?')}`); });
 }
 const state = c => c.page.evaluate(() => ({
   online: !!online, me, over, phase: document.getElementById('olInfo').textContent, pieces: pieces.map(a => a.slice()), waiting: waiting.slice(),
@@ -118,8 +112,7 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     all.push(A, B);
     await signIn(A, P1);
     await signIn(B, P2);
-    C('Sign-in through Smaran\'s own window on desktop and phone' + (GIVEN ? '' : ' (two new players created there)'), true, `${P1}, ${P2}`);
-    C('The game page has no password field', (await A.page.$$('input[type=password]')).length === 0 && (await B.page.$$('input[type=password]')).length === 0);
+    C('Sign-in in the page on desktop and phone, no extra window' + (GIVEN ? '' : ' (two new players created there)'), A.ctx.pages().length === 1 && B.ctx.pages().length === 1, `${P1}, ${P2}`);
     C('After sign-in the page still runs the local preview until a match starts', !(await state(A)).online);
     // signing in makes each player's Smaran profile; note their Ludo counts before the match
     // a read can miss a group for a moment while the rollup updates it, so read until every name is there
@@ -261,7 +254,6 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     C('test run', false, 'stopped: ' + (e.message || e).split('\n')[0]);
     for (const c of all) await shot(c, 'stopped-' + c.tag);
   } finally {
-    for (const c of all) for (const w of c.windows || []) if (w.log.errors.length) C(`${w.tag}: no JavaScript errors`, false, JSON.stringify(w.log.errors.slice(0, 3)));
     for (const c of all) {
       C(`${c.tag}: no JavaScript errors`, c.page.log.errors.length === 0, JSON.stringify(c.page.log.errors.slice(0, 3)));
       C(`${c.tag}: no native dialogs`, c.page.log.dialogs.length === 0, JSON.stringify(c.page.log.dialogs));
