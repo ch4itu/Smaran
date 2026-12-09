@@ -122,123 +122,162 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 .px-press { transform: scale(0.94) !important; box-shadow: none !important; filter: brightness(0.82); transition: transform 40ms ease-out, filter 40ms ease-out; }
 .px-press-soft { filter: brightness(0.72); }
 </style>
-<style id="smaran-arcade">
-  /* Smaran arcade look: replaces the neon console theme for panels and controls. The board drawing is unchanged. */
-  :root { color-scheme: light; }
-  body { background: var(--px-paper) !important; color: var(--px-ink) !important; font-family: var(--px-body) !important; font-size: 20px; -webkit-font-smoothing: none; }
-  body:before { display: none !important; }
-  .shell, main { background: none !important; box-shadow: none !important; }
-  h1 { font-family: var(--px-head) !important; font-weight: 400 !important; font-size: 18px !important; line-height: 1.5 !important; color: var(--px-ink) !important; text-shadow: 3px 3px 0 var(--px-gold) !important; letter-spacing: 0 !important; }
-  h1 span { background: none !important; color: var(--px-red) !important; -webkit-text-fill-color: var(--px-red) !important; }
-  p, .warn, .footer-note, #modeNote, #smaranStatus, .control-help, .online-msg { color: var(--px-ink) !important; font-family: var(--px-body) !important; font-size: 19px !important; }
-  .warn b, .footer-note strong { color: var(--px-red) !important; }
-  .hud, .control-deck, .online, .lobby, #log { background: var(--px-paper) !important; background-image: none !important; color: var(--px-ink) !important; border: 4px solid var(--px-ink) !important; border-radius: 0 !important; box-shadow: 4px 4px 0 var(--px-ink) !important; backdrop-filter: none !important; }
-  .hud-label, .control-caption, .control-caption span { font-family: var(--px-head) !important; font-size: 8px !important; letter-spacing: 0 !important; color: var(--px-ink-2) !important; text-shadow: none !important; }
-  .hud-message { font-family: var(--px-head) !important; font-size: 10px !important; line-height: 1.6 !important; color: var(--px-ink) !important; text-shadow: none !important; }
-  .hud-die { background: #fff !important; background-image: none !important; border: 4px solid var(--px-ink) !important; border-radius: 0 !important; box-shadow: 3px 3px 0 var(--px-ink) !important; }
-  .die-pips i { background: var(--px-ink) !important; border-radius: 0 !important; box-shadow: none !important; }
-  main button { font-family: var(--px-head) !important; font-size: 9px !important; font-weight: 400 !important; text-transform: uppercase; letter-spacing: 0 !important; color: var(--px-ink) !important; background: var(--px-paper) !important; background-image: none !important; border: 3px solid var(--px-ink) !important; border-radius: 0 !important; box-shadow: 3px 3px 0 var(--px-ink) !important; text-shadow: none !important; }
-  main button:active { box-shadow: none !important; transform: translate(3px, 3px); }
-  .control-deck #pause, .control-deck #reset { font-size: 18px !important; }
-  .control-deck #reset.sure { font-size: 9px !important; background: var(--px-gold) !important; }
-  #lfMenu, #smaranSignIn { min-height: 44px !important; }
-  #smaranSignIn { max-width: 62vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .footer-note a { color: var(--px-blue) !important; }
-  .control-deck #roll { background: var(--px-gold) !important; font-size: 13px !important; }
-  .control-deck #roll:disabled { opacity: .55 !important; }
-  .roll-cube { background: #fff !important; border: 3px solid var(--px-ink) !important; border-radius: 0 !important; box-shadow: none !important; }
-  .scores { gap: 8px !important; }
-  .score { background: var(--px-paper) !important; background-image: none !important; color: var(--px-ink) !important; border: 3px solid var(--px-ink) !important; border-top-width: 8px !important; border-radius: 0 !important; box-shadow: none !important; font-family: var(--px-head) !important; font-size: 8px !important; }
-  .score:nth-child(1) { border-top-color: #d9452b !important; }
-  .score:nth-child(2) { border-top-color: #2f5fb0 !important; }
-  .score:nth-child(3) { border-top-color: #2f8a3a !important; }
-  .score:nth-child(4) { border-top-color: #e8a317 !important; }
-  .score span { color: var(--px-ink) !important; font-weight: 400 !important; letter-spacing: 0 !important; }
-  .score b { font-family: var(--px-head) !important; font-size: 13px !important; color: var(--px-ink) !important; }
-  .online-row input { font-family: var(--px-body) !important; font-size: 21px !important; border: 3px solid var(--px-ink) !important; border-radius: 0 !important; background: #fff !important; color: var(--px-ink) !important; }
-  .cinema { background: rgba(30, 30, 30, .55) !important; backdrop-filter: none !important; }
-  .cinema-flare { display: none !important; }
-  .cinema-text { font-family: var(--px-head) !important; font-weight: 400 !important; color: var(--px-gold) !important; -webkit-text-stroke: 0 !important; text-shadow: 4px 4px 0 var(--px-ink) !important; letter-spacing: 0 !important; }
-  .cinema-sub { font-family: var(--px-head) !important; color: var(--px-paper) !important; text-shadow: 2px 2px 0 var(--px-ink) !important; }
-  canvas { border-radius: 0 !important; box-shadow: 6px 6px 0 var(--px-ink) !important; border: 4px solid var(--px-ink) !important; }
-  a { color: var(--px-blue) !important; }
-  .warn, #modeNote { background: var(--px-paper-2) !important; background-image: none !important; border: 3px solid var(--px-ink) !important; border-radius: 0 !important; box-shadow: none !important; }
-  #log { font-family: var(--px-body) !important; font-size: 18px !important; }
+<style id="ludo-look">
+  /* Ludo look "Table": a warm board-game table. Readable system fonts, soft cards, rounded controls.
+     The shared arcade sheet above still loads (sign-in and relic code use its class names); this sheet restyles it. */
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    --t-bg: #f3ede3; --t-card: #fffdf8; --t-soft: #f7f1e6; --t-ink: #2b2620; --t-ink2: #6e665a; --t-line: #e3d9c8;
+    --t-accent: #b5462f; --t-gold: #e8a317; --t-gold-dk: #b97f0c; --t-gold-ink: #2b1d05; --t-link: #9a4a1f;
+    --t-shadow: 0 1px 2px #3b2a1414, 0 6px 18px #3b2a1412; --t-board-shadow: 0 2px 4px #3b2a1420, 0 14px 34px #3b2a1430;
+    --px-head: var(--sans); --px-body: var(--sans);
+    --px-paper: var(--t-card); --px-paper-2: var(--t-soft); --px-ink: var(--t-ink); --px-ink-2: var(--t-ink2);
+    --px-red: var(--t-accent); --px-gold: var(--t-gold); --px-blue: var(--t-link); --px-green: #2f8a3a;
+    color-scheme: light;
+  }
+  html[data-theme=dark] {
+    --t-bg: #16130f; --t-card: #211d17; --t-soft: #1b1813; --t-ink: #f1eadc; --t-ink2: #b2a893; --t-line: #352e25;
+    --t-accent: #e2805f; --t-gold: #f0a531; --t-gold-dk: #a9700f; --t-link: #f0b55a;
+    --t-shadow: 0 1px 0 #ffffff08 inset, 0 8px 22px #0006; --t-board-shadow: 0 14px 40px #000a;
+    color-scheme: dark;
+  }
+  html, body { background: var(--t-bg); }
+  body { color: var(--t-ink); font: 15px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
 
-/* in-page Smaran sign-in, the same card as the other apps */
-#lfSignin{width:min(520px,92vw);padding:18px}
-#lfSignin h3{font-family:var(--px-head);font-weight:400;font-size:13px;text-transform:uppercase;line-height:1.6;color:var(--px-red);margin:0 0 8px}
-#lfSignin small{display:block;margin-bottom:8px;font-family:var(--px-body);font-size:21px;line-height:1.15;color:var(--px-ink-2)}
-#lfSignin .stack{display:grid;gap:10px;margin-top:16px}
-#lfSignin .stack .px-btn{width:100%;font-size:10px}
-#lfSignin .alert{min-height:1.3em;margin:10px 0 0;font-family:var(--px-body);font-size:19px;color:var(--px-red)}
-#lfSignin .px-note{font-family:var(--px-body);font-size:19px}
-#lfStart{width:min(520px,92vw);padding:18px}
-#lfStart h3{font-family:var(--px-head);font-weight:400;font-size:13px;text-transform:uppercase;line-height:1.6;color:var(--px-red);margin:0 0 6px;text-align:center}
-#lfStart > form > small{display:block;margin-bottom:10px;font-family:var(--px-body);font-size:21px;line-height:1.15;color:var(--px-ink-2);text-align:center}
-#lfStart .choice{display:block;width:100%;margin:0 0 10px;padding:12px 14px;text-align:left;font-size:11px;line-height:1.5}
-#lfStart .choice small{display:block;margin-top:4px;font-family:var(--px-body);font-size:19px;text-transform:none;letter-spacing:0;line-height:1.1}
-#lfStart .lf-skin-row{margin:6px 0 10px}#lfStart .lf-skin-row>span{display:block;font-family:var(--px-head);font-size:9px;text-transform:uppercase;color:var(--px-ink);margin-bottom:6px}#lfSkins{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#lfSkins button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px 8px!important;min-height:44px}#lfSkins button[aria-pressed=true]{background:var(--px-gold)!important}#lfSkins canvas{width:44px!important;height:44px!important;border:0!important;box-shadow:none!important;outline:0!important;margin:0!important;padding:0!important;background:transparent!important;display:block}#lfSkins button{font-size:8px!important;line-height:1.4}
-#lfStart .apps{display:block;text-align:center;margin-top:4px;font-family:var(--px-body);font-size:19px;color:var(--px-ink)}
-/* the local preview note in full, never cut off */
-.warn,#modeNote{display:block!important;-webkit-line-clamp:unset!important;max-height:none!important;overflow:visible!important}
-/* online tables, shown to everyone */
-.online h2{font-family:var(--px-head);font-size:11px;font-weight:400;text-transform:uppercase;line-height:1.5;margin:0 0 4px;color:var(--px-ink)}
-.online .online-sub{margin:0 0 8px;font-family:var(--px-body);font-size:19px;line-height:1.15;color:var(--px-ink-2)}
-.lobby{flex-wrap:wrap;padding:4px 8px!important;box-shadow:3px 3px 0 var(--px-ink)!important;border-width:3px!important}
-.lobby>span:first-child{font-family:var(--px-body);font-size:19px;line-height:1.1}
-.lobby .lobby-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
-.lobby .lobby-actions button{min-height:36px;padding:6px 9px!important;font-size:8px!important}
-.lobby b{font-weight:700}
-@media (max-width:550px) and (orientation:portrait){#online{order:2}}
-  /* the message above the board always takes two lines, so rolling never moves the board */
-  #hint { min-height: 32px; min-height: 2lh; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .lf-rules { margin: 6px 0 8px; padding: 8px 10px; border: 3px solid var(--px-ink); background: var(--px-paper-2); color: var(--px-ink); font-size: 18px; line-height: 1.2; }
-  .lf-rules b { display: block; margin-bottom: 4px; font-family: var(--px-head); font-weight: 400; font-size: 9px; text-transform: uppercase; }
-  /* the leaderboard: a window over the game, so the board never moves */
-  #lfBoard { width: min(560px, 94vw); max-height: min(86vh, 760px); padding: 16px; display: none; }
+  /* type */
+  h1 { font: 800 26px/1.15 var(--sans); letter-spacing: -.5px; text-transform: none; color: var(--t-ink); }
+  h1 span { color: var(--t-accent); }
+  p, .footer-note, #smaranStatus, .control-help, .online-msg, #log, .online-sub { color: var(--t-ink2); font-size: 15px; }
+  .footer-note { font-size: 14px; }
+  .footer-note strong, .warn b { color: var(--t-accent); }
+  a { color: var(--t-link); }
+  [data-smaran-total] { font-size: 13px; color: var(--t-ink2); }
+
+  /* cards */
+  .hud, .control-deck, .online, #log, .warn, #modeNote, .lf-rules, .score {
+    background: var(--t-card); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 18px; box-shadow: var(--t-shadow);
+  }
+  .warn, #modeNote { padding: 10px 14px; font-size: 14px; color: var(--t-ink2); line-height: 1.4; }
+  .lf-rules { background: var(--t-soft); box-shadow: none; border-radius: 14px; padding: 10px 12px; margin: 8px 0; font-size: 14px; color: var(--t-ink2); }
+  .lf-rules b { display: block; margin-bottom: 4px; color: var(--t-ink); font-weight: 700; }
+  #log { font-size: 14px; }
+  .hud-label { font-size: 12px; font-weight: 600; letter-spacing: .3px; color: var(--t-ink2); }
+  .hud-message { font-size: 17px; font-weight: 700; color: var(--t-ink); line-height: 1.3; }
+  #hint { min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hud-die { background: #fff; border-radius: 14px; box-shadow: 0 2px 6px #0003; }
+  .die-pips i { background: #2b2620; border-radius: 50%; }
+  .control-caption { font-size: 12px; font-weight: 600; color: var(--t-ink2); }
+  .control-help { margin-top: 2px; }
+
+  /* scores */
+  .score { border-radius: 14px; border-top: 4px solid var(--c); padding: 8px 4px; }
+  .score:nth-child(1) { --c: #e74756; } .score:nth-child(2) { --c: #2888e5; } .score:nth-child(3) { --c: #24b36c; } .score:nth-child(4) { --c: #eab72b; }
+  .score span { font-size: 12px; font-weight: 600; color: var(--t-ink2); }
+  .score b { font-size: 18px; font-weight: 800; color: var(--t-ink); }
+
+  /* buttons on the page */
+  main button, .px-btn, .lf-picks button, #lfSkins button {
+    font: 600 15px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--t-ink);
+    background: var(--t-card); border: 1px solid var(--t-line); border-radius: 14px; box-shadow: 0 1px 2px #3b2a1418;
+    transition: transform .12s, background-color .12s;
+  }
+  main button:active, .px-btn:active, .lf-picks button:active, #lfSkins button:active { transform: scale(.97); box-shadow: none; }
+  main button:hover:not(:disabled), .px-btn:hover, .lf-picks button:hover, #lfSkins button:hover { background: var(--t-soft); }
+  #lfMenu, #smaranSignIn, #lfBoardBtn { min-height: 44px !important; padding: 8px 16px; }
+  #smaranSignIn { max-width: 62vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .control-deck #roll {
+    background: var(--t-gold); color: var(--t-gold-ink); border: 0; border-radius: 16px; font-size: 18px; font-weight: 800;
+    box-shadow: 0 4px 0 var(--t-gold-dk), 0 8px 18px #b97f0c40;
+  }
+  .control-deck #roll:hover:not(:disabled) { background: var(--t-gold); filter: brightness(1.05); }
+  .control-deck #roll:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--t-gold-dk); }
+  .control-deck #roll:disabled { opacity: .55; }
+  .roll-cube { background: #ffffffd9; color: #2b2620; border-radius: 8px; }
+  .control-deck #pause, .control-deck #reset { font-size: 20px; }
+  .control-deck #reset.sure { font-size: 14px; background: var(--t-gold); color: var(--t-gold-ink); }
+  main button:focus-visible, .px-btn:focus-visible, canvas:focus-visible, .lf-picks button:focus-visible, #lfSkins button:focus-visible { outline: 3px solid var(--t-gold); outline-offset: 2px; }
+
+  /* the board */
+  canvas#board { border-radius: 22px; box-shadow: var(--t-board-shadow); background: transparent; }
+
+  /* online tables */
+  .online h2, #olBoard h2 { font: 700 17px/1.3 var(--sans); color: var(--t-ink); margin: 0 0 4px; }
+  .online-row input, .px-input { font: 16px/1.2 var(--sans); color: var(--t-ink); background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; }
+  .px-input { padding: 12px 14px; }
+  .online-row input:focus, .px-input:focus { outline: 3px solid var(--t-gold); outline-offset: 0; }
+  .lobby { background: var(--t-soft); border: 1px solid var(--t-line); border-radius: 12px; padding: 6px 10px; flex-wrap: wrap; }
+  .lobby > span:first-child { font-size: 14px; color: var(--t-ink); }
+  .lobby .lobby-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+  .lobby .lobby-actions button { min-height: 38px; padding: 6px 12px; font-size: 14px; }
+  .online-msg.bad { color: var(--t-accent); }
+  @media (max-width: 550px) and (orientation: portrait) { #online { order: 2; } }
+
+  /* the big moments: six, capture, home */
+  .cinema { background: transparent; }
+  .cinema-text { font: 900 clamp(34px, 9vw, 64px)/1.1 var(--sans); letter-spacing: -1px; color: #fff8e6; -webkit-text-stroke: 0; text-shadow: 0 3px 0 #b97f0c, 0 10px 30px #0008; }
+  .cinema.capture .cinema-text { color: #ffe1da; text-shadow: 0 3px 0 #8e2f22, 0 10px 30px #0008; }
+  .cinema-sub { font: 700 clamp(13px, 3.4vw, 18px) var(--sans); color: #fff; text-shadow: 0 2px 10px #000a; }
+
+  /* dialogs: start menu, sign-in, leaderboard */
+  dialog.px-panel { background: var(--t-card); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 22px; box-shadow: 0 24px 60px #0005; padding: 20px; }
+  dialog.px-panel::backdrop { background: #1a120880; backdrop-filter: blur(3px); }
+  html[data-theme=dark] dialog.px-panel::backdrop { background: #000a; }
+  #lfStart, #lfSignin { width: min(520px, 92vw); }
+  #lfStart { max-height: 94vh; overflow-y: auto; }
+  #lfStart h3, #lfSignin h3, #lfBoard h3 { font: 800 21px/1.25 var(--sans); text-transform: none; color: var(--t-ink); margin: 0 0 4px; }
+  #lfStart h3 { text-align: center; }
+  #lfStart > form > small, #lfSignin small { display: block; margin-bottom: 14px; font-size: 15px; line-height: 1.4; color: var(--t-ink2); }
+  #lfStart > form > small { text-align: center; }
+  #lfStart .choice { display: block; width: 100%; margin: 0 0 10px; padding: 14px 16px; text-align: left; font-size: 16px; font-weight: 700; border-radius: 16px; }
+  #lfStart .choice small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.35; color: var(--t-ink2); }
+  .px-btn.go, #lfStart .choice.go { background: var(--t-accent); color: #fff; border-color: transparent; }
+  .px-btn.go:hover, #lfStart .choice.go:hover { background: var(--t-accent); filter: brightness(1.06); }
+  #lfStart .choice.go small { color: #ffffffd9; }
+  .lf-skin-row { margin: 8px 0 12px; }
+  .lf-skin-row > span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--t-ink2); text-transform: none; }
+  #lfSkins, .lf-picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .lf-picks.lf-two { grid-template-columns: 1fr 1fr; }
+  #lfSkins button, .lf-picks button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 48px; padding: 8px 2px; font-size: 13px; cursor: pointer; }
+  #lfSkins canvas { width: 40px !important; height: 40px !important; display: block; background: transparent; box-shadow: none; border-radius: 0; }
+  #lfSkins button[aria-pressed=true], .lf-picks button[aria-pressed=true] { background: var(--t-ink); color: var(--t-card); border-color: transparent; }
+  .lf-swatch { display: block; width: 36px; height: 22px; border-radius: 6px; border: 1px solid var(--t-line); }
+  #lfStart .apps { display: block; text-align: center; margin-top: 6px; font-size: 14px; color: var(--t-link); }
+  .px-label { font: 700 13px var(--sans); text-transform: none; color: var(--t-ink2); margin: 12px 0 6px; }
+  .px-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 4px; margin: 4px 0 2px; background: var(--t-soft); border: 1px solid var(--t-line); border-radius: 14px; }
+  .px-tabs button { min-height: 40px; font: 600 14px var(--sans); text-transform: none; color: var(--t-ink2); background: transparent; border: 0; border-radius: 10px; box-shadow: none; cursor: pointer; }
+  .px-tabs button[aria-selected="true"] { background: var(--t-card); color: var(--t-ink); box-shadow: 0 1px 3px #0002; }
+  #lfSignin .stack { display: grid; gap: 10px; margin-top: 18px; }
+  #lfSignin .stack .px-btn { width: 100%; min-height: 48px; font-size: 16px; }
+  #lfSignin .alert { min-height: 1.3em; margin: 10px 0 0; font-size: 14px; color: var(--t-accent); }
+  #lfSignin .px-note { font-size: 14px; color: var(--t-ink2); }
+
+  /* leaderboard */
+  #lfBoard { width: min(560px, 94vw); max-height: min(86vh, 760px); display: none; }
   #lfBoard[open] { display: flex; flex-direction: column; }
   #lfBoard .lfb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  #lfBoard h3 { font-family: var(--px-head); font-weight: 400; font-size: 13px; line-height: 1.6; text-transform: uppercase; color: var(--px-red); margin: 0; }
-  #lfBoardClose { min-width: 48px; min-height: 48px; padding: 0; font-size: 14px; }
-  #lfBoard .lfb-sub { margin: 4px 0 10px; font-family: var(--px-body); font-size: 20px; color: var(--px-ink-2); }
+  #lfBoard h3 { margin: 0; }
+  #lfBoardClose { min-width: 44px; min-height: 44px; padding: 0; font-size: 16px; border-radius: 50%; }
+  #lfBoard .lfb-sub { margin: 2px 0 12px; font-size: 14px; color: var(--t-ink2); }
   #lfBoard .lfb-body { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
-  table.lfb { width: 100%; border-collapse: collapse; font-family: var(--px-body); font-size: 21px; line-height: 1.1; }
-  table.lfb th { position: sticky; top: 0; font-family: var(--px-head); font-weight: 400; font-size: 8px; text-transform: uppercase; color: var(--px-paper); background: var(--px-ink); padding: 8px 6px; text-align: right; }
-  table.lfb td { padding: 6px; border-bottom: 2px solid var(--px-paper-2); text-align: right; font-variant-numeric: tabular-nums; }
-  table.lfb th:nth-child(2), table.lfb td:nth-child(2) { text-align: left; width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  table.lfb th:first-child, table.lfb td:first-child { text-align: left; color: var(--px-ink-2); }
-  table.lfb tr:nth-child(-n+3) td:first-child { color: var(--px-red); }
-  table.lfb tr.me td { background: var(--px-gold); color: var(--px-ink); }
-  .lfb-empty { font-family: var(--px-body); font-size: 20px; margin: 6px 0; }
-  #olBoard { margin-top: 10px; }
-  #olBoard h2 { margin: 0 0 6px; }
-  @media (max-width: 420px) { table.lfb { font-size: 19px; } table.lfb th, table.lfb td { padding: 6px 4px; } table.lfb th { font-size: 7px; } }
-  /* buttons inside dialogs: the shared arcade buttons, and the token style picker */
-  #lfSkins button { font-family: var(--px-head); font-weight: 400; text-transform: uppercase; color: var(--px-ink); background: var(--px-paper); border: 3px solid var(--px-ink); border-radius: 0; box-shadow: 3px 3px 0 var(--px-ink); cursor: pointer; }
-  #lfSkins button:active { box-shadow: none; transform: translate(3px, 3px); }
-  #lfStart .choice.go small { color: var(--px-paper); }
-  #lfSignin .px-tabs button { box-shadow: none; }
-  .lf-picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .lf-picks.lf-two { grid-template-columns: 1fr 1fr; }
-  .lf-picks button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 2px 8px; font-family: var(--px-head); font-weight: 400; font-size: 8px; line-height: 1.4; text-transform: uppercase; color: var(--px-ink); background: var(--px-paper); border: 3px solid var(--px-ink); border-radius: 0; box-shadow: 3px 3px 0 var(--px-ink); cursor: pointer; }
-  .lf-picks button:active { box-shadow: none; transform: translate(3px, 3px); }
-  .lf-picks button[aria-pressed=true] { background: var(--px-gold); color: #1e1e1e; }
-  .lf-swatch { display: block; width: 36px; height: 24px; border: 2px solid var(--px-ink); }
-  #lfStart { max-height: 94vh; overflow-y: auto; }
-  /* dark page: the same arcade look with the paper and ink swapped */
-  html[data-theme=dark] { --px-paper: #1c1b18; --px-paper-2: #2b2924; --px-ink: #e9e1cc; --px-ink-2: #b5ab95; --px-red: #ef6a5f; --px-blue: #86aef2; --px-green: #3f9a49; color-scheme: dark; }
-  html[data-theme=dark] body { background: var(--px-paper) !important; }
-  html[data-theme=dark] .px-input, html[data-theme=dark] .online-row input { background: var(--px-paper-2) !important; color: var(--px-ink) !important; }
-  html[data-theme=dark] .hud-die { background: #fbf6e8 !important; border-color: var(--px-ink) !important; }
-  html[data-theme=dark] .die-pips i { background: #1e1e1e !important; }
-  html[data-theme=dark] .control-deck #roll, html[data-theme=dark] .control-deck #reset.sure { color: #1e1e1e !important; }
-  html[data-theme=dark] .roll-cube { background: #fbf6e8 !important; color: #1e1e1e !important; }
-  html[data-theme=dark] .px-btn.go { color: #fbf6e8; }
-  html[data-theme=dark] #lfStart .choice.go small { color: #fbf6e8; }
-  html[data-theme=dark] table.lfb tr.me td { color: #1e1e1e; }
-  html[data-theme=dark] h1 { text-shadow: 3px 3px 0 #8a5f0d !important; }
-  html[data-theme=dark] dialog.px-panel::backdrop { background: rgba(0, 0, 0, .7); }
+  table.lfb { width: 100%; border-collapse: separate; border-spacing: 0; font: 15px/1.3 var(--sans); }
+  table.lfb th { position: sticky; top: 0; font-size: 12px; font-weight: 700; color: var(--t-ink2); background: var(--t-card); padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--t-line); }
+  table.lfb td { padding: 9px 6px; border-bottom: 1px solid var(--t-line); text-align: right; font-variant-numeric: tabular-nums; color: var(--t-ink); }
+  table.lfb th:nth-child(2), table.lfb td:nth-child(2) { text-align: left; width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  table.lfb th:first-child, table.lfb td:first-child { text-align: left; color: var(--t-ink2); }
+  table.lfb tr:nth-child(-n+3) td:first-child { color: var(--t-accent); font-weight: 800; }
+  table.lfb tr.me td { background: #e8a31726; }
+  .lfb-empty { font-size: 15px; color: var(--t-ink2); margin: 6px 0; }
+  #olBoard { margin-top: 12px; }
+  @media (max-width: 420px) { table.lfb { font-size: 14px; } table.lfb th, table.lfb td { padding: 8px 4px; } }
+
+  /* phones: a little tighter */
+  @media (max-width: 550px) {
+    h1 { font-size: 24px; }
+    .hud-message { font-size: 15px; }
+    .control-deck #roll { font-size: 16px; }
+    .score b { font-size: 16px; }
+    dialog.px-panel { padding: 16px; }
+  }
 </style>
 <script data-source="public-totals.js">
 // Aggregate headers from the latest confirmed Devnet saves. One batched read per source.
@@ -424,7 +463,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     <button id="lfStartBoard" class="px-btn choice" type="button">Leaderboard<small>Wins in online matches, no sign-in needed.</small></button>
     <div class="lf-skin-row"><span>Token style</span><div id="lfSkins" role="group" aria-label="Token style"></div></div>
     <div class="lf-skin-row"><span>Board</span><div id="lfBoards" class="lf-picks" role="group" aria-label="Board"></div></div>
-    <div class="lf-skin-row"><span>Page</span><div id="lfThemes" class="lf-picks lf-two" role="group" aria-label="Light or dark page"></div></div>
+    <div class="lf-skin-row"><span>Theme</span><div id="lfThemes" class="lf-picks lf-two" role="group" aria-label="Light or dark theme"></div></div>
     <a class="apps" href="../index.html">All Smaran apps</a>
   </form>
 </dialog>
@@ -454,7 +493,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 <script>
 'use strict';const cv=document.getElementById('board'),g=cv.getContext('2d'),S=50;
 const colors=['#e74756','#2888e5','#24b36c','#eab72b'];// Board skins: the surfaces of the board. Token colours stay the same on every board.
-const BOARDS={classic:{name:'Classic',bg:['#f8fcff','#d9e7f3'],cell:'#ffffff',grid:'#b4c3d0',inner:'#ffffff',star:'#263e61',disc:'#102237f0',discText:'#fff4d5',discSub:'#c5d6e2'},wood:{name:'Wood',bg:['#d8b07c','#b4824c'],cell:'#f3e2c3',grid:'#a9804f',inner:'#f7e9cf',star:'#6b3f1d',disc:'#4a2c14f0',discText:'#fbe7c2',discSub:'#e0c49a'},slate:{name:'Slate',bg:['#2b3440','#1c232c'],cell:'#c9d3db',grid:'#7d8a96',inner:'#e3e9ee',star:'#2b3440',disc:'#1c232cf0',discText:'#f3efe4',discSub:'#b9c4cd'},night:{name:'Night',bg:['#141a22','#0c1016'],cell:'#1f2934',grid:'#34424f',inner:'#18212b',star:'#e8c56a',disc:'#0a0e13f0',discText:'#f6e9c8',discSub:'#9fb0c0'}};const BOARD_KEYS=Object.keys(BOARDS);let boardSkin='classic';try{const b=localStorage.getItem('smaran.ludo.board');if(BOARD_KEYS.includes(b))boardSkin=b}catch(e){}const B=()=>BOARDS[boardSkin];let names=['YOU','BLUE','GREEN','YELLOW'],me=0,online=null;
+const BOARDS={classic:{name:'Classic',bg:['#f8fcff','#d9e7f3'],cell:'#ffffff',grid:'#b4c3d0',inner:'#ffffff',star:'#263e61',disc:'#102237f0',discText:'#fff4d5',discSub:'#c5d6e2'},wood:{name:'Wood',bg:['#d8b07c','#b4824c'],cell:'#f3e2c3',grid:'#a9804f',inner:'#f7e9cf',star:'#6b3f1d',disc:'#4a2c14f0',discText:'#fbe7c2',discSub:'#e0c49a'},slate:{name:'Slate',bg:['#2b3440','#1c232c'],cell:'#c9d3db',grid:'#7d8a96',inner:'#e3e9ee',star:'#2b3440',disc:'#1c232cf0',discText:'#f3efe4',discSub:'#b9c4cd'},night:{name:'Night',bg:['#141a22','#0c1016'],cell:'#1f2934',grid:'#34424f',inner:'#18212b',star:'#e8c56a',disc:'#0a0e13f0',discText:'#f6e9c8',discSub:'#9fb0c0'}};const BOARD_KEYS=Object.keys(BOARDS);let boardSkin='wood';try{const b=localStorage.getItem('smaran.ludo.board');if(BOARD_KEYS.includes(b))boardSkin=b}catch(e){}const B=()=>BOARDS[boardSkin];let names=['YOU','BLUE','GREEN','YELLOW'],me=0,online=null;
 // Clockwise perimeter path; each player's start is 13 squares after the previous.
 const path=[[6,13],[6,12],[6,11],[6,10],[6,9],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],[0,7],[0,6],[1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[9,6],[10,6],[11,6],[12,6],[13,6],[14,6],[14,7],[14,8],[13,8],[12,8],[11,8],[10,8],[9,8],[8,9],[8,10],[8,11],[8,12],[8,13],[8,14],[7,14],[6,14]];
 const starts=[0,13,26,39],base=[[0,9],[0,0],[9,0],[9,9]];
@@ -503,8 +542,8 @@ function drawToken(c,x,y,p,i,kind){const col=colors[p],dark=shade(col,.68),light
 function setBoard(k){if(!BOARD_KEYS.includes(k))return;boardSkin=k;try{localStorage.setItem('smaran.ludo.board',k)}catch(e){}document.querySelectorAll('#lfBoards button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.board===k)));draw()}
 function setTheme(k){const dark=k==='dark';document.documentElement.dataset.theme=dark?'dark':'light';try{localStorage.setItem('smaran.ludo.theme',dark?'dark':'light')}catch(e){}document.querySelectorAll('#lfThemes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===(dark?'dark':'light'))))}
 function setSkin(k){if(!SKINS.includes(k))return;skin=k;try{localStorage.setItem('smaran.ludo.skin',k)}catch(e){}document.querySelectorAll('#lfSkins button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.skin===k)));draw()}
-function draw(){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,750,750);viewAngle=me>0?-me*Math.PI/2:0;if(viewAngle){g.translate(375,375);g.rotate(viewAngle);g.translate(-375,-375)}let bg=g.createLinearGradient(0,0,750,750);bg.addColorStop(0,B().bg[0]);bg.addColorStop(1,B().bg[1]);g.fillStyle=bg;g.fillRect(0,0,750,750);for(let p=0;p<4;p++){let [x,y]=base[p];g.save();g.shadowColor=colors[p];g.shadowBlur=15;g.fillStyle=colors[p];g.fillRect(x*S,y*S,300,300);g.restore();g.fillStyle=B().inner;g.fillRect((x+1)*S,(y+1)*S,200,200);g.strokeStyle=colors[p];g.lineWidth=5;g.strokeRect((x+1)*S+3,(y+1)*S+3,194,194)}for(let p=0;p<4;p++)drawBaseStatus(p);for(let [x,y] of path)cell(x,y,B().cell);for(let p=0;p<4;p++){let [x,y]=path[starts[p]];cell(x,y,colors[p]);for(let [a,b] of lanes[p])cell(a,b,colors[p])}for(let r of safe){let [x,y]=path[r];g.fillStyle=B().star;g.font='bold 24px system-ui';g.textAlign='center';txt('★',(x+.5)*S,(y+.68)*S,(x+.5)*S,(y+.5)*S)}g.save();g.translate(375,375);for(let p=0;p<4;p++){g.beginPath();let angles=[Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4];let a=angles[p];g.moveTo(0,0);g.lineTo(105*Math.cos(a),105*Math.sin(a));g.lineTo(105*Math.cos(a+Math.PI/2),105*Math.sin(a+Math.PI/2));g.closePath();g.fillStyle=colors[p];g.fill()}g.restore();g.fillStyle='#fff';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;g.font='14px "Press Start 2P",monospace';txt('FREEFLOW',375,380,375,375);g.shadowBlur=0;displayCache=visualPositions();for(let p=0;p<4;p++)for(let i=0;i<4;i++){let [x,y]=displayCache[p][i],anim=animations.find(a=>a.p===p&&a.i===i);if(anim){let t=Math.min(1,(performance.now()-anim.start)/anim.duration),e=1-Math.pow(1-t,3);x=anim.from[0]+(x-anim.from[0])*e;y=anim.from[1]+(y-anim.from[1])*e-16*Math.sin(t*Math.PI)}let isMove=p===me&&waiting[me]!=null&&(!online||online.canMove())&&legal(me,waiting[me]).includes(i);if(isMove){g.save();g.shadowColor='#ffd55b';g.shadowBlur=22;circle(x,y,23,'#ffe3a0');g.restore()}drawToken(g,x,y,p,i,skin)}for(let z of particles){g.globalAlpha=Math.max(0,z.life/42);g.fillStyle=z.color;g.fillRect(z.x,z.y,5,5)}g.globalAlpha=1;g.setTransform(1,0,0,1,0,0)}
-function drawBaseStatus(p){const [bx,by]=base[p],x=(bx+3)*S,y=(by+3)*S;g.save();g.textAlign='center';g.textBaseline='middle';g.shadowColor='#0008';g.shadowBlur=12;g.fillStyle=B().disc;g.beginPath();g.arc(x,y,56,0,Math.PI*2);g.fill();g.shadowBlur=0;g.strokeStyle=colors[p];g.lineWidth=5;g.stroke();g.fillStyle=B().discText;g.font='36px "Press Start 2P",monospace';txt(lastRolls[p]===null?'–':String(lastRolls[p]),x,y-7,x,y);g.fillStyle=captureCounts[p]?'#ffe3a1':B().discSub;g.font='21px VT323,monospace';txt(captureCounts[p]+' captured',x,y+30,x,y);g.restore()}
+function draw(){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,750,750);viewAngle=me>0?-me*Math.PI/2:0;if(viewAngle){g.translate(375,375);g.rotate(viewAngle);g.translate(-375,-375)}let bg=g.createLinearGradient(0,0,750,750);bg.addColorStop(0,B().bg[0]);bg.addColorStop(1,B().bg[1]);g.fillStyle=bg;g.fillRect(0,0,750,750);for(let p=0;p<4;p++){let [x,y]=base[p];g.save();g.shadowColor=colors[p];g.shadowBlur=15;g.fillStyle=colors[p];g.fillRect(x*S,y*S,300,300);g.restore();g.fillStyle=B().inner;g.fillRect((x+1)*S,(y+1)*S,200,200);g.strokeStyle=colors[p];g.lineWidth=5;g.strokeRect((x+1)*S+3,(y+1)*S+3,194,194)}for(let p=0;p<4;p++)drawBaseStatus(p);for(let [x,y] of path)cell(x,y,B().cell);for(let p=0;p<4;p++){let [x,y]=path[starts[p]];cell(x,y,colors[p]);for(let [a,b] of lanes[p])cell(a,b,colors[p])}for(let r of safe){let [x,y]=path[r];g.fillStyle=B().star;g.font='bold 24px system-ui';g.textAlign='center';txt('★',(x+.5)*S,(y+.68)*S,(x+.5)*S,(y+.5)*S)}g.save();g.translate(375,375);for(let p=0;p<4;p++){g.beginPath();let angles=[Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4];let a=angles[p];g.moveTo(0,0);g.lineTo(105*Math.cos(a),105*Math.sin(a));g.lineTo(105*Math.cos(a+Math.PI/2),105*Math.sin(a+Math.PI/2));g.closePath();g.fillStyle=colors[p];g.fill()}g.restore();g.fillStyle='#fff';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;g.font='800 21px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt('FREEFLOW',375,380,375,375);g.shadowBlur=0;displayCache=visualPositions();for(let p=0;p<4;p++)for(let i=0;i<4;i++){let [x,y]=displayCache[p][i],anim=animations.find(a=>a.p===p&&a.i===i);if(anim){let t=Math.min(1,(performance.now()-anim.start)/anim.duration),e=1-Math.pow(1-t,3);x=anim.from[0]+(x-anim.from[0])*e;y=anim.from[1]+(y-anim.from[1])*e-16*Math.sin(t*Math.PI)}let isMove=p===me&&waiting[me]!=null&&(!online||online.canMove())&&legal(me,waiting[me]).includes(i);if(isMove){g.save();g.shadowColor='#ffd55b';g.shadowBlur=22;circle(x,y,23,'#ffe3a0');g.restore()}drawToken(g,x,y,p,i,skin)}for(let z of particles){g.globalAlpha=Math.max(0,z.life/42);g.fillStyle=z.color;g.fillRect(z.x,z.y,5,5)}g.globalAlpha=1;g.setTransform(1,0,0,1,0,0)}
+function drawBaseStatus(p){const [bx,by]=base[p],x=(bx+3)*S,y=(by+3)*S;g.save();g.textAlign='center';g.textBaseline='middle';g.shadowColor='#0008';g.shadowBlur=12;g.fillStyle=B().disc;g.beginPath();g.arc(x,y,56,0,Math.PI*2);g.fill();g.shadowBlur=0;g.strokeStyle=colors[p];g.lineWidth=5;g.stroke();g.fillStyle=B().discText;g.font='800 50px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt(lastRolls[p]===null?'–':String(lastRolls[p]),x,y-7,x,y);g.fillStyle=captureCounts[p]?'#ffe3a1':B().discSub;g.font='600 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt(captureCounts[p]+' captured',x,y+30,x,y);g.restore()}
 function score(p,i,d){let v=pieces[p][i],n=v<0?0:v+d,s=n===HOME_POS?100:0;if(v<0)s+=22;if(n<LANE){let r=(starts[p]+n)%52;if(!safe.has(r))for(let q=0;q<4;q++)if(q!==p&&blockCount(q,r)===1)s+=45}return s+n*.1}
 function burst(x,y,c){for(let k=0;k<22;k++){let a=Math.PI*2*k/22;particles.push({x,y,vx:Math.cos(a)*(1+Math.random()*4),vy:Math.sin(a)*(1+Math.random()*4),life:42,color:c})}}
 function move(p,i){let d=waiting[p];if(d===null||!legal(p,d).includes(i))return;let from=pos(p,i),v=pieces[p][i],n=v<0?0:v+d;pieces[p][i]=n;waiting[p]=null;let to=pos(p,i);animations.push({p,i,from,to,start:performance.now(),duration:320});lastMove=performance.now();let captured=false,lostToken=false;
