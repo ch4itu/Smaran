@@ -367,7 +367,7 @@ function onlineBanner(): {text: string; tone: LudoHudSnapshot['bannerTone']} {
   if (!s || s.left) return {text: 'You are watching this match.', tone: 'neutral'};
   if (Online.unanswered()) return {text: 'That die never arrived. Roll again.', tone: 'crimson'};
   if (s.pending || S.rollSeq !== null) return {text: 'Rolling… the die comes from MagicBlock VRF.', tone: 'gold'};
-  if (s.wait) return Online.legalNow().length ? {text: `You rolled ${s.wait}. Tap a glowing token.`, tone: 'gold'} : {text: `A block stops your ${s.wait}. Roll to pass it.`, tone: 'neutral'};
+  if (s.wait) return Online.legalNow().length ? {text: `You rolled ${s.wait}. Tap Move, or a glowing token.`, tone: 'gold'} : {text: `A block stops your ${s.wait}. Roll to pass it.`, tone: 'neutral'};
   if (S.msg) return {text: S.msg, tone: 'gold'};
   return {text: s.bonus ? 'Bonus roll. Roll again!' : 'Roll whenever your die is free.', tone: 'gold'};
 }
@@ -428,7 +428,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
       } else if (ev.kind === 'forfeit' && ev.p === 0) {
         say('Three 6s in a row: the third one is lost. Roll again.', 'crimson');
       } else if (ev.kind === 'roll' && ev.p === 0) {
-        say(ev.moves.length > 1 ? `You rolled ${ev.d}. Tap a glowing token.` : `You rolled ${ev.d}.`, 'gold');
+        say(ev.moves.length > 1 ? `You rolled ${ev.d}. Tap Move, or a glowing token.` : `You rolled ${ev.d}.`, 'gold');
       }
     });
   }
@@ -492,8 +492,11 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
     }
     if (e.over) return;
     if (e.waiting[0] !== null) {
+      // like the flat board: the button moves a token for you (the first that can go)
+      const list = e.legal(0, e.waiting[0]!);
+      if (list.length) { moveMine(list[0]); return; }
       // a die that a new block has stopped: give it up
-      if (!e.legal(0, e.waiting[0]!).length) { e.pass(0); say('That die could no longer move. Roll again.', 'neutral'); pushHud(); }
+      e.pass(0); say('That die could no longer move. Roll again.', 'neutral'); pushHud();
       return;
     }
     // the roll counts at once (tokens glow straight away); the die in the tray shows the same value

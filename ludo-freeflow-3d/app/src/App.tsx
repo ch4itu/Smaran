@@ -882,51 +882,20 @@ export default function App() {
       {/* === DIRECT TABLETOP ACTION CONTROLS (Kinetic Astrolabe Cast Button & Faceted Pawn Medallions) === */}
       {gameState.status === 'PLAYING' && !isPaused && (
         <div className="absolute inset-0 pointer-events-none z-20">
-          {canPlayerRoll && (
+          {(canPlayerRoll || isPlayerSelecting) && (
             <div
               className="absolute left-1/2 -translate-x-1/2 pointer-events-auto"
               style={{
                 bottom: 'calc(28px + env(safe-area-inset-bottom, 0px))',
               }}>
+              {/* like the flat board: after a roll the same button moves a token (no choice to make); tapping a
+                  glowing token on the table still moves that one */}
               <AstrolabeRollButton
                 skin={activeSkin}
+                label={isPlayerSelecting ? 'MOVE' : 'ROLL'}
+                sub={isPlayerSelecting ? `TOKEN · ${hud.waiting?.[hud.me ?? 0] ?? hud.diceValue}` : 'TAP OR SPACE'}
                 onClick={() => actionBridgeRef.current?.triggerRoll()}
               />
-            </div>
-          )}
-
-          {/* Faceted Octagonal Pawn Medallions when selecting among multiple legal sculpts */}
-          {isPlayerSelecting && hud.legalPawnIndices.length > 0 && (
-            <div
-              className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-auto"
-              style={{
-                bottom: 'calc(28px + env(safe-area-inset-bottom, 0px))',
-              }}>
-              {hud.legalPawnIndices.map((pIdx) => {
-                const isFocused = hud.focusedPawnIndex === pIdx;
-                return (
-                  <button
-                    key={`pick-${pIdx}`}
-                    type="button"
-                    onClick={() =>
-                      actionBridgeRef.current?.selectPawnByIndex(pIdx)
-                    }
-                    className={`min-w-[50px] min-h-[50px] px-3 font-black text-xs shadow-lg transition-transform active:scale-95 touch-none flex flex-col items-center justify-center ${
-                      isFocused ? 'scale-110 text-white' : 'text-amber-100'
-                    }`}
-                    style={{
-                      clipPath:
-                        'polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%)',
-                      background: isFocused
-                        ? `linear-gradient(135deg, ${activeSkin.factionColors[0].light}, ${activeSkin.factionColors[0].primary})`
-                        : 'rgba(42, 16, 18, 0.92)',
-                      border: `2px solid ${isFocused ? activeSkin.metalTrimLight : activeSkin.metalTrimColor}`,
-                    }}>
-                    <FactionSigil faction={0} color="#fef08a" size={11} />
-                    <span>#{pIdx + 1}</span>
-                  </button>
-                );
-              })}
             </div>
           )}
         </div>
@@ -1363,7 +1332,7 @@ export default function App() {
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Finishing.</strong> Go round the board and up your own colour's column. You need the exact roll to reach home. First to bring all four home wins.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Online.</strong> Sign in with Smaran (a name and a password, free). Create a match or join one with its code. When a second player joins, the match starts 30 seconds later. Every roll is a fair draw made on chain by MagicBlock VRF, and every finished match goes on the leaderboard.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Made with.</strong> The 3D table, tokens, dice, sounds and music player were created with Google's Playground (as "Gilded Ludo"). Ludo Freeflow adds its own no-turns rules, online play on MagicBlock and Smaran sign-in.</p>
-                  <p><strong style={{color: committedSkin.metalTrimLight}}>Controls.</strong> Tap the die or Roll (Space). Tap a glowing token (or 1 to 4). Drag the table to turn it.</p>
+                  <p><strong style={{color: committedSkin.metalTrimLight}}>Controls.</strong> Tap the die or Roll (Space). Then tap Move (or Space) to move a token, or tap a glowing token to pick one. Drag the table to turn it.</p>
                 </div>
                 <RelicButton
                   type="button"
