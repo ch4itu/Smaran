@@ -861,7 +861,7 @@ export function Game({
           preserveDrawingBuffer: false,
         });
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 0.95;
+        renderer.toneMappingExposure = 0.9;
         return renderer;
       } catch (err) {
         console.error(err);

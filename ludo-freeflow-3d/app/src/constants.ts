@@ -181,7 +181,7 @@ export const CONFIG = {
 
   // --- Visuals / Theme ---
   backgroundColor: {
-    value: '#4a3828',
+    value: '#3a2c20',
     type: 'color',
     label: 'Background Color',
     group: 'THEME',
@@ -205,7 +205,7 @@ export const CONFIG = {
     group: 'Visuals',
   },
   ambientIntensity: {
-    value: 1.0,
+    value: 0.78,
     type: 'number',
     label: 'Ambient Intensity',
     group: 'Visuals',
@@ -220,7 +220,7 @@ export const CONFIG = {
     group: 'Visuals',
   },
   sunIntensity: {
-    value: 2.6,
+    value: 2.0,
     type: 'number',
     label: 'Sun Intensity',
     group: 'Visuals',
@@ -241,7 +241,7 @@ export const CONFIG = {
     group: 'Visuals',
   },
   hemiIntensity: {
-    value: 0.8,
+    value: 0.6,
     type: 'number',
     label: 'Hemisphere Intensity',
     group: 'Visuals',
