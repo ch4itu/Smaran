@@ -225,11 +225,10 @@ transform_html(ROOT / 'smaranworld' / 'index.html', 'smaranworld/index.html', [
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
 ])
+# Ludo Freeflow is built by ludo-freeflow/app/build.mjs (the 3D table); it carries only sign-in and profiles
 transform_html(ROOT / 'ludo-freeflow' / 'index.html', 'ludo-freeflow/index.html', [
-    ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
     ('profile.js', inline_profile_js),
-    ('public-totals.js', inline_public_totals_js),
 ])
 transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
