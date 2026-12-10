@@ -251,7 +251,7 @@
   const leaveHTML = () => `<button class="leave ${armed() ? 'armed' : ''}" data-act="leave" ${driving ? 'disabled' : ''}>${armed() ? 'TAP AGAIN TO LEAVE' : 'LEAVE ROOM'}<small>${armed() ? 'You give up your seat in this room' : 'Give up your seat and go back to the menu'}</small></button>`;
 
   const summary = () => { const c = cfg(); return `<b>${esc((BATTLES[c.mode] || BATTLES.assault)[0])}</b> · ${esc((MAPS[c.mapId] || MAPS.ironworks)[0])} · ${esc(levelName(c.aiTier || 1))}`; };
-  const GAMES = [['Magic Over', '../magic-over/index.html'], ['Ludo Freeflow', '../ludo-freeflow/index.html'], ['EternalBliss', '../eternalbliss/index.html'], ['SmaranWorld', '../smaranworld/index.html'], ['Yugam', '../yugam/index.html']];
+  const GAMES = [['Magic Over', '../magic-over/index.html'], ['Ludo Freeflow', '../ludo-freeflow/index.html'], ['Ludo 3D', '../ludo-freeflow-3d/index.html'], ['EternalBliss', '../eternalbliss/index.html'], ['SmaranWorld', '../smaranworld/index.html'], ['Yugam', '../yugam/index.html']];
 
   function homeHTML() {
     const room = inRoom();

@@ -395,6 +395,7 @@ interface PreGameLobbyProps {
 const MORE_GAMES: Array<[string, string]> = [
   ['Magic Over', '../magic-over/index.html'],
   ['Ludo Freeflow', '../ludo-freeflow/index.html'],
+  ['Ludo 3D', '../ludo-freeflow-3d/index.html'],
   ['Yantram', '../yantram/index.html'],
   ['EternalBliss', '../eternalbliss/index.html'],
   ['SmaranWorld', '../smaranworld/index.html'],
