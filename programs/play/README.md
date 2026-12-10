@@ -1,12 +1,13 @@
 # Relics and achievements program
 
-The program behind Magic Over's Boundary Hitter relic, shown in Magic Over, EternalBliss and SmaranWorld. Deployed on Solana Devnet as [`HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B`](https://explorer.solana.com/address/HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B?cluster=devnet). Its accounts run on MagicBlock's private rollup (devnet-tee).
+The program behind the relics shown in Magic Over, EternalBliss and SmaranWorld: Magic Over's Boundary Hitter and Ludo Freeflow 3D's Freeflow Winner. Deployed on Solana Devnet as [`HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B`](https://explorer.solana.com/address/HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B?cluster=devnet). Its accounts run on MagicBlock's private rollup (devnet-tee).
 
-**This folder is the deployed source.** `cargo build-bpf` here gives a file with sha256 `4a6fd1453b38a6a578bc8bf6d4c81603c4b4656f8b50cf9608e0fa4dabfe8e4c`. The deployed program, read with `solana program dump -u devnet HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B onchain.so`, is the same bytes plus zero padding: with trailing zeros removed, both hash to `f9802020b4c132d2163e4bf4a9fa61ab43403579651b1deaee77f167217e6ece` (upgrade of 24 November 2026).
+**This folder is the deployed source.** `cargo build-bpf` here gives a file with sha256 `43864140ea626419b295d68f2164fcf91dd0bb3bd7454b224468cc8b2c02907b`. The deployed program, read with `solana program dump -u devnet HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B onchain.so`, is the same bytes plus zero padding: with trailing zeros removed, it hashes the same (upgrade of 10 December 2026, sBPF v3, which added Freeflow Winner).
 
 ## What it records
 
 - **Achievements:** 4 accounts of 106 places. Boundary Hitter is claimed (instruction 7) by a player of a finished Magic Over match whose side hit at least one four or six, win, lose or tie. The program reads the match from the Magic Over table itself.
+- **Freeflow Winner** (achievement 2, also instruction 7): claimed by a player whose Smaran profile shows Ludo Freeflow points, which are given only for an online win that brought all four tokens home against other players. The profile lives on MagicBlock's public rollup; this program reads the copy the profile saves to Solana (at most once an hour), which the private rollup sees with its real owner. Once per player.
 - **Relics:** 4 accounts of 91 places. For each achievement, MagicBlock VRF draws one relic (instruction 8). The relic records its holder's Smaran key.
 - **Giving:** only the holder can give a relic to another key (instruction 10).
 - **Saving to Solana:** after a change, the program asks MagicBlock to save the account in the same transaction. The account pays from its own reserve above rent (at least 0.001 SOL for one save; the save fund tops a low account up to 0.025 SOL, 25 paid saves at MagicBlock's announced 0.001 SOL fee) through MagicBlock's fee vault. When the reserve is too low, the change stays on the rollup and anyone can save it later (instruction 2) once the reserve is refilled.
@@ -28,6 +29,6 @@ A relic records a deed. It has no price, and nothing in the program sells, stake
 ## Build and test
 
 - **Build:** run `cargo build-bpf` in this folder. It uses `programs/.cargo/config.toml`, the pinned nightly toolchain and `sbpf-linker 0.2.8`, and builds sBPF v3. Programs deployed before 3 December 2026 were built in the older sBPF v0 format with `sbpf-linker 0.2.5`, `target-cpu=v2` and `--arch=v0`; use those settings to reproduce their exact bytes.
-- **Tests:** run from outside `programs/` so the on-chain build settings are not picked up, for example `cd /tmp && cargo test --manifest-path <repo>/programs/play/Cargo.toml`. There are 63 host tests, including the claim rules (`claim_is_personal_to_a_player_who_hit_a_boundary`, `a_four_alone_is_a_boundary`, `claim_is_lifetime_and_once_per_player`) and the refill rules (`anyone_can_hand_back_an_account_whose_reserve_is_low`, `a_stranger_can_delegate_an_account_back_to_the_same_validator`, `forced_commit_is_idempotent_rate_limited_and_permissionless`).
+- **Tests:** run from outside `programs/` so the on-chain build settings are not picked up, for example `cd /tmp && cargo test --manifest-path <repo>/programs/play/Cargo.toml`. There are 66 host tests, including the claim rules (`claim_is_personal_to_a_player_who_hit_a_boundary`, `a_four_alone_is_a_boundary`, `claim_is_lifetime_and_once_per_player`) and the refill rules (`anyone_can_hand_back_an_account_whose_reserve_is_low`, `a_stranger_can_delegate_an_account_back_to_the_same_validator`, `forced_commit_is_idempotent_rate_limited_and_permissionless`).
 
 Project code: [MIT](../../LICENSE).

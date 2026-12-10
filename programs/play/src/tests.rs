@@ -685,7 +685,7 @@ fn claim_refuses_forged_or_misdirected_accounts() {
     assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(ACH_SIX_HITTER, 1)), ERR_PDA);
     // table index out of range, unknown achievement
     assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(ACH_SIX_HITTER, 16)), ERR_RANGE);
-    assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(2, 0)), ERR_NO_ACH);
+    assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(3, 0)), ERR_NO_ACH);
     // unsigned player
     let mut m = fx.claim_metas(p, t);
     m[0].1 = false;
@@ -1941,4 +1941,119 @@ fn vault_relocation_then_atomic_transfer_rejects_replay_and_full_page() {
     assert_eq!(call(&mut fx.w, &forward, &transfer(0, recipient)), ERR_NOT_OWNER);
     assert_eq!(&fx.w[a].data[48..80], &id);
     assert_eq!(rd64(&fx.w[idx].data, 16), 2);
+}
+
+// ---------------------------------------------------------------- Freeflow Winner (Ludo Freeflow, read from Smaran profiles)
+const PROFILE: [u8; 32] = [0x55; 32];
+
+/// A profile group and its game page at `gidx`, with record `rec` owned by player `p` and `points` Ludo points.
+fn ludo_profile(fx: &mut Fx, gidx: u8, rec: usize, p: u16, points: u32) -> (usize, usize) {
+    let mut g = vec![0u8; P_GROUP_SIZE];
+    g[..8].copy_from_slice(P_GROUP_MAGIC);
+    g[P_IDX] = gidx;
+    let r = P_HEADER + rec * P_REC;
+    g[r..r + 32].copy_from_slice(&pk(p));
+    g[r + P_FLAGS] = 1;
+    let mut pg = vec![0u8; P_PAGE_SIZE];
+    pg[..8].copy_from_slice(P_PAGE_MAGIC);
+    pg[P_IDX] = gidx;
+    let e = P_HEADER + rec * P_PREC + P_LUDO;
+    wr32(&mut pg, e + P_POINTS, points);
+    wr32(&mut pg, e + P_LAST, 77);
+    let gi = fx.add(find_pda(&[P_GROUP_SEED, &[gidx]], &PROFILE).0, PROFILE, 1_000_000, g, false);
+    let pi = fx.add(find_pda(&[P_PAGE_SEED, &[gidx]], &PROFILE).0, PROFILE, 1_000_000, pg, false);
+    (gi, pi)
+}
+
+fn ludo_claim(fx: &mut Fx, player: usize, group: usize, page: usize, gidx: u8, rec: u8) -> u32 {
+    let m = vec![
+        (player, true, false),
+        (fx.reg, false, false),
+        (fx.ach[0], false, true),
+        (fx.ach[1], false, true),
+        (fx.ach[2], false, true),
+        (fx.ach[3], false, true),
+        (group, false, false),
+        (page, false, false),
+        (fx.magic, false, false),
+        (fx.ctx, false, true),
+        (fx.vault, false, true),
+    ];
+    let mut ix = vec![7];
+    ix.extend_from_slice(&ACH_LUDO_WIN.to_le_bytes());
+    ix.push(gidx);
+    ix.push(rec);
+    call(&mut fx.w, &m, &ix)
+}
+
+fn ludo_ready() -> Fx {
+    let mut fx = Fx::ready();
+    assert_eq!(fx.register(&GAME_LUDO, &PROFILE, 1), 0);
+    fx
+}
+
+#[test]
+fn freeflow_winner_is_claimed_from_the_profile_and_draws_a_relic() {
+    let mut fx = ludo_ready();
+    let (g, p) = ludo_profile(&mut fx, 3, 5, 40, 3);
+    let pl = fx.player(40);
+    assert_eq!(ludo_claim(&mut fx, pl, g, p, 3, 5), 0);
+    let (sh, sl) = fx.find_ach(40).unwrap();
+    let a = fx.ach_slot(sh, sl);
+    assert_eq!(rd16(&a, A_ID), ACH_LUDO_WIN);
+    assert_eq!(&a[A_GAME..A_GAME + 16], &GAME_LUDO);
+    assert_eq!(rd32(&a, A_EVENT), 77);
+    assert_eq!((a[A_EVENT + 4], a[A_EVENT + 5]), (3, 5));
+    // the relic draw is the same as for Boundary Hitter
+    assert_eq!(fx.request(pl, sh, sl as u16), 0);
+    let seq = rd32(&fx.ach_slot(sh, sl), A_REQ_SEQ);
+    let rnd = rnd_for(1234, 9);
+    assert_eq!(fx.callback(sh as u8, sl as u16, seq, &rnd), 0);
+    let (rs, rl) = fx.find_relic(&rnd).unwrap();
+    assert_eq!(&fx.rel_slot(rs, rl)[L_OWNER..L_OWNER + 32], &pk(40));
+}
+
+#[test]
+fn freeflow_winner_needs_a_full_win_and_the_players_own_record() {
+    let mut fx = ludo_ready();
+    let (g, p) = ludo_profile(&mut fx, 0, 2, 41, 0);
+    let pl = fx.player(41);
+    assert_eq!(ludo_claim(&mut fx, pl, g, p, 0, 2), ERR_NOT_WINNER, "no points: no full win yet");
+    let (g2, p2) = ludo_profile(&mut fx, 1, 2, 42, 3);
+    assert_eq!(ludo_claim(&mut fx, pl, g2, p2, 1, 2), ERR_NOT_WINNER, "someone else's record");
+    let other = fx.player(42);
+    assert_eq!(ludo_claim(&mut fx, other, g2, p2, 1, 3), ERR_NOT_WINNER, "a record not in use");
+    assert_eq!(ludo_claim(&mut fx, other, g2, p2, 1, 79), ERR_RANGE);
+    assert_eq!(ludo_claim(&mut fx, other, g2, p2, 8, 2), ERR_RANGE);
+    assert_eq!(ludo_claim(&mut fx, other, g2, p2, 1, 2), 0);
+    assert_eq!(ludo_claim(&mut fx, other, g2, p2, 1, 2), ERR_ALREADY_CLAIMED, "once per player");
+    assert_eq!(fx.ach_count(), 1);
+}
+
+#[test]
+fn freeflow_winner_refuses_forged_profiles_and_follows_the_registry() {
+    let mut fx = Fx::ready();
+    let (g, p) = ludo_profile(&mut fx, 2, 1, 43, 6);
+    let pl = fx.player(43);
+    assert_eq!(ludo_claim(&mut fx, pl, g, p, 2, 1), ERR_GAME_OFF, "Ludo not registered");
+    assert_eq!(fx.register(&GAME_LUDO, &PROFILE, 0), 0);
+    assert_eq!(ludo_claim(&mut fx, pl, g, p, 2, 1), ERR_GAME_OFF, "switched off");
+    assert_eq!(fx.register(&GAME_LUDO, &PROFILE, 1), 0);
+    // the same bytes owned by another program
+    let (fg, fp) = (fx.w[g].clone(), fx.w[p].clone());
+    let fg_i = fx.add(fg.key, ATTACKER, 1, fg.data.clone(), false);
+    assert_eq!(ludo_claim(&mut fx, pl, fg_i, p, 2, 1), ERR_OWNER);
+    // a real profile account, but the group's own page swapped for another group's
+    let (_g9, p9) = ludo_profile(&mut fx, 4, 1, 43, 6);
+    assert_eq!(ludo_claim(&mut fx, pl, g, p9, 2, 1), ERR_PDA);
+    // an account owned by the profile program at the wrong address
+    let wrong = fx.add(pk(500), PROFILE, 1, fp.data.clone(), false);
+    assert_eq!(ludo_claim(&mut fx, pl, g, wrong, 2, 1), ERR_PDA);
+    // the wrong group index named
+    assert_eq!(ludo_claim(&mut fx, pl, g, p, 3, 1), ERR_PDA);
+    // a Boundary Hitter does not stand in for a Freeflow Winner, and the other way round
+    fx.win(43, 0, 5);
+    assert_eq!(fx.claim(pl, 0), 0);
+    assert_eq!(ludo_claim(&mut fx, pl, g, p, 2, 1), 0);
+    assert_eq!(fx.ach_count(), 2);
 }

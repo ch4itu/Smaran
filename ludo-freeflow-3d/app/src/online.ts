@@ -23,7 +23,7 @@ export interface Ev { n: number; k: number; seat: number; a: number; b: number; 
 export interface Table { idx: number; phase: 'free' | 'lobby' | 'playing' | 'finished'; winner: number | null; match: number; active: number; lobbyAt: number;
   count: number; seats: Seat[]; ev: Ev[]; slot?: number }
 export interface BoardRow { key: string; name: string; wins: number; games: number; captures: number }
-export interface Player { publicKey: string; name: string; signTransaction(tx: any): Promise<any>; disconnect(): void; onDisconnect(fn: (why: string) => void): void }
+export interface Player { publicKey: string; name: string; signTransaction(tx: any): Promise<any>; signMessage(msg: Uint8Array): Uint8Array; disconnect(): void; onDisconnect(fn: (why: string) => void): void }
 export type Effect = {kind: 'roll'; seat: number; value: number; note: '' | 'nomove' | 'forfeit'} | {kind: 'capture'; seat: number; victim: number}
   | {kind: 'home'; seat: number} | {kind: 'win'; seat: number} | {kind: 'start'} | {kind: 'join'; seat: number} | {kind: 'left'; seat: number};
 
@@ -281,6 +281,8 @@ function asPlayer(me: any): Player {
     publicKey: new W.PublicKey(me.publicKey).toBase58(), name: me.name,
     // a copy of the key for this one signature, wiped right after
     async signTransaction(tx: any) { const sk = Uint8Array.from(me.secretKey); try { tx.partialSign(W.Keypair.fromSecretKey(sk)); } finally { sk.fill(0); } return tx; },
+    // the private rollup's sign-in challenge (relic claims run there)
+    signMessage(msg: Uint8Array) { const sk = Uint8Array.from(me.secretKey); try { return G.nacl.sign.detached(msg, sk); } finally { sk.fill(0); } },
     disconnect() { me.forget(); listeners.splice(0).forEach(fn => fn('signed-out')); },
     onDisconnect(fn) { listeners.push(fn); },
   };

@@ -75,7 +75,7 @@ Games where people collect, compete and win things they really own (MagicBlock c
 
 **New in this hackathon (20 to 27 November 2026)**
 
-- **Relics and achievements** ([`programs/play`](programs/play)): one program that records what a player did and which relic they hold. Magic Over checks the match on the private rollup and MagicBlock VRF draws which relic you get. Relics can be given to another player.
+- **Relics and achievements** ([`programs/play`](programs/play)): one program that records what a player did and which relic they hold. Magic Over checks the match on the private rollup; for Ludo Freeflow 3D it reads the win from the player's Smaran profile as saved to Solana. MagicBlock VRF draws which relic you get. Relics can be given to another player.
 - **Relics shown across apps:** EternalBliss's menu and SmaranWorld's villages read the same relic records, under the same Smaran key.
 - **SmaranWorld:** the shared world, its 144 villages in open country, chat and shared clock (built on our earlier city-builder engine). The land is made from one seed on every page, so it needs no map file and can grow past 1,000 villages ([SmaranWorld README](smaranworld/README.md)).
 - **Ludo Freeflow online:** tables of four on MagicBlock with VRF dice, sign-in on the page, a list of every table, a 30-second lobby that then starts by itself, and a leaderboard (the local game is older).
