@@ -4811,7 +4811,36 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
 #ytHome .note{margin:0;font-size:13px;color:#d9cfbf}#ytHome .note:empty{display:none}
 #ytRoomLo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border:1px solid #4a443a;border-radius:12px;background:#1e1c19;padding:8px 10px;font:13px/1.3 system-ui,sans-serif;color:#d9cfbf}
 #ytRoomLo b{color:#fff}#ytRoomLo small{font-size:10px;letter-spacing:.12em;color:#e9a23b;font-weight:900;width:100%}
-#ytRoomLo button{margin-left:auto;min-height:40px;border-radius:10px;padding:0 14px;background:#2a2722;border:1px solid #5a5246;color:#f0b45a;font-weight:800;font-size:13px}`;
+#ytRoomLo button{margin-left:auto;min-height:40px;border-radius:10px;padding:0 14px;background:#2a2722;border:1px solid #5a5246;color:#f0b45a;font-weight:800;font-size:13px}
+/* the buttons are armour plates: a cut pair of corners, rivets, an edge that catches the light, and the hazard stripe of the hangar floor on the main one */
+#ytHome .actions{filter:drop-shadow(0 7px 7px rgba(0,0,0,.45))}
+#ytHome .play,#ytHome .second,#ytHome .ghost,#ytHome .leave,#ytHome .icon{--cut:15px;position:relative;border:0;color:#f3ead9;text-transform:uppercase;letter-spacing:.12em;
+  clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));transition:transform .08s,filter .12s}
+#ytHome .play::before,#ytHome .second::before,#ytHome .ghost::before,#ytHome .leave::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at calc(100% - 11px) 11px,rgba(0,0,0,.5) 0 2.2px,rgba(255,255,255,.28) 2.8px 3.4px,transparent 4px),
+             radial-gradient(circle at 11px calc(100% - var(--rv,11px)),rgba(0,0,0,.5) 0 2.2px,rgba(255,255,255,.28) 2.8px 3.4px,transparent 4px),
+             linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 42%)}
+#ytHome .play:active,#ytHome .second:active,#ytHome .ghost:active,#ytHome .leave:active,#ytHome .icon:active{transform:translateY(2px);filter:brightness(.9)}
+#ytHome .play:focus-visible,#ytHome .second:focus-visible,#ytHome .ghost:focus-visible,#ytHome .leave:focus-visible,#ytHome .icon:focus-visible{box-shadow:inset 0 0 0 3px #fff}
+#ytHome .play[disabled],#ytHome .second[disabled],#ytHome .leave[disabled]{opacity:.6;filter:saturate(.6)}
+#ytHome .play{--rv:21px;min-height:76px;padding-bottom:10px;background:linear-gradient(180deg,#f2b552,#d98f2c);color:#1b1916;font-size:24px;letter-spacing:.14em;
+  box-shadow:inset 0 -4px 0 rgba(0,0,0,.22)}
+#ytHome .play::after{content:"";position:absolute;left:0;right:0;bottom:0;height:9px;pointer-events:none;
+  background:repeating-linear-gradient(-45deg,#1b1916 0 8px,#e9a23b 8px 16px);opacity:.9}
+#ytHome .play small,#ytHome .second small,#ytHome .leave small{text-transform:none;letter-spacing:.02em}
+#ytHome .second{min-height:60px;background:linear-gradient(180deg,#4d6e5b,#34503f);font-size:17px;box-shadow:inset 6px 0 0 #e9a23b,inset 0 -4px 0 rgba(0,0,0,.25)}
+#ytHome .ghost{min-height:52px;background:linear-gradient(180deg,#3a362f,#292622);color:#efe7da;font-size:14px;box-shadow:inset 0 2px 0 rgba(233,162,59,.6),inset 0 -3px 0 rgba(0,0,0,.3)}
+#ytHome .leave{min-height:64px;background:linear-gradient(180deg,#8f4a3b,#6b3429);color:#fbe9e2;font-weight:900;font-size:19px;
+  box-shadow:inset 6px 0 0 #d9a28f,inset 0 -4px 0 rgba(0,0,0,.28)}
+#ytHome .leave small{display:block;font-size:12px;font-weight:700;opacity:.85;margin-top:2px}
+#ytHome .leave.armed{background:linear-gradient(180deg,#b5503d,#8a3a2c);box-shadow:inset 6px 0 0 #f3d2c4,inset 0 -4px 0 rgba(0,0,0,.28);animation:ytarm .7s ease-in-out infinite alternate}
+@keyframes ytarm{to{filter:brightness(1.18)}}
+@media (prefers-reduced-motion:reduce){#ytHome .leave.armed{animation:none}}
+#ytHome .icon{--cut:9px;background:linear-gradient(180deg,#3a362f,#292622);box-shadow:inset 0 2px 0 rgba(233,162,59,.5);letter-spacing:.06em}
+#ytHome .acct{border-radius:0;border:0;background:linear-gradient(180deg,#34302a,#25221e);box-shadow:inset 3px 0 0 #e9a23b;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+#ytHome .card{border-radius:0;--cut:13px;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+#ytHome .on1 .play{min-height:88px}
+`;
   (document.head || document.documentElement).appendChild(style);
 
   // ---------------------------------------------------------------- the game's own menu, driven from here
@@ -4889,10 +4918,16 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
   let screen = 'home', busy = false;
   const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
   const markSeen = () => { try { localStorage.setItem(SEEN, '1'); } catch {} };
+  // the game's start button for the online lobby: in a room it says BACK TO MY ONLINE ROOM instead of PLAY ONLINE
+  const OPEN_ONLINE = /^(PLAY ONLINE|BACK TO MY ONLINE ROOM)/;
   const inRoom = () => /BACK TO MY ONLINE ROOM/.test(mainView()?.textContent || '');
+  // Leave room asks twice (a tap by mistake would give up your seat): the first tap arms it for four seconds
+  let leaveAt = 0;
+  const armed = () => Date.now() - leaveAt < 4000;
+  const leaveHTML = () => `<button class="leave ${armed() ? 'armed' : ''}" data-act="leave" ${driving ? 'disabled' : ''}>${armed() ? 'TAP AGAIN TO LEAVE' : 'LEAVE ROOM'}<small>${armed() ? 'You give up your seat in this room' : 'Give up your seat and go back to the menu'}</small></button>`;
 
   const summary = () => { const c = cfg(); return `<b>${esc((BATTLES[c.mode] || BATTLES.assault)[0])}</b> · ${esc((MAPS[c.mapId] || MAPS.ironworks)[0])} · ${esc(levelName(c.aiTier || 1))}`; };
-  const GAMES = [['Magic Over', '../magic-over/index.html'], ['Ludo Freeflow', '../ludo-freeflow/index.html'], ['EternalBliss', '../eternalbliss/index.html'], ['SmaranWorld', '../smaranworld/index.html']];
+  const GAMES = [['Magic Over', '../magic-over/index.html'], ['Ludo Freeflow', '../ludo-freeflow/index.html'], ['EternalBliss', '../eternalbliss/index.html'], ['SmaranWorld', '../smaranworld/index.html'], ['Yugam', '../yugam/index.html']];
 
   function homeHTML() {
     const room = inRoom();
@@ -4901,7 +4936,7 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
       <div class="brand"><h1>YANTRAM</h1><p>Walk, transform, capture bases, win.</p></div>
       <div class="actions">
         <button class="play" data-act="play">${room ? 'BACK TO MY ROOM' : 'PLAY'}<small>${room ? 'Your online match' : 'You against the computer'}</small></button>
-        <button class="second" data-act="online">PLAY ONLINE<small>Quick match, or with a friend</small></button>
+        ${room ? leaveHTML() : `<button class="second" data-act="online">PLAY ONLINE<small>Quick match, or with a friend</small></button>`}
         <div class="row ${globalThis.YT_ARMORY ? 'r2' : ''}">${globalThis.YT_ARMORY ? `<button class="ghost" data-act="hangar">Hangar</button>` : ''}<button class="ghost" data-act="help">How to play</button></div>
       </div>
       ${PLAIN ? `<div class="more"><b>MORE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
@@ -5047,7 +5082,7 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
     return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button>${acctHTML()}</div>
       <div class="head"><h2>Play online</h2><p>Up to 4 pilots in a room. ${PLAIN ? 'You need an account: a name and a password, nothing else.' : 'You sign in with Smaran: a name and a password, no wallet.'}</p></div>
       <div class="on1">
-        ${room ? `<button class="play" data-act="toroom">BACK TO MY ROOM<small>Room ${esc(code)}</small></button>` : `
+        ${room ? `<button class="play" data-act="toroom">BACK TO MY ROOM<small>Room ${esc(code)}</small></button>${leaveHTML()}` : `
         <button class="play" data-act="quick" ${driving ? 'disabled' : ''}>QUICK MATCH<small>Joins a room where a pilot is waiting, or opens one for you</small></button>
         <div class="box"><h3>PLAY WITH A FRIEND</h3>
           <button class="second" data-act="create" ${driving ? 'disabled' : ''}>CREATE A ROOM<small>You get a code to send your friend</small></button>
@@ -5060,8 +5095,20 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
   }
   const setVal = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
   async function openLobby() {
-    if (!lobbyEl()) await press(/^PLAY ONLINE/);
+    if (!lobbyEl()) await press(OPEN_ONLINE);
     return wait(() => lobbyBtn(/^CREATE$/), 6000);
+  }
+  // press the game's own LEAVE ROOM in the room view, wait until the room is gone, and come back to the menu
+  async function leaveRoom() {
+    onErr = '';
+    if (roomIdx() === null) { screen = 'home'; return; }
+    if (!lobbyEl()) await press(OPEN_ONLINE);
+    const leave = await wait(() => lobbyBtn(/^LEAVE ROOM$/), 8000);
+    if (!leave) { onErr = 'Could not open your room to leave it. Try again.'; screen = 'online'; closeLobby(); return; }
+    leave.click();
+    await wait(() => roomIdx() === null, 20000);
+    closeLobby();
+    if (roomIdx() !== null) { onErr = 'You are still in the room. Try again.'; screen = 'online'; } else screen = 'home';
   }
   function closeLobby() { const x = lobbyEl() && lobbyEl().querySelector('button.w-8.h-8'); if (x) x.click(); }
   async function goOnline(kind, code) {
@@ -5153,7 +5200,11 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
       else if (act === 'online') { onErr = ''; screen = 'online'; }
       else if (act === 'quick' || act === 'create') { busy = false; await goOnline(act); if (roomIdx() === null) screen = 'online'; }
       else if (act === 'toroom') { await openLobby(); }
-      else if (act === 'rawlobby') { rawLobby = true; await press(/^PLAY ONLINE/); }
+      else if (act === 'leave') {
+        if (!armed()) { leaveAt = Date.now(); setTimeout(() => { if (!busy && (screen === 'home' || screen === 'online')) render(); }, 4100); }
+        else { leaveAt = 0; await leaveRoom(); }
+      }
+      else if (act === 'rawlobby') { rawLobby = true; await press(OPEN_ONLINE); }
       else if (act === 'signin') { busy = false; await chain()?.signIn?.(); if (Ar()) await Ar().refresh()?.catch(() => {}); paintAcct(); refreshHangar(); if (screen !== 'hangar') render(); return; }
       else if (act === 'signout') { chain()?.signOut?.(); paintAcct(); refreshHangar(); if (screen !== 'hangar') render(); return; }
       else if (act === 'help') { await press(/^HOW TO PLAY$/); }
