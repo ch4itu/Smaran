@@ -182,7 +182,21 @@ const still = () => ({
   respawnBeam: 0, spawnShield: 0, recoil: 0, hitFlash: 0, hitJolt: 0, firing: false, boosting: false, onWater: false,
 });
 
-function HangarScene({id, weapon, view}: {id: string; weapon: string; view: any}) {
+// a heavy weapon or special on its own: boxes in the menu's model units (CSS pixels, y down), turned to 3D
+function WeaponModel({boxes}: {boxes: any[]}) {
+  return (
+    <group position={[0, 2.6, 0]} scale={0.13}>
+      {boxes.map(([x, y, z, w, h, d, c, rz]: any[], i: number) => (
+        <mesh key={i} position={[x, -y, z]} rotation={[0, 0, -rz * Math.PI / 180]}>
+          <boxGeometry args={[w, h, d]} />
+          <meshLambertMaterial color={c} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function HangarScene({id, weapon, view, item}: {id: string; weapon: string; view: any; item?: any[] | null}) {
   const anim = useRef(still());
   const turn = useRef<any>(null);
   const {camera, size} = useThree() as any;
@@ -211,20 +225,22 @@ function HangarScene({id, weapon, view}: {id: string; weapon: string; view: any}
         <meshBasicMaterial color="#c9a24a" />
       </mesh>
       <group ref={turn}>
-        <MechVisual key={id} faction="blue" chassisId={id} primaryWeapon={weapon} animRef={anim} />
+        {item ? <WeaponModel boxes={item} /> : <MechVisual key={id} faction="blue" chassisId={id} primaryWeapon={weapon} animRef={anim} />}
       </group>
     </group>
   );
 }
 
-(armory as any).hangar = function hangar(canvas: HTMLCanvasElement, first: {id: string; weapon: string}) {
+(armory as any).hangar = function hangar(canvas: HTMLCanvasElement, first: {id: string; weapon: string; item?: any[] | null}) {
   const RT = (globalThis as any).YT_RT;
   if (!RT?.createRoot) return null;
   const view = {yaw: Math.PI - 0.6, dragging: false}; // start facing the camera, turned a little
   let cur = {...first}, x0 = 0;
-  const size = () => ({width: canvas.clientWidth || 300, height: canvas.clientHeight || 300, top: 0, left: 0});
+  // measured on the stage around the canvas: the renderer pins the canvas's own size in pixels
+  const box = () => canvas.parentElement || canvas;
+  const size = () => ({width: box().clientWidth || 300, height: box().clientHeight || 300, top: 0, left: 0});
   const root = RT.createRoot(canvas);
-  const draw = () => root.render(<HangarScene id={cur.id} weapon={cur.weapon} view={view} />);
+  const draw = () => root.render(<HangarScene id={cur.id} weapon={cur.weapon} view={view} item={cur.item} />);
   root.configure({size: size(), dpr: Math.min(2, devicePixelRatio || 1), camera: {fov: 38, near: 0.5, far: 80, position: [0, 5.2, 14.5]}, gl: {antialias: true}});
   draw();
   const down = (e: PointerEvent) => { view.dragging = true; x0 = e.clientX; canvas.setPointerCapture?.(e.pointerId); };
@@ -235,7 +251,7 @@ function HangarScene({id, weapon, view}: {id: string; weapon: string; view: any}
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   return {
-    set(next: {id?: string; weapon?: string}) { cur = {...cur, ...next}; draw(); },
+    set(next: {id?: string; weapon?: string; item?: any[] | null}) { cur = {...cur, ...next}; draw(); },
     resize() { root.configure({size: size()}); },
     close() { root.unmount(); },
   };

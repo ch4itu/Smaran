@@ -35,7 +35,8 @@ async function match(browser, heavy, special) {
       expire: (E, o) => { n.expire++; return w.expire(E, o); },
       orbital: o => { n.orbital++; return w.orbital(o); } };
   });
-  await p.tap('#ytHome [data-act=play]');
+  await p.tap('#ytHome [data-act=play]'); // the Play vs computer screen, then START
+  await p.tap('#ytHome [data-act=start]');
   await p.waitForSelector('[data-ss=heavy]', { timeout: 90000 });
   await sleep(2500);
   const lo = await p.evaluate(() => YT_CFG.current.loadout);
