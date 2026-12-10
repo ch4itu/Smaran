@@ -21,7 +21,8 @@ async function solo(browser, phone) {
   await page.waitForFunction(() => globalThis.YT_NET && globalThis.YT_BILLBOARDS, null, { timeout: 60000 });
   // a solo match from the start menu's PLAY, as a returning player (the first-time steps skipped)
   await page.evaluate(k => localStorage.setItem(k, '1'), SEEN_KEY);
-  await page.click('#ytHome [data-act=play]');
+  await page.click('#ytHome [data-act=play]'); // the Play vs computer screen, then START
+  await page.click('#ytHome [data-act=start]');
   await page.waitForFunction(() => YT_BILLBOARDS.placed === 4, null, { timeout: 90000 });
   return page;
 }

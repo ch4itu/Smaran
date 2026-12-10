@@ -222,17 +222,11 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   dialog.px-panel { background: var(--t-card); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 22px; box-shadow: 0 24px 60px #0005; padding: 20px; }
   dialog.px-panel::backdrop { background: #1a120880; backdrop-filter: blur(3px); }
   html[data-theme=dark] dialog.px-panel::backdrop { background: #000a; }
-  #lfStart, #lfSignin { width: min(520px, 92vw); }
-  #lfStart { max-height: 94vh; overflow-y: auto; }
-  #lfStart h3, #lfSignin h3, #lfBoard h3 { font: 800 21px/1.25 var(--sans); text-transform: none; color: var(--t-ink); margin: 0 0 4px; }
-  #lfStart h3 { text-align: center; }
-  #lfStart > form > small, #lfSignin small { display: block; margin-bottom: 14px; font-size: 15px; line-height: 1.4; color: var(--t-ink2); }
-  #lfStart > form > small { text-align: center; }
-  #lfStart .choice { display: block; width: 100%; margin: 0 0 10px; padding: 14px 16px; text-align: left; font-size: 16px; font-weight: 700; border-radius: 16px; }
-  #lfStart .choice small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.35; color: var(--t-ink2); }
-  .px-btn.go, #lfStart .choice.go { background: var(--t-accent); color: #fff; border-color: transparent; }
-  .px-btn.go:hover, #lfStart .choice.go:hover { background: var(--t-accent); filter: brightness(1.06); }
-  #lfStart .choice.go small { color: #ffffffd9; }
+  #lfSignin { width: min(520px, 92vw); }
+  #lfSignin h3, #lfBoard h3 { font: 800 21px/1.25 var(--sans); text-transform: none; color: var(--t-ink); margin: 0 0 4px; }
+  #lfSignin small { display: block; margin-bottom: 14px; font-size: 15px; line-height: 1.4; color: var(--t-ink2); }
+  .px-btn.go { background: var(--t-accent); color: #fff; border-color: transparent; }
+  .px-btn.go:hover { background: var(--t-accent); filter: brightness(1.06); }
   .lf-skin-row { margin: 8px 0 12px; }
   .lf-skin-row > span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--t-ink2); text-transform: none; }
   #lfSkins, .lf-picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -241,7 +235,6 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   #lfSkins canvas { width: 40px !important; height: 40px !important; display: block; background: transparent; box-shadow: none; border-radius: 0; }
   #lfSkins button[aria-pressed=true], .lf-picks button[aria-pressed=true] { background: var(--t-ink); color: var(--t-card); border-color: transparent; }
   .lf-swatch { display: block; width: 36px; height: 22px; border-radius: 6px; border: 1px solid var(--t-line); }
-  #lfStart .apps { display: block; text-align: center; margin-top: 6px; font-size: 14px; color: var(--t-link); }
   .px-label { font: 700 13px var(--sans); text-transform: none; color: var(--t-ink2); margin: 12px 0 6px; }
   .px-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 4px; margin: 4px 0 2px; background: var(--t-soft); border: 1px solid var(--t-line); border-radius: 14px; }
   .px-tabs button { min-height: 40px; font: 600 14px var(--sans); text-transform: none; color: var(--t-ink2); background: transparent; border: 0; border-radius: 10px; box-shadow: none; cursor: pointer; }

@@ -46,9 +46,9 @@
 #ytHome .hang .hint{font-size:13px;color:#cfc5b4}
 #ytHome .hg{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 #ytHome .stage{flex:1;min-height:200px;max-height:56vh;border-radius:16px;background:radial-gradient(ellipse at 50% 70%,#4a463f 0%,#24221f 70%);border:1px solid #4a443a;overflow:hidden}
-#ytHome .stage canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#ytHome .stage{position:relative}#ytHome .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #ytHome .side{display:flex;flex-direction:column;gap:10px}
-#ytHome .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#ytHome .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#ytHome .chip{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;text-align:left;min-height:40px!important}#ytHome .chip i{flex:none}
 #ytHome .chip{min-height:44px;border-radius:12px;background:rgba(30,28,25,.85);border:1px solid #4a443a;font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px;padding:0 8px;color:#efe7da}
 #ytHome .chip i{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid rgba(0,0,0,.4)}
 #ytHome .chip em{font-style:normal;margin-left:auto;font-size:12px}
@@ -173,7 +173,9 @@
   // ---------------------------------------------------------------- weapon models: blocky like the game, turning
   // Each weapon is a few boxes drawn with CSS 3D (six shaded faces each); the whole model turns slowly. No images.
   const shade = (hex, f) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, '0')).join('');
+  let boxes = null; // set while a model is read as boxes, for the Hangar's turntable
   function bx(x, y, z, w, h, d, c, rot = '') {
+    if (boxes) { boxes.push([x, y, z, w, h, d, c, +((/rotateZ\((-?[\d.]+)deg\)/.exec(rot) || [])[1] || 0)]); return ''; }
     const face = (fw, fh, t, f) => `<i style="width:${fw}px;height:${fh}px;background:${shade(c, f)};transform:translate(${-fw / 2}px,${-fh / 2}px) ${t}"></i>`;
     return `<b style="transform:translate3d(${x}px,${y}px,${z}px) ${rot}">` + face(w, h, `translateZ(${d / 2}px)`, 1) + face(w, h, `rotateY(180deg) translateZ(${d / 2}px)`, .72)
       + face(d, h, `rotateY(90deg) translateZ(${w / 2}px)`, .86) + face(d, h, `rotateY(-90deg) translateZ(${w / 2}px)`, .8)
@@ -201,6 +203,7 @@
     orbital: () => bx(0, 6, 0, 28, 8, 28, GUN) + bx(0, -2, 0, 10, 10, 10, DARK) + bx(0, -14, 0, 6, 16, 6, '#e879f9') + bx(0, -24, 0, 16, 3, 16, '#f5d0fe') + [[-10, -10], [10, 10]].map(([x, z]) => bx(x, 1, z, 4, 4, 4, '#e879f9')).join(''),
     drone: () => bx(0, 0, 0, 14, 8, 14, LIGHT) + bx(0, 0, 0, 42, 3, 3, DARK) + bx(0, 0, 0, 3, 3, 42, DARK) + [[21, 0], [-21, 0], [0, 21], [0, -21]].map(([x, z]) => bx(x, -3, z, 14, 1, 14, '#c8c4bb')).join('') + bx(0, 6, 0, 12, 4, 4, DARK) + bx(0, -5, 0, 4, 2, 4, AMBER),
   };
+  const boxesOf = key => { if (!MODELS[key]) return null; boxes = []; MODELS[key](); const out = boxes; boxes = null; return out; };
   const model = key => MODELS[key] ? `<span class="wv" aria-hidden="true"><span class="rot">${MODELS[key]()}</span></span>` : '';
 
   // ---------------------------------------------------------------- screens
@@ -221,10 +224,9 @@
       <div class="top">${acctHTML()}<button class="icon" data-act="full" aria-label="Full screen">⛶</button></div>
       <div class="brand"><h1>YANTRAM</h1><p>Walk, transform, capture bases, win.</p></div>
       <div class="actions">
-        ${seen() ? `<button class="sum" data-act="change" aria-label="Change battle, map and difficulty">${summary()}<u>Change</u></button>` : ''}
         <button class="play" data-act="play">${room ? 'BACK TO MY ROOM' : 'PLAY'}<small>${room ? 'Your online match' : 'You against the computer'}</small></button>
         <button class="second" data-act="online">PLAY ONLINE<small>Quick match, or with a friend</small></button>
-        <div class="row r3">${globalThis.YT_ARMORY ? `<button class="ghost" data-act="hangar">Hangar</button>` : ''}<button class="ghost" data-act="settings">Settings</button><button class="ghost" data-act="help">How to play</button></div>
+        <div class="row ${globalThis.YT_ARMORY ? 'r2' : ''}">${globalThis.YT_ARMORY ? `<button class="ghost" data-act="hangar">Hangar</button>` : ''}<button class="ghost" data-act="help">How to play</button></div>
       </div>
       ${PLAIN ? `<div class="more"><b>MORE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
         <p>One account for all of them. <a href="../index.html" target="_blank" rel="noopener">See everything at Smaran</a></p></div>` : ''}
@@ -251,17 +253,17 @@
     const c = cfg(), lv = c.aiTier || 1;
     const seg = (act, list, cur) => `<div class="seg">${list.map(([v, l]) => `<button class="${cur === v ? 'sel' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
     return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button>${acctHTML()}</div>
-      <div class="head"><h2>Settings</h2><p>Difficulty and the look of the battle. Your loadout is picked in the Hangar</p></div>
+      <div class="head"><h2>Play vs computer</h2><p>Pick a battle, a map and how hard. Your picks are kept for next time.</p></div>
       <div class="set">
-        ${loadoutBox()}
-        <div class="box"><h3>DIFFICULTY</h3>${seg('lvset', LEVELS.map(([v, n]) => [String(v), n]), String(lv))}
-          <div class="lvl"><span>Fine tune</span><div><button data-act="lvdown" aria-label="Easier">−</button><b>${lv}</b><button data-act="lvup" aria-label="Harder">+</button></div></div></div>
         <div class="box"><h3>BATTLE</h3>${seg('battle2', Object.entries(BATTLES).map(([k, [n]]) => [k, n]), c.mode)}</div>
         <div class="box"><h3>MAP</h3>${seg('map2', Object.entries(MAPS).map(([k, [n]]) => [k, n.replace('Tidal ', '')]), c.mapId)}</div>
+        <div class="box"><h3>DIFFICULTY</h3>${seg('lvset', LEVELS.map(([v, n]) => [String(v), n]), String(lv))}
+          <div class="lvl"><span>Fine tune</span><div><button data-act="lvdown" aria-label="Easier">−</button><b>${lv}</b><button data-act="lvup" aria-label="Harder">+</button></div></div></div>
+        ${loadoutBox()}
         <div class="box"><h3>TIME OF DAY</h3>${seg('time', TIMES, c.timeOfDay)}</div>
         <div class="box"><h3>WEATHER</h3>${seg('weather', WEATHER, c.weather)}</div>
       </div>
-      <div class="bar"><button class="play" data-act="start">PLAY</button></div></div>`;
+      <div class="bar"><button class="play" data-act="start">START</button></div></div>`;
   }
   const TRAIT_NAMES = [['armor', 'armor'], ['walk', 'walking speed'], ['hover', 'hover speed'], ['cool', 'gun cooling'], ['energy', 'special recharge'], ['nitro', 'nitro recharge']];
   // ---------------------------------------------------------------- the loadout: one list of names (armory/index.tsx)
@@ -316,7 +318,7 @@
     const sub = using ? `Your ${what} for the next match` : own ? esc(c.name) + ' for your next match' : canClaim ? 'Yours to keep, from your win points' : 'Win online matches to earn it';
     const act = own ? 'use' : canClaim ? 'claim' : '';
     const role = w ? (w.won ? 'Won · ' : '') + what : c.role;
-    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(role)}</span></div>${w && w.slot !== 'primary' ? model(pick) : ''}<p>${esc(c.line)}</p>${w ? '' : traitsHTML(c.traits)}</div>
+    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(role)}</span></div><p>${esc(c.line)}</p>${w ? '' : traitsHTML(c.traits)}</div>
       ${own ? '' : earnHTML()}<p class="herr" id="ytHangErr"></p>
       <button class="play use" data-act="${act}" ${act && !using ? '' : 'disabled'}>${label}<small>${sub}</small></button>`;
   }
@@ -341,12 +343,15 @@
   // what the turntable shows: the mech picked, or the mech in use holding the main gun picked (or in use)
   function viewOf(id) {
     const A = Ar(), w = wpn(id), gun = A.loadout.primary;
-    return w ? { id: A.mine, weapon: w.slot === 'primary' ? id : gun } : { id, weapon: gun };
+    // heavy weapons and specials are shown on their own, large, on the turntable
+    if (w && w.slot !== 'primary') return { id: A.mine, weapon: gun, item: boxesOf(id) };
+    return w ? { id: A.mine, weapon: id, item: null } : { id, weapon: gun, item: null };
   }
   function refreshHangar() {
     const side = root.querySelector('#ytHangSide');
     if (screen !== 'hangar' || !side) return;
     side.innerHTML = hangarSide();
+    requestAnimationFrame(() => hang && hang.resize && hang.resize()); // the stage takes what the list leaves
     for (const r of side.querySelectorAll('.wv .rot')) r.style.animationDelay = -(performance.now() % 7000) + 'ms';
   }
   if (globalThis.YT_ARMORY) globalThis.YT_ARMORY.onChange(() => { syncLoadout(); refreshHangar(); });
@@ -467,7 +472,7 @@
     if (act === 'full') { mbtn(/Fullscreen|Exit/i)?.click(); return; }
     busy = true;
     try {
-      if (act === 'play') { if (inRoom() || seen()) await start(); else { screen = 'step0'; } }
+      if (act === 'play') { if (inRoom()) await start(); else { await toSetup(); screen = 'settings'; } }
       else if (act === 'change') screen = 'step0';
       else if (act === 'online') { onErr = ''; screen = 'online'; }
       else if (act === 'quick' || act === 'create') { busy = false; await goOnline(act); if (roomIdx() === null) screen = 'online'; }
