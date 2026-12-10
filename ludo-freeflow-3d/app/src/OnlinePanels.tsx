@@ -17,7 +17,7 @@ const field = 'w-full min-h-[46px] px-3 rounded-none bg-black/45 border text-amb
 export function AccountLine({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: () => void}) {
   const S = useOnline();
   return (
-    <div className="w-full flex items-center justify-between gap-2 text-xs text-amber-100/85">
+    <div className="w-full flex items-center justify-center gap-3 text-xs text-amber-100/85">
       <span className="truncate">{S.player ? <>Signed in as <b className="text-amber-50">{S.player.name}</b></> : 'Not signed in'}</span>
       <button type="button" className="shrink-0 px-3 min-h-[36px] border font-bold" style={{borderColor: skin.metalTrimColor + '88', color: skin.metalTrimLight}}
         onClick={() => { click(); if (S.player) Online.signOut(); else onSignIn(); }}>

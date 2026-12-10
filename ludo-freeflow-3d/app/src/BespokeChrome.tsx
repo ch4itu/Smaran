@@ -125,14 +125,14 @@ export function OrnateFrame({
       style={{
         clipPath:
           'polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px)',
-        background: `linear-gradient(135deg, ${trimL}, ${trim} 42%, rgba(255,255,255,0.22) 55%, ${trim})`,
+        background: `${trim}b3`,
       }}>
       <div
         className="relative w-full h-full flex flex-col overflow-y-auto max-h-[calc(100dvh-20px)]"
         style={{
           clipPath:
             'polygon(15px 0, calc(100% - 15px) 0, 100% 15px, 100% calc(100% - 15px), calc(100% - 15px) 100%, 15px 100%, 0 calc(100% - 15px), 0 15px)',
-          background: `radial-gradient(circle at 50% 0%, ${trim}24 0%, ${bg}f5 58%, #0b0605fa 100%)`,
+          background: `${bg}f7`,
         }}>
         {/* Engraved corner brackets */}
         <CornerFiligree position="tl" color={trimL} />
@@ -142,7 +142,7 @@ export function OrnateFrame({
 
         {/* Subtle horizontal celestial hairline accent at top */}
         <div
-          className="absolute top-2 inset-x-10 h-px pointer-events-none opacity-45"
+          className="absolute top-2 inset-x-10 h-px pointer-events-none opacity-25"
           style={{
             background: `linear-gradient(90deg, transparent, ${trimL}, transparent)`,
           }}
@@ -180,14 +180,14 @@ export function RelicButton({
         clipPath:
           'polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%)',
         background: isPrimary
-          ? `linear-gradient(180deg, ${trimL} 0%, ${trim} 100%)`
+          ? trim
           : isActive
             ? `linear-gradient(135deg, ${trim}55 0%, #1a3b2e 100%)`
             : `linear-gradient(180deg, ${trim}45 0%, ${trim}1a 100%)`,
         padding: '1.5px',
       }}>
       <span
-        className={`w-full h-full min-h-[44px] px-4 py-2 flex items-center justify-center gap-2 font-extrabold tracking-wide transition-colors ${
+        className={`w-full h-full min-h-[44px] px-4 py-2 flex items-center justify-center text-center leading-tight gap-2 font-extrabold tracking-wide transition-colors ${
           isPrimary
             ? 'text-[#1c0d06]'
             : 'text-amber-50 group-hover:text-white'
@@ -196,7 +196,7 @@ export function RelicButton({
           clipPath:
             'polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%)',
           background: isPrimary
-            ? `linear-gradient(180deg, ${trimL} 0%, ${trim} 100%)`
+            ? trim
             : isActive
               ? 'linear-gradient(180deg, rgba(16, 82, 58, 0.94) 0%, rgba(10, 48, 35, 0.96) 100%)'
               : 'linear-gradient(180deg, rgba(38, 21, 15, 0.94) 0%, rgba(20, 10, 8, 0.96) 100%)',
@@ -233,8 +233,8 @@ export function AstrolabeRollButton({
       style={{
         clipPath:
           'polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%)',
-        background: `linear-gradient(135deg, ${trimL}, ${trim} 48%, ${trimL})`,
-        boxShadow: `0 8px 30px ${trim}66`,
+        background: trim,
+        boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
         padding: '2px',
       }}>
       <span
@@ -242,7 +242,7 @@ export function AstrolabeRollButton({
         style={{
           clipPath:
             'polygon(17px 0, calc(100% - 17px) 0, 100% 50%, calc(100% - 17px) 100%, 17px 100%, 0 50%)',
-          background: `radial-gradient(circle at 50% 30%, ${trimL} 0%, ${trim} 68%, #7a4b12 100%)`,
+          background: trim,
         }}>
         {/* Spinning Mini Astrolabe Emblem */}
         <svg

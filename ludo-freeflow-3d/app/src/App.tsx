@@ -821,7 +821,7 @@ export default function App() {
           {!isPaused && (
             <div className="mt-1.5 px-3 max-w-full flex justify-center">
               <div
-                className="px-4 py-1 text-[11px] sm:text-xs font-bold tracking-wide shadow-lg backdrop-blur-md flex items-center gap-2 transition-colors max-w-full"
+                className="px-5 py-1.5 justify-center text-[11px] sm:text-xs font-bold tracking-wide shadow-lg backdrop-blur-md flex items-center gap-2 transition-colors max-w-full"
                 style={{
                   clipPath:
                     'polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%)',
@@ -852,7 +852,7 @@ export default function App() {
                     <span>{online && Online.state.seat === null ? 'WATCHING' : 'YOU'}</span>
                   </span>
                 )}
-                <span className="truncate">
+                <span className="text-center leading-snug">
                   {skinToast ? skinToast : hud.bannerText}
                 </span>
                 {!skinToast && (
@@ -960,8 +960,7 @@ export default function App() {
                 style={{
                   fontFamily: THEME.fontDisplay,
                   color: committedSkin.metalTrimLight,
-                  textShadow: `0 2px 18px ${committedSkin.metalTrimColor}66`,
-                }}>
+                  }}>
                 {getConfig('title')}
               </h1>
 
@@ -984,7 +983,6 @@ export default function App() {
                     initGame();
                   }}
                   className="w-full text-base sm:text-lg [@media(max-height:450px)]:text-sm">
-                  <Play size={18} />
                   <span>PLAY WITH BOTS</span>
                 </RelicButton>
 
@@ -997,7 +995,7 @@ export default function App() {
                   <span>PLAY ONLINE</span>
                 </RelicButton>
 
-                <div className="w-full grid grid-cols-3 gap-1.5">
+                <div className="w-full grid grid-cols-3 gap-1.5 [&_button>span]:px-1.5">
                   <RelicButton
                     type="button"
                     skin={committedSkin}
@@ -1007,13 +1005,7 @@ export default function App() {
                       setIsCustomizeOpen(true);
                     }}
                     className="w-full text-[11px] sm:text-xs">
-                    <span
-                      className="w-3 h-3 rotate-45 border border-white/80 shrink-0"
-                      style={{
-                        background: `linear-gradient(135deg, ${committedSkin.swatchPrimary} 50%, ${committedSkin.swatchAccent} 50%)`,
-                      }}
-                    />
-                    <span>Table look</span>
+                    <span className="whitespace-nowrap">Table look</span>
                   </RelicButton>
 
                   <RelicButton
@@ -1022,8 +1014,7 @@ export default function App() {
                     skin={committedSkin}
                     onClick={() => { gameAudio.playCrispClick(); setBoardOpen(true); }}
                     className="w-full text-[11px] sm:text-xs">
-                    <Trophy size={13} />
-                    <span>Leaderboard</span>
+                    <span className="whitespace-nowrap">Leaderboard</span>
                   </RelicButton>
 
                   <RelicButton
@@ -1034,8 +1025,7 @@ export default function App() {
                       setIsHowToPlayOpen(true);
                     }}
                     className="w-full text-[11px] sm:text-xs">
-                    <Info size={14} />
-                    <span>How to play</span>
+                    <span className="whitespace-nowrap">How to play</span>
                   </RelicButton>
                 </div>
                 <AccountLine skin={committedSkin} onSignIn={() => setSignIn({then: () => {}})} />
@@ -1307,7 +1297,7 @@ export default function App() {
                 </RelicButton>
               </div>
 
-              <div className="w-full grid grid-cols-3 gap-1.5">
+              <div className="w-full grid grid-cols-3 gap-1.5 [&_button>span]:px-1.5">
                 <RelicButton
                   type="button"
                   skin={committedSkin}
