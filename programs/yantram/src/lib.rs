@@ -21,8 +21,8 @@
 //!                                          ready the countdown starts.
 //!   5 Input      ER  [pilot s, arena w]    idx, epoch u32, faction, input [20] (sim::Input)
 //!   6 Tick       ER  [arena w]             idx. No signer: the crank sends it.
-//!   7 Schedule   ER  [payer s w, arena w, magic program]   idx, epoch u32, iterations u32. Asks MagicBlock to run
-//!                                          Tick every 50 ms for this match.
+//!   7 Schedule   ER  [payer s w, arena w, magic program, crank w, vault w, hydra program]   idx, epoch u32, iterations u32.
+//!                                          Asks MagicBlock's crank (Hydra) to run Tick every 50 ms for this match.
 //!   8 Leave      ER  [pilot s, arena w]    idx, epoch u32, faction. In a running match the AI takes the mech back.
 //!   9 CommitUndelegate ER [operator s w, arena w, magic program, magic context w]                  idx
 //!  11 Record     ER  [payer s, arena w, profile program, profile writer, profile groups and pages ...]
@@ -914,16 +914,27 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
-/// Ask MagicBlock to run Tick for this arena every 50 ms (ScheduleTask, instruction 6 of the Magic program).
-/// ComputeBudget111111111111111111111111111111
-const COMPUTE_BUDGET: [u8; 32] = [3, 6, 70, 111, 229, 33, 23, 50, 255, 236, 173, 186, 114, 195, 155, 231, 188, 140, 229, 187, 197, 247, 18, 107, 44, 67, 155, 58, 64, 0, 0, 0];
+// eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf: MagicBlock's crank program on the rollups (Hydra)
+const HYDRA_EPHEMERAL: [u8; 32] = [
+    9, 141, 175, 94, 62, 38, 45, 106, 31, 231, 193, 37, 229, 238, 178, 89, 200, 202, 82, 70, 56, 177, 52, 125, 239, 164, 240, 139, 173, 185,
+    238, 142,
+];
+// MagicVau1t999999999999999999999999999999999: where the rollup keeps the rent of its short-lived accounts
+const EPHEMERAL_VAULT: [u8; 32] = [
+    5, 69, 180, 36, 224, 197, 24, 97, 240, 41, 76, 112, 66, 34, 84, 78, 202, 127, 133, 79, 194, 135, 136, 166, 123, 118, 113, 80, 62, 224,
+    143, 184,
+];
+
+/// Ask MagicBlock's crank program (Hydra) to run Tick for this arena every 50 ms.
+/// The arena pays the crank's small rent and signs for it. The crank has no owner, so once its turns run out
+/// anyone may close it.
 #[inline(never)]
 fn ix_schedule(c: &Ctx) -> Result<(), u32> {
-    // [payer s w, arena w, magic program]; idx, epoch u32, iterations u32
-    if c.n < 3 || c.ix.len() != 10 || !c.accs[0].is_signer {
+    // [payer s w, arena w, magic program, crank w, vault w, hydra program]; idx, epoch u32, iterations u32
+    if c.n < 6 || c.ix.len() != 10 || !c.accs[0].is_signer {
         return Err(ERR_DATA);
     }
-    if !eq32(c.accs[2].key(), &MAGIC_PROGRAM) {
+    if !eq32(c.accs[2].key(), &MAGIC_PROGRAM) || !eq32(c.accs[4].key(), &EPHEMERAL_VAULT) || !eq32(c.accs[5].key(), &HYDRA_EPHEMERAL) {
         return Err(ERR_ACCOUNTS);
     }
     let w = arena(c, 1)?;
@@ -933,33 +944,36 @@ fn ix_schedule(c: &Ctx) -> Result<(), u32> {
     if !matches!(w.phase, sim::PH_COUNTDOWN | sim::PH_PLAYING) {
         return Err(ERR_PHASE);
     }
-    let iterations = rd32(c.ix, 6).clamp(1, 40_000) as i64;
-    let mut h = [0u8; 32];
-    sha256(&[c.accs[1].key(), &c.ix[2..6]], &mut h);
-    let task_id = (u64::from_le_bytes([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]]) >> 2) as i64;
-    let mut d = [0u8; 4 + 8 * 3 + 8 + (32 + 8 + 8 + 5) + 32 + 8 + 34 + 8 + 2];
-    let mut o = 0;
-    let mut put = |b: &[u8], d: &mut [u8]| {
-        d[o..o + b.len()].copy_from_slice(b);
-        o += b.len();
-    };
-    put(&6u32.to_le_bytes(), &mut d);
-    put(&task_id.to_le_bytes(), &mut d);
-    put(&TICK_MS.to_le_bytes(), &mut d);
-    put(&iterations.to_le_bytes(), &mut d);
-    put(&2u64.to_le_bytes(), &mut d); // two instructions: a compute budget, then Tick
-    put(&COMPUTE_BUDGET, &mut d);
-    put(&0u64.to_le_bytes(), &mut d); // no accounts
-    put(&5u64.to_le_bytes(), &mut d);
-    put(&[2], &mut d); // SetComputeUnitLimit
-    put(&1_400_000u32.to_le_bytes(), &mut d);
-    put(c.program_id, &mut d);
-    put(&1u64.to_le_bytes(), &mut d); // one account
-    put(c.accs[1].key(), &mut d);
-    put(&[0, 1], &mut d); // not a signer, writable
-    put(&2u64.to_le_bytes(), &mut d);
-    put(&[6, c.ix[1]], &mut d);
-    invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(0, true, true), (1, true, false)], data: &d[..o], seeds: &[] })?;
+    let iterations = rd32(c.ix, 6).clamp(1, 40_000) as u64;
+    let interval = (TICK_MS / SLOT_MS as i64) as u64;
+    // Create: seed (arena number, then the epoch: one crank per match), no owner, first turn one interval from now,
+    // the turns to run, no tip, the compute limit, then the one scheduled instruction (Tick on this arena)
+    let mut d = [0u8; 171];
+    d[1] = c.ix[1];
+    d[2..6].copy_from_slice(&c.ix[2..6]);
+    d[65..73].copy_from_slice(&(clock_slot() + interval).to_le_bytes());
+    d[73..81].copy_from_slice(&interval.to_le_bytes());
+    d[81..89].copy_from_slice(&iterations.to_le_bytes());
+    d[97..101].copy_from_slice(&1_400_000u32.to_le_bytes());
+    d[101] = 1; // one account
+    d[102..104].copy_from_slice(&2u16.to_le_bytes()); // two bytes of data
+    d[104..136].copy_from_slice(c.program_id);
+    d[136] = 2; // writable, not a signer
+    d[137..169].copy_from_slice(c.accs[1].key());
+    d[169] = 6;
+    d[170] = c.ix[1];
+    let idx_b = [c.ix[1]];
+    let (_, bump) = find_pda(&[ARENA_SEED, &idx_b], c.program_id);
+    let bump_b = [bump];
+    invoke(
+        c.accs,
+        &Cpi {
+            program: &HYDRA_EPHEMERAL,
+            metas: &[(1, true, true), (3, true, false), (4, true, false), (2, false, false)],
+            data: &d,
+            seeds: &[&[ARENA_SEED, &idx_b, &bump_b]],
+        },
+    )?;
     log("yantram: ticking every 50 ms");
     Ok(())
 }

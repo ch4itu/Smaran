@@ -20,6 +20,8 @@ const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh')
 const NARENAS = 8, ARENA_SIZE = 9296; // realm::REALM_SIZE
 const NO_TIMED_COMMITS = 0xffffffff; // matches live on the rollup: nothing in them needs saving to Solana yet
 
+const RESERVE = 5_000_000; // spare lamports in each realm: its Tick crank (Hydra) pays about 8,000 lamports of rent a match from it
+
 const pda = (seeds, program) => PublicKey.findProgramAddressSync(seeds, program)[0];
 const k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable });
 const u32 = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
@@ -50,10 +52,11 @@ async function send(label, ix) {
     if (!info) {
       await send(`realm ${i} created`, new TransactionInstruction({ programId: PROGRAM,
         keys: [k(op.publicKey, true, true), k(room, false, true), k(SystemProgram.programId, false, false)],
-        data: Buffer.concat([Buffer.from([0, i]), u64(rent)]) }));
+        data: Buffer.concat([Buffer.from([0, i]), u64(rent + RESERVE)]) }));
       info = await base.getAccountInfo(room);
     }
     if (info.owner.equals(PROGRAM)) {
+      if (info.lamports < rent + RESERVE) await send(`realm ${i} given its crank reserve`, SystemProgram.transfer({ fromPubkey: op.publicKey, toPubkey: room, lamports: rent + RESERVE - info.lamports }));
       await send(`realm ${i} delegated`, new TransactionInstruction({ programId: PROGRAM, keys: [
         k(op.publicKey, true, true), k(room, false, true), k(PROGRAM, false, false),
         k(pda([Buffer.from('buffer'), room.toBuffer()], PROGRAM), false, true),
