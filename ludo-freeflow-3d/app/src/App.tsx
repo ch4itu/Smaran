@@ -1411,16 +1411,49 @@ export default function App() {
             accentOverride="#fb7185"
             className="w-full max-w-md">
             <div className="flex flex-col items-center p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5">
-              <h2
-                className="text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl font-black text-rose-200 text-center leading-tight tracking-wider"
-                style={{fontFamily: THEME.fontDisplay}}>
-                GAME OVER
-              </h2>
-              <p className="text-rose-100/90 text-sm text-center">
-                {hud.winnerFaction !== null && hud.names
-                  ? `${hud.names[hud.winnerFaction]} brought all four home first.`
-                  : 'Someone else brought all four home first.'}
-              </p>
+              {/* the winner comes first: who won, in their colour, large; then the standings */}
+              {(() => {
+                const w = hud.winnerFaction;
+                const wcol = w !== null ? activeSkin.factionColors[w].primary : '#fb7185';
+                const wlight = w !== null ? activeSkin.factionColors[w].light : '#fecdd3';
+                const wname = w !== null && hud.names ? String(hud.names[w]).toUpperCase() : '';
+                return (
+                  <>
+                    <Trophy size={40} style={{color: wlight, filter: `drop-shadow(0 0 8px ${wcol})`}} className="[@media(max-height:450px)]:hidden" />
+                    <h2
+                      className="text-4xl sm:text-5xl [@media(max-height:450px)]:text-2xl font-black text-center leading-tight tracking-wider break-words max-w-full"
+                      style={{fontFamily: THEME.fontDisplay, color: '#fff', textShadow: `0 0 20px ${wcol}, 0 0 6px ${wcol}, 0 2px 10px rgba(0,0,0,0.6)`}}>
+                      {w !== null ? `${wname} WINS` : 'MATCH OVER'}
+                    </h2>
+                    <p className="text-rose-100/90 text-sm text-center">
+                      {w !== null ? 'brought all four tokens home first.' : 'The match has ended.'}
+                    </p>
+                    <div className="w-full grid grid-cols-2 gap-1.5">
+                      {THEME.factions.map((f) => {
+                        const seat = (f.id + (hud.me ?? 0)) % 4;
+                        const isW = seat === w;
+                        const col = activeSkin.factionColors[seat].primary;
+                        return (
+                          <div
+                            key={`end-${seat}`}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-bold"
+                            style={{
+                              background: isW ? `${col}33` : 'rgba(0,0,0,0.28)',
+                              border: `1.5px solid ${isW ? col : 'rgba(255,255,255,0.12)'}`,
+                              color: isW ? '#fff' : 'rgba(255,255,255,0.75)',
+                            }}>
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <i className="inline-block w-2.5 h-2.5 rounded-sm shrink-0" style={{background: col}} />
+                              <span className="truncate">{hud.names?.[seat] ?? f.name}</span>
+                            </span>
+                            <span className="tabular-nums shrink-0">{hud.homeCounts[seat]}/4 home</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
               <div className="w-full grid grid-cols-1 [@media(max-height:450px)]:grid-cols-2 gap-2">
                 <RelicButton
                   type="button"
