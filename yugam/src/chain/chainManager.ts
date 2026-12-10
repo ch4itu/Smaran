@@ -379,7 +379,7 @@ export class ChainManager {
       await this.pushConfig(settings);
       await send(this.session, this.idx, ix.start(this.idx, this.epoch));
       // MagicBlock runs Tick every 100 ms for this match (60,000 times: 100 minutes; after that the pages tick)
-      send(this.session, this.idx, ix.schedule(this.idx, this.epoch, 60000), {magic: true})
+      send(this.session, this.idx, ix.schedule(this.idx, this.epoch, 60000), {crank: this.epoch})
         .then(() => (this.scheduled = true))
         .catch((e) => (this.scheduleError = String((e as Error)?.message ?? e)));
     } catch (e) {

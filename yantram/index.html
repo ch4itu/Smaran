@@ -10967,11 +10967,15 @@ globalThis.Smaran = (() => {
   }, globalThis.YANTRAM_CONFIG || {});
   const PROGRAM = new W.PublicKey(CFG.program);
   const MAGIC = new W.PublicKey('Magic11111111111111111111111111111111111111');
+  const HYDRA = new W.PublicKey('eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf'); // MagicBlock's crank program on the rollups
+  const EPH_VAULT = new W.PublicKey('MagicVau1t999999999999999999999999999999999'); // where the rollup keeps short-lived accounts' rent
   const conn = new W.Connection(CFG.erUrl, { commitment: 'confirmed', wsEndpoint: CFG.erUrl.replace(/^http/, 'ws') });
   const te = new TextEncoder(), td = new TextDecoder();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const NARENAS = 8, WORLD_SIZE = 8552, SLOT_MS = 10;
   const arenas = Array.from({ length: NARENAS }, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('yt-arena2'), Uint8Array.of(i)], PROGRAM)[0]);
+  // the crank for one match lives at [crank, arena, seed] under Hydra; the seed is the arena number, then the epoch (as the program makes it)
+  const crankOf = (idx, epoch) => { const seed = new Uint8Array(32); seed[0] = idx; new DataView(seed.buffer).setUint32(1, epoch, true); return W.PublicKey.findProgramAddressSync([te.encode('crank'), arenas[idx].toBytes(), seed], HYDRA)[0]; };
   const FACTIONS = ['blue', 'red', 'amber', 'violet'];
   const MAPS = ['ironworks', 'canals', 'spaceport', 'canyon'];
   const PRIMARY = ['gatling', 'plasma', 'concussion', 'railgun', 'scatter', 'flamethrower', 'tesla'], HEAVY = ['missiles', 'rockets', 'mortar', 'cluster', 'swarm', 'volt_orb'], SPECIAL = ['laser', 'mines', 'drone', 'emp', 'orbital'];
@@ -11583,7 +11587,7 @@ globalThis.Smaran = (() => {
     }
     // keep the clock going: ask MagicBlock for the crank once, and tick ourselves if it ever stalls
     if (w.phase === PH.COUNTDOWN || w.phase === PH.PLAYING || w.phase === PH.FINALE) {
-      if (S.scheduled !== w.epoch) { S.scheduled = w.epoch; send(S.session, w.idx, ix.schedule(w.idx, w.epoch, 36000), { extra: [{ pubkey: MAGIC, isSigner: false, isWritable: false }] }).catch(() => {}); }
+      if (S.scheduled !== w.epoch) { S.scheduled = w.epoch; send(S.session, w.idx, ix.schedule(w.idx, w.epoch, 36000), { extra: [{ pubkey: MAGIC, isSigner: false, isWritable: false }, { pubkey: crankOf(w.idx, w.epoch), isSigner: false, isWritable: true }, { pubkey: EPH_VAULT, isSigner: false, isWritable: true }, { pubkey: HYDRA, isSigner: false, isWritable: false }] }).catch(() => {}); }
       if (Date.now() - S.lastTickAt > 400 && Date.now() - (S.selfTickAt || 0) > 200) { S.selfTickAt = Date.now(); send(S.session, w.idx, ix.tick(w.idx), { wait: false, noArena: true }).catch(() => {}); }
     }
     if (w.phase === PH.LOBBY) configureIfChanged(w);

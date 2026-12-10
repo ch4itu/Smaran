@@ -105,6 +105,22 @@ function keys() {
   }
   return {PROGRAM, REALMS};
 }
+/** the accounts that start a match's crank: the Magic program, the crank (MagicBlock's Hydra keeps it at [crank, realm, seed],
+ *  the seed being the realm number, then the epoch, as the program makes it), the rollup's rent vault and Hydra itself */
+function crankAccounts(idx: number, epoch: number) {
+  const w = W();
+  const hydra = new w.PublicKey('eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf');
+  const seed = new Uint8Array(32);
+  seed[0] = idx;
+  new DataView(seed.buffer).setUint32(1, epoch, true);
+  const crank = w.PublicKey.findProgramAddressSync([te.encode('crank'), keys().REALMS[idx].toBytes(), seed], hydra)[0];
+  return [
+    {pubkey: new w.PublicKey('Magic11111111111111111111111111111111111111'), isSigner: false, isWritable: false},
+    {pubkey: crank, isSigner: false, isWritable: true},
+    {pubkey: new w.PublicKey('MagicVau1t999999999999999999999999999999999'), isSigner: false, isWritable: true},
+    {pubkey: hydra, isSigner: false, isWritable: false},
+  ];
+}
 export const realmAddress = (idx: number): string => keys().REALMS[idx].toBase58();
 
 export function parseRealm(b: Uint8Array, idx: number, slot = 0): RealmView | null {
@@ -376,7 +392,7 @@ let nonce = 0;
  *  wait true (lobby actions): confirm before returning, or throw the room's reason.
  *  wait false (orders, checksums, ticks): return at once; in the background the transaction is sent again until the
  *  rollup has it (an order lost on a bad connection would otherwise never be played). */
-export async function send(signer: any, idx: number, data: Uint8Array, opts: {wait?: boolean; noSigner?: boolean; magic?: boolean; extra?: any[]} = {}): Promise<string> {
+export async function send(signer: any, idx: number, data: Uint8Array, opts: {wait?: boolean; noSigner?: boolean; crank?: number; extra?: any[]} = {}): Promise<string> {
   const w = W();
   const {PROGRAM: P, REALMS: R} = keys();
   const realm = R[idx];
@@ -385,7 +401,7 @@ export async function send(signer: any, idx: number, data: Uint8Array, opts: {wa
     : [
         {pubkey: signer.publicKey, isSigner: true, isWritable: true},
         {pubkey: realm, isSigner: false, isWritable: true},
-        ...(opts.magic ? [{pubkey: new w.PublicKey('Magic11111111111111111111111111111111111111'), isSigner: false, isWritable: false}] : []),
+        ...(opts.crank !== undefined ? crankAccounts(idx, opts.crank) : []),
         ...(opts.extra ?? []),
       ];
   // the compute limit doubles as a nonce: the same order given twice must not be the same transaction (the rollup
