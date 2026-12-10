@@ -260,7 +260,8 @@ export class FakePlaygroundSDK {
     console.log(`🛑 [Fake SDK] gameOver called.`);
     this._broadcast({type: 'GAME_OVER', lobbyId});
     this._triggerLobbyStatus('GAME_ENDED');
-    this._showMockLeaderboard();
+    // Ludo Freeflow shows its own winner screen and real leaderboard: the stand-in's made-up one (Spectator_Alpha and
+    // the rest, 0 pts) used to pop up over the winner here.
   }
 
   pauseStateChanged(isPaused: boolean): void {
@@ -917,7 +918,6 @@ export class FakePlaygroundSDK {
       case 'GAME_OVER':
         console.log('🛑 [Fake SDK] Received game over signal.');
         this._triggerLobbyStatus('GAME_ENDED');
-        this._showMockLeaderboard();
         break;
     }
   }
