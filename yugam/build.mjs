@@ -103,6 +103,7 @@ const html = `<!DOCTYPE html>
 <style>${css}</style>
 </head>
 <body>
+<div id="smLoad" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0e131b;color:#eab308;font:600 15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.08em"><div style="font:900 clamp(34px,9vw,64px)/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.12em">YUGAM</div><div style="width:min(240px,60vw);height:4px;background:rgba(255,255,255,.14);overflow:hidden"><i style="display:block;width:40%;height:100%;background:#eab308;animation:smLd 1.2s ease-in-out infinite alternate"></i></div><div>LOADING</div></div><style>@keyframes smLd{from{transform:translateX(-100%)}to{transform:translateX(250%)}}@media (prefers-reduced-motion:reduce){#smLoad i{animation:none;width:100%}}</style><script>(function(){var t=Date.now(),e=document.getElementById("smLoad");function ok(){var r=document.getElementById("root");return !!(r&&r.childElementCount)}var i=setInterval(function(){if(ok()||Date.now()-t>40000){clearInterval(i);if(e&&e.parentNode)e.parentNode.removeChild(e)}},120)})()</script>
 <div id="root"></div>
 <script>${smaran}</script>
 <script>${profile}</script>
