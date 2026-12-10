@@ -31,8 +31,7 @@ async function open(browser, tag) {
 }
 async function signIn(p, name) {
   await p.click('#ytHome [data-act=online]');
-  await p.waitForSelector('.yt-bar button', { timeout: 20000 });
-  await p.click('.yt-bar button');
+  await p.click('#ytHome .acct [data-act=signin]', { timeout: 20000 });
   await p.waitForSelector('#ytSmaran[open]');
   const create = !created.has(name);
   if (create) await p.click('#ytTabNew');
@@ -105,7 +104,7 @@ async function playRoom(browser, round, chassis, gun) {
   }
   const key = await a.evaluate(() => YantramChain.player.publicKey);
   const wonBefore = (await yantramOf(a, key)).won;
-  await a.click('button:visible:has-text("CREATE")');
+  await a.click('#ytHome [data-act=create]');
   await a.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w, null, { timeout: 90000 });
   const code = await a.evaluate(() => YantramChain.state.w.code);
   await a.waitForSelector('button:has-text("1v1 VERSUS"):not([disabled])', { timeout: 20000 });
@@ -113,24 +112,25 @@ async function playRoom(browser, round, chassis, gun) {
   await a.click('button.truncate:has-text("IRONWORKS")');
   await a.waitForFunction(() => YantramChain.state.w.mode === 0 && YantramChain.state.w.map === 0, null, { timeout: 20000 });
   if (gun) {
-    // the lobby's own weapon picker, which offers won guns to their owner; the choice goes to the arena with Ready
+    // the Hangar, opened from the room, offers won guns to their owner; the choice goes to the arena
     const PRIM = ['gatling', 'plasma', 'concussion', 'railgun', 'scatter', 'flamethrower', 'tesla'];
     const want = PRIM.indexOf(gun);
-    for (let n = 0; n < 8 && !/TESLA/.test(await a.locator('div:has(> span:text-is("PRIMARY"))').last().innerText()); n++) {
-      await a.locator('div:has(> span:text-is("PRIMARY"))').last().locator('button:has-text(">")').click(); await sleep(400);
-    }
-    const shown = /TESLA/.test(await a.locator('div:has(> span:text-is("PRIMARY"))').last().innerText());
+    await a.click('#ytRoomLo button');
+    await a.click('#ytHome [data-act=hslot][data-v=primary]');
+    await a.click(`#ytHome [data-act=pick][data-v=${gun}]`);
+    const shown = /^(USE THIS|IN USE)/.test(await a.innerText('#ytHome .use'));
+    if (await a.$('#ytHome [data-act=use]')) await a.click('#ytHome [data-act=use]');
+    await a.click('#ytHome [data-act=hback]');
     await a.waitForFunction(p => (YantramChain.state.w.seats[0].loadout[0] & 15) === p, want, { timeout: 20000 }).catch(() => {});
-    C(`round ${round}: the lobby offers the ${gun} to its owner`, shown);
+    C(`round ${round}: the Hangar offers the ${gun} to its owner, from the room`, shown);
   }
-  await b.click('button:has-text("Refresh")').catch(() => {});
-  await b.fill('input[placeholder="CODE"]', code);
-  await b.click('button:has-text("JOIN ROOM")');
+  await b.fill('#ytCode', code);
+  await b.click('#ytHome form.code button');
   await b.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w, null, { timeout: 90000 });
   for (const p of [a, b]) await p.click('button:has-text("MARK READY")');
   await a.waitForFunction(() => YantramChain.state.w.phase === 3, null, { timeout: 60000 });
   const seat = await a.evaluate(() => { const w = YantramChain.state.w; return { lo: w.seats[0].loadout[0], max: w.mechs[0].maxArmor }; });
-  if (gun) C(`round ${round}: the lobby's gun reached the arena`, (seat.lo & 15) === 6, `loadout byte ${seat.lo}`);
+  if (gun) C(`round ${round}: the Hangar's gun reached the arena`, (seat.lo & 15) === 6, `loadout byte ${seat.lo}`);
   // bolts that home in on a foe (kind 3) from blue's side, seen on chain while the match runs (the tesla's arcs)
   await a.evaluate(() => { globalThis.__bolts = 0; globalThis.__boltT = setInterval(() => { const w = YantramChain.state.w; if (w) globalThis.__bolts = Math.max(globalThis.__bolts, w.shots.filter(s => s.faction === 0 && s.kind === 3).length); }, 100); });
   // the second pilot stays in the match and does nothing (a loss for them; with a pilot on red, red sends no squads)

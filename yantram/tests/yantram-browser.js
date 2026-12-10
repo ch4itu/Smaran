@@ -38,9 +38,8 @@ async function client(browser, tag) {
   return page;
 }
 async function signIn(page, name) {
-  await page.click('#ytHome [data-act=online]'); // the start menu's PLAY ONLINE (menu.js)
-  await page.waitForSelector('.yt-bar button', { timeout: 20000 });
-  await page.click('.yt-bar button');
+  await page.click('#ytHome [data-act=online]'); // the start menu's PLAY ONLINE (menu.js), then Sign in on its account strip
+  await page.click('#ytHome .acct [data-act=signin]', { timeout: 20000 });
   await page.waitForSelector('#ytSmaran[open]');
   const create = !GIVEN && !created.has(name);
   if (create) await page.click('#ytTabNew');
@@ -49,6 +48,17 @@ async function signIn(page, name) {
   await page.click('#ytGo');
   if (create) created.add(name);
   await page.waitForFunction(() => YantramChain.player, null, { timeout: 240000 });
+}
+// the loadout is changed in the Hangar, opened from the room's loadout line (menu.js)
+async function pickInRoom(p, slot, id) {
+  await p.click('#ytRoomLo button');
+  await p.click(`#ytHome [data-act=hslot][data-v=${slot}]`);
+  await p.click(`#ytHome [data-act=pick][data-v=${id}]`);
+  const label = await p.innerText('#ytHome .use');
+  if (/^USE THIS/.test(label)) await p.click('#ytHome [data-act=use]');
+  const ok = /^(USE THIS|IN USE)/.test(label);
+  await p.click('#ytHome [data-act=hback]');
+  return ok;
 }
 const st = page => page.evaluate(() => { const s = YantramChain.state; return { idx: s.idx, faction: s.faction, role: YT_NET.role, conn: YT_NET.connState, phase: s.w?.phase, tick: s.w?.tick, matchMs: s.w?.matchMs }; });
 const text = page => page.evaluate(() => document.body.innerText);
@@ -76,7 +86,7 @@ const text = page => page.evaluate(() => document.body.innerText);
 
   // A creates a Blockchain room, then switches it to 1v1 on Canals in the lobby
   t0 = Date.now();
-  await a.click('button:visible:has-text("CREATE")');
+  await a.click('#ytHome [data-act=create]');
   await a.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w, null, { timeout: 60000 });
   const sa = await st(a);
   C('Create opens an arena on the rollup', sa.idx !== null && sa.faction === 0 && sa.role === 'guest', `arena ${sa.idx}, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -86,22 +96,19 @@ const text = page => page.evaluate(() => document.body.innerText);
   await a.click('button.truncate:has-text("CANALS")');
   const conf = await a.waitForFunction(() => YantramChain.state.w.mode === 0 && YantramChain.state.w.map === 1, null, { timeout: 20000 }).then(() => true, () => false);
   C('the creator changes mode and map in the lobby (on chain)', conf);
-  // A picks the strike drone special
-  for (let i = 0; i < 2; i++) {
-    await a.locator('div:has(> span:text-is("SPECIAL"))').last().locator('button:has-text(">")').click();
-    await sleep(700);
-  }
+  // A picks the strike drone special in the Hangar, from the room
+  C('the room opens the Hangar and the drone can be picked', await pickInRoom(a, 'special', 'drone'));
   const drone = await a.waitForFunction(() => YantramChain.state.w.seats[0].loadout[2] === 2, null, { timeout: 20000 }).then(() => true, () => false);
   C('loadout change reaches the chain (strike drone)', drone);
   await a.screenshot({ path: path.join(SHOTS, '1-created.png') });
 
-  // B sees it in the list and joins by code
-  await b.click('button:has-text("Refresh")').catch(() => {});
-  await b.waitForFunction(c => document.body.innerText.includes(c), code, { timeout: 15000 }).then(() => C('room shows in the other page\'s list', true, code), () => C('room shows in the other page\'s list', false));
-  await b.fill('input[placeholder="CODE"]', code);
+  // B sees it as an open room (what Quick match joins) and joins by code
+  await b.waitForFunction(async c => (await YantramChain.openRooms()).includes(c), code, { timeout: 20000, polling: 1500 }).then(() => C('the room is open to Quick match', true, code), () => C('the room is open to Quick match', false));
+  await b.fill('#ytCode', code);
   t0 = Date.now();
-  await b.click('button:has-text("JOIN ROOM")');
-  await b.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w, null, { timeout: 60000 });
+  await b.click('#ytHome form.code button');
+  await b.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w, null, { timeout: 60000 })
+    .catch(async e => { await b.screenshot({ path: path.join(SHOTS, 'join-fail.png') }); console.log('join failed:', await b.evaluate(() => [document.querySelector('#ytOnErr')?.textContent, document.querySelector('#ytOnMsg')?.textContent, YT_NET.connState, YT_MENU.screen])); throw e; });
   const sb = await st(b);
   C('Join by code takes the red seat', sb.idx === sa.idx && sb.faction === 1, `${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await a.waitForFunction(() => YantramChain.state.w.seats[1].seated, null, { timeout: 15000 }).then(() => C('host page sees the second pilot', true), () => C('host page sees the second pilot', false));
@@ -209,15 +216,15 @@ const text = page => page.evaluate(() => document.body.innerText);
   await a.evaluate(() => YT_NET.leaveRoom());
   for (const p of [a, b]) { await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => globalThis.YT_NET && globalThis.YantramChain, null, { timeout: 60000 }); }
   await signIn(a, P1); await signIn(b, P2);
-  await a.click('button:visible:has-text("CREATE")');
+  await a.click('#ytHome [data-act=create]');
   await a.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w && YantramChain.state.w.phase === 1, null, { timeout: 60000 });
   await a.click('button:has-text("CO-OP SQUAD")');
   const coop = await a.waitForFunction(() => YantramChain.state.w.mode === 2, null, { timeout: 20000 }).then(() => true, () => false);
   C('co-op room on chain', coop);
   const code2 = await a.evaluate(() => YantramChain.state.w.code);
-  await b.waitForSelector('input[placeholder="CODE"]', { timeout: 20000 });
-  await b.fill('input[placeholder="CODE"]', code2);
-  await b.click('button:has-text("JOIN ROOM")');
+  await b.waitForSelector('#ytCode', { timeout: 20000 });
+  await b.fill('#ytCode', code2);
+  await b.click('#ytHome form.code button');
   await b.waitForFunction(() => YantramChain.state.idx !== null && YantramChain.state.w, null, { timeout: 60000 });
   C('the second pilot joins as the blue wingman (seat 2)', (await st(b)).faction === 2);
   for (const p of [a, b]) await p.click('button:has-text("MARK READY")');

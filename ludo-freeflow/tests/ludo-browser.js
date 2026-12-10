@@ -45,7 +45,7 @@ async function client(browser, tag, device, mode = 'bots') {
   await page.goto(BASE, { waitUntil: 'load' });
   await page.waitForFunction(() => typeof solanaWeb3 !== 'undefined' && typeof online !== 'undefined', null, { timeout: 60000 });
   if (mode === 'bots') {
-    await page.waitForSelector('#lfStart[open]', { timeout: 10000 }).catch(() => {});
+    await page.waitForSelector('#lfStart:visible', { timeout: 10000 }).catch(() => {}); // the home screen
     if (await page.isVisible('#lfStartBots')) await page.click('#lfStartBots');
   }
   await instrument(page);
@@ -75,6 +75,10 @@ async function signIn(c, name) {
   if (create) created.add(name);
   await c.page.waitForFunction(n => document.getElementById('smaranSignIn').textContent.includes(n), name, { timeout: 240000 })
     .catch(async () => { throw new Error(`${c.tag}: sign-in did not finish: ${await c.page.textContent('#lfAlert').catch(() => '?')}`); });
+  // then the Play online screen, from the home screen's button
+  await c.page.click('#lfMenu');
+  await c.page.click('#lfStartOnline');
+  await c.page.waitForSelector('#online:visible', { timeout: 15000 });
 }
 const state = c => c.page.evaluate(() => ({
   online: !!online, me, over, phase: document.getElementById('olInfo').textContent, pieces: pieces.map(a => a.slice()), waiting: waiting.slice(),

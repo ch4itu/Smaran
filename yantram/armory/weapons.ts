@@ -1,10 +1,14 @@
 // The won weapons in a solo match (the page's own copy of the game). Online, the Yantram program fires them
-// (programs/yantram, fire_primary and emp); the numbers here are the same.
+// (programs/yantram, fire_primary, the heavy shots, emp and orbital); the numbers here are the same.
 //   scatter       7 pellets in a cone, 3.3° apart, gone after 0.55 s (about 35 m)
 //   flamethrower  a short stream of fire that splashes 2 m, gone after 0.55 s (about 18 m)
 //   tesla         a bolt at the locked foe, then arcs from foe to foe (the nearest not yet struck, within 14 m),
 //                 up to 3 more, each keeping 70% of the damage
 //   emp           28 m blast around the mech (shields take 85% more) that wipes out foes' shots inside it
+//   cluster       a lobbed shell that bursts at the top of its arc into 7 bomblets
+//   swarm         8 small homing missiles in a fan, climbing first
+//   volt_orb      a slow orb that zaps up to 2 foes within 16 m every 0.2 s, then bursts
+//   orbital       a beam on the locked foe (or 26 m ahead), then two aftershocks 0.38 s and 0.76 s later
 // build.py calls these from the game's own trigger code and passes what they need.
 
 const SCATTER_PELLETS = 7;
@@ -110,5 +114,83 @@ export function emp(c: EmpCtx) {
 export function forBot(lo: any) {
   if (!lo) return lo;
   const std = ['gatling', 'plasma', 'concussion'];
-  return {...lo, primary: std.includes(lo.primary) ? lo.primary : 'gatling', special: ['laser', 'mines', 'drone'].includes(lo.special) ? lo.special : 'laser'};
+  return {...lo, primary: std.includes(lo.primary) ? lo.primary : 'gatling', heavy: ['missiles', 'rockets', 'mortar'].includes(lo.heavy) ? lo.heavy : 'missiles',
+    special: ['laser', 'mines', 'drone'].includes(lo.special) ? lo.special : 'laser'};
+}
+
+// ---------------------------------------------------------------- the won heavy weapons and the orbital strike
+export type HeavyCtx = {Wr: (s: any) => void; p: any; na: any};
+const fwdOf = (yaw: number) => [-Math.sin(yaw), -Math.cos(yaw)];
+/** Fires one pull of a won heavy weapon. Returns false for the standard ones (the game fires those itself). */
+export function heavy(kind: string, c: HeavyCtx): boolean {
+  const p = c.p, yaw = p.pTorsoYaw, [fx, fz] = fwdOf(yaw), y = p.py + (p.pMode === 'hover' ? 1.4 : 2.6);
+  const x = p.px + fx * 1.8, z = p.pz + fz * 1.8;
+  if (kind === 'cluster') {
+    c.Wr({faction: 'blue', x, y, z, vx: fx * 32, vy: 14.5, vz: fz * 32, damage: 32, shieldMult: 1.3, splash: 4.8, life: 2.8, arc: true, hitKind: 'heavy', color: '#fb7185', size: 0.62, yt: 'cluster'});
+    return true;
+  }
+  if (kind === 'swarm') {
+    for (let m = 0; m < 8; m++) {
+      const a = yaw + ((2 * m - 7) / 7) * 0.62, side = m % 2 === 0 ? -1.6 : 1.6;
+      c.Wr({faction: 'blue', x: p.px - Math.sin(a) * 1.4 + Math.cos(yaw) * side, y: p.py + (p.pMode === 'hover' ? 1.7 : 3.1), z: p.pz - Math.cos(a) * 1.4 - Math.sin(yaw) * side,
+        vx: -Math.sin(a) * 36, vy: 11.5 + (m % 3) * 3.5, vz: -Math.cos(a) * 36, damage: 16, shieldMult: 1.25, splash: 3.2, life: 3.4, homing: true, hitKind: 'heavy', color: '#38bdf8', size: 0.3});
+    }
+    return true;
+  }
+  if (kind === 'volt_orb') {
+    let dx = fx, dy = 0, dz = fz;
+    if (c.na) { const ax = c.na.x - x, ay = c.na.y - y, az = c.na.z - z, l = Math.hypot(ax, ay, az) || 1; dx = ax / l; dy = ay / l; dz = az / l; }
+    c.Wr({faction: 'blue', x, y, z, vx: dx * 22, vy: dy * 22, vz: dz * 22, damage: 48, shieldMult: 1.75, splash: 6.2, life: 4.2, hitKind: 'heavy', color: '#67e8f9', size: 1.05, yt: 'volt'});
+    return true;
+  }
+  return false;
+}
+export type TickCtx = {Wr: (s: any) => void; De: (...a: any[]) => void; Ri: (...a: any[]) => void; p: any; G: any[]};
+/** Each frame for a shot of ours: the cluster shell bursts at the top of its arc (true: the shell is gone), the orb zaps. */
+export function tick(E: any, N: number, c: TickCtx): boolean {
+  if (E.yt === 'cluster' && E.vy < -1.5 && E.y > 4) {
+    E.active = false;
+    c.Ri(E.x, E.y, E.z, 1.6, '#fb7185');
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2, out = 10 + (k % 3) * 1.5;
+      c.Wr({faction: E.faction, x: E.x, y: E.y, z: E.z, vx: E.vx * 0.4 + Math.cos(a) * out, vy: 2.5 + (k % 2) * 1.5, vz: E.vz * 0.4 + Math.sin(a) * out,
+        damage: 28, shieldMult: 1.25, splash: 4.8, life: 2, arc: true, hitKind: 'heavy', color: k % 2 ? '#facc15' : '#ff922b', size: 0.4});
+    }
+    return true;
+  }
+  if (E.yt === 'volt') {
+    E.ytT -= N;
+    if (E.ytT <= 0) {
+      E.ytT = 0.2;
+      const near: {x: number; y: number; z: number; d: number}[] = [];
+      if (E.faction === 'blue' && c.p.rAlive) near.push({x: c.p.rx, y: 2.2, z: c.p.rz, d: Math.hypot(c.p.rx - E.x, c.p.rz - E.z)});
+      for (const u of c.G || []) if (u.alive && u.faction !== E.faction) near.push({x: u.x, y: u.kind === 'tank' ? u.y + 1 : u.y + 0.4, z: u.z, d: Math.hypot(u.x - E.x, u.z - E.z)});
+      near.filter((f) => f.d < 16).sort((a, b) => a.d - b.d).slice(0, 2).forEach((f) => {
+        c.De(E.faction, f.x, f.y, f.z, 2.4, 14, 1.75, {hitKind: 'laser'});
+        c.Ri(f.x, f.y, f.z, 0.7, '#38f8ff');
+      });
+    }
+  }
+  return false;
+}
+/** When a shot of ours runs out of time: the orb bursts, an orbital aftershock goes off. */
+export function expire(E: any, c: {De: (...a: any[]) => void; Ri: (...a: any[]) => void}) {
+  if (E.yt === 'volt') {
+    c.De(E.faction, E.x, Math.max(0.8, E.y), E.z, E.splash, E.damage, E.shieldMult, {hitKind: 'heavy'});
+    c.Ri(E.x, Math.max(0.8, E.y), E.z, 2.2, '#38f8ff');
+  } else if (E.yt === 'blast') {
+    c.De(E.faction, E.x, 2, E.z, 12.5, 58, 1.4, {hitKind: 'heavy'});
+    c.Ri(E.x, 2, E.z, 2.8, '#e879f9');
+  }
+}
+export type OrbitalCtx = {x: number; z: number; yaw: number; na: any; Wr: (s: any) => void; De: (...a: any[]) => void; ia: (...a: any[]) => void; Ri: (...a: any[]) => void};
+/** The orbital strike: a beam on the locked foe (or 26 m ahead), then two aftershocks (still shots high above, see expire). */
+export function orbital(c: OrbitalCtx) {
+  const [fx, fz] = fwdOf(c.yaw);
+  const sx = c.na ? c.na.x : c.x + fx * 26, sz = c.na ? c.na.z : c.z + fz * 26;
+  c.De('blue', sx, 2.2, sz, 13.5, 95, 1.8, {hitKind: 'heavy'});
+  c.ia(sx, 0.35, sz, 18, '#e879f9');
+  c.Ri(sx, 2.5, sz, 3, '#e879f9');
+  for (const [t, ox, oz] of [[0.38, 2, -1.5], [0.76, -1.5, 2]])
+    c.Wr({faction: 'blue', x: sx + ox, y: 80, z: sz + oz, vx: 0, vy: 0, vz: 0, damage: 0, life: t, color: '#e879f9', size: 0.01, yt: 'blast'});
 }

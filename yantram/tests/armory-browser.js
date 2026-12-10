@@ -28,7 +28,9 @@ async function page(browser, armory) {
 }
 async function signInFromHangar(p, create) {
   await p.click('#ytHome [data-act=hangar]');
-  await p.click('#ytHome [data-act=hsign]');
+  await p.click('#ytHome [data-act=hslot][data-v=primary]');
+  await p.click('#ytHome [data-act=pick][data-v=railgun]');
+  await p.click('#ytHome .earn [data-act=signin]');
   await p.waitForSelector('#ytSmaran[open]');
   if (create) await p.click('#ytTabNew');
   await p.fill('#ytName', NAME); await p.fill('#ytPass', PASS);
@@ -54,9 +56,11 @@ const claim = (p, id) => p.evaluate(id => YantramChain.armory.claim(id).then(s =
   r = await claim(a, 'titan');
   C('an owned item cannot be claimed again', !r.ok && /already own/.test(r.msg), r.msg);
   await a.waitForTimeout(800);
+  await a.click('#ytHome [data-act=hslot][data-v=mech]');
   const h = await a.evaluate(() => ({ chain: YT_ARMORY.chain, titan: YT_ARMORY.owns('titan'), spectre: YT_ARMORY.owns('spectre'), lock: !!document.querySelector('#ytHome .chip[data-v=titan] em'), prim: YT_ARMORY.primaries() }));
   C('the Hangar shows Titan and the railgun as owned', h.titan && !h.spectre && !h.lock && h.prim.includes('railgun'), JSON.stringify(h));
-  await a.click('#ytHome [data-v=titan]'); await a.click('#ytHome [data-act=usemech]');
+  await a.click('#ytHome [data-act=hslot][data-v=mech]');
+  await a.click('#ytHome [data-v=titan]'); await a.click('#ytHome [data-act=use]');
   C('Titan can be used', await a.evaluate(() => YT_ARMORY.mine) === 'titan');
   await a.screenshot({ path: '/tmp/armory-claimed.png' });
   C('no page errors (test copy)', a.errors.length === 0, a.errors.join(' | '));
@@ -76,10 +80,11 @@ const claim = (p, id) => p.evaluate(id => YantramChain.armory.claim(id).then(s =
     const st = await YantramChain.armory.read();
     const shard = W.PublicKey.findProgramAddressSync([new TextEncoder().encode('yt-armory'), Uint8Array.of(st.group)], armory)[0];
     const out = {};
-    for (const [tag, b0, extra] of [['titan', 1 << 4, shardOk ? shard : null], ['titan, no shard', 1 << 4, null], ['vanguard', 0, null]]) {
+    for (const [tag, b0, extra, b1 = 0, b2 = 0] of [['titan', 1 << 4, shardOk ? shard : null], ['titan, no shard', 1 << 4, null], ['vanguard', 0, null],
+      ['cluster storm', 0, shard, 3, 0], ['orbital strike', 0, shard, 0, 4]]) {
       const kp = W.Keypair.generate(), arena = YantramChain.arenas[7];
       const name = new TextEncoder().encode('t');
-      const data = Uint8Array.of(2, 7, ...new TextEncoder().encode('ZZT9Q1'), 0, 0, 1, 1, 0, b0, 0, 0, ...kp.publicKey.toBytes(), name.length, ...name);
+      const data = Uint8Array.of(2, 7, ...new TextEncoder().encode('ZZT9Q1'), 0, 0, 1, 1, 0, b0, b1, b2, ...kp.publicKey.toBytes(), name.length, ...name);
       const keys = [{ pubkey: kp.publicKey, isSigner: true, isWritable: true }, { pubkey: new W.PublicKey(arena), isSigner: false, isWritable: true }];
       if (extra) keys.push({ pubkey: extra, isSigner: false, isWritable: false });
       const tx = new W.Transaction().add(new W.TransactionInstruction({ programId: prog, keys, data }));
@@ -91,6 +96,7 @@ const claim = (p, id) => p.evaluate(id => YantramChain.armory.claim(id).then(s =
   }, [true]);
   C('the Yantram program reads the shard and refuses Titan the pilot has not won (24)', /Custom":24/.test(sim.titan.err) && /item not owned/.test(sim.titan.logs), JSON.stringify(sim.titan));
   C('without the shard Titan is refused too', /Custom":24/.test(sim['titan, no shard'].err) && /no armory shard/.test(sim['titan, no shard'].logs), JSON.stringify(sim['titan, no shard']));
+  C('the new heavy and special are won items too: Cluster Storm and Orbital Strike refused (24)', ['cluster storm', 'orbital strike'].every(k => /Custom":24/.test(sim[k].err) && /item not owned/.test(sim[k].logs)), JSON.stringify([sim['cluster storm'], sim['orbital strike']]));
   C('Vanguard needs nothing: the arena opens (simulated, nothing kept)', sim.vanguard.err === 'null' || /Custom":17/.test(sim.vanguard.err), JSON.stringify(sim.vanguard));
   C('no page errors (real armory)', b.errors.length === 0, b.errors.join(' | '));
   await browser.close();

@@ -7,6 +7,7 @@ import {CHASSIS, CHASSIS_ORDER, TEAM, type ChassisId} from './chassis';
 import * as weapons from './weapons';
 
 const KEY = 'yt-chassis';
+const LOADOUT_KEY = 'yt-loadout';
 const OWNED_KEY = 'yt-owned'; // the last list read from the armory, so solo play keeps won items while signed out
 
 const store = {
@@ -38,14 +39,68 @@ let chosen: string = store.get(KEY) || 'vanguard';
 let chain: Chain | null = null;
 let owned: string[] = cachedOwned();
 
-// Win-to-own (programs/armory): Vanguard and the standard guns and specials are everyone's; the other five mechs, the
-// won guns and the EMP nova are won. Online, the Yantram program checks ownership itself; here it decides what the Hangar offers.
+// Every weapon, with one name everywhere (Hangar, Settings, online room, match). `won`: earned in the armory.
+// The numbers in the lines are programs/yantram's (sim.rs PRIMARY, HEAVY, SPECIAL_COST and friends).
+type Slot = 'primary' | 'heavy' | 'special';
+type Weapon = {name: string; short: string; slot: Slot; won: boolean; color: string; line: string};
+const WEAPONS: Record<string, Weapon> = {
+  gatling: {name: 'Rotary Autocannon', short: 'ROTARY', slot: 'primary', won: false, color: '#ffbe0b', line: 'A fast stream of bullets, 10 damage each. Heats up if you hold the trigger too long.'},
+  plasma: {name: 'Plasma Rifle', short: 'PLASMA', slot: 'primary', won: false, color: '#00f5ff', line: 'Plasma bolts, 16 each, 60% stronger against shields and turrets.'},
+  concussion: {name: 'Concussion Cannon', short: 'CONCUSSION', slot: 'primary', won: false, color: '#ff922b', line: 'Slow, heavy shells, 32 each, that burst about 5 m wide.'},
+  railgun: {name: 'Railgun', short: 'RAILGUN', slot: 'primary', won: true, color: '#9fc4e0', line: 'One heavy, very fast slug, 60 damage. Fires once every 0.9 s and heats up fast.'},
+  scatter: {name: 'Scattergun', short: 'SCATTER', slot: 'primary', won: true, color: '#f2c14e', line: '7 pellets in a cone, 9 each. Strong up close, gone after about 35 m.'},
+  flamethrower: {name: 'Flamethrower', short: 'FLAMER', slot: 'primary', won: true, color: '#ff6a1a', line: 'A stream of fire that splashes. Burns everything in front of you, out to about 18 m.'},
+  tesla: {name: 'Tesla Cannon', short: 'TESLA', slot: 'primary', won: true, color: '#7fe8ff', line: 'A bolt at your target that arcs on to up to 3 more foes within 14 m, losing 30% each jump.'},
+  missiles: {name: 'Seeker Missiles', short: 'SEEKER', slot: 'heavy', won: false, color: '#ff5c8a', line: 'Missiles that follow your locked target, in the air or on the ground. 10 per load.'},
+  rockets: {name: 'Salvo Rockets', short: 'SALVO', slot: 'heavy', won: false, color: '#ff9f1c', line: 'Three rockets in a fan that fly straight. 8 per load.'},
+  mortar: {name: 'Arcing Mortar', short: 'MORTAR', slot: 'heavy', won: false, color: '#c084fc', line: 'A high lob over walls and cover that bursts about 6 m wide. 8 per load.'},
+  cluster: {name: 'Cluster Storm', short: 'CLUSTER', slot: 'heavy', won: true, color: '#fb7185', line: 'A lobbed shell that bursts at the top of its arc into 7 bomblets. 6 per load.'},
+  swarm: {name: 'Micro-Swarm Pods', short: 'SWARM', slot: 'heavy', won: true, color: '#38bdf8', line: '8 small homing missiles from your shoulder pods, fanned out and climbing first. 7 per load.'},
+  volt_orb: {name: 'Ball Lightning Orb', short: 'VOLT ORB', slot: 'heavy', won: true, color: '#67e8f9', line: 'A slow orb of lightning that zaps up to 2 foes within 16 m five times a second, then bursts.'},
+  laser: {name: 'Sweeping Beam', short: 'BEAM', slot: 'special', won: false, color: '#ff2a55', line: 'A beam that sweeps in front of you and cuts through what it touches. 45% of your special bar.'},
+  mines: {name: 'Proximity Mines', short: 'MINES', slot: 'special', won: false, color: '#facc15', line: 'Drops a mine where you stand. It goes off when a foe comes close. 30% of the bar.'},
+  drone: {name: 'Strike Drone', short: 'DRONE', slot: 'special', won: false, color: '#38bdf8', line: 'A drone flies with you for 18 s and shoots nearby foes. 50% of the bar.'},
+  emp: {name: 'EMP Nova', short: 'EMP', slot: 'special', won: true, color: '#5aa6c8', line: 'A 28 m blast around you that hurts every foe in it, shields most, and wipes out their shots. 55% of the bar.'},
+  orbital: {name: 'Orbital Strike', short: 'ORBITAL', slot: 'special', won: true, color: '#e879f9', line: 'A beam from orbit on your locked target, or 26 m ahead, then two aftershocks. 70% of the bar.'},
+};
+const ORDER: Record<Slot, string[]> = {
+  primary: ['gatling', 'plasma', 'concussion', 'railgun', 'scatter', 'flamethrower', 'tesla'],
+  heavy: ['missiles', 'rockets', 'mortar', 'cluster', 'swarm', 'volt_orb'],
+  special: ['laser', 'mines', 'drone', 'emp', 'orbital'],
+};
+const DEFAULT_LOADOUT = {primary: 'gatling', heavy: 'missiles', special: 'laser'};
+function storedLoadout() {
+  try {
+    const v = JSON.parse(store.get(LOADOUT_KEY) || 'null');
+    if (v && typeof v === 'object') return {...DEFAULT_LOADOUT, ...v};
+  } catch {}
+  const c = (globalThis as any).YT_CFG?.current?.loadout;
+  return {...DEFAULT_LOADOUT, ...(c || {})};
+}
+let picked: Record<Slot, string> = storedLoadout();
+// Win-to-own (programs/armory): Vanguard and the standard weapons are everyone's; the other five mechs and the won
+// weapons are won. Online, the Yantram program checks ownership itself; here it decides what the Hangar offers.
 const armory = {
   CHASSIS,
   CHASSIS_ORDER,
   TEAM,
-  ITEMS: ['titan', 'spectre', 'raptor', 'inferno', 'aegis', 'railgun', 'scatter', 'flamethrower', 'tesla', 'emp'],
+  ITEMS: ['titan', 'spectre', 'raptor', 'inferno', 'aegis', ...Object.keys(WEAPONS).filter((k) => WEAPONS[k].won)],
   GUNS: ['railgun', 'scatter', 'flamethrower', 'tesla'],
+  WEAPONS,
+  ORDER,
+  // the loadout the player brings to every match, solo and online; anything not owned falls back to the standard one
+  get loadout(): Record<Slot, string> {
+    const out = {...DEFAULT_LOADOUT} as Record<Slot, string>;
+    for (const k of Object.keys(ORDER) as Slot[]) if (ORDER[k].includes(picked[k]) && armory.owns(picked[k])) out[k] = picked[k];
+    return out;
+  },
+  setWeapon(id: string) {
+    const w = WEAPONS[id];
+    if (!w || !armory.owns(id)) return;
+    picked = {...picked, [w.slot]: id};
+    store.set(LOADOUT_KEY, JSON.stringify(picked));
+    listeners.forEach((f) => f());
+  },
   get mine(): ChassisId {
     return (chosen in CHASSIS && armory.owns(chosen) ? chosen : 'vanguard') as ChassisId;
   },
@@ -58,7 +113,7 @@ const armory = {
     store.set(KEY, id);
   },
   owns(id: string) {
-    return id === 'vanguard' || owned.includes(id);
+    return id === 'vanguard' || (id in WEAPONS && !WEAPONS[id].won) || owned.includes(id);
   },
   get chain() {
     return chain;
@@ -85,10 +140,13 @@ const armory = {
     return A.claim(id);
   },
   primaries() {
-    return ['gatling', 'plasma', 'concussion', ...armory.GUNS.filter((g) => armory.owns(g))];
+    return ORDER.primary.filter((g) => armory.owns(g));
+  },
+  heavies() {
+    return ORDER.heavy.filter((g) => armory.owns(g));
   },
   specials() {
-    return ['laser', 'mines', 'drone', ...(armory.owns('emp') ? ['emp'] : [])];
+    return ORDER.special.filter((g) => armory.owns(g));
   },
   traits(id?: string) {
     return (CHASSIS[(id ?? armory.mine) as ChassisId] ?? CHASSIS.vanguard).traits;

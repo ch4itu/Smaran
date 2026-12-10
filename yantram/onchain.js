@@ -26,7 +26,7 @@
   const arenas = Array.from({ length: NARENAS }, (_, i) => W.PublicKey.findProgramAddressSync([te.encode('yt-arena2'), Uint8Array.of(i)], PROGRAM)[0]);
   const FACTIONS = ['blue', 'red', 'amber', 'violet'];
   const MAPS = ['ironworks', 'canals', 'spaceport', 'canyon'];
-  const PRIMARY = ['gatling', 'plasma', 'concussion', 'railgun', 'scatter', 'flamethrower', 'tesla'], HEAVY = ['missiles', 'rockets', 'mortar'], SPECIAL = ['laser', 'mines', 'drone', 'emp'];
+  const PRIMARY = ['gatling', 'plasma', 'concussion', 'railgun', 'scatter', 'flamethrower', 'tesla'], HEAVY = ['missiles', 'rockets', 'mortar', 'cluster', 'swarm', 'volt_orb'], SPECIAL = ['laser', 'mines', 'drone', 'emp', 'orbital'];
   const UNITS = ['tank', 'gunship', 'dreadnought'];
   // loadout byte 0: the primary in the low 4 bits, the chassis in the high 4 (programs/yantram, sim::TRAITS)
   const CHASSIS = ['vanguard', 'titan', 'spectre', 'raptor', 'inferno', 'aegis'];
@@ -149,7 +149,9 @@
     throw new Error(say('That did not reach the MagicBlock rollup.', 'That did not reach the game.') + ' Check your connection and try again.');
   }
   const mineChassis = () => Math.max(0, CHASSIS.indexOf(globalThis.YT_ARMORY?.mine));
-  const loadoutBytes = lo => Uint8Array.of(mineChassis() << 4 | Math.max(0, PRIMARY.indexOf(lo?.primary)), Math.max(0, HEAVY.indexOf(lo?.heavy)), Math.max(0, SPECIAL.indexOf(lo?.special)));
+  // the loadout a pilot brings: the Hangar's choice (YT_ARMORY.loadout) is the only one; the game's own pickers are hidden
+  const myLoadout = lo => globalThis.YT_ARMORY?.loadout || lo || {};
+  const loadoutBytes = lo => { const l = myLoadout(lo); return Uint8Array.of(mineChassis() << 4 | Math.max(0, PRIMARY.indexOf(l.primary)), Math.max(0, HEAVY.indexOf(l.heavy)), Math.max(0, SPECIAL.indexOf(l.special))); };
   const ix = {
     open: (a, code, mode, map, ai, flags, f, lo, session, name) => cat(Uint8Array.of(2, a), te.encode(code.padEnd(6, '\0')).slice(0, 6), Uint8Array.of(mode, map, ai, flags, f), lo, session, nameBytes(name)),
     join: (a, epoch, f, lo, session, name) => cat(Uint8Array.of(3, a), le32(epoch), Uint8Array.of(f), lo, session, nameBytes(name)),
@@ -169,7 +171,7 @@
   // the Yantram program checks them when a pilot takes a seat with one.
   const Armory = (() => {
     const ARMORY = new W.PublicKey(CFG.armory);
-    const ITEM = { titan: 1, spectre: 2, raptor: 3, inferno: 4, aegis: 5, railgun: 8, scatter: 9, flamethrower: 10, tesla: 11, emp: 12 };
+    const ITEM = { titan: 1, spectre: 2, raptor: 3, inferno: 4, aegis: 5, railgun: 8, scatter: 9, flamethrower: 10, tesla: 11, emp: 12, cluster: 13, swarm: 14, volt_orb: 15, orbital: 16 };
     const shardOf = g => W.PublicKey.findProgramAddressSync([te.encode('yt-armory'), Uint8Array.of(g)], ARMORY)[0];
     const VALIDATOR = new W.PublicKey('MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57');
     const DELEGATION = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
@@ -198,8 +200,8 @@
     function publish() { globalThis.YT_ARMORY?.setChain?.(mine && { signedIn: !!P.player, ...mine }); }
     // the shard account the Yantram program reads, when this loadout brings a won item
     async function extra() {
-      const lo = matchCfg().loadout || {};
-      if (mineChassis() === 0 && PRIMARY.indexOf(lo.primary) < 3 && lo.special !== 'emp') return [];
+      const [b0, b1, b2] = loadoutBytes();
+      if (b0 >> 4 === 0 && (b0 & 15) < 3 && b1 < 3 && b2 < 3) return [];
       if (!mine || mine.group === null) await read().catch(() => {});
       return mine && mine.group !== null ? [{ pubkey: shardOf(mine.group), isSigner: false, isWritable: false }] : [];
     }
@@ -347,7 +349,9 @@
     catch (err) { alert.style.color = ''; alert.textContent = err.message || String(err); }
     finally { for (const x of ['ytGo', 'ytTabIn', 'ytTabNew']) $(x).disabled = false; }
   };
+  const accountFns = new Set();
   function paintBars() {
+    for (const f of accountFns) { try { f(P.player); } catch {} }
     for (const bar of document.querySelectorAll('.yt-bar')) {
       bar.classList.toggle('in', !!P.player);
       bar.querySelector('span').textContent = P.player ? `Signed in as ${P.player.name}` : say('Step 1: sign in to create or join a blockchain room', 'Sign in to create or join a room');
@@ -381,7 +385,7 @@
   const HOST = 'magicblock';
   const S = { idx: null, epoch: 0, faction: null, session: null, w: null, sub: null, poll: null, lobbyTimer: null, seq: 0, lastTick: 0, lastTickAt: 0,
     scheduled: -1, sentStart: false, sentEnd: false, lastInput: null, lastInputAt: 0, inputBusy: false, pendingInput: null, lastLoadout: '', prevUnits: new Map(),
-    prevMechs: [], prevProps: [], prevBlocks: [], nonce: 0, lastData: null, lastUpdateAt: 0, polling: false, configuring: false, lastConfig: '' };
+    prevMechs: [], prevProps: [], prevBlocks: [], prevBlasts: new Set(), nonce: 0, lastData: null, lastUpdateAt: 0, polling: false, configuring: false, lastConfig: '' };
   const net = () => globalThis.YT_NET;
   const deliver = msg => { const t = net(); if (t) t.handleWireMessage(HOST, JSON.stringify(msg)); };
   const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
@@ -485,6 +489,12 @@
       // the EMP nova has no shot of its own: its blast shows where a mech carrying it spent the energy
       if (before && m.alive && w.seats[f].loadout[2] === 3 && before.special - m.special >= 5000) ev.push({ kind: 'explosion', x: m.x * MPU, y: 1.5, z: m.z * MPU, scale: 5, color: '#7fe8ff' });
     });
+    // the orbital strike: its two aftershocks wait as still shots (kind 7); the beam lands where they appear, and each
+    // aftershock goes off where one disappears
+    const blasts = new Set(w.shots.filter(s => s.kind === 7).map(s => `${s.x},${s.z}`));
+    for (const k of blasts) if (!S.prevBlasts.has(k)) { const [x, z] = k.split(',').map(Number); ev.push({ kind: 'explosion', x: x * MPU, y: 2.5, z: z * MPU, scale: 3.2, color: '#e879f9' }); }
+    for (const k of S.prevBlasts) if (!blasts.has(k)) { const [x, z] = k.split(',').map(Number); ev.push({ kind: 'explosion', x: x * MPU, y: 2, z: z * MPU, scale: 2.6, color: '#e879f9' }); }
+    S.prevBlasts = blasts;
     S.prevMechs = w.mechs.map(m => ({ alive: m.alive, x: m.x, z: m.z, special: m.special }));
     md.hazards.forEach((h, i) => {
       if (S.prevProps[i] && !w.props[i]) {
@@ -695,6 +705,15 @@
     S.pendingInput = bytes;
     pumpInput();
   }
+  // a loadout changed in the Hangar while in the room goes to the seat (the game's own pickers are hidden)
+  function seatLoadout(w) {
+    const seat = w.seats[S.faction];
+    if (!seat || !seat.seated) return;
+    const lo = loadoutBytes(), key = `${seat.ready}:${lo}`;
+    if (lo.every((v, i) => v === seat.loadout[i]) || key === S.lastLoadout) return;
+    S.lastLoadout = key;
+    Armory.extra().then(extra => send(S.session, S.idx, ix.ready(S.idx, S.epoch, S.faction, !!seat.ready, lo), { extra })).catch(e => { S.lastLoadout = ''; net().emitState('connected', e.message); });
+  }
   async function onGuestUpdate(m) {
     if (S.idx === null || !S.w || S.w.phase !== PH.LOBBY) return;
     const lo = loadoutBytes(m.loadout), key = `${m.ready}:${lo}`;
@@ -722,7 +741,7 @@
   }
   function becomeGuest(t, w, f) {
     Object.assign(S, { idx: w.idx, epoch: w.epoch, faction: f, sentStart: false, sentEnd: false, endDone: false, lastLoadout: '', seq: 0, lastConfig: '', lastData: null,
-      prevUnits: new Map(), prevMechs: [], prevProps: [], prevBlocks: [] });
+      prevUnits: new Map(), prevMechs: [], prevProps: [], prevBlocks: [], prevBlasts: new Set() });
     t._role = 'guest'; t._backend = 'magicblock'; t._roomCode = w.code; t._hostPeerId = HOST;
     t.peers.set(HOST, { peerId: HOST, open: true });
     globalThis.YT_OWNER = w.host === P.player.publicKey;
@@ -733,7 +752,7 @@
     t.emitState('connected', `${say(`Arena ${w.code} on the MagicBlock rollup`, `Room ${w.code}`)} · you are ${uiOfSeat(w, f) === 'red' && isCoop(w) ? 'BLUE WINGMAN' : uiOfSeat(w, f).toUpperCase()}`);
     // the creator's mode, map and AI changes go out as they are made
     clearInterval(S.lobbyTick);
-    S.lobbyTick = setInterval(() => { if (S.idx !== null && S.w && S.w.phase === PH.LOBBY) configureIfChanged(S.w); }, 300);
+    S.lobbyTick = setInterval(() => { if (S.idx !== null && S.w && S.w.phase === PH.LOBBY) { configureIfChanged(S.w); seatLoadout(S.w); } }, 300);
     // keep the seat alive while in the lobby (a minute without word frees it)
     clearInterval(S.keepAlive);
     S.keepAlive = setInterval(() => { if (S.idx !== null && S.w && S.w.phase === PH.LOBBY) { const z = new Uint8Array(20); z[17] = 255; z[19] = S.nonce = (S.nonce + 1) & 255; send(S.session, S.idx, ix.input(S.idx, S.epoch, S.faction, z), { wait: false }).catch(() => {}); } }, 20000);
@@ -811,6 +830,9 @@
     addEventListener('pagehide', () => { if (S.idx !== null) t.leaveRoom(); });
   }
   (function wait() { const t = net(); if (t) install(t); else setTimeout(wait, 50); })();
-  globalThis.YantramChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn,
+  globalThis.YantramChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn, signOut,
+    onAccount: f => { accountFns.add(f); return () => accountFns.delete(f); },
+    // rooms someone can walk into now: open, still in the lobby, a pilot waiting and a seat free (Quick match)
+    openRooms: async () => (await readAll()).filter(w => w.live && w.phase === PH.LOBBY && w.code && seatsFor(w).some(f => w.seats[f].seated) && seatsFor(w).some(f => !w.seats[f].seated)).map(w => w.code),
     recordAgain: () => S.w && recordResults(S.w), armory: Armory, get player() { return P.player; }, get state() { return S; } });
 })();

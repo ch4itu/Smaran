@@ -1,5 +1,9 @@
 // Yantram: the start menu, redesigned for phones.
 //
+// One big PLAY first. The loadout (mech, main gun, heavy weapon, special) is picked in one place, the Hangar; Settings
+// and the online room show it with a Change button. PLAY ONLINE opens a short screen: Quick match, or play with a friend
+// (create a room and share its code, or join with one). Every screen shows who is signed in, with Sign out.
+//
 // One big PLAY first. The first time, PLAY walks through three short steps (battle, map, difficulty), one tap each,
 // and the match starts. After that, PLAY starts straight away with the last choices, which show under it with a
 // Change link. Weapons, difficulty level, time of day and weather sit in one Settings screen. The main buttons are at
@@ -109,7 +113,29 @@
   #ytHome .card{flex-direction:column;align-items:flex-start;gap:8px;min-height:0}
   #ytHome .card .sw{width:100%;height:auto;aspect-ratio:5/3}
   #ytHome .set{grid-template-columns:1fr 1fr}
-}`;
+}
+#ytHome.over{z-index:400}
+#ytHome .acct{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:12px;background:rgba(30,28,25,.85);border:1px solid #4a443a;padding:0 4px 0 12px;font-size:13px;color:#d9cfbf;min-width:0}
+#ytHome .acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#ytHome .acct b{color:#fff}
+#ytHome .acct button{flex:none;min-height:36px;border-radius:9px;padding:0 12px;background:#2a2722;border:1px solid #5a5246;font-weight:800;font-size:13px;color:#f0b45a}
+#ytHome .tabs{margin-bottom:2px}#ytHome .tabs button{min-height:44px;font-size:13px}
+#ytHome .chip.on::after{content:"✓";margin-left:auto;color:#9fd08a;font-weight:900}
+#ytHome .hi .wv{margin:0 auto}
+#ytHome .lo{list-style:none;margin:0 0 4px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#ytHome .lo li{background:#2a2722;border:1px solid #3d3830;border-radius:10px;padding:6px 10px}
+#ytHome .lo small{display:block;font-size:10px;letter-spacing:.1em;color:#a99d8a;font-weight:800}#ytHome .lo b{font-size:14px;color:#fff}
+#ytHome .on1{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;flex:1;overflow:auto}
+#ytHome .on1 .play{min-height:84px}
+@media (orientation:landscape) and (max-height:540px){#ytHome .on1{grid-template-columns:1fr 1.2fr;align-items:start}#ytHome .on1 .note,#ytHome .on1 .herr,#ytHome .on1 .ghost{grid-column:1/-1}#ytHome .on1 .play{min-height:150px}#ytHome .head p{font-size:13px}}
+#ytHome .or{text-align:center;font-size:12px;color:#a99d8a;margin:10px 0 6px;letter-spacing:.06em}
+#ytHome .code{display:flex;gap:8px}
+#ytHome .code input{flex:1;min-width:0;min-height:52px;border-radius:12px;border:1px solid #5a5246;background:#161411;color:#fff;font:900 22px/1 ui-monospace,monospace;letter-spacing:.25em;text-align:center;text-transform:uppercase}
+#ytHome .code button{flex:none;width:auto!important;padding:0 22px;min-height:52px}
+#ytHome .box .second{width:100%}
+#ytHome .note{margin:0;font-size:13px;color:#d9cfbf}#ytHome .note:empty{display:none}
+#ytRoomLo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border:1px solid #4a443a;border-radius:12px;background:#1e1c19;padding:8px 10px;font:13px/1.3 system-ui,sans-serif;color:#d9cfbf}
+#ytRoomLo b{color:#fff}#ytRoomLo small{font-size:10px;letter-spacing:.12em;color:#e9a23b;font-weight:900;width:100%}
+#ytRoomLo button{margin-left:auto;min-height:40px;border-radius:10px;padding:0 14px;background:#2a2722;border:1px solid #5a5246;color:#f0b45a;font-weight:800;font-size:13px}`;
   (document.head || document.documentElement).appendChild(style);
 
   // ---------------------------------------------------------------- the game's own menu, driven from here
@@ -136,21 +162,12 @@
   const levelName = n => n <= 2 ? 'Easy' : n <= 6 ? 'Normal' : 'Hard';
   const TIMES = [['default', 'Auto'], ['noon', 'Noon'], ['sunset', 'Sunset'], ['night', 'Night']];
   const WEATHER = [['clear', 'Clear'], ['rain', 'Rain'], ['dust', 'Dust'], ['mist', 'Mist'], ['dynamic', 'Changing']];
-  const SLOTS = [['PRIMARY GUN', 'Main gun'], ['HEAVY WEAPON', 'Heavy weapon'], ['SPECIAL WEAPON', 'Special']];
 
   async function setLevel(n) {
     await toSetup();
     const card = { 1: /^ROOKIE/, 5: /^VETERAN/, 10: /^APEX/ }[n];
     if (card) { mbtn(card)?.click(); await frame(); await frame(); return; }
     for (let k = 0; k < 12 && cfg().aiTier !== n; k++) { mbtn(cfg().aiTier < n ? /^\+$/ : /^-$/)?.click(); await frame(); await frame(); }
-  }
-  function weapons() {
-    return SLOTS.map(([aria, label]) => {
-      const prev = document.querySelector(`[aria-label="Previous ${aria}"]`);
-      const box = prev && prev.parentElement.querySelector('.text-center');
-      const key = (cfg().loadout || {})[{ 'PRIMARY GUN': 'primary', 'HEAVY WEAPON': 'heavy', 'SPECIAL WEAPON': 'special' }[aria]];
-      return { aria, label, key, name: box ? box.children[0]?.textContent : '', desc: box ? box.children[1]?.textContent : '' };
-    });
   }
 
   // ---------------------------------------------------------------- weapon models: blocky like the game, turning
@@ -178,6 +195,10 @@
     mortar: () => bx(0, 14, 0, 36, 4, 26, DARK) + bx(2, -2, 0, 42, 11, 11, '#6d747b', 'rotateZ(-38deg)') + bx(18, -14, 0, 6, 14, 14, DARK, 'rotateZ(-38deg)') + bx(-8, 8, 0, 6, 12, 6, GUN),
     laser: () => bx(-10, 0, 0, 30, 16, 16, LIGHT) + bx(12, 0, 0, 8, 21, 21, DARK) + bx(17, 0, 0, 3, 14, 14, '#ff6a3c') + bx(40, 0, 0, 40, 2, 2, '#ffb08a'),
     mines: () => bx(-14, 0, 0, 22, 6, 22, GUN) + bx(-14, -4, 0, 4, 2, 4, '#ff4a2c') + bx(14, 5, 8, 22, 6, 22, GUN) + bx(14, 1, 8, 4, 2, 4, '#ff4a2c'),
+    cluster: () => bx(0, 2, 0, 34, 20, 20, '#7a5a5e') + bx(0, -8.6, 0, 34, 1.6, 20.6, '#fb7185') + [-7, 0, 7].map(z => bx(18, -2, z, 4, 6, 6, '#fb7185')).join('') + bx(-4, 14, 0, 10, 8, 10, DARK),
+    swarm: () => [-11, 11].map(z => bx(0, 0, z, 30, 22, 16, '#5b6670') + [[-5, -4], [-5, 4], [5, -4], [5, 4]].map(([y, dz]) => bx(16, y, z + dz, 3, 6, 6, '#38bdf8')).join('')).join('') + bx(-4, 0, 0, 10, 10, 6, DARK),
+    volt_orb: () => bx(-10, 0, 0, 30, 14, 14, '#6d747b') + bx(16, 0, 0, 16, 16, 16, '#67e8f9') + bx(16, 0, 0, 22, 4, 4, '#d8f6ff') + bx(16, 0, 0, 4, 22, 4, '#d8f6ff') + [-2, 4].map(x => bx(x, 0, 0, 3, 17, 17, '#2a7f95')).join(''),
+    orbital: () => bx(0, 6, 0, 28, 8, 28, GUN) + bx(0, -2, 0, 10, 10, 10, DARK) + bx(0, -14, 0, 6, 16, 6, '#e879f9') + bx(0, -24, 0, 16, 3, 16, '#f5d0fe') + [[-10, -10], [10, 10]].map(([x, z]) => bx(x, 1, z, 4, 4, 4, '#e879f9')).join(''),
     drone: () => bx(0, 0, 0, 14, 8, 14, LIGHT) + bx(0, 0, 0, 42, 3, 3, DARK) + bx(0, 0, 0, 3, 3, 42, DARK) + [[21, 0], [-21, 0], [0, 21], [0, -21]].map(([x, z]) => bx(x, -3, z, 14, 1, 14, '#c8c4bb')).join('') + bx(0, 6, 0, 12, 4, 4, DARK) + bx(0, -5, 0, 4, 2, 4, AMBER),
   };
   const model = key => MODELS[key] ? `<span class="wv" aria-hidden="true"><span class="rot">${MODELS[key]()}</span></span>` : '';
@@ -197,12 +218,12 @@
   function homeHTML() {
     const room = inRoom();
     return `<div class="scr home">
-      <div class="top"><span></span><button class="icon" data-act="full" aria-label="Fullscreen">⛶ Full screen</button></div>
+      <div class="top">${acctHTML()}<button class="icon" data-act="full" aria-label="Full screen">⛶</button></div>
       <div class="brand"><h1>YANTRAM</h1><p>Walk, transform, capture bases, win.</p></div>
       <div class="actions">
         ${seen() ? `<button class="sum" data-act="change" aria-label="Change battle, map and difficulty">${summary()}<u>Change</u></button>` : ''}
         <button class="play" data-act="play">${room ? 'BACK TO MY ROOM' : 'PLAY'}<small>${room ? 'Your online match' : 'You against the computer'}</small></button>
-        <button class="second" data-act="online">PLAY ONLINE<small>With friends, up to 4 players</small></button>
+        <button class="second" data-act="online">PLAY ONLINE<small>Quick match, or with a friend</small></button>
         <div class="row r3">${globalThis.YT_ARMORY ? `<button class="ghost" data-act="hangar">Hangar</button>` : ''}<button class="ghost" data-act="settings">Settings</button><button class="ghost" data-act="help">How to play</button></div>
       </div>
       ${PLAIN ? `<div class="more"><b>MORE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
@@ -229,10 +250,10 @@
   function settingsHTML() {
     const c = cfg(), lv = c.aiTier || 1;
     const seg = (act, list, cur) => `<div class="seg">${list.map(([v, l]) => `<button class="${cur === v ? 'sel' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
-    return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button><span></span></div>
-      <div class="head"><h2>Settings</h2><p>Your weapons, difficulty and the look of the battle</p></div>
+    return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button>${acctHTML()}</div>
+      <div class="head"><h2>Settings</h2><p>Difficulty and the look of the battle. Your loadout is picked in the Hangar</p></div>
       <div class="set">
-        <div class="box"><h3>YOUR WEAPONS</h3>${weapons().map(w => `<div class="wp"><button data-act="wprev" data-v="${w.aria}" aria-label="Previous ${w.label}">‹</button><div>${model(w.key)}<small>${w.label.toUpperCase()}</small><b>${esc(w.name)}</b><span>${esc(w.desc)}</span></div><button data-act="wnext" data-v="${w.aria}" aria-label="Next ${w.label}">›</button></div>`).join('')}</div>
+        ${loadoutBox()}
         <div class="box"><h3>DIFFICULTY</h3>${seg('lvset', LEVELS.map(([v, n]) => [String(v), n]), String(lv))}
           <div class="lvl"><span>Fine tune</span><div><button data-act="lvdown" aria-label="Easier">−</button><b>${lv}</b><button data-act="lvup" aria-label="Harder">+</button></div></div></div>
         <div class="box"><h3>BATTLE</h3>${seg('battle2', Object.entries(BATTLES).map(([k, [n]]) => [k, n]), c.mode)}</div>
@@ -242,9 +263,38 @@
       </div>
       <div class="bar"><button class="play" data-act="start">PLAY</button></div></div>`;
   }
-  // ---------------------------------------------------------------- hangar: the six mechs (armory/), drag to turn one
   const TRAIT_NAMES = [['armor', 'armor'], ['walk', 'walking speed'], ['hover', 'hover speed'], ['cool', 'gun cooling'], ['energy', 'special recharge'], ['nitro', 'nitro recharge']];
-  let pick = null, hang = null;
+  // ---------------------------------------------------------------- the loadout: one list of names (armory/index.tsx)
+  const SLOT_NAME = { primary: 'main gun', heavy: 'heavy weapon', special: 'special' };
+  const SLOT_TABS = [['mech', 'Mech'], ['primary', 'Main gun'], ['heavy', 'Heavy'], ['special', 'Special']];
+  const Ar = () => globalThis.YT_ARMORY;
+  const wpn = id => (Ar().WEAPONS || {})[id];
+  const inUse = id => { const w = wpn(id); return w ? Ar().loadout[w.slot] === id : Ar().mine === id; };
+  const loadoutList = () => { const A = Ar(), lo = A.loadout; return [['MECH', A.CHASSIS[A.mine].name], ...['primary', 'heavy', 'special'].map(k => [SLOT_NAME[k].toUpperCase(), wpn(lo[k]).name])]; };
+  function loadoutBox() {
+    if (!Ar() || !Ar().WEAPONS) return '';
+    return `<div class="box"><h3>YOUR LOADOUT</h3><ul class="lo">${loadoutList().map(([k, n]) => `<li><small>${k}</small><b>${esc(n)}</b></li>`).join('')}</ul>
+      <button class="ghost sm" data-act="hangar">Change in the Hangar</button></div>`;
+  }
+  // the game reads its loadout from its own settings: they follow the Hangar's pick, so solo matches, online rooms and
+  // the chain all use the same three weapons
+  function syncLoadout() {
+    const A = Ar(), set = globalThis.YT_SETCFG;
+    if (!A || !A.WEAPONS || typeof set !== 'function') return;
+    const lo = A.loadout, c = cfg().loadout || {};
+    if (c.primary !== lo.primary || c.heavy !== lo.heavy || c.special !== lo.special) set(x => ({ ...x, loadout: { ...(x.loadout || {}), ...lo } }));
+  }
+  // the account, on every screen
+  function acctHTML() {
+    const ch = globalThis.YantramChain;
+    if (!ch) return '<span class="acct" style="visibility:hidden"></span>';
+    const me = ch.player;
+    return `<div class="acct">${me ? `<span>Signed in as <b>${esc(me.name)}</b></span><button data-act="signout">Sign out</button>` : `<span>Not signed in</span><button data-act="signin">Sign in</button>`}</div>`;
+  }
+  function paintAcct() { for (const el of root.querySelectorAll('.acct')) el.outerHTML = acctHTML(); }
+
+  // ---------------------------------------------------------------- hangar: mech, main gun, heavy weapon, special
+  let slot = 'mech', pick = null, hang = null, hangBack = 'home', overlay = false;
   function traitsHTML(t) {
     const rows = TRAIT_NAMES.filter(([k]) => Math.abs(t[k] - 1) > 0.004).map(([k, n]) => {
       const d = Math.round((t[k] - 1) * 100);
@@ -252,60 +302,129 @@
     });
     return rows.length ? `<ul class="tr">${rows.join('')}</ul>` : '<ul class="tr"><li>Standard on every count</li></ul>';
   }
-  // the weapons won in the armory: what each does, in plain words (the numbers are programs/yantram's)
-  const WON = {
-    railgun: { name: 'Railgun', role: 'Main gun', slot: 'primary', line: 'One heavy, very fast slug. Hits for 60 where the rotary gun hits for 10, but fires once every 0.9 s and heats up fast.' },
-    scatter: { name: 'Scattergun', role: 'Main gun', slot: 'primary', line: '7 pellets in a cone, 9 each. Strong up close, gone after about 35 m.' },
-    flamethrower: { name: 'Flamethrower', role: 'Main gun', slot: 'primary', line: 'A stream of fire that splashes. Burns everything in front of you, out to about 18 m.' },
-    tesla: { name: 'Tesla', role: 'Main gun', slot: 'primary', line: 'A bolt at your target, then it arcs on to up to 3 more foes within 14 m, losing 30% each jump. Strong against shields.' },
-    emp: { name: 'EMP Nova', role: 'Special', slot: 'special', line: 'A 28 m blast around you that hurts every foe in it, shields most, and wipes out their shots in the air.' },
-  };
-  const WON_COLOR = { railgun: '#9fc4e0', scatter: '#f2c14e', flamethrower: '#ff6a1a', tesla: '#7fe8ff', emp: '#5aa6c8' };
   function earnHTML() {
-    const A = globalThis.YT_ARMORY, ch = A.chain;
-    if (!ch || !ch.signedIn) return `<div class="earn"><p>Mechs and weapons are won. Win online matches to earn them: 4 win points get you one.</p><button class="ghost sm" data-act="hsign">Sign in to see your wins</button></div>`;
+    const ch = Ar().chain;
+    if (!ch || !ch.signedIn) return `<div class="earn"><p>This one is won. Win online matches to earn it: 4 win points get you one mech or weapon.</p><button class="ghost sm" data-act="signin">Sign in to see your wins</button></div>`;
     const left = 4 - ch.points % 4;
     return `<div class="earn"><p><b>${ch.points}</b> win point${ch.points === 1 ? '' : 's'} · ${ch.unclaimed ? `<b>${ch.unclaimed}</b> to claim` : `${left} more for your next one`}</p><small>A win against other pilots is 2 points, against the computer in an online room 1.</small></div>`;
   }
   function hangarInfo() {
-    const A = globalThis.YT_ARMORY, wpn = WON[pick], c = wpn || A.CHASSIS[pick], own = A.owns(pick);
-    const using = wpn ? (cfg().loadout || {})[wpn.slot] === pick : A.mine === pick;
+    const A = Ar(), w = wpn(pick), c = w || A.CHASSIS[pick], own = A.owns(pick), using = inUse(pick);
+    const what = w ? SLOT_NAME[w.slot] : 'mech';
     const canClaim = !own && A.chain && A.chain.signedIn && A.chain.unclaimed > 0;
-    const label = using ? 'IN USE' : own ? (wpn ? 'USE THIS ' + (wpn.slot === 'special' ? 'SPECIAL' : 'GUN') : 'USE THIS MECH') : canClaim ? 'CLAIM IT' : 'WIN TO OWN';
-    const sub = using ? (wpn ? `Your ${wpn.slot === 'special' ? 'special' : 'main gun'} for the next match` : 'Your mech for the next match') : own ? esc(c.name) + ' for your next match' : canClaim ? 'Yours to keep, from your win points' : 'Win online matches to earn it';
-    const act = own ? 'usemech' : canClaim ? 'claim' : '';
-    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(c.role)}</span></div><p>${esc(c.line)}</p>${wpn ? '' : traitsHTML(c.traits)}</div>
-      ${earnHTML()}<p class="herr" id="ytHangErr"></p>
+    const label = using ? 'IN USE' : own ? 'USE THIS ' + what.toUpperCase() : canClaim ? 'CLAIM IT' : 'WIN TO OWN';
+    const sub = using ? `Your ${what} for the next match` : own ? esc(c.name) + ' for your next match' : canClaim ? 'Yours to keep, from your win points' : 'Win online matches to earn it';
+    const act = own ? 'use' : canClaim ? 'claim' : '';
+    const role = w ? (w.won ? 'Won · ' : '') + what : c.role;
+    return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(role)}</span></div>${w && w.slot !== 'primary' ? model(pick) : ''}<p>${esc(c.line)}</p>${w ? '' : traitsHTML(c.traits)}</div>
+      ${own ? '' : earnHTML()}<p class="herr" id="ytHangErr"></p>
       <button class="play use" data-act="${act}" ${act && !using ? '' : 'disabled'}>${label}<small>${sub}</small></button>`;
   }
+  function hangarSide() {
+    const A = Ar(), list = slot === 'mech' ? A.CHASSIS_ORDER : A.ORDER[slot];
+    const color = id => wpn(id) ? wpn(id).color : A.CHASSIS[id].armor, name = id => (wpn(id) || A.CHASSIS[id]).name;
+    return `<div class="seg tabs">${SLOT_TABS.map(([k, n]) => `<button class="${k === slot ? 'sel' : ''}" data-act="hslot" data-v="${k}">${n}</button>`).join('')}</div>
+      <div class="chips">${list.map(id => `<button class="chip ${id === pick ? 'sel' : ''} ${inUse(id) ? 'on' : ''}" data-act="pick" data-v="${id}"><i style="background:${color(id)}"></i>${esc(name(id))}${A.owns(id) ? '' : '<em>🔒</em>'}</button>`).join('')}</div>
+      <div id="ytHangInfo">${hangarInfo()}</div>`;
+  }
   function hangarHTML() {
-    const A = globalThis.YT_ARMORY;
-    pick = pick || A.mine;
-    const chips = A.CHASSIS_ORDER.map(id => `<button class="chip ${id === pick ? 'sel' : ''}" data-act="chas" data-v="${id}"><i style="background:${A.CHASSIS[id].armor}"></i>${esc(A.CHASSIS[id].name)}${A.owns(id) ? '' : '<em>🔒</em>'}</button>`).join('')
-      + `<div class="wlab">WEAPONS</div>` + Object.entries(WON).map(([id, x]) => `<button class="chip gun ${pick === id ? 'sel' : ''}" data-act="chas" data-v="${id}"><i style="background:${WON_COLOR[id]}"></i>${esc(x.name)}${A.owns(id) ? '' : '<em>🔒</em>'}</button>`).join('');
-    return `<div class="scr hang"><div class="top"><button class="icon" data-act="home">‹ Back</button><span class="hint">Drag the mech to turn it</span></div>
+    pick = pick || Ar().mine;
+    return `<div class="scr hang"><div class="top"><button class="icon" data-act="hback">‹ Back</button>${acctHTML()}</div>
       <div class="hg"><div class="stage"><canvas id="ytHangar"></canvas></div>
-      <div class="side"><div class="chips">${chips}</div><div id="ytHangInfo">${hangarInfo()}</div></div></div></div>`;
+      <div class="side" id="ytHangSide">${hangarSide()}</div></div></div>`;
   }
   function mountHangar() {
     const cv = root.querySelector('#ytHangar');
     if (!cv || hang) return;
-    hang = globalThis.YT_ARMORY.hangar(cv, viewOf(pick));
+    hang = Ar().hangar(cv, viewOf(pick));
   }
-  // what the turntable shows: a mech with its gun, or the mech in use holding a won gun
+  // what the turntable shows: the mech picked, or the mech in use holding the main gun picked (or in use)
   function viewOf(id) {
-    const A = globalThis.YT_ARMORY, w = WON[id], gun = (cfg().loadout || {}).primary || 'gatling';
+    const A = Ar(), w = wpn(id), gun = A.loadout.primary;
     return w ? { id: A.mine, weapon: w.slot === 'primary' ? id : gun } : { id, weapon: gun };
   }
   function refreshHangar() {
-    if (screen !== 'hangar' || !root.querySelector('#ytHangInfo')) return;
-    const A = globalThis.YT_ARMORY;
-    for (const c of root.querySelectorAll('.chip')) { const em = c.querySelector('em'); if (A.owns(c.dataset.v) && em) em.remove(); }
-    root.querySelector('#ytHangInfo').innerHTML = hangarInfo();
+    const side = root.querySelector('#ytHangSide');
+    if (screen !== 'hangar' || !side) return;
+    side.innerHTML = hangarSide();
+    for (const r of side.querySelectorAll('.wv .rot')) r.style.animationDelay = -(performance.now() % 7000) + 'ms';
   }
-  if (globalThis.YT_ARMORY) globalThis.YT_ARMORY.onChange(refreshHangar);
+  if (globalThis.YT_ARMORY) globalThis.YT_ARMORY.onChange(() => { syncLoadout(); refreshHangar(); });
   function closeHangar() { if (hang) { hang.close(); hang = null; } }
   addEventListener('resize', () => hang && hang.resize());
+
+  // ---------------------------------------------------------------- online: Quick match, or play with a friend
+  // The game's own lobby keeps all the room logic; these buttons fill in and press its Create and Join, then the game
+  // shows the room (seats, mode and map, Ready). Its list screen is not shown: leaving a room comes back here.
+  let onErr = '', onMsg = '', driving = false, rawLobby = false, lastErr = '';
+  const chain = () => globalThis.YantramChain;
+  const roomIdx = () => { const c = chain(); return c && c.state && c.state.idx !== null && c.state.idx !== undefined ? c.state.idx : null; };
+  const lobbyEl = () => document.querySelector('[data-ytl=lobby]');
+  const lobbyBtn = re => lobbyEl() && [...lobbyEl().querySelectorAll('button')].find(b => re.test(txt(b)));
+  function onlineHTML() {
+    const room = roomIdx() !== null, code = room && chain().state.w ? chain().state.w.code : '';
+    return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button>${acctHTML()}</div>
+      <div class="head"><h2>Play online</h2><p>Up to 4 pilots in a room. ${PLAIN ? 'You need an account: a name and a password, nothing else.' : 'You sign in with Smaran: a name and a password, no wallet.'}</p></div>
+      <div class="on1">
+        ${room ? `<button class="play" data-act="toroom">BACK TO MY ROOM<small>Room ${esc(code)}</small></button>` : `
+        <button class="play" data-act="quick" ${driving ? 'disabled' : ''}>QUICK MATCH<small>Joins a room where a pilot is waiting, or opens one for you</small></button>
+        <div class="box"><h3>PLAY WITH A FRIEND</h3>
+          <button class="second" data-act="create" ${driving ? 'disabled' : ''}>CREATE A ROOM<small>You get a code to send your friend</small></button>
+          <div class="or">or join your friend's room</div>
+          <form class="code" data-form="join"><input id="ytCode" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button class="second" type="submit" ${driving ? 'disabled' : ''}>JOIN</button></form>
+        </div>`}
+        <p class="note" id="ytOnMsg">${esc(onMsg)}</p><p class="herr" id="ytOnErr">${esc(onErr)}</p>
+        ${PLAIN ? '' : '<button class="ghost sm" data-act="rawlobby">Other room types (direct, no server)</button>'}
+      </div></div>`;
+  }
+  const setVal = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  async function openLobby() {
+    if (!lobbyEl()) await press(/^PLAY ONLINE/);
+    return wait(() => lobbyBtn(/^CREATE$/), 6000);
+  }
+  function closeLobby() { const x = lobbyEl() && lobbyEl().querySelector('button.w-8.h-8'); if (x) x.click(); }
+  async function goOnline(kind, code) {
+    onErr = '';
+    if (!chain()) { onErr = 'Online play is still loading. Try again in a moment.'; return; }
+    if (!await chain().signIn()) return;
+    driving = true; onMsg = kind === 'quick' ? 'Looking for a room…' : kind === 'create' ? 'Creating your room…' : `Finding room ${code}…`; render();
+    try {
+      if (kind === 'quick') {
+        const open = await chain().openRooms().catch(() => []);
+        kind = open.length ? 'join' : 'create'; code = open[0];
+      }
+      for (let tries = 0; tries < 2; tries++) {
+        if (!await openLobby()) throw new Error('The online lobby did not open. Try again.');
+        lastErr = '';
+        if (kind === 'create') lobbyBtn(/^CREATE$/).click();
+        else {
+          // the lobby reads the room list first (its Join button says JOINING... meanwhile)
+          if (!await wait(() => lobbyBtn(/^JOIN ROOM$/), 20000)) throw new Error('The online lobby is not answering. Try again.');
+          setVal(lobbyEl().querySelector('input[placeholder="CODE"]'), code);
+          if (!await wait(() => { const j = lobbyBtn(/^JOIN ROOM$/); return j && !j.disabled && j; }, 3000)) throw new Error('Could not enter the code. Try again.');
+          lobbyBtn(/^JOIN ROOM$/).click();
+        }
+        const got = await wait(() => roomIdx() !== null ? 'in' : lastErr ? 'err' : null, 120000);
+        if (got === 'in') { onMsg = ''; return; }
+        // Quick match: the room filled up or closed meanwhile, so open one instead
+        if (kind === 'join' && onMsg.startsWith('Looking')) { kind = 'create'; continue; }
+        throw new Error(lastErr || 'That did not work. Try again.');
+      }
+    } catch (e) { onErr = e.message || String(e); onMsg = ''; closeLobby(); }
+    finally { driving = false; }
+  }
+  // the room: the loadout as a line with Change (the game's own weapon pickers are hidden)
+  function roomLoadout(m, seats) {
+    if (!Ar() || !Ar().WEAPONS) return;
+    let ln = m.querySelector('#ytRoomLo');
+    if (!ln) {
+      ln = document.createElement('div'); ln.id = 'ytRoomLo';
+      ln.addEventListener('click', e => { if (e.target.closest('button')) { overlay = true; hangBack = 'room'; pick = null; slot = 'mech'; screen = 'hangar'; Ar().refresh()?.catch(() => {}); render(); } });
+      seats.after(ln);
+    }
+    const h = `<small>YOUR LOADOUT</small>${loadoutList().map(([, n]) => `<b>${esc(n)}</b>`).join(' · ')}<button type="button">Change</button>`;
+    if (ln.dataset.h !== h) { ln.dataset.h = h; ln.innerHTML = h; }
+  }
 
   // redrawing keeps the list where it was scrolled (a tap in Settings used to jump it back to the top), and the
   // weapon models keep turning from where they were instead of starting over
@@ -314,7 +433,7 @@
     const keep = screen === lastScreen ? (root.querySelector('.set, .cards') || {}).scrollTop || 0 : 0;
     if (screen !== 'hangar') closeHangar();
     if (screen === 'hangar' && hang) return;
-    root.innerHTML = screen === 'home' ? homeHTML() : screen === 'settings' ? settingsHTML() : screen === 'hangar' ? hangarHTML() : stepHTML(+screen.slice(4));
+    root.innerHTML = screen === 'home' ? homeHTML() : screen === 'settings' ? settingsHTML() : screen === 'hangar' ? hangarHTML() : screen === 'online' ? onlineHTML() : stepHTML(+screen.slice(4));
     if (screen === 'hangar') { lastScreen = screen; mountHangar(); return; }
     const list = root.querySelector('.set, .cards');
     if (list && keep) list.scrollTop = keep;
@@ -333,16 +452,14 @@
     if (BATTLES[want.mode] && c.mode !== want.mode) await press(BATTLES[want.mode][2]);
     if (MAPS[want.mapId] && cfg().mapId !== want.mapId) await press(MAPS[want.mapId][2]);
     const look = [['timeOfDay', { default: 'DEFAULT', noon: 'NOON', sunset: 'SUNSET', night: 'NIGHT' }], ['weather', { clear: 'CLEAR', rain: 'RAIN', dust: 'DUST', mist: 'MIST', dynamic: 'AUTO' }]];
-    const lo = want.loadout || {}, keys = [['primary', 'PRIMARY GUN'], ['heavy', 'HEAVY WEAPON'], ['special', 'SPECIAL WEAPON']];
-    if (want.aiTier !== cfg().aiTier || look.some(([k]) => want[k] !== cfg()[k]) || keys.some(([k]) => lo[k] && lo[k] !== (cfg().loadout || {})[k])) {
+    if (want.aiTier !== cfg().aiTier || look.some(([k]) => want[k] !== cfg()[k])) {
       await toSetup();
       if (want.aiTier >= 1 && want.aiTier <= 10) await setLevel(want.aiTier);
       for (const [k, names] of look) if (names[want[k]] && cfg()[k] !== want[k]) await press(new RegExp('^' + names[want[k]] + '$'), toSetup);
-      for (const [k, aria] of keys) for (let n = 0; n < 3 && lo[k] && (cfg().loadout || {})[k] !== lo[k]; n++) { document.querySelector(`[aria-label="Next ${aria}"]`)?.click(); await frame(); await frame(); }
       await toMain();
     }
   }
-  async function start() { await toMain(); markSeen(); saveLast(); mainView()?.click(); }
+  async function start() { syncLoadout(); await toMain(); markSeen(); saveLast(); mainView()?.click(); }
   root.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]');
     if (!b || busy) return;
@@ -352,29 +469,36 @@
     try {
       if (act === 'play') { if (inRoom() || seen()) await start(); else { screen = 'step0'; } }
       else if (act === 'change') screen = 'step0';
-      else if (act === 'online') { await press(/^PLAY ONLINE/); }
+      else if (act === 'online') { onErr = ''; screen = 'online'; }
+      else if (act === 'quick' || act === 'create') { busy = false; await goOnline(act); if (roomIdx() === null) screen = 'online'; }
+      else if (act === 'toroom') { await openLobby(); }
+      else if (act === 'rawlobby') { rawLobby = true; await press(/^PLAY ONLINE/); }
+      else if (act === 'signin') { busy = false; await chain()?.signIn?.(); if (Ar()) await Ar().refresh()?.catch(() => {}); paintAcct(); refreshHangar(); if (screen !== 'hangar') render(); return; }
+      else if (act === 'signout') { chain()?.signOut?.(); paintAcct(); refreshHangar(); if (screen !== 'hangar') render(); return; }
       else if (act === 'help') { await press(/^HOW TO PLAY$/); }
       else if (act === 'settings') { await toSetup(); screen = 'settings'; }
-      else if (act === 'hangar') { pick = null; screen = 'hangar'; globalThis.YT_ARMORY.refresh()?.catch(() => {}); }
-      else if (act === 'chas') {
-        pick = v;
-        for (const c of root.querySelectorAll('.chip')) c.classList.toggle('sel', c.dataset.v === v);
-        root.querySelector('#ytHangInfo').innerHTML = hangarInfo();
-        hang && hang.set(viewOf(v));
+      else if (act === 'hangar') { hangBack = screen === 'settings' ? 'settings' : 'home'; pick = null; slot = 'mech'; screen = 'hangar'; Ar().refresh()?.catch(() => {}); }
+      else if (act === 'hback') {
+        if (hangBack === 'room') { overlay = false; root.classList.remove('over'); screen = 'home'; closeHangar(); root.innerHTML = ''; busy = false; return; }
+        if (hangBack === 'settings') await toSetup(); else await toMain();
+        screen = hangBack;
       }
-      else if (act === 'usemech') {
-        const w = WON[pick];
-        if (w) { const aria = w.slot === 'special' ? 'SPECIAL WEAPON' : 'PRIMARY GUN'; await toSetup(); for (let n = 0; n < 8 && (cfg().loadout || {})[w.slot] !== pick; n++) { document.querySelector(`[aria-label="Next ${aria}"]`)?.click(); await frame(); await frame(); } saveLast(); }
-        else globalThis.YT_ARMORY.setMine(pick);
-        refreshHangar();
+      else if (act === 'hslot') {
+        slot = v;
+        const A = Ar(); pick = v === 'mech' ? A.mine : A.loadout[v];
+        refreshHangar(); hang && hang.set(viewOf(pick));
+      }
+      else if (act === 'pick') { pick = v; refreshHangar(); hang && hang.set(viewOf(v)); }
+      else if (act === 'use') {
+        if (wpn(pick)) Ar().setWeapon(pick); else Ar().setMine(pick);
+        syncLoadout(); refreshHangar(); hang && hang.set(viewOf(pick));
       }
       else if (act === 'claim') {
         const btn = root.querySelector('#ytHome .use'), err = () => root.querySelector('#ytHangErr');
         if (btn) { btn.disabled = true; btn.firstChild.textContent = 'CLAIMING…'; }
-        try { await globalThis.YT_ARMORY.claim(pick); if (!WON[pick]) globalThis.YT_ARMORY.setMine(pick); refreshHangar(); }
+        try { await Ar().claim(pick); if (wpn(pick)) Ar().setWeapon(pick); else Ar().setMine(pick); syncLoadout(); refreshHangar(); hang && hang.set(viewOf(pick)); }
         catch (e) { refreshHangar(); if (err()) err().textContent = e.message || String(e); }
       }
-      else if (act === 'hsign') { busy = false; if (await globalThis.YantramChain?.signIn?.()) await globalThis.YT_ARMORY.refresh()?.catch(() => {}); refreshHangar(); return; }
       else if (act === 'home') { await toMain(); screen = 'home'; }
       else if (act === 'back') { screen = screen === 'step0' ? 'home' : 'step' + (+screen.slice(4) - 1); }
       else if (act === 'battle') { await press(BATTLES[v][2]); screen = 'step1'; }
@@ -384,13 +508,23 @@
       else if (act === 'map2') { await press(MAPS[v][2]); await toSetup(); }
       else if (act === 'lvset') await setLevel(+v);
       else if (act === 'lvdown' || act === 'lvup') await setLevel(Math.max(1, Math.min(10, (cfg().aiTier || 1) + (act === 'lvup' ? 1 : -1))));
-      else if (act === 'wprev' || act === 'wnext') { await toSetup(); document.querySelector(`[aria-label="${act === 'wprev' ? 'Previous' : 'Next'} ${v}"]`)?.click(); await frame(); await frame(); }
       else if (act === 'time') await press(new RegExp('^' + { default: 'DEFAULT', noon: 'NOON', sunset: 'SUNSET', night: 'NIGHT' }[v] + '$'), toSetup);
       else if (act === 'weather') await press(new RegExp('^' + { clear: 'CLEAR', rain: 'RAIN', dust: 'DUST', mist: 'MIST', dynamic: 'AUTO' }[v] + '$'), toSetup);
-      else if (act === 'start') { markSeen(); saveLast(); await toSetup(); setupView()?.click(); }
+      else if (act === 'start') { syncLoadout(); markSeen(); saveLast(); await toSetup(); setupView()?.click(); }
     } finally { busy = false; }
     render();
   });
+
+  root.addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = (root.querySelector('#ytCode')?.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (busy || driving) return;
+    if (code.length < 3) { onErr = 'Type the room code your friend sent you.'; render(); return; }
+    busy = true;
+    try { await goOnline('join', code); } finally { busy = false; }
+    if (roomIdx() === null) { screen = 'online'; render(); }
+  });
+  root.addEventListener('input', e => { if (e.target.id === 'ytCode') { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== e.target.value) e.target.value = v; } });
 
   // ---------------------------------------------------------------- the online lobby and room, made phone-friendly
   // The game's own lobby keeps all the room logic; this only tags its parts (data-ytl) so the CSS below can size and
@@ -426,7 +560,9 @@
 [data-ytl=seats] > div{padding:10px!important}
 [data-ytl=seats] .text-xs{font-size:14px!important}[data-ytl=seats] [class*="text-[9px]"],[data-ytl=seats] [class*="text-[10px]"]{font-size:11px!important}
 [data-ytl=settings] button{min-height:44px!important;font-size:12px!important}
-[data-ytl=loadout] button{min-width:40px;min-height:40px!important}
+[data-ytl=loadout]{display:none!important}
+[data-ytl=code]{font-size:20px!important;padding:6px 12px!important;letter-spacing:.12em}[data-ytl=code] svg{width:16px;height:16px}
+[data-ytl=leave]{min-height:44px!important;font-size:13px!important;padding:0 14px!important;margin-left:auto}
 [data-ytl=settings]{display:flex!important;flex-direction:column;gap:8px}[data-ytl=settings] > *{margin:0!important}
 [data-ytl=adv]{order:6}
 [data-ytl=more]{order:5;min-height:44px;border-radius:10px;border:1px dashed #4a443a;background:none;color:#d9cfc0;font:700 13px/1.2 system-ui,sans-serif;letter-spacing:.04em;padding:8px 12px;text-align:left;cursor:pointer}
@@ -452,9 +588,12 @@ html:not(.yt-more-open) [data-ytl=adv]{display:none!important}
     const m = [...document.querySelectorAll('[data-playground-modal]')].find(x => !x.querySelector('[data-ss=solo],[data-ss=launch]') && /PLAY ONLINE/.test(x.querySelector('h2')?.textContent || ''));
     if (!m) return;
     tag(m, 'lobby');
+    // React reuses the same elements between the room list and a room, so every tag is worked out again each time
+    // (a tag left over from the list hid the room's code and its Leave button)
+    for (const el of m.querySelectorAll('[data-ytl]')) if (el.dataset.ytl !== 'more') delete el.dataset.ytl;
     const divs = [...m.querySelectorAll('div')];
     const head = re => divs.find(d => d.children.length === 0 && re.test(d.textContent.trim()));
-    const callsign = divs.find(d => /^CALLSIGN/.test(d.textContent.trim()) && d.querySelector('input'));
+    const callsign = divs.filter(d => /^CALLSIGN/.test(d.textContent.trim()) && d.querySelector('input')).pop(); // the innermost
     if (callsign) {
       const row = callsign.parentElement && callsign.parentElement.querySelector('button') ? null : callsign.closest('[class*="rounded"]');
       if (row && !row.querySelector('button')) tag(row, 'callsign-field'); // nothing else in the row: the whole row goes
@@ -467,8 +606,13 @@ html:not(.yt-more-open) [data-ytl=adv]{display:none!important}
     if (rooms) tag(rooms.closest('[class*="rounded-xl"]'), 'rooms');
     const go = [...m.querySelectorAll('button')].find(b => /^(START .* NOW|LAUNCH NOW|MARK READY|READY )/.test(txt(b)));
     if (go) tag(go, 'go');
+    // the room code, big enough to read out to a friend
+    const code = [...m.querySelectorAll('button')].find(b => /^#[A-Z0-9]{3,6}$/.test(txt(b)));
+    if (code) tag(code, 'code');
+    const leave = [...m.querySelectorAll('button')].find(b => txt(b) === 'LEAVE ROOM');
+    if (leave) tag(leave, 'leave');
     const seat = divs.find(d => /HQ \((SW|NE|NW|SE)\)/.test(d.textContent) && d.className.includes('grid-cols-2') && d.children.length >= 2);
-    if (seat) tag(seat, 'seats');
+    if (seat) { tag(seat, 'seats'); roomLoadout(m, seat); }
     const map = [...m.querySelectorAll('button')].find(b => txt(b) === 'CANYON DAM');
     if (map) tag(map.closest('[class*="rounded-xl"]'), 'settings');
     const prim = divs.find(d => d.className.includes('grid-cols-3') && /^PRIMARY/.test(d.textContent));
@@ -584,15 +728,28 @@ body [class*="border-cyan-500"],body [class*="border-emerald-500"]{border-color:
   }
   setInterval(tagPause, 250);
 
-  // shown while the game is at its start menu and nothing else (How to Play, the online lobby) is open over it
-  let wasOn = false, restored = false;
+  // shown while the game is at its start menu and nothing else (How to Play, the online lobby) is open over it, or over
+  // an online room while its loadout is being changed in the Hangar
+  let wasOn = false, restored = false, hooked = false;
   setInterval(() => {
     if (!restored && mainView() && !busy) { restored = true; busy = true; restoreLast().catch(() => {}).finally(() => { busy = false; if (wasOn) render(); }); }
     if (!document.body) return;
     if (!root.isConnected) document.body.appendChild(root);
+    if (!hooked && chain() && globalThis.YT_NET) {
+      hooked = true; paintAcct();
+      chain().onAccount?.(() => { paintAcct(); refreshHangar(); if (screen === 'online' && wasOn) render(); });
+      globalThis.YT_NET.onStateChange?.((st, msg) => { if (st === 'error') lastErr = msg || 'That did not work. Try again.'; });
+    }
+    syncLoadout();
+    // the game's room list is not used: out of a room (left it, or it closed), the lobby gives way to Play online
+    const lob = lobbyEl();
+    if (lob && !rawLobby && !driving && !busy && roomIdx() === null && globalThis.YT_NET && globalThis.YT_NET.role === 'none' && globalThis.YT_NET.connState !== 'connecting') { closeLobby(); screen = 'online'; }
+    if (!lob && rawLobby) rawLobby = false;
     const atStart = !!(mainView() || setupView());
     const other = [...document.querySelectorAll('[data-playground-modal]')].some(m => !m.querySelector('[data-ss=solo],[data-ss=launch]') && m.getBoundingClientRect().height > 0);
-    const on = atStart && !other;
+    if (overlay && !lob) { overlay = false; closeHangar(); screen = 'home'; }
+    const on = (atStart && !other) || overlay;
+    root.classList.toggle('over', overlay);
     if (on !== wasOn) { root.classList.toggle('on', on); if (on) { if (!setupView()) screen = screen === 'settings' ? 'home' : screen; render(); } wasOn = on; }
   }, 120);
   globalThis.YT_MENU = { render, get screen() { return screen; } };

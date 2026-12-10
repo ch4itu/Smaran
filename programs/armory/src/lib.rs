@@ -148,8 +148,9 @@ const H_CLAIMS: usize = 12; // u32 claims made in this shard
 const A_OWNER: usize = 0;
 const A_OWNED: usize = 32; // u32
 const A_CLAIMS: usize = 36; // u16
-/// items a pilot can claim: chassis 1..=5, the railgun (8), scattergun (9), flamethrower (10), tesla (11), EMP nova (12)
-const ITEMS: u32 = 0b1_1111_0011_1110;
+/// items a pilot can claim: chassis 1..=5, the railgun (8), scattergun (9), flamethrower (10), tesla (11), EMP nova (12),
+/// cluster storm (13), micro-swarm (14), ball lightning orb (15), orbital strike (16)
+const ITEMS: u32 = 0b1_1111_1111_0011_1110; // chassis 1-5, guns 8-11, EMP 12, cluster 13, swarm 14, volt orb 15, orbital 16
 const POINTS_PER_ITEM: u32 = 4;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 const LIVE_COMMIT_FEE: u64 = 1_000_000;
@@ -786,7 +787,7 @@ mod tests {
     #[test]
     fn only_real_items() {
         let (mut sh, gr, pg) = bufs(0, 50, 0);
-        for bad in [0u8, 6, 7, 13, 31, 32, 200] {
+        for bad in [0u8, 6, 7, 17, 31, 32, 200] {
             assert_eq!(apply_claim(&mut sh, &gr, &pg, 0, &WHO, bad), Err(ERR_ITEM), "item {bad}");
         }
     }
@@ -813,6 +814,6 @@ mod tests {
         assert!(SEED.len() <= 16);
         assert_eq!(P_GROUP_SIZE, 10_176);
         assert_eq!(P_PAGE_SIZE, 5_120);
-        assert_eq!(ITEMS.count_ones(), 10);
+        assert_eq!(ITEMS.count_ones(), 14);
     }
 }

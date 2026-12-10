@@ -278,6 +278,67 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     .score b { font-size: 16px; }
     dialog.px-panel { padding: 16px; }
   }
+
+  /* screens, one at a time (body[data-scr]): home, game, online, settings, how to play */
+  .lf-scr { position: fixed; inset: 0; z-index: 30; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--t-bg);
+    padding: calc(76px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); }
+  .lf-scr[hidden] { display: none; }
+  .lf-in { max-width: 560px; margin: 0 auto; }
+  .lf-scr h2 { font: 800 24px/1.2 var(--sans); margin: 4px 0 12px; color: var(--t-ink); text-transform: none; }
+  .lf-scr h3 { font: 700 17px/1.3 var(--sans); margin: 20px 0 6px; color: var(--t-ink); text-transform: none; }
+  .lf-scr p { font-size: 15px; line-height: 1.45; }
+  .lf-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .lf-list li { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 14px; padding: 10px 14px; font-size: 15px; color: var(--t-ink); }
+  .lf-home { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+  .lf-home:not([hidden]) { display: flex; }
+  .lf-hero { text-align: center; }
+  .lf-hero h2 { font: 800 clamp(36px, 11vw, 54px)/1 var(--sans); letter-spacing: -1px; margin: 14px 0 8px; }
+  .lf-hero h2 span { color: var(--t-accent); }
+  .lf-hero p { margin: 0; font-size: 16px; color: var(--t-ink2); }
+  .lf-logo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 78px; height: 78px; margin: 0 auto; padding: 9px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; box-shadow: var(--t-shadow); }
+  .lf-logo i { border-radius: 9px; }
+  .lf-logo i:nth-child(1) { background: #e74756; } .lf-logo i:nth-child(2) { background: #2888e5; } .lf-logo i:nth-child(3) { background: #eab72b; } .lf-logo i:nth-child(4) { background: #24b36c; }
+  .lf-big { width: 100%; max-width: 440px; display: grid; gap: 12px; }
+  .lf-btn { display: block; width: 100%; min-height: 64px; padding: 14px 18px; text-align: left; font: 800 19px/1.2 var(--sans); color: var(--t-ink); background: var(--t-card); border: 1px solid var(--t-line); border-radius: 18px; box-shadow: var(--t-shadow); cursor: pointer; transition: transform .12s; }
+  .lf-btn small { display: block; margin-top: 4px; font: 400 14px/1.35 var(--sans); color: var(--t-ink2); }
+  .lf-btn.go { background: var(--t-accent); color: #fff; border-color: transparent; min-height: 84px; font-size: 23px; }
+  .lf-btn.go small { color: #ffffffd9; }
+  .lf-btn:active { transform: scale(.98); }
+  .lf-btn:focus-visible { outline: 3px solid var(--t-gold); outline-offset: 2px; }
+  .lf-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .lf-btn.sm { min-height: 58px; padding: 8px 6px; text-align: center; font-size: 15px; font-weight: 700; }
+  .lf-home .apps { font-size: 14px; color: var(--t-link); }
+  @media (orientation: landscape) and (max-height: 540px) {
+    .lf-home { flex-direction: row; gap: 28px; padding-top: calc(70px + env(safe-area-inset-top)); }
+    .lf-home .apps { position: absolute; bottom: 10px; }
+    .lf-hero h2 { font-size: 40px; } .lf-logo { width: 62px; height: 62px; }
+    .lf-btn.go { min-height: 70px; }
+  }
+
+  /* the top bar on every screen: back to the menu, who is signed in, sign in or out */
+  #smaranBar { position: fixed; top: 0; left: 0; right: 0; z-index: 40; margin: 0 !important; flex-wrap: nowrap !important; gap: 8px !important;
+    padding: calc(10px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+    background: var(--t-bg); border-bottom: 1px solid var(--t-line); }
+  #smaranStatus { order: 2; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; text-align: right; }
+  #smaranSignIn { order: 3; flex: none; }
+  #lfBoardBtn { display: none !important; }
+  body[data-scr=home] #lfMenu { display: none; }
+  body[data-scr=home] #smaranStatus { text-align: left; }
+  main { padding-top: calc(72px + env(safe-area-inset-top)) !important; }
+
+  /* the game: the board, the dice and the controls; nothing else */
+  body[data-scr=game] main > h1, body[data-scr=game] main > p:first-of-type, body[data-scr=game] [data-smaran-total], body[data-scr=game] #modeNote,
+  body[data-scr=game] #scores, body[data-scr=game] #log { display: none !important; }
+  body[data-scr=game]:not(.lf-online) #online { display: none !important; }
+  body.lf-online[data-scr=game] #online > :not(#onlineMatch):not(#olMsg) { display: none !important; }
+  body.lf-online[data-scr=game] #online { padding: 10px 12px; }
+  /* online: the tables and nothing else */
+  body[data-scr=online] main > *:not(#smaranBar):not(#online) { display: none !important; }
+  body[data-scr=online] main { display: block !important; max-width: 640px; }
+  /* home, settings, how to play cover the page */
+  body[data-scr=home] main > *:not(#smaranBar), body[data-scr=settings] main > *:not(#smaranBar), body[data-scr=help] main > *:not(#smaranBar) { display: none !important; }
+  @media (min-width: 900px), (orientation: landscape) and (min-width: 600px) { main { --board: min(calc(100vh - 96px), calc(100vw - 400px), 820px) !important; } main > canvas { top: 84px !important; } }
+  @media (max-width: 550px) { #lfBoard { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; } }
 </style>
 <script data-source="public-totals.js">
 // Aggregate headers from the latest confirmed Devnet saves. One batched read per source.
@@ -447,26 +508,26 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 </script>
 </head><body><main>
 <h1>Ludo <span>Freeflow</span></h1><p>Four players. One board. Zero waiting.</p><small hidden data-smaran-total="ludo-freeflow"></small>
-<div id="smaranBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0"><button id="lfMenu" type="button" style="min-height:42px">Menu</button><button id="smaranSignIn" type="button" style="min-height:42px" title="Your username and password from any app with Smaran login">Sign in</button><button id="lfBoardBtn" type="button" style="min-height:42px" aria-haspopup="dialog" aria-controls="lfBoard">Leaderboard</button><span id="smaranStatus" role="status">Not signed in</span></div><div class="warn" id="modeNote"><b>Playing with bots.</b> You are red. In online matches every roll is a fair draw made on chain, so nobody can fix the dice.</div>
+<div id="smaranBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0"><button id="lfMenu" type="button" style="min-height:42px" aria-label="Back to the menu">‹ Menu</button><button id="smaranSignIn" type="button" style="min-height:42px" title="Your username and password from any app with Smaran login">Sign in</button><button id="lfBoardBtn" type="button" style="min-height:42px" aria-haspopup="dialog" aria-controls="lfBoard">Leaderboard</button><span id="smaranStatus" role="status">Not signed in</span></div><div class="warn" id="modeNote"><b>Playing with bots.</b> You are red. In online matches every roll is a fair draw made on chain, so nobody can fix the dice.</div>
 
 <section class="hud" role="status" aria-live="polite"><div><div class="hud-label" id="hudLabel">YOU · RED TEAM</div><div id="hint" class="hud-message">Roll the dice to begin</div></div><div id="dieFace" class="hud-die" aria-label="Latest dice roll"><span class="die-pips p5" id="diePips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></section><canvas id="board" width="750" height="750" aria-label="Ludo board, tap a highlighted token to move"></canvas>
 <div class="control-deck"><div class="control-caption"><span id="rollLabel">READY TO ROLL</span></div><nav><button id="roll" aria-label="Roll the dice">ROLL THE DICE <span class="roll-cube" aria-hidden="true">⚄</span></button><button id="pause" title="Pause game" aria-label="Pause game">Ⅱ</button><button id="reset" title="Restart game" aria-label="Restart game">↻</button></nav><div class="control-help" id="controlHelp">Roll, then tap a glowing red token.</div></div><div id="cinema" class="cinema" aria-live="polite" aria-atomic="true"><div class="cinema-flare"></div><div id="cinemaText" class="cinema-text"></div><div id="cinemaSub" class="cinema-sub"></div></div>
-<div id="scores" class="scores"></div><div id="log"></div><section id="online" class="online" aria-label="Online tables"><h2 id="olTitle">Online tables</h2><p class="online-sub" id="olSub">8 tables of 4 players. Sign in to create or join a match. Anyone can watch.</p><div class="lf-rules" id="olRules"><b>How an online match starts</b>1. One player creates a match. Others join with its code or invite link.<br>2. When a second player joins, a 30-second clock starts. Anyone else who joins in those 30 seconds plays too.<br>3. After 30 seconds the match starts by itself with everyone seated: 2, 3 or 4 players. With 4 it starts at once.<br>4. Every finished match goes on the leaderboard: a win for the winner, a game for everyone.</div><div class="online-row" id="onlineIdle"><button id="olCreate" type="button">Create online match</button><input id="olCode" placeholder="Code, e.g. 3-12" aria-label="Match code" autocomplete="off"><button id="olJoin" type="button">Join</button></div><div id="olLobbies" class="online-lobbies"><div class="lobby"><span>Reading the tables…</span></div></div><div class="online-row" id="onlineMatch" hidden><span id="olInfo"></span><button id="olStart" type="button" hidden>Start</button><button id="olShare" type="button" hidden>Copy invite link</button><button id="olLeave" type="button">Leave match</button></div><div id="olMsg" class="online-msg" role="status" aria-live="polite"></div><div id="olBoard" aria-label="Leaderboard"></div></section><p class="footer-note"><strong>How to play:</strong> No turns: roll whenever your die is played · Roll 6 to enter · Exact roll to finish · Stars and start squares are safe and shared · Two same-colour tokens block other colours, except on those squares · A six or a capture earns a bonus roll · Three sixes in a row forfeit the third · With bots, the bots roll on their own, about once every two seconds, whether you roll or not · Tap a glowing token.</p>
-<p class="footer-note">Online: sign in with your username and password (no wallet, no seed phrase, no crypto). Every roll and move is checked by the game's program on Solana, running on MagicBlock, so all four players see the same fair game. Your seat is tied to your account; for each match this page makes a short-lived key that plays your moves. Playing with bots works offline.</p><p class="footer-note"><a href="../index.html">All Smaran apps</a></p>
+<div id="scores" class="scores"></div><div id="log"></div><section id="online" class="online" aria-label="Online tables"><h2 id="olTitle">Online tables</h2><p class="online-sub" id="olSub">8 tables of 4 players. Sign in to create or join a match. Anyone can watch.</p><div class="lf-rules" id="olRules"><b>How an online match starts</b>1. One player creates a match. Others join with its code or invite link.<br>2. When a second player joins, a 30-second clock starts. Anyone else who joins in those 30 seconds plays too.<br>3. After 30 seconds the match starts by itself with everyone seated: 2, 3 or 4 players. With 4 it starts at once.<br>4. Every finished match goes on the leaderboard: a win for the winner, a game for everyone.</div><div class="online-row" id="onlineIdle"><button id="olCreate" type="button">Create online match</button><input id="olCode" placeholder="Code, e.g. 3-12" aria-label="Match code" autocomplete="off"><button id="olJoin" type="button">Join</button></div><div id="olLobbies" class="online-lobbies"><div class="lobby"><span>Reading the tables…</span></div></div><div class="online-row" id="onlineMatch" hidden><span id="olInfo"></span><button id="olStart" type="button" hidden>Start</button><button id="olShare" type="button" hidden>Copy invite link</button><button id="olLeave" type="button">Leave match</button></div><div id="olMsg" class="online-msg" role="status" aria-live="polite"></div><div id="olBoard" aria-label="Leaderboard"></div></section>
 </main>
-<dialog id="lfStart" class="px-panel">
-  <form method="dialog">
-    <h3>Ludo Freeflow</h3>
-    <small>Choose how to play.</small>
-    <button id="lfStartBots" class="px-btn choice go" type="button">Play with bots<small>You are red against three bots. No sign-in, works offline.</small></button>
-    <button id="lfStartOnline" class="px-btn choice" type="button">Play online<small>With 2 to 4 people. Sign in, then create a match or join one with its code.</small></button>
-    <button id="lfStartBoard" class="px-btn choice" type="button">Leaderboard<small>Wins in online matches, no sign-in needed.</small></button>
-    <div class="lf-skin-row"><span>Token style</span><div id="lfSkins" role="group" aria-label="Token style"></div></div>
+<script>
+// one screen at a time (body[data-scr]); home, settings and how to play are sections over the page
+function lfScreen(s) {
+  document.body.dataset.scr = s;
+  for (const [id, k] of [['lfStart', 'home'], ['lfSettings', 'settings'], ['lfHelp', 'help']]) { const el = document.getElementById(id); if (el) el.hidden = s !== k; }
+  window.scrollTo(0, 0);
+  if (s === 'game') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+document.body.dataset.scr = 'home';
+</script>
+<section id="lfStart" class="lf-scr lf-home" aria-label="Ludo Freeflow"><div class="lf-hero"><div class="lf-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h2>Ludo <span>Freeflow</span></h2><p>Four players. One board. Zero waiting.</p></div><div class="lf-big"><button id="lfStartBots" class="lf-btn go" type="button">Play with bots<small>You against three bots. Works offline.</small></button><button id="lfStartOnline" class="lf-btn" type="button">Play online<small>2 to 4 people. Create a match or join one with its code.</small></button><div class="lf-three"><button id="lfStartBoard" class="lf-btn sm" type="button">Leaderboard</button><button id="lfStartSettings" class="lf-btn sm" type="button">Settings</button><button id="lfStartHelp" class="lf-btn sm" type="button">How to play</button></div></div><a class="apps" href="../index.html">All Smaran apps</a></section><section id="lfSettings" class="lf-scr" hidden aria-labelledby="lfSetTitle"><div class="lf-in"><h2 id="lfSetTitle">Settings</h2><div class="lf-skin-row"><span>Token style</span><div id="lfSkins" role="group" aria-label="Token style"></div></div>
     <div class="lf-skin-row"><span>Board</span><div id="lfBoards" class="lf-picks" role="group" aria-label="Board"></div></div>
     <div class="lf-skin-row"><span>Theme</span><div id="lfThemes" class="lf-picks lf-two" role="group" aria-label="Light or dark theme"></div></div>
-    <a class="apps" href="../index.html">All Smaran apps</a>
-  </form>
-</dialog>
+    </div></section><section id="lfHelp" class="lf-scr" hidden aria-labelledby="lfHelpTitle"><div class="lf-in"><h2 id="lfHelpTitle">How to play</h2><ul class="lf-list"><li>No turns: roll whenever your die is played</li><li>Roll 6 to enter</li><li>Exact roll to finish</li><li>Stars and start squares are safe and shared</li><li>Two same-colour tokens block other colours, except on those squares</li><li>A six or a capture earns a bonus roll</li><li>Three sixes in a row forfeit the third</li><li>With bots, the bots roll on their own, about twice a second, whether you roll or not</li><li>Tap a glowing token.</li></ul><h3>Online</h3><p>Sign in with your username and password (no wallet, no seed phrase, no crypto). Every roll and move is checked by the game's program on Solana, running on MagicBlock, so all four players see the same fair game. Your seat is tied to your account; for each match this page makes a short-lived key that plays your moves. Playing with bots works offline.</p></div></section>
 <dialog id="lfBoard" class="px-panel" aria-labelledby="lfBoardTitle">
   <div class="lfb-head"><h3 id="lfBoardTitle">Leaderboard</h3><button id="lfBoardClose" class="px-btn" type="button" aria-label="Close the leaderboard">✕</button></div>
   <p class="lfb-sub" id="lfBoardSub">Wins in online matches.</p>
@@ -1656,6 +1717,7 @@ globalThis.Smaran = (() => {
     $('pause').hidden = true; $('reset').hidden = true;
     $('onlineIdle').hidden = true; $('olLobbies').hidden = true; $('olSub').hidden = true; $('onlineMatch').hidden = false;
     $('olTitle').textContent = 'Online match';
+    document.body.classList.add('lf-online'); lfScreen('game');
     $('modeNote').innerHTML = '<b>Online match.</b> Every roll is a fair draw made on chain before it shows here. Free to play.';
     if (O.sub !== null) conn.removeAccountChangeListener(O.sub).catch(() => {});
     O.sub = conn.onAccountChange(tableKey(idx), (a, c) => { const t = parse(a.data, idx); if (t) { t.slot = c.slot; apply(t); } }, 'confirmed');
@@ -1674,6 +1736,7 @@ globalThis.Smaran = (() => {
     $('pause').hidden = false; $('reset').hidden = false;
     $('onlineMatch').hidden = true; $('onlineIdle').hidden = false; $('olLobbies').hidden = false; $('olSub').hidden = false;
     $('olTitle').textContent = 'Online tables';
+    document.body.classList.remove('lf-online'); if (document.body.dataset.scr === 'game') lfScreen('online');
     $('modeNote').innerHTML = PREVIEW_NOTE;
     $('hudLabel').textContent = 'YOU · RED TEAM';
     $('controlHelp').textContent = 'Roll, then tap a glowing red token.';
@@ -2066,19 +2129,19 @@ globalThis.Smaran = (() => {
   setInterval(() => { if (!online && !document.hidden) refreshLobbies(); }, 6000);
 
   // Start window: bots or online. While it is open the bots wait.
+  // Screens, one at a time: home, the game (board, dice, controls), online, settings, how to play. The leaderboard is
+  // its own window. Away from the game the bots wait.
   function openStart() {
-    if (online) { $('online').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (online) { lfScreen('game'); return; }
     paused = true; update();
-    if (!$('lfStart').open) $('lfStart').showModal();
+    lfScreen('home');
   }
-  $('lfMenu').onclick = openStart;
-  $('lfStartBoard').onclick = () => { $('lfStart').close(); openBoard(); };
-  $('lfStartBots').onclick = () => { $('lfStart').close(); paused = false; update(); $('board').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-  $('lfStartOnline').onclick = () => {
-    $('lfStart').close();
-    withSignIn(() => { refreshLobbies(); $('online').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  };
-  $('lfStart').addEventListener('cancel', e => e.preventDefault()); // Esc does not leave the page without a choice
+  $('lfMenu').onclick = () => { if (document.body.dataset.scr === 'game' && online) lfScreen('online'); else openStart(); };
+  $('lfStartBoard').onclick = openBoard;
+  $('lfStartSettings').onclick = () => lfScreen('settings');
+  $('lfStartHelp').onclick = () => lfScreen('help');
+  $('lfStartBots').onclick = () => { paused = false; update(); lfScreen('game'); };
+  $('lfStartOnline').onclick = () => withSignIn(() => { refreshLobbies(); lfScreen('online'); });
 
   // a reloaded tab keeps playing with its session key; an invite link shows that match
   (async () => {
@@ -2095,7 +2158,7 @@ globalThis.Smaran = (() => {
         const t = idx >= 0 && idx < NT ? await readOne(idx) : null;
         if (t && t.match === match && t.phase !== 'free') {
           $('olCode').value = idx + '-' + match;
-          if (t.phase === 'lobby') { $('onlineIdle').hidden = false; say('Invite to match ' + idx + '-' + match + '. Press Join.'); }
+          if (t.phase === 'lobby') { $('onlineIdle').hidden = false; lfScreen('online'); say('Invite to match ' + idx + '-' + match + '. Press Join.'); }
           else { enterOnline(idx, match, null); say('Watching match ' + idx + '-' + match + '.'); }
         }
       }

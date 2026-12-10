@@ -631,25 +631,29 @@ fn railgun_fires_one_fast_heavy_slug() {
 
 #[test]
 fn won_items_need_the_armory() {
-    assert_eq!(items_needed(0, 0), 0);
-    assert_eq!(items_needed(2, 2), 0); // concussion and the drone on Vanguard
-    assert_eq!(items_needed(1 << 4, 0), 1 << 1);
-    assert_eq!(items_needed(5 << 4 | 3, 0), 1 << 5 | 1 << 8);
-    assert_eq!(items_needed(4, 0), 1 << 9);
-    assert_eq!(items_needed(5, 0), 1 << 10);
-    assert_eq!(items_needed(6, 3), 1 << 11 | 1 << 12);
+    assert_eq!(items_needed(0, 0, 0), 0);
+    assert_eq!(items_needed(2, 2, 2), 0); // concussion and the drone on Vanguard
+    assert_eq!(items_needed(1 << 4, 0, 0), 1 << 1);
+    assert_eq!(items_needed(5 << 4 | 3, 0, 0), 1 << 5 | 1 << 8);
+    assert_eq!(items_needed(4, 0, 0), 1 << 9);
+    assert_eq!(items_needed(5, 0, 0), 1 << 10);
+    assert_eq!(items_needed(6, 0, 3), 1 << 11 | 1 << 12);
+    assert_eq!(items_needed(0, 1, 0), 0); // salvo rockets: everyone's
+    assert_eq!(items_needed(0, 3, 0), 1 << 13);
+    assert_eq!(items_needed(0, 4, 0), 1 << 14);
+    assert_eq!(items_needed(0, 5, 4), 1 << 15 | 1 << 16);
     let mut d = vec![0u8; ARMORY_SIZE];
     d[..8].copy_from_slice(ARMORY_MAGIC);
     let o = 64 + 7 * 64;
     d[o..o + 32].copy_from_slice(&A);
     d[o + 32..o + 36].copy_from_slice(&(1u32 << 1 | 1 << 8).to_le_bytes());
     assert!(owns(&d, &A, 0));
-    assert!(owns(&d, &A, items_needed(1 << 4 | 3, 0))); // Titan with the railgun
-    assert!(!owns(&d, &A, items_needed(2 << 4, 0))); // Spectre: not won
-    assert!(!owns(&d, &B, items_needed(1 << 4, 0))); // someone else's record
+    assert!(owns(&d, &A, items_needed(1 << 4 | 3, 0, 0))); // Titan with the railgun
+    assert!(!owns(&d, &A, items_needed(2 << 4, 0, 0))); // Spectre: not won
+    assert!(!owns(&d, &B, items_needed(1 << 4, 0, 0))); // someone else's record
     let mut bad = d.clone();
     bad[0] = b'X';
-    assert!(!owns(&bad, &A, items_needed(1 << 4, 0)));
+    assert!(!owns(&bad, &A, items_needed(1 << 4, 0, 0)));
 }
 
 /// A pilot walks to the red core and holds its pad, deciding from a view 2 s late (as a page on the rollup sees the
@@ -740,9 +744,12 @@ fn sim_core(f: usize) -> (i32, i32) {
 
 /// a versus match under way with seat 0 a pilot using this loadout; the AI's own units are cleared away
 fn armed(b0: u8, b2: u8) -> (Box<World>, u64) {
+    armed3(b0, 0, b2)
+}
+fn armed3(b0: u8, b1: u8, b2: u8) -> (Box<World>, u64) {
     let mut w = fresh();
     do_open(&mut w, &A, 100, &settings(MODE_VERSUS, 0, 0), &SA, b"a").unwrap();
-    do_ready(&mut w, &SA, 101, 1, 0, true, &[b0, 0, b2]).unwrap();
+    do_ready(&mut w, &SA, 101, 1, 0, true, &[b0, b1, b2]).unwrap();
     let mut slot = 101u64;
     while w.phase != PH_PLAYING {
         slot += 5;
@@ -834,4 +841,74 @@ fn emp_nova_hurts_foes_around_and_wipes_their_shots() {
     assert_eq!(w.units[1].hp, 13000, "the tank outside is not");
     assert!(w.shots.iter().all(|s| !(s.active == 1 && s.faction == 1 && s.owner == 8 && s.damage == 100)), "the red shot is gone");
     assert!(w.mechs[0].special <= 10000 - 5500 + 100);
+}
+
+fn heavy_once(w: &mut World, slot: &mut u64) {
+    let mut inp = [0u8; 20];
+    inp[3] = 8 | 2;
+    do_input(w, &SA, *slot, 1, 0, &inp).unwrap();
+    run(w, slot, 1);
+    inp[3] = 8;
+    do_input(w, &SA, *slot, 1, 0, &inp).unwrap();
+}
+fn blue_shots(w: &World, kind: u8) -> usize {
+    w.shots.iter().filter(|s| s.active == 1 && s.faction == 0 && s.kind == kind).count()
+}
+
+#[test]
+fn cluster_storm_bursts_into_seven_bomblets() {
+    let (mut w, mut slot) = armed3(0, 3, 0);
+    assert_eq!(w.mechs[0].heavy_max, 6);
+    heavy_once(&mut w, &mut slot);
+    assert_eq!(blue_shots(&w, 5), 1, "one cluster shell");
+    let mut most = 0;
+    for _ in 0..40 {
+        run(&mut w, &mut slot, 1);
+        most = most.max(blue_shots(&w, 2));
+    }
+    assert_eq!(most, 7, "it bursts into 7 bomblets");
+    assert_eq!(blue_shots(&w, 5), 0);
+}
+
+#[test]
+fn micro_swarm_fires_eight_homing_missiles() {
+    let (mut w, mut slot) = armed3(0, 4, 0);
+    heavy_once(&mut w, &mut slot);
+    assert_eq!(blue_shots(&w, 3), 8);
+    assert_eq!(w.mechs[0].heavy_ammo, 6);
+}
+
+#[test]
+fn ball_lightning_zaps_foes_near_it() {
+    let (mut w, mut slot) = armed3(0, 5, 0);
+    let (mx, mz) = (w.mechs[0].x / M, w.mechs[0].z / M);
+    tank_at(&mut w, 0, mx + 8, mz - 8); // 11 m away: inside the orb's 16 m from the start
+    heavy_once(&mut w, &mut slot);
+    assert_eq!(blue_shots(&w, 6), 1, "one orb");
+    run(&mut w, &mut slot, 10); // 0.5 s: at least two zaps
+    assert!(w.units[0].hp <= 13000 - 2 * VOLT_ZAP, "zapped: hp {}", w.units[0].hp);
+}
+
+#[test]
+fn orbital_strike_lands_on_the_locked_foe_then_two_aftershocks() {
+    let (mut w, mut slot) = armed3(0, 0, 4);
+    let (mx, mz) = (w.mechs[0].x / M, w.mechs[0].z / M);
+    tank_at(&mut w, 0, mx + 40, mz - 40);
+    w.units[0].hp = 60000;
+    w.mechs[0].lock_kind = 2;
+    w.mechs[0].lock_idx = 0;
+    w.mechs[0].manual_kind = 2;
+    w.mechs[0].manual_idx = 0;
+    let mut inp = [0u8; 20];
+    inp[3] = 8;
+    inp[9] = 1; // special
+    do_input(&mut w, &SA, slot, 1, 0, &inp).unwrap();
+    run(&mut w, &mut slot, 1);
+    let after_beam = w.units[0].hp;
+    assert!(after_beam < 60000, "the beam hits the locked tank 57 m away");
+    assert_eq!(blue_shots(&w, 7), 2, "two aftershocks waiting");
+    assert!(w.mechs[0].special <= 10000 - 7000 + 300, "it cost 70% of the special bar");
+    run(&mut w, &mut slot, 20); // 1 s
+    assert!(w.units[0].hp < after_beam, "the aftershocks hit too");
+    assert_eq!(blue_shots(&w, 7), 0);
 }
