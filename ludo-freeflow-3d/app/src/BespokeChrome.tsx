@@ -215,9 +215,13 @@ export function RelicButton({
 export function AstrolabeRollButton({
   skin,
   onClick,
+  label = 'ROLL',
+  sub = 'TAP OR SPACE',
 }: {
   skin: BoardSkinConfig;
   onClick: () => void;
+  label?: string;
+  sub?: string;
 }) {
   const trim = skin.metalTrimColor;
   const trimL = skin.metalTrimLight;
@@ -226,7 +230,7 @@ export function AstrolabeRollButton({
   return (
     <button
       id="roll"
-      aria-label="Roll the dice"
+      aria-label={label === 'ROLL' ? 'Roll the dice' : label}
       type="button"
       onClick={onClick}
       className="relative group min-w-[196px] min-h-[54px] px-7 py-2.5 flex items-center justify-center gap-3 active:scale-95 transition-transform touch-none"
@@ -270,10 +274,10 @@ export function AstrolabeRollButton({
           <span
             className="text-sm font-black tracking-[0.14em] text-[#1a0b05]"
             style={{fontFamily: "'Cinzel', Georgia, serif"}}>
-            ROLL
+            {label}
           </span>
           <span className="text-[8.5px] font-extrabold uppercase tracking-[0.2em] text-[#3a1d0b]/85 mt-0.5">
-            TAP OR SPACE
+            {sub}
           </span>
         </span>
       </span>
