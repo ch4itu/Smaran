@@ -4,6 +4,7 @@ import {OrnateFrame, RelicButton} from './BespokeChrome';
 import {THEME, type BoardSkinConfig} from './constants';
 import {freeTable, Online, TEAM, type BoardRow} from './online';
 import {gameAudio, MenuOverlay} from './utils';
+import {Relic} from './relic';
 
 const useOnline = () => { useSyncExternalStore(Online.subscribe, Online.version); return Online.state; };
 const click = () => gameAudio.playCrispClick();
@@ -12,6 +13,27 @@ function Title({skin, children}: {skin: BoardSkinConfig; children: React.ReactNo
   return <h2 className="text-2xl font-black text-center tracking-wider" style={{fontFamily: THEME.fontDisplay, color: skin.metalTrimLight}}>{children}</h2>;
 }
 const field = 'w-full min-h-[46px] px-3 rounded-none bg-black/45 border text-amber-50 text-base outline-none focus:border-amber-300';
+
+/** the Freeflow Winner relic: what it takes, a Claim button once it is earned, and where the village is */
+export function RelicLine({skin}: {skin: BoardSkinConfig}) {
+  const S = useOnline();
+  const R = useSyncExternalStore(Relic.subscribe, () => Relic.state);
+  if (!S.player || R.stage === 'out' || !R.text) return null;
+  return (
+    <div id="lfRelic" className="w-full flex flex-col items-center gap-1.5 text-center text-xs text-amber-100/85 py-1.5 border-y" style={{borderColor: skin.metalTrimColor + '40'}}>
+      <span>{R.text}</span>
+      {(R.stage === 'ready' || R.stage === 'error') && (
+        <button type="button" id="lfClaim" className="px-4 min-h-[38px] border font-bold" style={{borderColor: skin.metalTrimColor, color: skin.metalTrimLight}}
+          onClick={() => { click(); if (R.stage === 'ready') Relic.claim(); else Relic.refresh(); }}>
+          {R.stage === 'ready' ? 'Claim relic' : 'Check again'}
+        </button>
+      )}
+      {R.stage === 'have' && (
+        <a id="lfVillage" href="../smaranworld/" className="px-4 min-h-[38px] inline-flex items-center border font-bold" style={{borderColor: skin.metalTrimColor, color: skin.metalTrimLight}}>Open SmaranWorld</a>
+      )}
+    </div>
+  );
+}
 
 /** who is signed in, with Sign in or Sign out */
 export function AccountLine({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: () => void}) {

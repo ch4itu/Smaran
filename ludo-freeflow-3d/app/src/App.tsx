@@ -57,7 +57,7 @@ import type {
   TouchState,
 } from './types';
 import BackgroundMusic from './utils/BackgroundMusic';
-import {AccountLine, LeaderboardPanel, OnlinePanel, SignInPanel} from './OnlinePanels';
+import {AccountLine, LeaderboardPanel, OnlinePanel, RelicLine, SignInPanel} from './OnlinePanels';
 import {Online} from './online';
 import {
   gameAudio,
@@ -1029,6 +1029,7 @@ export default function App() {
                   </RelicButton>
                 </div>
                 <AccountLine skin={committedSkin} onSignIn={() => setSignIn({then: () => {}})} />
+                <RelicLine skin={committedSkin} />
                 <p className="text-[10px] text-amber-100/60 text-center leading-snug">
                   The 3D table, tokens, dice and sounds were made with Google's Playground (as "Gilded Ludo").
                   The no-turns rules, online play and Smaran sign-in are Ludo Freeflow's.
@@ -1503,6 +1504,7 @@ export default function App() {
               <p className="text-amber-100 text-sm text-center">
                 All four of your tokens are home{online ? '. The win is on the leaderboard and your Smaran profile.' : '.'}
               </p>
+              {online && <RelicLine skin={committedSkin} />}
               <div className="w-full grid grid-cols-1 [@media(max-height:450px)]:grid-cols-2 gap-2">
                 <RelicButton
                   type="button"

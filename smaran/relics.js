@@ -605,6 +605,17 @@
     }
     return [...owners.values()].sort((a, b) => b.points - a.points || (a.owner < b.owner ? -1 : Number(a.owner > b.owner)));
   }
+  // Which game a relic was earned in: the relic keeps its first holder (origin) and when it was made; the achievement it
+  // came from is that player's drawn one whose request came last before the relic was made.
+  const GAME_NAMES = { "magic-over": "Magic Over", "ludo-freeflow": "Ludo Freeflow" };
+  function originGameOf(relic, achievements) {
+    let best = null;
+    for (const a of achievements ?? []) {
+      if (a.player !== relic.origin || a.state !== "relic-minted" || a.requestedAt > relic.mintedAt) continue;
+      if (!best || a.requestedAt > best.requestedAt) best = a;
+    }
+    return GAME_NAMES[best?.game] ?? "Magic Over";
+  }
   function createRelicReader({ programId, rpcUrl, fetchImpl = globalThis.fetch }) {
     let lastSlot = 0;
     return async function finalizedRelics() {
@@ -645,7 +656,7 @@
           slot = ver.slot;
         }
         if (owner === zeroKey) throw new Error("Finalized relic has no owner.");
-        relics.push({ ...entry, owner, points, name, originGame: "Magic Over" });
+        relics.push({ ...entry, owner, points, name, originGame: originGameOf(entry, ledger.achievements) });
       }
       if (ledger.slot < lastSlot) throw new Error("Finalized ownership changed during refresh. Try again.");
       lastSlot = slot;

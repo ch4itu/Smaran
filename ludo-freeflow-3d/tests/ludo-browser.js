@@ -14,9 +14,11 @@ const crypto = require('crypto');
 const {chromium, devices} = require('playwright');
 const BASE = process.argv[2] || 'http://127.0.0.1:8091/ludo-freeflow-3d/';
 const PLAY_S = Number(process.argv[3] || 90);
-const GIVEN = !!(process.env.LUDO_P1 && process.env.LUDO_P2 && process.env.LUDO_PASS);
+// LUDO_P1, LUDO_P2 and LUDO_PASS name existing players; add LUDO_CREATE=1 to make them first (to keep them for later)
+const NAMED = !!(process.env.LUDO_P1 && process.env.LUDO_P2 && process.env.LUDO_PASS);
+const GIVEN = NAMED && !process.env.LUDO_CREATE;
 const tag6 = () => crypto.randomBytes(3).toString('hex');
-const [P1, P2, PASS] = GIVEN ? [process.env.LUDO_P1, process.env.LUDO_P2, process.env.LUDO_PASS]
+const [P1, P2, PASS] = NAMED ? [process.env.LUDO_P1, process.env.LUDO_P2, process.env.LUDO_PASS]
   : ['lt_' + tag6(), 'lt_' + tag6(), crypto.randomBytes(18).toString('base64url') + '#Q7'];
 const DEVNET = process.env.SOLANA_RPC || 'https://api.devnet.solana.com';
 const SHOTS = process.env.LUDO_SHOTS || path.join(os.tmpdir(), 'ludo-shots');

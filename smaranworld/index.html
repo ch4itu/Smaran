@@ -667,6 +667,17 @@ body,#stage{width:100%;height:100dvh}#stage{position:relative}#play-hud{max-widt
     }
     return [...owners.values()].sort((a, b) => b.points - a.points || (a.owner < b.owner ? -1 : Number(a.owner > b.owner)));
   }
+  // Which game a relic was earned in: the relic keeps its first holder (origin) and when it was made; the achievement it
+  // came from is that player's drawn one whose request came last before the relic was made.
+  const GAME_NAMES = { "magic-over": "Magic Over", "ludo-freeflow": "Ludo Freeflow" };
+  function originGameOf(relic, achievements) {
+    let best = null;
+    for (const a of achievements ?? []) {
+      if (a.player !== relic.origin || a.state !== "relic-minted" || a.requestedAt > relic.mintedAt) continue;
+      if (!best || a.requestedAt > best.requestedAt) best = a;
+    }
+    return GAME_NAMES[best?.game] ?? "Magic Over";
+  }
   function createRelicReader({ programId, rpcUrl, fetchImpl = globalThis.fetch }) {
     let lastSlot = 0;
     return async function finalizedRelics() {
@@ -707,7 +718,7 @@ body,#stage{width:100%;height:100dvh}#stage{position:relative}#play-hud{max-widt
           slot = ver.slot;
         }
         if (owner === zeroKey) throw new Error("Finalized relic has no owner.");
-        relics.push({ ...entry, owner, points, name, originGame: "Magic Over" });
+        relics.push({ ...entry, owner, points, name, originGame: originGameOf(entry, ledger.achievements) });
       }
       if (ledger.slot < lastSlot) throw new Error("Finalized ownership changed during refresh. Try again.");
       lastSlot = slot;
@@ -3842,10 +3853,12 @@ function installCityIdentity({ engine, config, doc, global, toast }) {
       }
     } else {
       townBody.append(node("p", player ? "You keep no village yet." : "Sign in to see whether you keep a village.", "margin:0 0 6px;font-weight:600"));
-      const how = node("p", "Sign in to Magic Over, then hit a four or a six in any match (Bat vs AI, Full match or a friend), win or lose, and claim the Boundary Hitter relic: one of the 144 villages becomes yours to keep, with your monument in its square. Give the relic away and the village goes with it. ", "margin:0 0 10px;font-size:19px");
+      const how = node("p", "Sign in to Magic Over, then hit a four or a six in any match (Bat vs AI, Full match or a friend), win or lose, and claim the Boundary Hitter relic. Or win an online match of Ludo Freeflow 3D with all four tokens home and claim the Freeflow Winner relic. Either way, one of the 144 villages becomes yours to keep, with your monument in its square. Give the relic away and the village goes with it. ", "margin:0 0 10px;font-size:19px");
       const link = node("a", "Play Magic Over");
       link.href = "../magic-over/index.html"; link.style.color = "#2f5fb0";
-      how.append(link);
+      const ludo = node("a", "Play Ludo Freeflow 3D");
+      ludo.href = "../ludo-freeflow-3d/index.html"; ludo.style.color = "#2f5fb0";
+      how.append(link, " \u00B7 ", ludo);
       townBody.append(how);
     }
     // every village, ring by ring from the heart: a search box, then one fold per ring; Go takes you there
