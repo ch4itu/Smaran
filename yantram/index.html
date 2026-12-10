@@ -4735,6 +4735,8 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
 #ytHome .tr{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
 #ytHome .tr b{font-weight:900}#ytHome .tr .up b{color:#9fd08a}#ytHome .tr .down b{color:#e88a74}
 #ytHome .use{width:100%;min-height:60px;font-size:20px}
+/* the Hangar keeps one size whatever is picked: the list and the info reserve the largest they ever need (sizeSide), and the main button sits at the bottom, so nothing moves when the tab or the pick changes */
+#ytHome #ytHangInfo{display:flex;flex-direction:column;gap:10px;min-height:var(--hi,0)}#ytHome #ytHangInfo .use{margin-top:auto;min-height:var(--hu,60px)}#ytHome .hang .chips{min-height:var(--hc,0);align-content:start}
 #ytHome .earn{background:rgba(30,28,25,.85);border:1px solid #4a443a;border-radius:14px;padding:8px 12px;font-size:14px;color:#ddd3c2}
 #ytHome .earn p{margin:0}#ytHome .earn b{color:#f0b45a}#ytHome .earn small{display:block;color:#b8ae9d;font-size:12px;margin-top:2px}
 #ytHome .ghost.sm{min-height:44px;width:100%;margin-top:6px;font-size:14px}
@@ -5050,6 +5052,7 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
     const cv = root.querySelector('#ytHangar');
     if (!cv || hang) return;
     hang = Ar().hangar(cv, viewOf(pick));
+    sizeKey = ''; refreshHangar(); // a new panel: reserve its size at once
   }
   // what the turntable shows: the mech picked, or the mech in use holding the main gun picked (or in use)
   function viewOf(id) {
@@ -5058,9 +5061,40 @@ body svg circle[stroke="rgba(30, 41, 59, 0.85)"]{stroke:rgba(58,52,43,.9)}
     if (w && w.slot !== 'primary') return { id: A.mine, weapon: gun, item: boxesOf(id) };
     return w ? { id: A.mine, weapon: id, item: null } : { id, weapon: gun, item: null };
   }
+  // The side panel must not change size when the tab or the pick changes (the stage above it takes what is left, so
+  // a taller list made the turntable and everything under it jump). Draw every tab and pick once, out of sight, and
+  // reserve the largest list and the largest info. Measured again only when the width, the account, the wins or
+  // the loadout change.
+  let sizeKey = '';
+  function sizeSide(side) {
+    const A = Ar(); if (!A || !A.ORDER) return;
+    const ch = A.chain || {}, key = [side.clientWidth, ch.signedIn, ch.points, ch.unclaimed, JSON.stringify(A.loadout), A.mine, (A.CHASSIS_ORDER || []).map(id => +!!A.owns(id)).join(''), ['primary', 'heavy', 'special'].map(k => (A.ORDER[k] || []).map(id => +!!A.owns(id)).join('')).join('|')].join('~');
+    if (key === sizeKey) return;
+    const keepSlot = slot, keepPick = pick, probe = document.createElement('div');
+    probe.className = 'side'; probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:' + side.clientWidth + 'px';
+    root.appendChild(probe);
+    let hc = 0, hi = 0, hu = 60;
+    try {
+      // pass 1: the tallest main button and list; pass 2: the tallest info with that button in it
+      for (const pass of [1, 2]) {
+        probe.style.setProperty('--hu', hu + 'px');
+        for (const [k] of SLOT_TABS) {
+          const list = k === 'mech' ? A.CHASSIS_ORDER : A.ORDER[k];
+          for (const id of list || []) {
+            slot = k; pick = id; probe.innerHTML = hangarSide();
+            const info = probe.querySelector('#ytHangInfo'); info.style.minHeight = '0';
+            if (pass === 1) { hc = Math.max(hc, probe.querySelector('.chips').offsetHeight); hu = Math.max(hu, probe.querySelector('.use').offsetHeight); }
+            else hi = Math.max(hi, info.offsetHeight);
+          }
+        }
+      }
+    } finally { slot = keepSlot; pick = keepPick; probe.remove(); }
+    side.style.setProperty('--hc', hc + 'px'); side.style.setProperty('--hi', hi + 'px'); side.style.setProperty('--hu', hu + 'px'); sizeKey = key;
+  }
   function refreshHangar() {
     const side = root.querySelector('#ytHangSide');
     if (screen !== 'hangar' || !side) return;
+    sizeSide(side);
     side.innerHTML = hangarSide();
     requestAnimationFrame(() => hang && hang.resize && hang.resize()); // the stage takes what the list leaves
     for (const r of side.querySelectorAll('.wv .rot')) r.style.animationDelay = -(performance.now() % 7000) + 'ms';
