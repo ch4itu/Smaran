@@ -181,7 +181,7 @@ export const CONFIG = {
 
   // --- Visuals / Theme ---
   backgroundColor: {
-    value: '#2f2823',
+    value: '#332d28',
     type: 'color',
     label: 'Background Color',
     group: 'THEME',
@@ -199,7 +199,7 @@ export const CONFIG = {
     group: 'THEME',
   },
   ambientColor: {
-    value: '#fff8ef',
+    value: '#fef8f1',
     type: 'color',
     label: 'Ambient Light Color',
     group: 'Visuals',
@@ -214,7 +214,7 @@ export const CONFIG = {
     step: 0.1,
   },
   sunColor: {
-    value: '#fff9f0',
+    value: '#fef9f2',
     type: 'color',
     label: 'Sun Color',
     group: 'Visuals',
@@ -229,13 +229,13 @@ export const CONFIG = {
     step: 0.2,
   },
   hemiSkyColor: {
-    value: '#f7f3ec',
+    value: '#f6f3ed',
     type: 'color',
     label: 'Hemisphere Sky Color',
     group: 'Visuals',
   },
   hemiGroundColor: {
-    value: '#6e5c4a',
+    value: '#6c5d4e',
     type: 'color',
     label: 'Hemisphere Ground Color',
     group: 'Visuals',
