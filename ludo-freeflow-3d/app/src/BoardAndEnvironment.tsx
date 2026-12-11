@@ -409,7 +409,7 @@ function KineticArmillaryLantern({
     const t = clock.getElapsedTime() + seed * 4.7;
     if (lightRef.current) {
       lightRef.current.intensity =
-        14 + Math.sin(t * 7.2) * 1.8 + Math.sin(t * 14.5) * 0.9;
+        7 + Math.sin(t * 7.2) * 0.5 + Math.sin(t * 14.5) * 0.25;
     }
     if (ringARef.current) {
       ringARef.current.rotation.y = t * 1.1;
@@ -467,7 +467,7 @@ function KineticArmillaryLantern({
         ref={lightRef}
         position={[0, 1.1, 0]}
         color={glowColor}
-        intensity={14}
+        intensity={7}
         distance={14}
         decay={1.4}
         castShadow={false}
@@ -1541,7 +1541,7 @@ export const LudoBoardAndWorld = React.memo(function LudoBoardAndWorld({
           <boxGeometry args={[w, h, d]} />
           <meshStandardMaterial
             color={activeFactionColor}
-            emissive={activeFactionColor}
+            emissive={activeFactionEmissive}
             emissiveIntensity={0.8}
             roughness={0.3}
           />
