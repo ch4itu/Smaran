@@ -99,6 +99,12 @@ function CornerFiligree({
 }
 
 /**
+ * One button and panel trim for every table look, so the menus never change colour
+ * with the table (warm gold, like Carrom Pool's buttons).
+ */
+export const UI_CHROME = {metalTrimColor: '#e9a23b', metalTrimLight: '#ffd98a'} as const;
+
+/**
  * Chamfered octagonal-cut Relic UI Frame that dynamically adapts its metallic
  * engraving borders, sheen, and backdrop tone to the active 3D tabletop skin.
  */
@@ -117,7 +123,7 @@ export function OrnateFrame({
 }) {
   const trim = accentOverride ?? skin.metalTrimColor;
   const trimL = skin.metalTrimLight;
-  const bg = bgOverride ?? '#160c09';
+  const bg = bgOverride ?? '#24110a';
 
   return (
     <div
@@ -180,26 +186,27 @@ export function RelicButton({
         clipPath:
           'polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%)',
         background: isPrimary
-          ? trim
+          ? 'linear-gradient(180deg, #fff1bd 0%, #b65d07 100%)'
           : isActive
-            ? `linear-gradient(135deg, ${trim}55 0%, #1a3b2e 100%)`
-            : `linear-gradient(180deg, ${trim}45 0%, ${trim}1a 100%)`,
-        padding: '1.5px',
+            ? 'linear-gradient(180deg, #fff1bd 0%, #e9a23b 100%)'
+            : 'linear-gradient(180deg, #ffd98a 0%, #b8691c 100%)',
+        padding: '2px',
       }}>
       <span
         className={`w-full h-full min-h-[44px] px-4 py-2 flex items-center justify-center text-center leading-tight gap-2 font-extrabold tracking-wide transition-colors ${
           isPrimary
-            ? 'text-[#1c0d06]'
+            ? 'text-[#3a1800]'
             : 'text-amber-50 group-hover:text-white'
         }`}
         style={{
           clipPath:
             'polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%)',
           background: isPrimary
-            ? trim
+            ? 'linear-gradient(180deg, #ffe58a 0%, #ffc233 44%, #f7980f 56%, #e57c06 100%)'
             : isActive
-              ? 'linear-gradient(180deg, rgba(16, 82, 58, 0.94) 0%, rgba(10, 48, 35, 0.96) 100%)'
-              : 'linear-gradient(180deg, rgba(38, 21, 15, 0.94) 0%, rgba(20, 10, 8, 0.96) 100%)',
+              ? 'linear-gradient(180deg, #c06a2c 0%, #9a4c1c 48%, #7a3812 52%, #5e290c 100%)'
+              : 'linear-gradient(180deg, #8f4a22 0%, #723718 48%, #5c2a10 52%, #47200b 100%)',
+          textShadow: isPrimary ? '0 1px 0 rgba(255, 240, 190, 0.6)' : '0 1px 1px rgba(0, 0, 0, 0.55)',
         }}>
         {children}
       </span>
@@ -237,7 +244,7 @@ export function AstrolabeRollButton({
       style={{
         clipPath:
           'polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%)',
-        background: trim,
+        background: 'linear-gradient(180deg, #fff1bd 0%, #b65d07 100%)',
         boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
         padding: '2px',
       }}>
@@ -246,7 +253,7 @@ export function AstrolabeRollButton({
         style={{
           clipPath:
             'polygon(17px 0, calc(100% - 17px) 0, 100% 50%, calc(100% - 17px) 100%, 17px 100%, 0 50%)',
-          background: trim,
+          background: 'linear-gradient(180deg, #ffe58a 0%, #ffc233 44%, #f7980f 56%, #e57c06 100%)',
         }}>
         {/* Spinning Mini Astrolabe Emblem */}
         <svg
