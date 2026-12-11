@@ -1,6 +1,7 @@
 import {Canvas, useFrame, useThree} from '@react-three/fiber';
 import {Bloom, EffectComposer} from '@react-three/postprocessing';
 import {Physics} from '@react-three/rapier';
+import {BlendFunction, Effect} from 'postprocessing';
 import type {MutableRefObject} from 'react';
 import React, {
   Component,
@@ -295,6 +296,37 @@ function SceneAtmosphereSync({bgHex}: {bgHex: string}) {
     scene.fog = new THREE.Fog(bgHex, 30, 62);
   }, [scene, bgHex]);
   return null;
+}
+
+/**
+ * EffectComposer switches the renderer's own tone mapping off, so without this the scene was written out with no
+ * tone mapping at all: anything brighter than full white was cut off hard, which made bright colours look harsh.
+ * This rolls the brightest values off smoothly (the shoulder of Khronos PBR Neutral) and leaves everything below
+ * 80% exactly as designed, so the palette colours stay true.
+ */
+const HIGHLIGHT_ROLLOFF_FRAG = `
+void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+  vec3 c = max(inputColor.rgb, vec3(0.0));
+  float peak = max(c.r, max(c.g, c.b));
+  if (peak > 0.8) {
+    float n = 1.0 - 0.04 / (peak - 0.6);
+    c *= n / peak;
+    float w = 1.0 - 1.0 / (0.15 * (peak - n) + 1.0);
+    c = mix(c, vec3(n), w);
+  }
+  outputColor = vec4(c, inputColor.a);
+}
+`;
+
+function HighlightRolloff() {
+  const effect = useMemo(
+    () =>
+      new Effect('HighlightRolloff', HIGHLIGHT_ROLLOFF_FRAG, {
+        blendFunction: BlendFunction.SRC,
+      }),
+    [],
+  );
+  return <primitive object={effect} />;
 }
 
 /** Sun directional light with bounded shadow frustum centered cleanly over the tabletop. */
@@ -860,8 +892,7 @@ export function Game({
           powerPreference: 'high-performance',
           preserveDrawingBuffer: false,
         });
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 0.9;
+        // Tone mapping is done by HighlightRolloff in the EffectComposer, which turns the renderer's own off.
         return renderer;
       } catch (err) {
         console.error(err);
@@ -941,6 +972,7 @@ export function Game({
                   intensity={0.38}
                   mipmapBlur
                 />
+                <HighlightRolloff />
               </EffectComposer>
             </Suspense>
           </Canvas>

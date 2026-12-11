@@ -835,7 +835,7 @@ export function StyleStudioDrawer({
                 style={{
                   clipPath:
                     'polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%)',
-                  background: `linear-gradient(135deg, ${activeSkin.factionColors[0].primary}, ${activeSkin.metalTrimColor})`,
+                  background: 'linear-gradient(180deg, #8f4a22 0%, #723718 48%, #5c2a10 52%, #47200b 100%)',
                 }}>
                 <Zap size={11} />
                 <span>Surprise me</span>

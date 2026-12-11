@@ -19,6 +19,7 @@ import {
   FactionSigil,
   OrnateFrame,
   RelicButton,
+  UI_CHROME,
 } from './BespokeChrome';
 import {
   applyForgeSignature,
@@ -616,14 +617,17 @@ export default function App() {
   const activeFaction = THEME.factions[hud.currentTurn];
   const activeSkin = useMemo(
     () =>
-      applyForgeSignature(
-        BOARD_SKINS[previewSkinId],
-        hoveredSkinId ? null : forgeSignature,
-      ),
+      ({
+        ...applyForgeSignature(
+          BOARD_SKINS[previewSkinId],
+          hoveredSkinId ? null : forgeSignature,
+        ),
+        ...UI_CHROME,
+      }),
     [previewSkinId, hoveredSkinId, forgeSignature],
   );
   const committedSkin = useMemo(
-    () => applyForgeSignature(BOARD_SKINS[skinId], forgeSignature),
+    () => ({...applyForgeSignature(BOARD_SKINS[skinId], forgeSignature), ...UI_CHROME}),
     [skinId, forgeSignature],
   );
   const activeDiceStyle = DICE_STYLES[previewDiceStyleId];
