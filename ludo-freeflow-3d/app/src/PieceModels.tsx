@@ -134,7 +134,7 @@ export const SculptedPawn = forwardRef<THREE.Group, SculptedPawnProps>(
             rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.3, 0.44, 8]} />
             <meshBasicMaterial
-              color={isFocused ? '#fff08a' : '#f7c148'}
+              color={isFocused ? '#f6ecd6' : '#e2cfa2'}
               transparent
               opacity={isFocused ? 0.95 : 0.75}
               side={THREE.DoubleSide}
@@ -149,9 +149,9 @@ export const SculptedPawn = forwardRef<THREE.Group, SculptedPawnProps>(
             rotation={[Math.PI, 0, 0]}>
             <coneGeometry args={[0.14, 0.26, 4]} />
             <meshStandardMaterial
-              color={isFocused ? '#fff5ad' : '#f7c148'}
-              emissive="#ffbe3b"
-              emissiveIntensity={isFocused ? 1.85 : 0.95}
+              color={isFocused ? '#f6ecd6' : '#e2cfa2'}
+              emissive="#8a7348"
+              emissiveIntensity={isFocused ? 0.7 : 0.4}
               metalness={0.5}
               roughness={0.2}
             />

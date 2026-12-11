@@ -1539,7 +1539,7 @@ export const LudoBoardAndWorld = React.memo(function LudoBoardAndWorld({
           <boxGeometry args={[w, h, d]} />
           <meshStandardMaterial
             color={activeFactionColor}
-            emissive={activeFactionColor}
+            emissive={activeFactionEmissive}
             emissiveIntensity={0.8}
             roughness={0.3}
           />
