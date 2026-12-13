@@ -202,7 +202,7 @@ fn only_the_listed_address_and_only_while_on_solana() {
     // the entry and seeds must name this very account
     assert_eq!(refill(&mut w, t, 6, 1, 0), ERR_PDA);
     assert_eq!(refill(&mut w, t, 5, 0, 0), ERR_PDA);
-    assert_eq!(refill(&mut w, t, 9, 0, 0), ERR_ENTRY);
+    assert_eq!(refill(&mut w, t, 11, 0, 0), ERR_ENTRY);
     assert_eq!(refill(&mut w, t, 255, 0, 0), ERR_ENTRY);
     assert_eq!(refill(&mut w, t, 6, 0, 1), ERR_DATA, "a one-seed entry takes no second index");
     // delegated to a rollup (owned by the delegation program), or never created: refused
@@ -219,7 +219,7 @@ fn only_the_listed_address_and_only_while_on_solana() {
 
 #[test]
 fn every_list_entry_derives_its_programs_address() {
-    let cases: [(u8, u8, u8, &[u8; 32], &[&[u8]]); 9] = [
+    let cases: [(u8, u8, u8, &[u8; 32], &[&[u8]]); 11] = [
         (0, 3, 0, &REGISTRY, &[b"sabha-reg", &[3]]),
         (1, 2, 7, &REGISTRY, &[b"sabha-reg", &[2], &[7]]),
         (2, 0, 0, &PLAY, &[b"play-reg"]),
@@ -229,6 +229,8 @@ fn every_list_entry_derives_its_programs_address() {
         (6, 1, 0, &BOARD, &[b"mo-board", &[1]]),
         (7, 4, 0, &ETERNAL, &[b"eb-land", &[4]]),
         (8, 1, 0, &ETERNAL, &[b"eb-book", &[1]]),
+        (9, 5, 0, &PROFILE, &[b"smaran-profile", &[5]]),
+        (10, 7, 0, &PROFILE, &[b"smaran-profile-p", &[7]]),
     ];
     for (entry, a, b, program, seeds) in cases {
         let (key, p) = listed_address(entry, a, b).unwrap();

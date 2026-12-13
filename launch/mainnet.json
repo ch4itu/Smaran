@@ -8,6 +8,9 @@
   "STREAKS": "none",
   "BOARD": "none",
   "ETERNAL": "none",
+  "PROFILE": "none",
+  "YANTRAM": "none",
+  "YUGAM": "none",
   "SAVE_FUND": "EWsZjppsruW7ybcr2GfDd7GWFdiWcS1SokLidW5iw5Sg",
   "baseUrl": "https://api.mainnet-beta.solana.com",
   "erUrl": "https://as.magicblock.app"

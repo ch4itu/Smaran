@@ -1,4 +1,4 @@
-//! Smaran profiles: one record per Smaran username, shared by every Smaran app, on MagicBlock's devnet rollup.
+//! Smaran profiles: one record per Smaran username, shared by every Smaran app, on a MagicBlock rollup (Devnet by default; --features mainnet or rehearsal pick the network, see programs/net).
 //!
 //! A record holds the username (checked against the Smaran registry when the record is made), the player's home
 //! dynasty (one of Yugam's seven houses, or none), and each game's results. Only a game's own program can
@@ -11,7 +11,7 @@
 //!
 //! Accounts: 8 groups, PDA ["smaran-profile", idx], 10,176 bytes each: a 64-byte header and 79 records of 128 bytes.
 //! Pages: 8 more, PDA ["smaran-profile-p", idx], 5,120 bytes each: a 64-byte header and 79 entries of 64 bytes.
-//! The operator creates them on Solana (rent plus a save reserve) and delegates them to MagicBlock's devnet rollup.
+//! The operator creates them on Solana (rent plus a save reserve) and delegates them to MagicBlock's rollup.
 //! Init, Delegate, Save and CommitUndelegate take one more data byte, kind (0 group, 1 page); without it, a group.
 //!
 //! Instructions (first data byte):
@@ -57,21 +57,13 @@ const MAGIC_CONTEXT: [u8; 32] = [
     5, 69, 180, 36, 196, 165, 40, 191, 95, 180, 3, 47, 68, 82, 130, 142, 187, 56, 171, 193, 210,
     220, 151, 247, 63, 139, 148, 84, 128, 0, 0, 0,
 ];
-// MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57: MagicBlock's devnet rollup (devnet-as.magicblock.app), where the registry lives
-const VALIDATOR: [u8; 32] = [
-    5, 42, 71, 171, 131, 122, 182, 12, 61, 216, 159, 196, 200, 74, 97, 158, 42, 140, 82, 47, 63, 129,
-    136, 254, 226, 67, 138, 88, 169, 118, 23, 178,
-];
-// HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn: the devnet operator (creates, delegates and returns the groups)
-const OPERATOR: [u8; 32] = [
-    240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 245, 248, 117, 196, 199, 238, 238, 219, 127, 236, 6,
-    3, 251, 190, 108, 86, 112, 232, 229, 213, 0, 49,
-];
-// CW9AQnTKvTnBfsdUChQiYKfCPhWb7FWkUWyVxv1iaN5P: the Smaran registry
-const REGISTRY: [u8; 32] = [
-    170, 231, 160, 244, 115, 185, 145, 46, 33, 18, 198, 117, 183, 167, 8, 38, 234, 143, 9, 10, 45, 116,
-    91, 253, 130, 232, 127, 183, 140, 34, 0, 106,
-];
+include!("../../net/select.rs");
+// MagicBlock's public rollup validator, where the registry lives (programs/net, chosen at build time)
+const VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
+// the network's operator key (creates, delegates and returns the groups)
+const OPERATOR: [u8; 32] = NET_ADMIN;
+// the network's Smaran registry
+const REGISTRY: [u8; 32] = NET_REGISTRY;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 
 // ---------------------------------------------------------------- the Smaran registry, as read here
@@ -146,12 +138,12 @@ const GAME_YUGAM: u8 = 1;
 const GAME_YANTRAM: u8 = 2; // page slot 0
 const GAME_LUDO: u8 = 3; // page slot 1; slots 2 and 3 are spare (Magic Over runs on another rollup: its profile
                          // figures are read from its own leaderboard, as saved on Solana)
-// 2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp: Ludo Freeflow's table program (programs/ludo)
-const LUDO_PROGRAM: [u8; 32] = [25, 94, 26, 109, 195, 179, 152, 181, 111, 44, 245, 132, 183, 239, 198, 29, 240, 80, 118, 83, 190, 34, 201, 5, 225, 213, 53, 204, 1, 91, 62, 15];
-// 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k: Yantram's arena program (programs/yantram)
-const YANTRAM_PROGRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
-// 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW: Yugam's realm program (programs/yugam)
-const YUGAM_PROGRAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
+// Ludo Freeflow's table program (programs/ludo)
+const LUDO_PROGRAM: [u8; 32] = NET_LUDO;
+// Yantram's arena program (programs/yantram)
+const YANTRAM_PROGRAM: [u8; 32] = NET_YANTRAM;
+// Yugam's realm program (programs/yugam)
+const YUGAM_PROGRAM: [u8; 32] = NET_YUGAM;
 const WRITER_SEED: &[u8] = b"profile-writer";
 const ENTRY: usize = 43;
 
@@ -829,6 +821,10 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
         GAME_LUDO => &LUDO_PROGRAM,
         _ => return Err(ERR_WRITER),
     };
+    // a game that is not on this network has an address of all zeros: it writes nothing
+    if game_program.iter().all(|&b| b == 0) {
+        return Err(ERR_WRITER);
+    }
     let (expected, _) = find_pda(&[WRITER_SEED], game_program);
     if !writer.is_signer || !eq32(writer.key(), &expected) {
         return Err(ERR_WRITER);
@@ -976,7 +972,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     assign[0] = 1;
     assign[4..36].copy_from_slice(&DELEGATION_PROGRAM);
     invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(1, true, true)], data: &assign, seeds: &[&[seed, &idx_b, &bump_b]] })?;
-    // DelegateArgs: commit frequency ms, seeds Vec<Vec<u8>>, validator Option<Pubkey> (always MagicBlock's devnet rollup)
+    // DelegateArgs: commit frequency ms, seeds Vec<Vec<u8>>, validator Option<Pubkey> (always the network's MagicBlock rollup)
     let mut args = [0u8; 8 + 4 + 4 + (4 + 16) + (4 + 1) + 1 + 32];
     let mut o = 8;
     args[o..o + 4].copy_from_slice(&ix[2..6]);

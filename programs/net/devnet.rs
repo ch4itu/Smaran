@@ -18,3 +18,9 @@ pub const NET_STREAKS: [u8; 32] = [135, 205, 239, 157, 151, 233, 9, 229, 140, 11
 pub const NET_BOARD: [u8; 32] = [157, 168, 125, 106, 106, 12, 16, 51, 35, 166, 234, 75, 117, 131, 142, 95, 221, 100, 166, 153, 46, 204, 136, 66, 9, 160, 175, 237, 210, 205, 175, 25];
 // ETERNAL: 6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb (EternalBliss program)
 pub const NET_ETERNAL: [u8; 32] = [83, 202, 66, 98, 173, 220, 96, 43, 241, 100, 112, 220, 51, 90, 10, 177, 91, 30, 72, 184, 98, 226, 125, 59, 193, 172, 168, 78, 63, 116, 101, 14];
+// PROFILE: 6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem (Smaran profile program)
+pub const NET_PROFILE: [u8; 32] = [79, 208, 99, 205, 95, 143, 15, 111, 31, 155, 49, 243, 25, 82, 198, 247, 131, 217, 51, 158, 149, 97, 91, 97, 86, 246, 74, 80, 19, 20, 193, 70];
+// YANTRAM: 5wQGCu7UtwjZGXBCwyCMHQAuJND4FPcoK92uRqBKQx5k (Yantram's arena program (writes profile results))
+pub const NET_YANTRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
+// YUGAM: 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW (Yugam's realm program (writes profile results))
+pub const NET_YUGAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
