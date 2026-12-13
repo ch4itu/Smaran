@@ -11,7 +11,7 @@ What it changes, so Wastelands runs inside the Yantram page itself (no frame) an
   - the game no longer mounts itself on load: globalThis.YT_WASTES_BOOT() runs it once, and YT_WASTES_APP.mount(el)
     puts the game in any element (mount.js does both)
   - win and quit go to globalThis.YT_WASTES_EVENT ("victory", "exit") instead of a message to a parent frame
-  - the build's own names for its old host are renamed (see RENAMES)
+  - the build's own names for its old host are renamed (see RENAMES), and a few of its words match the menu's (WORDS)
   - the menu and HUD styling that ran on load becomes YT_WASTES_SKIN(), which adds it and returns a function that
     takes it away again, so it only applies while Wastelands is on screen
 Every change must match exactly once (or the stated number of times), so a different build stops here.
@@ -34,6 +34,23 @@ RENAMES = [
     ('usePlayground', 'useYtSdk'),
     ('window.PlaygroundSDK', 'window.YtSDK'),
     ('Playground SDK', 'online SDK'),
+]
+
+# the build's own words where the Yantram page uses other ones (the menu's battle names, the two kinds of points)
+WORDS = [
+    ('"SECTOR SIEGE \\xB7 TACTICAL COMMAND TERMINAL"', '"YANTRAM WASTELANDS \\xB7 COMMAND TERMINAL"', 1),
+    ('"SECTOR ASSAULT"', '"1 VS 1"', 2),
+    ('"OPEN SECTOR WAR"', '"4-BASE WAR"', 2),
+    ('"OPEN SECTOR WAR \\xB7 4 FORTIFIED BASES', '"4-BASE WAR \\xB7 4 FORTIFIED BASES', 1),
+    ('"Sector Assault (1v1):"', '"1 vs 1:"', 1),
+    ('"Open Sector War (4-Base):"', '"4-Base War:"', 1),
+    ('Sector secured in Open Sector War!', 'Sector secured in the 4-Base War!', 1),
+    ('"Classic 1v1 Blue vs. Red base-capture', '"1 vs 1 Blue vs. Red base capture', 1),
+    ('"Deploy Points"', '"Battle points"', 1),
+    ('"+1 local Hangar point"', '"+1 Wastelands win point"', 1),
+    ('Your Hangar win points stay with you.', 'Your Wastelands win points stay with you.', 1),
+    ('"Win a Wastelands match to get one win point. Use points in the Hangar to unlock equipment."',
+     '"Win a Wastelands match to get one Wastelands win point. Spend them in the Hangar to unlock gear."', 1),
 ]
 
 
@@ -103,6 +120,8 @@ def prepare(page):
         sys.exit('prepare: licence notes not found')
     bundle, licences = js[:lic].rstrip(), js[lic:].rstrip()
 
+    for old, new, n in WORDS:
+        bundle = once(bundle, old, new, n)
     for old, new in RENAMES:
         skin, bundle, css = skin.replace(old, new), bundle.replace(old, new), css.replace(old, new)
     out = ('// Yantram Wastelands, made by prepare.py from the Wastelands build. Do not edit by hand: change the game,\n'

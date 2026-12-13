@@ -286,6 +286,80 @@
     return { read, extra, claim, ITEM, changePlayer };
   })();
 
+  // ---------------------------------------------------------------- Wastelands progress, kept in the armory record
+  // Wastelands is played against the computer on the page, so its wins are reported by the pilot: the program takes
+  // one win per match started at least a minute before, at most 40 a day, and they only buy Wastelands gear.
+  // The order below is the program's catalog (programs/armory, W_SLOT): item i is bit i of the record's unlocks.
+  const WASTES_CATALOG = 'cryo_lance:primary acid_spitter:primary gauss_burst:primary saw_launcher:primary photon_beam:primary grav_blaster:primary needler_shard:primary magma_slug:primary vortex_whip:primary ion_disruptor:primary bunker_buster:heavy napalm_barrage:heavy cryo_nova_shell:heavy singularity:heavy torpedo_salvo:heavy flak_cannon:heavy ricochet_bomb:heavy rail_barrage:heavy emp_torpedo:heavy acid_mortar:heavy nano_repair:special aegis_dome:special overdrive:special lightning_storm:special jet_airstrike:special cryo_tempest:special gravity_vortex:special repair_drone:special turret_drop:special solar_flare:special tank:squad siege_tank:squad rail_tank:squad shield_tank:squad gunship:squad interceptor_jet:squad stealth_bomber:squad dreadnought:squad hunter_drone:squad emp_drone:squad medic_drone:squad assault_strider:squad titan:mech spectre:mech raptor:mech inferno:mech aegis:mech railgun:primary scatter:primary flamethrower:primary tesla:primary emp:special cluster:heavy swarm:heavy volt_orb:heavy orbital:special vanguard:mech gatling:primary plasma:primary concussion:primary missiles:heavy rockets:heavy mortar:heavy laser:special mines:special drone:special';
+  const Wastes = (() => {
+    const LIST = WASTES_CATALOG.split(' ').map(e => e.split(':')), IDS = LIST.map(e => e[0]);
+    const KIND = ['mech', 'primary', 'heavy', 'special', 'squad', 'squad', 'squad'];
+    const MSG = { 13: 'This profile is not yours.', 14: 'You already have it.', 15: 'Not enough Wastelands win points yet.', 16: 'That is not an item.',
+      17: 'That match did not start on your account, so the win was not saved.', 18: 'Wins count after the first minute of a match.',
+      19: 'You have saved 40 Wastelands wins today. More count tomorrow.', 20: 'That gear is not yours yet.', 21: 'Your save was already brought in.' };
+    let last = null;
+    async function record() {
+      const SP = Prof(), player = P.player;
+      if (!player || !SP) return null;
+      const prof = await SP.find(player.publicKey);
+      if (!prof || P.player !== player) return null;
+      const shard = W.PublicKey.findProgramAddressSync([te.encode('yt-armory'), Uint8Array.of(prof.group)], new W.PublicKey(CFG.armory))[0];
+      return { prof, shard, key: player.publicKey };
+    }
+    // what the chain holds for this pilot: points, unlocks and the gear chosen (null when it cannot be read)
+    async function read() {
+      const at = await record();
+      if (!at) return null;
+      const a = await conn.getAccountInfo(at.shard, 'confirmed');
+      const o = 64 + at.prof.rec * 64;
+      if (!a || a.data.length !== 5120) return null;
+      const r = a.data.subarray(o, o + 64), dv = new DataView(r.buffer, r.byteOffset, 64);
+      const empty = r.subarray(0, 32).every(b => !b);
+      if (!empty && new W.PublicKey(r.subarray(0, 32)).toBase58() !== at.key) return null;
+      const bits = dv.getBigUint64(38, true), wins = dv.getUint16(46, true), spent = dv.getUint16(48, true);
+      const pick = i => r[50 + i] ? IDS[r[50 + i] - 1] : null;
+      const gear = { mech: pick(0), primary: pick(1), heavy: pick(2), special: pick(3), squad: [pick(4), pick(5), pick(6)] };
+      last = { pilot: at.key, wins, spent, points: Math.max(0, wins - spent), imported: !!(bits >> 63n),
+        items: IDS.filter((_, i) => i < 63 && bits & (1n << BigInt(i))), gear, map: r[57] ? r[57] - 1 : null, started: dv.getUint32(58, true) };
+      return last;
+    }
+    async function send(tag, bytes, commit) {
+      if (!P.player) throw new Error('Sign in first.');
+      const at = await record();
+      if (!at) throw new Error('Your profile is still being made. Try again in a few seconds.');
+      const SP = Prof(), keys = [{ pubkey: P.keypair.publicKey, isSigner: true, isWritable: true }, { pubkey: at.shard, isSigner: false, isWritable: true },
+        { pubkey: new W.PublicKey(SP.GROUPS[at.prof.group]), isSigner: false, isWritable: false }];
+      if (commit) {
+        const VALIDATOR = new W.PublicKey('MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57'), DELEGATION = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+        keys.push({ pubkey: MAGIC, isSigner: false, isWritable: false }, { pubkey: new W.PublicKey('MagicContext1111111111111111111111111111111'), isSigner: false, isWritable: true },
+          { pubkey: W.PublicKey.findProgramAddressSync([te.encode('magic-fee-vault'), VALIDATOR.toBytes()], DELEGATION)[0], isSigner: false, isWritable: true });
+      }
+      const tx = new W.Transaction().add(new W.TransactionInstruction({ programId: new W.PublicKey(CFG.armory), keys, data: Uint8Array.of(tag, at.prof.group, at.prof.rec, ...bytes) }));
+      tx.feePayer = P.keypair.publicKey;
+      tx.recentBlockhash = await recentBlockhash();
+      tx.sign(P.keypair);
+      const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+      for (let i = 0; i < 60; i++) {
+        const v = (await conn.getSignatureStatuses([sig]).catch(() => ({ value: [null] }))).value[0];
+        if (v && v.err) { const c = v.err?.InstructionError?.[1]?.Custom; throw new Error(MSG[c] || 'The game could not save that. Try again.'); }
+        if (v && v.confirmationStatus) return read();
+        await sleep(250);
+      }
+      throw new Error('That did not reach the game. Check your connection and try again.');
+    }
+    const index = id => { const i = IDS.indexOf(id); if (i < 0) throw new Error('That is not an item.'); return i; };
+    const gearBytes = (g, map) => KIND.map((k, i) => { const id = k === 'squad' ? (g.squad || [])[i - 4] : g[k]; const n = IDS.indexOf(id); return n < 0 || LIST[n][1] !== k ? 0 : n + 1; })
+      .concat(Number.isInteger(map) && map >= 0 && map < 64 ? map + 1 : 0);
+    return {
+      CATALOG: IDS, slotOf: id => (LIST.find(e => e[0] === id) || [])[1], read, get last() { return last; },
+      start: () => send(4, [], false),
+      win: () => send(5, [], false),
+      unlock: id => send(6, [index(id)], true),
+      saveGear: (g, map) => send(7, gearBytes(g, map), false),
+      bringIn: wins => send(8, [Math.max(1, Math.min(30, wins | 0))], false),
+    };
+  })();
+
   // ---------------------------------------------------------------- results to Smaran profiles
   const Prof = () => globalThis.SmaranProfile;
   const WRITER = W.PublicKey.findProgramAddressSync([te.encode('profile-writer')], PROGRAM)[0];
@@ -889,5 +963,5 @@
     onAccount: f => { accountFns.add(f); return () => accountFns.delete(f); },
     // rooms someone can walk into now: open, still in the lobby, a pilot waiting and a seat free (Quick match)
     openRooms: async () => (await readAll()).filter(w => w.live && w.phase === PH.LOBBY && w.code && seatsFor(w).some(f => w.seats[f].seated) && seatsFor(w).some(f => !w.seats[f].seated)).map(w => w.code),
-    recordAgain: () => S.w && recordResults(S.w), armory: Armory, get player() { return P.player; }, get state() { return S; } });
+    recordAgain: () => S.w && recordResults(S.w), armory: Armory, wastes: Wastes, get player() { return P.player; }, get state() { return S; } });
 })();

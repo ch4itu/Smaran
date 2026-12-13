@@ -21,7 +21,21 @@
 //!              reserve (skipped, not refused, when the reserve is low).
 //!   3 CommitUndelegate ER [caller s w, shard w, magic program, magic context w]           g
 //!              The operator may; anyone may once the save reserve is low (so it can be refilled on Solana).
+//!   4 WastesStart  ER [pilot s, shard w, profile group]                                 g, record u8
+//!              Stamps the start of a Wastelands match (rollup clock).
+//!   5 WastesWin    ER [pilot s, shard w, profile group]                                 g, record u8
+//!              One Wastelands win point, for a match started 60 s to 4 h ago; at most 40 a day.
+//!   6 WastesUnlock ER [pilot s, shard w, profile group, magic program, magic context w, fee vault w]
+//!                                                                                         g, record u8, item u8
+//!              Spends Wastelands win points on a Wastelands item, then saves the shard to Solana as Claim does.
+//!   7 WastesGear   ER [pilot s, shard w, profile group]                    g, record u8, 8 bytes (gear and map)
+//!   8 WastesImport ER [pilot s, shard w, profile group]                                 g, record u8, wins u8
+//!              Once per pilot, before any Wastelands play on chain: brings at most 30 wins from a browser save.
 //!   MagicBlock undelegate callback (8-byte discriminator)
+//!
+//! Wastelands (record bytes 38..64, zero in every record made before them): the Wastelands mode is played against
+//! the computer in the page itself, so its wins are reported by the pilot (signed, timed and capped, not proven by an
+//! arena). They only buy Wastelands gear and never count for Classic items or online seats.
 #![cfg_attr(target_arch = "bpf", no_std)]
 #![allow(dead_code)]
 use solana_compiler_builtins as _;
@@ -152,6 +166,27 @@ const A_CLAIMS: usize = 36; // u16
 /// cluster storm (13), micro-swarm (14), ball lightning orb (15), orbital strike (16)
 const ITEMS: u32 = 0b1_1111_1111_0011_1110; // chassis 1-5, guns 8-11, EMP 12, cluster 13, swarm 14, volt orb 15, orbital 16
 const POINTS_PER_ITEM: u32 = 4;
+// Wastelands, in the same 64-byte record after Classic's 38 bytes
+const W_ITEMS: usize = 38; // u64: bit per catalog item unlocked with Wastelands points; bit 63: a browser save was brought in
+const W_WINS: usize = 46; // u16 Wastelands wins (1 point each)
+const W_SPENT: usize = 48; // u16 points spent
+const W_GEAR: usize = 50; // 8 bytes: mech, main gun, heavy, special, squad x3 (catalog index + 1, 0 = not set), map (+1)
+const W_START: usize = 58; // u32 unix seconds of the match started, 0 = none
+const W_DAY: usize = 62; // u8 day number (low byte)
+const W_TODAY: usize = 63; // u8 wins counted that day
+const W_IMPORTED: u64 = 1 << 63;
+const W_MIN_SECS: u32 = 60;
+const W_MAX_SECS: u32 = 4 * 3600;
+const W_DAILY: u8 = 40;
+const W_IMPORT_MAX: u8 = 30;
+const W_MAPS: u8 = 64;
+/// The Wastelands catalog, in this order (yantram/onchain.js WASTES_CATALOG): 42 Wastelands items, then the 14 Classic
+/// items that can be won (unlocked here for Wastelands only), then the 10 standard Classic items everyone has.
+/// Slot 0 mech, 1 main gun, 2 heavy, 3 special, 4 squad. Cost 0: everyone's. Classic: the armory bit that also owns it.
+const W_COUNT: usize = 66;
+const W_SLOT: [u8; W_COUNT] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 1, 1, 1, 1, 3, 2, 2, 2, 3, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3];
+const W_COST: [u8; W_COUNT] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 4, 4, 4, 0, 4, 4, 0, 4, 4, 4, 4, 5, 5, 5, 5, 5, 1, 1, 1, 1, 3, 2, 2, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const W_CLASSIC: [u8; W_COUNT] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 const LIVE_COMMIT_FEE: u64 = 1_000_000;
 const OPEN_COMMIT_MS: u32 = u32::MAX;
@@ -170,6 +205,11 @@ const ERR_NO_PROFILE: u32 = 13; // the signer is not the pilot of that profile r
 const ERR_OWNED: u32 = 14; // already owned
 const ERR_NOT_EARNED: u32 = 15; // not enough wins yet
 const ERR_ITEM: u32 = 16; // not an item
+const ERR_NO_START: u32 = 17; // no Wastelands match started, or it started over 4 hours ago
+const ERR_TOO_SOON: u32 = 18; // a win less than 60 seconds after the start
+const ERR_DAILY: u32 = 19; // 40 Wastelands wins already today
+const ERR_GEAR: u32 = 20; // gear in the wrong slot, not owned, or a squad member twice
+const ERR_IMPORTED: u32 = 21; // a browser save was already brought in, or Wastelands was already played on chain
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -529,6 +569,130 @@ fn apply_claim(shard: &mut [u8], group: &[u8], page: &[u8], r: usize, who: &[u8]
     Ok(())
 }
 
+/// The pilot's record in the shard, after the same checks as a claim: profile (g, r) is the signer's, and the record is
+/// unused or theirs. Returns its offset.
+fn pilot_rec(shard: &mut [u8], group: &[u8], r: usize, who: &[u8]) -> Result<usize, u32> {
+    if r >= RECS {
+        return Err(ERR_RANGE);
+    }
+    let go = P_HEADER + r * P_REC;
+    if group[go + R_FLAGS] & 1 == 0 || !eq32(&group[go + R_OWNER..go + R_OWNER + 32], who) {
+        return Err(ERR_NO_PROFILE);
+    }
+    let o = HEADER + r * REC;
+    if !is_zero32(&shard[o..o + 32]) && !eq32(&shard[o..o + 32], who) {
+        return Err(ERR_NO_PROFILE);
+    }
+    Ok(o)
+}
+fn take(a: &mut [u8], who: &[u8]) {
+    a[A_OWNER..A_OWNER + 32].copy_from_slice(&who[..32]);
+}
+/// Wastelands points left: wins less points spent.
+fn wastes_points(a: &[u8]) -> u32 {
+    (rd16(a, W_WINS) as u32).saturating_sub(rd16(a, W_SPENT) as u32)
+}
+/// Does the record own catalog item i in Wastelands: everyone's, unlocked here, or won in Classic.
+fn wastes_owns(a: &[u8], i: usize) -> bool {
+    i < W_COUNT && (W_COST[i] == 0 || rd64(a, W_ITEMS) & (1 << i) != 0 || (W_CLASSIC[i] != 0 && rd32(a, A_OWNED) & (1 << W_CLASSIC[i]) != 0))
+}
+fn apply_wastes_start(shard: &mut [u8], group: &[u8], r: usize, who: &[u8], now: u32) -> Result<(), u32> {
+    let o = pilot_rec(shard, group, r, who)?;
+    let a = &mut shard[o..o + REC];
+    take(a, who);
+    wr32(a, W_START, now.max(1));
+    Ok(())
+}
+fn apply_wastes_win(shard: &mut [u8], group: &[u8], r: usize, who: &[u8], now: u32) -> Result<(), u32> {
+    let o = pilot_rec(shard, group, r, who)?;
+    let a = &mut shard[o..o + REC];
+    let start = rd32(a, W_START);
+    if start == 0 || now < start || now - start > W_MAX_SECS {
+        return Err(ERR_NO_START);
+    }
+    if now - start < W_MIN_SECS {
+        return Err(ERR_TOO_SOON);
+    }
+    let day = (now / 86_400) as u8;
+    if a[W_DAY] != day {
+        a[W_DAY] = day;
+        a[W_TODAY] = 0;
+    }
+    if a[W_TODAY] >= W_DAILY {
+        return Err(ERR_DAILY);
+    }
+    let wins = rd16(a, W_WINS);
+    if wins == u16::MAX {
+        return Err(ERR_RANGE);
+    }
+    wr16(a, W_WINS, wins + 1);
+    a[W_TODAY] += 1;
+    wr32(a, W_START, 0);
+    Ok(())
+}
+fn apply_wastes_unlock(shard: &mut [u8], group: &[u8], r: usize, who: &[u8], item: u8) -> Result<(), u32> {
+    let o = pilot_rec(shard, group, r, who)?;
+    let i = item as usize;
+    if i >= 63 || i >= W_COUNT || W_COST[i] == 0 {
+        return Err(ERR_ITEM);
+    }
+    let a = &mut shard[o..o + REC];
+    if wastes_owns(a, i) {
+        return Err(ERR_OWNED);
+    }
+    let cost = W_COST[i] as u32;
+    if wastes_points(a) < cost {
+        return Err(ERR_NOT_EARNED);
+    }
+    take(a, who);
+    wr64(a, W_ITEMS, rd64(a, W_ITEMS) | 1 << i);
+    wr16(a, W_SPENT, rd16(a, W_SPENT) + cost as u16);
+    Ok(())
+}
+fn apply_wastes_gear(shard: &mut [u8], group: &[u8], r: usize, who: &[u8], gear: &[u8]) -> Result<(), u32> {
+    let o = pilot_rec(shard, group, r, who)?;
+    if gear.len() != 8 || gear[7] > W_MAPS {
+        return Err(ERR_GEAR);
+    }
+    let a = &mut shard[o..o + REC];
+    const KIND: [u8; 7] = [0, 1, 2, 3, 4, 4, 4];
+    for (k, &b) in gear[..7].iter().enumerate() {
+        if b == 0 {
+            continue;
+        }
+        let i = b as usize - 1;
+        if i >= W_COUNT || W_SLOT[i] != KIND[k] || !wastes_owns(a, i) || (k > 4 && gear[4..k].contains(&b)) {
+            return Err(ERR_GEAR);
+        }
+    }
+    take(a, who);
+    a[W_GEAR..W_GEAR + 8].copy_from_slice(gear);
+    Ok(())
+}
+fn apply_wastes_import(shard: &mut [u8], group: &[u8], r: usize, who: &[u8], wins: u8) -> Result<(), u32> {
+    let o = pilot_rec(shard, group, r, who)?;
+    let a = &mut shard[o..o + REC];
+    let items = rd64(a, W_ITEMS);
+    if items & W_IMPORTED != 0 || rd16(a, W_WINS) != 0 || rd16(a, W_SPENT) != 0 {
+        return Err(ERR_IMPORTED);
+    }
+    if wins == 0 || wins > W_IMPORT_MAX {
+        return Err(ERR_RANGE);
+    }
+    take(a, who);
+    wr64(a, W_ITEMS, items | W_IMPORTED);
+    wr16(a, W_WINS, wins as u16);
+    Ok(())
+}
+fn now_unix() -> u32 {
+    let mut buf = [0u8; 40];
+    unsafe {
+        sol_get_clock_sysvar(buf.as_mut_ptr());
+    }
+    let t = i64::from_le_bytes([buf[32], buf[33], buf[34], buf[35], buf[36], buf[37], buf[38], buf[39]]);
+    t.clamp(1, u32::MAX as i64) as u32
+}
+
 /// A profile account of group g at accs[at]: owned by the profile program, at its address, the right size and marker.
 fn profile_acc(c: &Ctx, at: usize, seed: &[u8], magic: &[u8; 8], size: usize, g: u8) -> Result<(), u32> {
     let a = &c.accs[at];
@@ -568,6 +732,45 @@ fn claim(c: &Ctx) -> Result<(), u32> {
         return Ok(());
     }
     invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(1, true, true), (5, true, false), (6, true, false), (1, true, false)], data: &[1, 0, 0, 0], seeds: &[&[SEED, &[g], &[bump]]] })
+}
+
+/// Wastelands: [pilot s, shard w, profile group, (magic program, magic context w, fee vault w for 6)]; data: tag, g, r, ...
+fn wastes(c: &Ctx) -> Result<(), u32> {
+    let (g, bump) = shard(c, 1)?;
+    let tag = c.ix[0];
+    let len = match tag {
+        4 | 5 => 3,
+        6 | 8 => 4,
+        _ => 11,
+    };
+    if c.n < if tag == 6 { 6 } else { 3 } || c.ix.len() != len || c.ix[1] != g {
+        return Err(ERR_ACCOUNTS);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    profile_acc(c, 2, P_SEED, P_MAGIC, P_GROUP_SIZE, g)?;
+    let (sh, gr, r, who) = (c.accs[1].data(), c.accs[2].data(), c.ix[2] as usize, c.accs[0].key());
+    match tag {
+        4 => apply_wastes_start(sh, gr, r, who, now_unix())?,
+        5 => apply_wastes_win(sh, gr, r, who, now_unix())?,
+        6 => apply_wastes_unlock(sh, gr, r, who, c.ix[3])?,
+        7 => apply_wastes_gear(sh, gr, r, who, &c.ix[3..11])?,
+        _ => apply_wastes_import(sh, gr, r, who, c.ix[3])?,
+    }
+    log("armory: wastelands saved");
+    if tag != 6 {
+        return Ok(());
+    }
+    let (vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
+    if !eq32(c.accs[3].key(), &MAGIC_PROGRAM) || !eq32(c.accs[4].key(), &MAGIC_CONTEXT) || !eq32(c.accs[5].key(), &vault) {
+        return Err(ERR_ACCOUNTS);
+    }
+    if unsafe { *c.accs[1].lamports } < rent_minimum(SIZE) + LIVE_COMMIT_FEE {
+        log("armory: save reserve low, saved on the rollup only");
+        return Ok(());
+    }
+    invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(1, true, true), (4, true, false), (5, true, false), (1, true, false)], data: &[1, 0, 0, 0], seeds: &[&[SEED, &[g], &[bump]]] })
 }
 
 /// Delegation arguments: the public rollup validator, no timed commits. Anyone may delegate a shard with them.
@@ -735,6 +938,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             Some(1) => ix_delegate(&c),
             Some(2) => claim(&c),
             Some(3) => commit_undelegate(&c),
+            Some(4..=8) => wastes(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -807,6 +1011,144 @@ mod tests {
     #[test]
     fn the_real_build_gives_no_free_points() {
         assert_eq!(TEST_POINTS, 0);
+    }
+    // ---------------------------------------------------------------- Wastelands
+    const T0: u32 = 1_800_000_000;
+    fn wrec(sh: &[u8], r: usize) -> &[u8] {
+        &sh[HEADER + r * REC..HEADER + (r + 1) * REC]
+    }
+    #[test]
+    fn a_win_needs_a_start_a_minute_before_and_counts_once() {
+        let (mut sh, gr, _) = bufs(2, 0, 0);
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 2, &WHO, T0), Err(ERR_NO_START));
+        apply_wastes_start(&mut sh, &gr, 2, &WHO, T0).unwrap();
+        assert_eq!(&wrec(&sh, 2)[..32], &WHO);
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 2, &WHO, T0 + 59), Err(ERR_TOO_SOON));
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 2, &WHO, T0 + 60), Ok(()));
+        assert_eq!(wastes_points(wrec(&sh, 2)), 1);
+        // the start is used up
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 2, &WHO, T0 + 200), Err(ERR_NO_START));
+        // a start more than 4 hours old does not count
+        apply_wastes_start(&mut sh, &gr, 2, &WHO, T0 + 300).unwrap();
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 2, &WHO, T0 + 300 + W_MAX_SECS + 1), Err(ERR_NO_START));
+        // Classic is untouched
+        assert_eq!(rd32(wrec(&sh, 2), A_OWNED), 0);
+    }
+    #[test]
+    fn forty_wins_a_day_at_most() {
+        let (mut sh, gr, _) = bufs(0, 0, 0);
+        let mut t = 1_800_000_000 / 86_400 * 86_400; // midnight UTC
+        for _ in 0..W_DAILY {
+            apply_wastes_start(&mut sh, &gr, 0, &WHO, t).unwrap();
+            t += 61;
+            apply_wastes_win(&mut sh, &gr, 0, &WHO, t).unwrap();
+        }
+        apply_wastes_start(&mut sh, &gr, 0, &WHO, t).unwrap();
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 0, &WHO, t + 61), Err(ERR_DAILY));
+        // the next day counts again
+        apply_wastes_start(&mut sh, &gr, 0, &WHO, t + 86_400).unwrap();
+        assert_eq!(apply_wastes_win(&mut sh, &gr, 0, &WHO, t + 86_400 + 61), Ok(()));
+        assert_eq!(wastes_points(wrec(&sh, 0)), W_DAILY as u32 + 1);
+    }
+    #[test]
+    fn unlocks_cost_points_by_slot() {
+        let (mut sh, gr, _) = bufs(1, 0, 0);
+        apply_wastes_import(&mut sh, &gr, 1, &WHO, 6).unwrap();
+        assert_eq!(apply_wastes_unlock(&mut sh, &gr, 1, &WHO, 42), Ok(())); // Titan, a mech: 5
+        assert_eq!(wastes_points(wrec(&sh, 1)), 1);
+        assert_eq!(apply_wastes_unlock(&mut sh, &gr, 1, &WHO, 10), Err(ERR_NOT_EARNED)); // a heavy: 2
+        assert_eq!(apply_wastes_unlock(&mut sh, &gr, 1, &WHO, 0), Ok(())); // a main gun: 1
+        assert_eq!(apply_wastes_unlock(&mut sh, &gr, 1, &WHO, 0), Err(ERR_OWNED));
+        assert_eq!(rd16(wrec(&sh, 1), W_SPENT), 6);
+        // everyone's items, the flag bit and indexes past the end are not for sale
+        for bad in [30u8, 34, 37, 56, 65, 63, 66, 200] {
+            assert_eq!(apply_wastes_unlock(&mut sh, &gr, 1, &WHO, bad), Err(ERR_ITEM), "item {bad}");
+        }
+        // a Wastelands unlock of a Classic item is not a Classic item
+        assert_eq!(rd32(wrec(&sh, 1), A_OWNED), 0);
+    }
+    #[test]
+    fn classic_items_count_in_wastelands_but_not_the_other_way() {
+        let (mut sh, gr, pg) = bufs(4, 2, 0);
+        apply_claim(&mut sh, &gr, &pg, 4, &WHO, 1).unwrap(); // Titan in Classic
+        assert!(wastes_owns(wrec(&sh, 4), 42));
+        assert_eq!(apply_wastes_unlock(&mut sh, &gr, 4, &WHO, 42), Err(ERR_OWNED));
+        assert!(!wastes_owns(wrec(&sh, 4), 43));
+    }
+    #[test]
+    fn gear_must_fit_its_slot_and_be_owned() {
+        let (mut sh, gr, _) = bufs(6, 0, 0);
+        // Vanguard, gatling, missiles, laser, tank, gunship, dreadnought, map 3
+        let ok = [57u8, 58, 61, 64, 31, 35, 38, 3];
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &ok), Ok(()));
+        assert_eq!(&wrec(&sh, 6)[W_GEAR..W_GEAR + 8], &ok);
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &[0; 8]), Ok(()));
+        let mut g = ok;
+        g[1] = 1; // Cryo Frost Lance, not unlocked
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &g), Err(ERR_GEAR));
+        let mut g = ok;
+        g[0] = 58; // a gun in the mech slot
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &g), Err(ERR_GEAR));
+        let mut g = ok;
+        g[6] = 31; // the same squad member twice
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &g), Err(ERR_GEAR));
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &ok[..7]), Err(ERR_GEAR));
+        apply_wastes_import(&mut sh, &gr, 6, &WHO, 1).unwrap();
+        apply_wastes_unlock(&mut sh, &gr, 6, &WHO, 0).unwrap();
+        let mut g = ok;
+        g[1] = 1;
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, 6, &WHO, &g), Ok(()));
+    }
+    #[test]
+    fn a_browser_save_comes_in_once_and_capped() {
+        let (mut sh, gr, _) = bufs(7, 0, 0);
+        assert_eq!(apply_wastes_import(&mut sh, &gr, 7, &WHO, 0), Err(ERR_RANGE));
+        assert_eq!(apply_wastes_import(&mut sh, &gr, 7, &WHO, W_IMPORT_MAX + 1), Err(ERR_RANGE));
+        assert_eq!(apply_wastes_import(&mut sh, &gr, 7, &WHO, 12), Ok(()));
+        assert_eq!(apply_wastes_import(&mut sh, &gr, 7, &WHO, 12), Err(ERR_IMPORTED));
+        // not after playing on chain either
+        let (mut sh, gr, _) = bufs(7, 0, 0);
+        apply_wastes_start(&mut sh, &gr, 7, &WHO, T0).unwrap();
+        apply_wastes_win(&mut sh, &gr, 7, &WHO, T0 + 90).unwrap();
+        assert_eq!(apply_wastes_import(&mut sh, &gr, 7, &WHO, 5), Err(ERR_IMPORTED));
+    }
+    #[test]
+    fn wastelands_needs_the_profile_owner_too() {
+        let (mut sh, gr, _) = bufs(3, 0, 0);
+        assert_eq!(apply_wastes_start(&mut sh, &gr, 3, &[8u8; 32], T0), Err(ERR_NO_PROFILE));
+        assert_eq!(apply_wastes_import(&mut sh, &gr, 4, &WHO, 3), Err(ERR_NO_PROFILE));
+        assert_eq!(apply_wastes_gear(&mut sh, &gr, RECS, &WHO, &[0; 8]), Err(ERR_RANGE));
+    }
+    #[test]
+    fn the_catalog_matches_the_page() {
+        // yantram/onchain.js lists the same items in the same order, with their slot
+        let js = include_str!("../../../yantram/onchain.js");
+        let at = js.find("WASTES_CATALOG = '").expect("catalog in onchain.js") + 18;
+        let list = &js[at..at + js[at..].find('\'').unwrap()];
+        let names = ["mech", "primary", "heavy", "special", "squad"];
+        let mut n = 0;
+        for (i, entry) in list.split(' ').enumerate() {
+            let (_, slot) = entry.split_once(':').unwrap();
+            assert_eq!(names[W_SLOT[i] as usize], slot, "item {i}: {entry}");
+            n += 1;
+        }
+        assert_eq!(n, W_COUNT);
+        let free = W_COST.iter().filter(|&&c| c == 0).count();
+        assert_eq!(W_COUNT - free, 53);
+        for i in 0..W_COUNT {
+            if W_COST[i] != 0 {
+                assert!(i < 63);
+                assert_eq!(W_COST[i], [5, 1, 2, 3, 4][W_SLOT[i] as usize]);
+            }
+        }
+    }
+    #[test]
+    fn records_made_before_wastelands_read_as_empty() {
+        let (sh, _, _) = bufs(0, 0, 0);
+        let a = wrec(&sh, 0);
+        assert_eq!(wastes_points(a), 0);
+        assert_eq!(rd64(a, W_ITEMS), 0);
+        assert!(W_TODAY < REC && A_CLAIMS + 2 <= W_ITEMS);
     }
     #[test]
     fn layout_fits() {
