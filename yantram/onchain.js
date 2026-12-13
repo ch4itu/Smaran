@@ -181,27 +181,78 @@
     const DELEGATION = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
     const VAULT = W.PublicKey.findProgramAddressSync([te.encode('magic-fee-vault'), VALIDATOR.toBytes()], DELEGATION)[0];
     const CONTEXT = new W.PublicKey('MagicContext1111111111111111111111111111111');
-    let mine = null; // { group, rec, points, owned: [ids], unclaimed }
-    async function read() {
-      const SP = Prof();
-      if (!P.player || !SP) { mine = null; publish(); return null; }
-      // a new profile can be missing from a read for a few seconds (the rollup answers from more than one node)
-      let prof = null;
-      for (let i = 0; i < 8 && !prof; i++) { prof = await SP.find(P.player.publicKey); if (!prof) await sleep(1000); }
-      if (!prof) { mine = { group: null, rec: null, points: 0, owned: [], unclaimed: 0 }; return mine; }
-      const a = await conn.getAccountInfo(shardOf(prof.group), 'confirmed');
-      let bits = 0;
-      if (a && a.data.length === 5120) {
-        const o = 64 + prof.rec * 64, owner = new W.PublicKey(a.data.subarray(o, o + 32)).toBase58();
-        if (owner === P.player.publicKey) bits = new DataView(a.data.buffer, a.data.byteOffset + o + 32, 4).getUint32(0, true);
-      }
-      const points = 2 * prof.yantram.won + prof.yantram.soloWon;
-      const owned = Object.keys(ITEM).filter(k => bits & (1 << ITEM[k]));
-      mine = { group: prof.group, rec: prof.rec, points, owned, unclaimed: Math.max(0, Math.floor(points / 4) - owned.length) };
-      publish();
-      return mine;
+    // A partial profile read must not erase the last confirmed Hangar.
+    let mine = null, current = null, previous = null, revision = 0;
+    const cacheKey = key => 'yt-classic-v2:' + CFG.program + ':' + CFG.armory + ':' + key;
+    function publish(saved, stale) {
+      globalThis.YT_ARMORY?.setChain?.(current && {
+        signedIn: true, pilot: current.publicKey, stale,
+        points: saved?.points ?? 0, owned: saved?.owned ?? [],
+        group: saved?.group ?? null, rec: saved?.rec ?? null,
+        unclaimed: stale ? 0 : Math.max(0, Math.floor(saved.points / 4) - saved.owned.length)
+      });
     }
-    function publish() { globalThis.YT_ARMORY?.setChain?.(mine && { signedIn: !!P.player, ...mine }); }
+    function changePlayer() {
+      if (current === P.player) return;
+      ++revision;
+      current = P.player;
+      mine = previous = null;
+      if (current) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(cacheKey(current.publicKey)) || 'null');
+          if (cached && Number.isSafeInteger(cached.points) && cached.points >= 0 && Array.isArray(cached.owned)
+            && cached.owned.every(id => Object.hasOwn(ITEM,id))) previous = cached;
+        } catch {}
+      }
+      publish(previous,true);
+    }
+    async function read() {
+      changePlayer();
+      const SP = Prof(), player = current;
+      if (!player || !SP) return null;
+      const key = player.publicKey, request = ++revision;
+      const active = () => request === revision && P.player === player;
+      let confirmed = false;
+      try {
+        for (let i = 0; i < 8; i++) {
+          const prof = await SP.find(key);
+          if (!active()) return null;
+          if (!prof) { await sleep(1000); if (!active()) return null; continue; }
+          const points = 2 * prof.yantram.won + prof.yantram.soloWon;
+          if (!Number.isSafeInteger(points) || points < 0) break;
+          if (!previous || points > previous.points) {
+            previous = {points,owned:previous?.owned ?? [],group:prof.group,rec:prof.rec};
+            try { localStorage.setItem(cacheKey(key),JSON.stringify(previous)); } catch {}
+          }
+          const a = await conn.getAccountInfo(shardOf(prof.group), 'confirmed');
+          if (!active()) return null;
+          const o = 64 + prof.rec * 64;
+          if (!a || a.data.length !== 5120 || o + 36 > a.data.length) break;
+          const owner = a.data.subarray(o, o + 32);
+          const empty = owner.every(b=>!b);
+          if (!empty && new W.PublicKey(owner).toBase58() !== key) break;
+          const bits = empty ? 0 : new DataView(a.data.buffer, a.data.byteOffset + o + 32, 4).getUint32(0,true);
+          const owned = Object.keys(ITEM).filter(k => bits & (1 << ITEM[k]));
+          // Wins are cumulative, and Classic has no sale or removal of items.
+          if (previous && (points < previous.points || previous.owned.some(k=>!owned.includes(k)))) {
+            if (i >= 2) break;
+            await sleep(500);
+            if (!active()) return null;
+            continue;
+          }
+          mine = {group:prof.group,rec:prof.rec,points,owned,unclaimed:Math.max(0,Math.floor(points/4)-owned.length)};
+          confirmed = true;
+          previous = mine;
+          try { localStorage.setItem(cacheKey(key),JSON.stringify(mine)); } catch {}
+          publish(mine,false);
+          return mine;
+        }
+      } finally {
+        if (active() && !confirmed) { mine=null; publish(previous,true); }
+      }
+      return null;
+    }
+
     // the shard account the Yantram program reads, when this loadout brings a won item
     async function extra() {
       const [b0, b1, b2] = loadoutBytes();
@@ -232,7 +283,7 @@
       }
       throw new Error('That did not reach the game. Check your connection and try again.');
     }
-    return { read, extra, claim, ITEM };
+    return { read, extra, claim, ITEM, changePlayer };
   })();
 
   // ---------------------------------------------------------------- results to Smaran profiles
@@ -317,7 +368,7 @@
   function settle(ok) { const w = P.waiting; P.waiting = []; w.forEach(f => f(ok)); }
   function signedIn(me) {
     P.player = me;
-    P.keypair = me.keypair();
+    P.keypair = me.keypair(); Armory.changePlayer();
     // the pilot's Smaran profile, made now if there is none, so this match's result has somewhere to go
     if (Prof()) Prof().ensure(me).then(() => Armory.read()).catch(() => {});
     const call = me.name.toUpperCase().slice(0, 15);
@@ -326,7 +377,7 @@
     paintBars();
     settle(true);
   }
-  function signOut() { if (P.player) P.player.forget(); P.player = null; P.keypair = null; paintBars(); Armory.read().catch(() => {}); }
+  function signOut() { if (P.player) P.player.forget(); P.player = null; P.keypair = null; Armory.changePlayer(); paintBars(); Armory.read().catch(() => {}); }
   function openSignIn() {
     if (!dlg.isConnected) document.body.append(dlg);
     mode(false); $('ytName').value = ''; $('ytPass').value = ''; $('ytConfirm').value = '';
@@ -373,7 +424,7 @@
     // it sits right under the two room types, so the steps read in order: pick a room type, sign in, create or join
     for (const tab of document.querySelectorAll('button')) {
       if (!/^(BLOCKCHAIN|ONLINE) ROOMS/.test(tab.textContent)) continue;
-      const head = tab.parentElement && tab.parentElement.parentElement === tab.closest('[data-playground-modal] *') ? tab.parentElement : tab.parentElement;
+      const head = tab.parentElement && tab.parentElement.parentElement === tab.closest('[data-yt-modal] *') ? tab.parentElement : tab.parentElement;
       if (!head || head.nextElementSibling?.classList.contains('yt-bar')) continue;
       const bar = document.createElement('div');
       bar.className = 'yt-bar';
