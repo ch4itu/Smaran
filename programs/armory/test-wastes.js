@@ -67,5 +67,5 @@ ok(send(pilot, [6, G, R, 42], true) === 14, 'and is not sold again in Wastelands
 for (let i = 0; i < 39; i++) { send(pilot, [4, G, R]); setTime(t += 61n); send(pilot, [5, G, R]); }
 send(pilot, [4, G, R]); setTime(t += 61n);
 ok(rec().wins <= 40 && send(pilot, [5, G, R]) === 19, 'at most 40 Wastelands wins a day (19)');
-ok(send(pilot, [9, G, R]) === 11, 'an unknown instruction is refused (11)');
+ok(send(pilot, [99, G, R]) === 11, 'an unknown instruction is refused (11)');
 process.exit(failed ? 1 : 0);

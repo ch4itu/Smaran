@@ -209,6 +209,7 @@ const ERR_NO_START: u32 = 17; // no Wastelands match started, or it started over
 const ERR_TOO_SOON: u32 = 18; // a win less than 60 seconds after the start
 const ERR_DAILY: u32 = 19; // 40 Wastelands wins already today
 const ERR_GEAR: u32 = 20; // gear in the wrong slot, not owned, or a squad member twice
+const ERR_RECOVER: u32 = 22; // recovery: the shard is not delegated, or was not handed back
 const ERR_IMPORTED: u32 = 21; // a browser save was already brought in, or Wastelands was already played on chain
 
 // ---------------------------------------------------------------- input parsing
@@ -410,8 +411,8 @@ fn invoke(accs: &[Acc], cpi: &Cpi) -> Result<(), u32> {
         is_writable: false,
         is_signer: false,
     };
-    let mut m: [SolAccountMeta; 8] = [NULL_META; 8];
-    let mut infos: [SolAccountInfo; 8] = [accs[0].info(); 8];
+    let mut m: [SolAccountMeta; 10] = [NULL_META; 10];
+    let mut infos: [SolAccountInfo; 10] = [accs[0].info(); 10];
     for (i, (idx, w, s)) in cpi.metas.iter().enumerate() {
         m[i] = SolAccountMeta { pubkey: accs[*idx].key, is_writable: *w, is_signer: *s };
         infos[i] = accs[*idx].info();
@@ -924,6 +925,95 @@ fn commit_undelegate(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+
+// ---------------------------------------------------------------- recovery without the rollup
+// If MagicBlock's rollup stops answering, a delegated shard would stay locked on Solana. The delegation program lets the
+// owner program ask for it back (RequestUndelegation, signed by whoever paid the delegation rent) and, once 9,000 slots
+// (about an hour) pass with no answer, take it back as last saved on Solana (UndelegateWithRollbackAfterTimeout).
+// Anything not yet saved is lost; every saved item stays. A live rollup normally answers the request itself.
+const DLP_REQUEST_UNDELEGATION: u8 = 26;
+const DLP_ROLLBACK_AFTER_TIMEOUT: u8 = 27;
+const HEAP: u64 = 0x3_0000_0000; // the program's 32 KiB heap; a shard (5,120 bytes) fits
+
+fn recover_target(c: &Ctx, at: usize) -> Result<(u8, u8), u32> {
+    if c.ix.len() != 2 || c.ix[1] >= NSHARDS {
+        return Err(ERR_DATA);
+    }
+    let g = [c.ix[1]];
+    let (key, bump) = find_pda(&[SEED, &g], c.program_id);
+    if !eq32(&key, c.accs[at].key()) {
+        return Err(ERR_PDA);
+    }
+    if !eq32(c.accs[at].owner(), &DELEGATION_PROGRAM) {
+        return Err(ERR_RECOVER);
+    }
+    Ok((c.ix[1], bump))
+}
+
+/// 9 RequestRecovery (Solana) [rent payer s w, shard, this program, request w, delegation record, delegation metadata w,
+/// system, delegation program]  data: g
+#[inline(never)]
+fn request_recovery(c: &Ctx) -> Result<(), u32> {
+    let accs = c.accs;
+    if c.n < 8 || !eq32(accs[2].key(), c.program_id) || !eq32(accs[7].key(), &DELEGATION_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    if !accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (g, bump) = recover_target(c, 1)?;
+    let (g_b, bump_b) = ([g], [bump]);
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(0, true, true), (1, false, true), (2, false, false), (3, true, false), (4, false, false), (5, true, false), (6, false, false)],
+            data: &[DLP_REQUEST_UNDELEGATION, 0, 0, 0, 0, 0, 0, 0],
+            seeds: &[&[SEED, &g_b, &bump_b]],
+        },
+    )?;
+    log("armory: recovery requested");
+    Ok(())
+}
+
+/// 10 Recover (Solana, anyone, after the request expires) [shard w, this program, request w, delegation record w,
+/// delegation metadata w, rent payer w, commit state w, commit record w, commit reimbursement w, delegation program]
+/// data: g. The delegation program hands the shard back empty; this puts back its last saved copy.
+#[inline(never)]
+fn recover(c: &Ctx) -> Result<(), u32> {
+    let accs = c.accs;
+    if c.n < 10 || !eq32(accs[1].key(), c.program_id) || !eq32(accs[9].key(), &DELEGATION_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (g, bump) = recover_target(c, 0)?;
+    let shard = &accs[0];
+    let len = shard.len();
+    if len != SIZE {
+        return Err(ERR_DATA);
+    }
+    let keep = unsafe { core::slice::from_raw_parts_mut(HEAP as *mut u8, len) };
+    keep.copy_from_slice(shard.data());
+    let (g_b, bump_b) = ([g], [bump]);
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(0, true, true), (1, false, false), (2, true, false), (3, true, false), (4, true, false), (5, true, false), (6, true, false), (7, true, false), (8, true, false)],
+            data: &[DLP_ROLLBACK_AFTER_TIMEOUT, 0, 0, 0, 0, 0, 0, 0],
+            seeds: &[&[SEED, &g_b, &bump_b]],
+        },
+    )?;
+    if !eq32(shard.owner(), c.program_id) {
+        return Err(ERR_RECOVER);
+    }
+    unsafe {
+        *shard.data_len = len as u64;
+    }
+    shard.data().copy_from_slice(keep);
+    log("armory: shard recovered to Solana from its last save");
+    Ok(())
+}
+
 #[cfg(not(test))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
@@ -939,6 +1029,8 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             Some(2) => claim(&c),
             Some(3) => commit_undelegate(&c),
             Some(4..=8) => wastes(&c),
+            Some(9) => request_recovery(&c),
+            Some(10) => recover(&c),
             _ => Err(ERR_TAG),
         }
     };
