@@ -190,6 +190,21 @@ def inline_public_totals_js(html: str) -> str:
     raise SystemExit('could not find public-totals.js script tag or inline block')
 
 
+derby_core_src = (ROOT / 'derby' / 'derby-core.js').read_text(encoding='utf-8')
+
+
+def inline_derby_core_js(html: str) -> str:
+    tag = f'<script data-source="derby-core.js">\n{derby_core_src}</script>'
+    patterns = [
+        re.compile(r'<script data-source="derby-core\.js">.*?</script>', flags=re.S),
+        re.compile(r'<script\s+src="(?:\./)?derby-core\.js"\s*></script>'),
+    ]
+    for rx in patterns:
+        if rx.search(html):
+            return rx.sub(lambda _: tag, html, count=1)
+    raise SystemExit('could not find derby-core.js script tag or inline block')
+
+
 # ---------------------------------------------------------------- sync standalone JS kits
 sync_file(HERE / 'smaran.js', smaran_bundle, 'login/smaran.js')
 sync_file(ROOT / 'smaran' / 'smaran.js', smaran_bundle, 'smaran/smaran.js')
@@ -240,6 +255,11 @@ transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
+])
+transform_html(ROOT / 'derby' / 'index.html', 'derby/index.html', [
+    ('arcade.css', inline_arcade_css),
+    ('smaran.js', inline_smaran_js),
+    ('derby-core.js', inline_derby_core_js),
 ])
 transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
     ('arcade.css', inline_arcade_css),

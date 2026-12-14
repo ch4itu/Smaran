@@ -1,0 +1,100 @@
+'use strict';
+// Long Tail Derby, end to end on MagicBlock's devnet rollup with live CoinGecko prices. Nothing faked:
+// two new players on phone-sized screens; the first starts a race from the page, both pick, the pages end the race
+// with CoinGecko's prices, and each page scores its player's pick. Short races (30 s picks, 90 s race) through
+// SMARAN_CONFIG. Passwords live only in memory. usage: node derby/tests/derby-browser.js [page url]
+const os = require('os'), path = require('path'), crypto = require('crypto');
+const { chromium } = require('playwright');
+const URL = process.argv[2] || 'file://' + path.resolve(__dirname, '..', 'index.html');
+const SHOTS = process.env.DERBY_SHOTS || path.join(os.tmpdir(), 'derby-shots');
+require('fs').mkdirSync(SHOTS, { recursive: true });
+const tag6 = () => crypto.randomBytes(3).toString('hex');
+const [P1, P2, PASS] = ['dy_' + tag6(), 'dy_' + tag6(), crypto.randomBytes(18).toString('base64url') + '#Q7'];
+const results = [];
+const C = (name, ok, detail = '') => { results.push(ok); console.log(`${(ok ? 'PASS' : 'FAIL').padEnd(6)} ${name}${detail ? ' | ' + detail : ''}`); };
+
+async function open(browser, tag) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  const p = await ctx.newPage(); p.tag = tag; p.errors = [];
+  p.on('pageerror', (e) => p.errors.push(e.message));
+  await p.addInitScript(() => { globalThis.SMARAN_CONFIG = { derbyPickSecs: 30, derbyRaceSecs: 90 }; });
+  await p.goto(URL, { waitUntil: 'load' });
+  await p.waitForFunction(() => /Race #|No races/.test(document.getElementById('raceTitle').textContent), null, { timeout: 60000 });
+  return p;
+}
+async function signUp(p, name) {
+  await p.click('#account');
+  await p.click('#mode');
+  await p.fill('#name', name); await p.fill('#pass', PASS); await p.fill('#confirm', PASS);
+  await p.click('#submit');
+  await p.waitForFunction(() => /Sign out/.test(document.getElementById('account').textContent), null, { timeout: 180000 });
+}
+const text = (p, sel) => p.$eval(sel, (e) => e.textContent);
+const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const [a, b] = await Promise.all([open(browser, 'A'), open(browser, 'B')]);
+    C('page loads the board from the rollup', true, await text(a, '#raceTitle'));
+    await Promise.all([signUp(a, P1), signUp(b, P2)]);
+    C('two new players sign up with Smaran', true, P1 + ', ' + P2);
+
+    // wait until no race is running, then start one from page A
+    await a.waitForSelector('#startRace', { timeout: 15 * 60000 });
+    await a.click('#startRace');
+    await a.waitForSelector('[data-pick]', { timeout: 120000 });
+    const lanes = await a.$$eval('.lane', (l) => l.length);
+    C('page A starts a race with trending CoinGecko tokens', lanes >= 2, lanes + ' runners, ' + await text(a, '#raceTitle'));
+    await b.waitForSelector('[data-pick]', { timeout: 30000 });
+    await a.screenshot({ path: path.join(SHOTS, 'picking.png'), fullPage: true });
+
+    await a.click('[data-pick="0"]');
+    await a.waitForFunction(() => /your pick/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
+    await b.click('[data-pick="1"]');
+    await b.waitForFunction(() => /your pick/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
+    C('both players pick (first pick makes their records)', true);
+    const again = await a.$('[data-pick]');
+    C('a player cannot pick twice in one race', !again);
+    await b.waitForFunction(() => /\b1 pick\b/.test(document.getElementById('lanes').textContent), null, { timeout: 30000 });
+    C('picks are counted on chain and shown to everyone', true);
+    C('start prices checked on page B', /match CoinGecko|differ from CoinGecko/.test(await text(b, '#check')), (await text(b, '#check')).slice(0, 90));
+    C('page A says its own prices came from CoinGecko', /through your page/.test(await text(a, '#check')));
+
+    await a.waitForFunction(() => /Racing/.test(document.getElementById('stage').textContent), null, { timeout: 90000 });
+    await a.screenshot({ path: path.join(SHOTS, 'racing.png'), fullPage: true });
+    C('race is live with moving positions', true, await text(a, '#clock'));
+
+    await Promise.all([a, b].map((p) => p.waitForFunction(() => /Final result/.test(document.getElementById('stage').textContent), null, { timeout: 240000 })));
+    C('a page ends the race with CoinGecko prices', true, (await text(a, '#stage')).slice(0, 60));
+    await Promise.all([a, b].map((p) => p.waitForFunction(() => /Last race #\d+: your pick/.test(document.getElementById('last').textContent), null, { timeout: 90000 })));
+    const la = await text(a, '#last'), lb = await text(b, '#last');
+    C('each page scores its player', true, la.trim() + ' / ' + lb.trim());
+    const ptsA = +(await a.$eval('.stat b', (e) => e.textContent));
+    const rank = +(/finished (\d)/.exec(la) || [])[1];
+    C('points match the finish (3/2/1)', ptsA === ([0, 3, 2, 1][rank] || 0), 'rank ' + rank + ', points ' + ptsA);
+    const board = await text(b, '#board');
+    C('both players on the points table', board.includes(P1) && board.includes(P2));
+    C('recent races lists the race', /#\d+/.test(await text(a, '#recent')));
+
+    await a.click('#shareOpen');
+    await a.waitForSelector('#share[open]');
+    await a.waitForTimeout(500);
+    await a.screenshot({ path: path.join(SHOTS, 'card.png') });
+    const href = await a.$eval('#shareSave', (e) => e.href);
+    C('result card draws', href.startsWith('data:image/png') && href.length > 20000, Math.round(href.length / 1024) + ' KB');
+    await a.click('#shareClose');
+    await a.screenshot({ path: path.join(SHOTS, 'final.png'), fullPage: true });
+
+    C('no sideways scroll at 390 px', (await overflow(a)) <= 0 && (await overflow(b)) <= 0);
+    C('Data by CoinGecko shown', /Data by CoinGecko/.test(await text(a, 'footer')));
+    C('no page errors', !a.errors.length && !b.errors.length, [...a.errors, ...b.errors].join('; ').slice(0, 200));
+  } catch (e) {
+    C('run', false, e.message.split('\n')[0]);
+  } finally {
+    await browser.close();
+    const ok = results.filter(Boolean).length;
+    console.log(`\n${ok}/${results.length} passed. Screens in ${SHOTS}`);
+    process.exit(ok === results.length ? 0 : 1);
+  }
+})();
