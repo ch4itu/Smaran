@@ -129,6 +129,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .tag { font-family: var(--px-head); font-size: 8px; color: #1f1d1a; background: #e8a317; padding: 3px 4px; text-align: center; }
   .c-foot { padding: 8px 12px 10px; display: grid; gap: 6px; flex: 0 0 auto; }
   .c-foot .px-btn { width: 100%; font-size: 11px; padding: 14px 10px; }
+  .attr { display: block; padding: 0 12px 8px; font-family: var(--px-head); font-size: 10px; color: var(--c-dim); text-decoration: underline; flex: 0 0 auto; }
   .c-note { color: var(--c-dim); font-size: 19px; line-height: 1.2; }
   .result { font-size: 22px; line-height: 1.25; }
   .result b { font-family: var(--px-head); font-weight: 400; font-size: 12px; color: #e8a317; }
@@ -187,6 +188,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     <div class="c-chart"><canvas id="chart" aria-label="Price race chart"></canvas><div class="c-empty" id="chartEmpty">Loading the race…</div><div class="next" id="next" hidden></div></div>
     <div class="rows" id="lanes"></div>
     <div class="c-foot" id="foot"></div>
+    <a class="attr" href="https://www.coingecko.com/en/api/?utm_source=vegam&amp;utm_medium=referral" target="_blank" rel="noopener">Prices powered by CoinGecko API</a>
   </div>
   <div class="checks" id="check"></div>
 
@@ -238,6 +240,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
       <li>Whoever starts or ends a race posts CoinGecko's prices, and the Vegam program on Solana records who did. Your page checks those prices against CoinGecko itself and tells you if they differ.</li>
       <li>Anyone can start a race when none is running, and any open Vegam page ends a finished one. A race nobody ends within 10 minutes is void: no points either way.</li>
       <li>Picks are free. They run on MagicBlock and are saved on Solana's test network at most once an hour. A test network can be reset.</li>
+      <li>Your browser fetches prices straight from CoinGecko, so CoinGecko sees your browser's address like any website would (<a href="https://www.coingecko.com/en/privacy" target="_blank" rel="noopener">their privacy policy</a>). Vegam itself keeps only your name, picks and points, on Solana.</li>
       <li>This is a game about short price moves, not advice. Nothing here is a reason to buy any token.</li>
     </ul>
   </section>
