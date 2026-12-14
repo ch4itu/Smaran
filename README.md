@@ -150,7 +150,7 @@ Keep up to three habits, one check-in a day. It shows the same login works for e
 | **Uses MagicBlock** | Check-ins on the public rollup, saved to Solana at most once an hour |
 
 ### 8. Long Tail Derby: a market game with no money
-Five trending Solana long-tail tokens from CoinGecko race for a few minutes. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
+Five trending Solana long-tail tokens from CoinGecko race for three minutes on a live chart. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
 
 | | |
 | --- | --- |

@@ -72,6 +72,26 @@
     return out;
   }
 
+
+  /** Logo, name and most-traded pool for each mint: Map mint -> {image, name, pool}. One call. */
+  async function tokenInfo(mints) {
+    const d = await cg('/networks/solana/tokens/multi/' + mints.join(',') + '?include=top_pools');
+    const out = new Map();
+    for (const t of d.data || []) {
+      const a = t.attributes || {}, pools = ((t.relationships || {}).top_pools || {}).data || [];
+      const img = a.image_url && !/missing/.test(a.image_url) ? a.image_url : '';
+      out.set(a.address, { image: img, name: a.name || '', pool: pools[0] ? pools[0].id.split('_').slice(1).join('_') : '' });
+    }
+    return out;
+  }
+
+  /** Minute closes (USD) for a pool over the last `minutes`, oldest first: [[unix seconds, usd], ...]. */
+  async function history(pool, minutes = 15) {
+    const d = await cg('/networks/solana/pools/' + pool + '/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=' + minutes);
+    const list = (((d || {}).data || {}).attributes || {}).ohlcv_list || [];
+    return list.map((c) => [c[0], Number(c[4])]).filter((c) => c[1] > 0).sort((a, b) => a[0] - b[0]);
+  }
+
   // ---------------------------------------------------------------- the board (matches programs/derby)
   const L = { HEADER: 64, NROUNDS: 8, ROUND: 448, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
     O_OPEN: 8, O_LOCK: 12, O_END: 16, O_CLOSED: 20, O_OPENER: 24, O_CLOSER: 56, O_RUNNERS: 88, RUNNER: 64, O_PICKS: 408, O_RANK: 428,
@@ -153,6 +173,6 @@
     43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.',
   };
 
-  const api = { API, toUnits, toUsd, trendingRunners, prices, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
+  const api = { API, toUnits, toUsd, trendingRunners, prices, tokenInfo, history, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.DerbyCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

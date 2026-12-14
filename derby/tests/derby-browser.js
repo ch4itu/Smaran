@@ -19,7 +19,7 @@ async function open(browser, tag) {
   p.on('pageerror', (e) => p.errors.push(e.message));
   await p.addInitScript(() => { globalThis.SMARAN_CONFIG = { derbyPickSecs: 30, derbyRaceSecs: 90 }; });
   await p.goto(URL, { waitUntil: 'load' });
-  await p.waitForFunction(() => /Race #|No races/.test(document.getElementById('raceTitle').textContent), null, { timeout: 60000 });
+  await p.waitForFunction(() => /RACE #|NO RACES/.test(document.getElementById('raceTitle').textContent), null, { timeout: 60000 });
   return p;
 }
 async function signUp(p, name) {
@@ -43,30 +43,32 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     // wait until no race is running, then start one from page A
     await a.waitForSelector('#startRace', { timeout: 15 * 60000 });
     await a.click('#startRace');
-    await a.waitForSelector('[data-pick]', { timeout: 120000 });
-    const lanes = await a.$$eval('.lane', (l) => l.length);
+    await a.waitForFunction(() => /PICK NOW/.test(document.getElementById('chip').textContent), null, { timeout: 120000 });
+    const lanes = await a.$$eval('.row', (l) => l.length);
     C('page A starts a race with trending CoinGecko tokens', lanes >= 2, lanes + ' runners, ' + await text(a, '#raceTitle'));
-    await b.waitForSelector('[data-pick]', { timeout: 30000 });
+    await b.waitForFunction(() => /PICK NOW/.test(document.getElementById('chip').textContent), null, { timeout: 30000 });
+    await a.waitForTimeout(4000);
     await a.screenshot({ path: path.join(SHOTS, 'picking.png'), fullPage: true });
 
-    await a.click('[data-pick="0"]');
-    await a.waitForFunction(() => /your pick/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
-    await b.click('[data-pick="1"]');
-    await b.waitForFunction(() => /your pick/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
+    await a.click('[data-pick="0"]'); await a.click('#pickGo');
+    await a.waitForFunction(() => /YOU/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
+    await b.click('[data-pick="1"]'); await b.click('#pickGo');
+    await b.waitForFunction(() => /YOU/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
     C('both players pick (first pick makes their records)', true);
-    const again = await a.$('[data-pick]');
+    const again = await a.$('#pickGo');
     C('a player cannot pick twice in one race', !again);
-    await b.waitForFunction(() => /\b1 pick\b/.test(document.getElementById('lanes').textContent), null, { timeout: 30000 });
-    C('picks are counted on chain and shown to everyone', true);
+    const seen = await b.waitForFunction(() => /\b1 pick\b/.test(document.getElementById('lanes').textContent), null, { timeout: 30000 }).then(() => true, () => false);
+    C('picks are counted on chain and shown to everyone', seen, seen ? '' : (await text(b, '#lanes')).slice(0, 160));
     C('start prices checked on page B', /match CoinGecko|differ from CoinGecko/.test(await text(b, '#check')), (await text(b, '#check')).slice(0, 90));
     C('page A says its own prices came from CoinGecko', /through your page/.test(await text(a, '#check')));
 
-    await a.waitForFunction(() => /Racing/.test(document.getElementById('stage').textContent), null, { timeout: 90000 });
+    await a.waitForFunction(() => /RACING/.test(document.getElementById('chip').textContent), null, { timeout: 90000 });
+    await a.waitForTimeout(25000);
     await a.screenshot({ path: path.join(SHOTS, 'racing.png'), fullPage: true });
     C('race is live with moving positions', true, await text(a, '#clock'));
 
-    await Promise.all([a, b].map((p) => p.waitForFunction(() => /Final result/.test(document.getElementById('stage').textContent), null, { timeout: 240000 })));
-    C('a page ends the race with CoinGecko prices', true, (await text(a, '#stage')).slice(0, 60));
+    await Promise.all([a, b].map((p) => p.waitForFunction(() => /FINISHED/.test(document.getElementById('chip').textContent), null, { timeout: 240000 })));
+    C('a page ends the race with CoinGecko prices', true, (await text(a, '#foot')).slice(0, 60));
     await Promise.all([a, b].map((p) => p.waitForFunction(() => /Last race #\d+: your pick/.test(document.getElementById('last').textContent), null, { timeout: 90000 })));
     const la = await text(a, '#last'), lb = await text(b, '#last');
     C('each page scores its player', true, la.trim() + ' / ' + lb.trim());

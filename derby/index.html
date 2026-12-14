@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Long Tail Derby: pick the Solana long-tail token you think climbs most in the next few minutes. Live prices from CoinGecko. Points only, no money. Sign in with Smaran: no wallet, no SOL.">
+<meta name="description" content="Long Tail Derby: five trending Solana tokens race for three minutes. Pick the one you think climbs most. Live prices from CoinGecko. Points only, no money. Sign in with Smaran: no wallet, no SOL.">
 <title>Long Tail Derby</title>
 <style data-source="arcade.css">
 /* Smaran arcade look, shared by every Smaran app.
@@ -77,42 +77,61 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 </style>
 <style>
   * { box-sizing: border-box; }
-  main { max-width: 760px; margin: 0 auto; padding: 0 14px 56px; }
-  header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 6px; }
+  [hidden] { display: none !important; }
+  main { max-width: 760px; margin: 0 auto; padding: 0 12px 56px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 10px; }
   .brand { font-family: var(--px-head); font-size: 12px; white-space: nowrap; }
   .brand span { color: var(--px-red); }
   #account { max-width: 54vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; padding: 9px 10px; }
-  h1 { font-family: var(--px-head); font-weight: 400; font-size: clamp(19px, 5.4vw, 28px); line-height: 1.45; margin: 20px 0 10px; text-shadow: 3px 3px 0 var(--px-gold); }
-  .lead { margin: 0 0 18px; max-width: 36em; }
+
+  /* the console */
+  .console { --c-bg: #1f1d1a; --c-line: #3a3631; --c-dim: #8f877b; --c-text: #efe7d6; --c-up: #9fb35a; --c-down: #e07a5f;
+    background: var(--c-bg); color: var(--c-text); border: 4px solid var(--px-ink); box-shadow: 6px 6px 0 var(--px-gold); }
+  .c-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+  .c-race { font-family: var(--px-head); font-size: 10px; color: var(--c-dim); white-space: nowrap; }
+  .chip { font-family: var(--px-head); font-size: 9px; padding: 5px 7px; background: var(--c-line); color: var(--c-text); white-space: nowrap; }
+  .chip.pick { background: #e8a317; color: #1f1d1a; }
+  .chip.race { background: #e07a5f; color: #1f1d1a; }
+  .chip.done { background: #efe7d6; color: #1f1d1a; }
+  .c-clock { margin-left: auto; font-family: var(--px-head); font-size: 22px; letter-spacing: 1px; }
+  .c-sub { padding: 0 12px 6px; color: var(--c-dim); font-size: 19px; line-height: 1.15; min-height: 1.2em; }
+  .c-chart { position: relative; height: min(48vh, 400px); min-height: 250px; border-top: 2px solid var(--c-line); border-bottom: 2px solid var(--c-line); }
+  .c-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .c-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--c-dim); font-size: 21px; }
+  .rows { display: grid; }
+  .row { display: grid; grid-template-columns: 30px 34px 1fr auto 40px; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-bottom: 2px solid var(--c-line);
+    background: transparent; color: var(--c-text); font: inherit; text-align: left; width: 100%; cursor: default; }
+  .row:last-child { border-bottom: 0; }
+  .row.can { cursor: pointer; }
+  .row.sel { background: #3a3631; box-shadow: inset 4px 0 0 #e8a317; }
+  .row.mine { box-shadow: inset 4px 0 0 #e8a317; }
+  .row .pl { font-family: var(--px-head); font-size: 10px; color: var(--c-dim); text-align: center; }
+  .row .pl.p1 { color: #e8a317; }
+  .face { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; display: grid; place-items: center; overflow: hidden; background: #2b2824;
+    font-family: var(--px-head); font-size: 11px; }
+  .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .nm { min-width: 0; }
+  .nm b { display: block; font-family: var(--px-head); font-weight: 400; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nm small { display: block; color: var(--c-dim); font-size: 18px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc { font-family: var(--px-head); font-size: 12px; text-align: right; white-space: nowrap; }
+  .up { color: var(--c-up); } .down { color: var(--c-down); } .flat0 { color: var(--c-dim); }
+  .tag { font-family: var(--px-head); font-size: 8px; color: #1f1d1a; background: #e8a317; padding: 3px 4px; text-align: center; }
+  .c-foot { padding: 10px 12px 12px; display: grid; gap: 8px; }
+  .c-foot .px-btn { width: 100%; font-size: 11px; padding: 14px 10px; }
+  .c-note { color: var(--c-dim); font-size: 19px; line-height: 1.2; }
+  .result { font-size: 22px; line-height: 1.25; }
+  .result b { font-family: var(--px-head); font-weight: 400; font-size: 12px; color: #e8a317; }
+
+  .checks { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { display: inline-block; padding: 4px 8px; border: 3px solid var(--px-ink); background: var(--px-paper-2); font-size: 19px; line-height: 1.15; }
+  .badge.ok { border-color: var(--px-green); } .badge.off { border-color: var(--px-red); color: var(--px-red); }
+
   h2 { font-family: var(--px-head); font-weight: 400; font-size: 12px; line-height: 1.6; text-transform: uppercase; margin: 0 0 12px; color: var(--px-red); }
   section { margin-top: 30px; }
-  .race-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-  .race-head .px-head { font-size: 11px; }
-  .clock { font-family: var(--px-head); font-size: 18px; color: var(--px-red); }
-  .stage { color: var(--px-ink-2); margin: 0 0 12px; }
-  .lanes { display: grid; gap: 10px; }
-  .lane { border: 4px solid var(--px-ink); background: var(--px-paper); padding: 8px 10px 10px; }
-  .lane.mine { background: #fff4d2; }
-  .lane.win { box-shadow: 4px 4px 0 var(--px-gold); }
-  .lane-top { display: flex; align-items: center; gap: 8px; }
-  .lane-top .sym { font-family: var(--px-head); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lane-top .chg { margin-left: auto; font-family: var(--px-head); font-size: 11px; white-space: nowrap; }
-  .up { color: var(--px-green); } .down { color: var(--px-red); } .flat0 { color: var(--px-ink-2); }
-  .place { font-family: var(--px-head); font-size: 9px; background: var(--px-ink); color: var(--px-paper); padding: 4px 6px; }
-  .track { position: relative; height: 22px; margin: 8px 0 4px; background: var(--px-paper-2); border: 2px solid var(--px-ink); }
-  .track::after { content: ""; position: absolute; right: 6%; top: -2px; bottom: -2px; width: 4px; background: repeating-linear-gradient(var(--px-ink) 0 4px, var(--px-paper) 4px 8px); }
-  .runner { position: absolute; top: 2px; width: 26px; height: 14px; background: var(--px-ink); transition: left .9s steps(6); }
-  .lane.mine .runner { background: var(--px-red); }
-  .lane-low { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; color: var(--px-ink-2); font-size: 20px; }
-  .lane-low a { color: var(--px-ink-2); }
-  .lane .px-btn { font-size: 9px; padding: 8px 10px; }
-  .badge { display: inline-block; margin-top: 12px; padding: 6px 10px; border: 3px solid var(--px-ink); background: var(--px-paper-2); font-size: 20px; }
-  .badge.ok { border-color: var(--px-green); } .badge.off { border-color: var(--px-red); color: var(--px-red); }
-  .idle { display: grid; gap: 12px; }
-  .idle[hidden], [hidden] { display: none !important; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-  .stat { border: 4px solid var(--px-ink); padding: 8px 10px; background: var(--px-paper); }
-  .stat b { display: block; font-family: var(--px-head); font-weight: 400; font-size: 16px; margin-top: 4px; }
+  .lead { margin: 18px 0 0; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { border: 4px solid var(--px-ink); padding: 6px 8px; background: var(--px-paper); font-size: 19px; }
+  .stat b { display: block; font-family: var(--px-head); font-weight: 400; font-size: 15px; margin-top: 4px; }
   .bar { height: 16px; border: 3px solid var(--px-ink); background: var(--px-paper-2); margin: 10px 0 4px; }
   .bar i { display: block; height: 100%; background: var(--px-gold); }
   table { width: 100%; border-collapse: collapse; background: var(--px-paper); border: 4px solid var(--px-ink); }
@@ -120,6 +139,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   th { font-family: var(--px-head); font-weight: 400; font-size: 9px; text-transform: uppercase; background: var(--px-ink); color: var(--px-paper); }
   td.num, th.num { text-align: right; white-space: nowrap; }
   tr.me td { background: var(--px-gold); }
+  td .up { color: var(--px-green); } td .down { color: var(--px-red); }
   .empty { color: var(--px-ink-2); margin: 0; }
   ul.notes { padding-left: 22px; margin: 0; }
   ul.notes li { margin: 6px 0; }
@@ -130,11 +150,10 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   dialog small { display: block; margin-bottom: 8px; font-size: 21px; color: var(--px-ink-2); }
   .stack { display: grid; gap: 10px; margin-top: 16px; }
   .stack .px-btn { width: 100%; font-size: 10px; }
-  #signin [hidden] { display: none !important; }
   .alert { min-height: 1.3em; margin: 10px 0 0; color: var(--px-red); }
   #card { width: 100%; height: auto; border: 4px solid var(--px-ink); display: block; }
   #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 92vw; padding: 10px 14px; background: var(--px-ink); color: var(--px-paper); border: 4px solid var(--px-ink); box-shadow: 4px 4px 0 var(--px-gold); z-index: 9; }
-  @media (max-width: 420px) { .lane-low { font-size: 18px; } .clock { font-size: 15px; } }
+  @media (max-width: 380px) { .c-clock { font-size: 18px; } .row { grid-template-columns: 26px 30px 1fr auto 36px; gap: 6px; padding: 8px; } .face { width: 30px; height: 30px; } }
 </style>
 </head>
 <body class="px-page">
@@ -144,16 +163,16 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     <button id="account" class="px-btn" type="button">Sign in</button>
   </header>
 
-  <h1>Which token climbs most?</h1>
-  <p class="lead">Five trending Solana tokens race for a few minutes. Pick the one you think climbs the most. Live prices from CoinGecko. Points only: no money, no stakes, nothing to buy. Sign in with Smaran: no wallet, no SOL.</p>
-
-  <div id="race" class="px-panel">
-    <div class="race-head"><span class="px-head" id="raceTitle">Loading the race…</span><span class="clock" id="clock"></span></div>
-    <p class="stage" id="stage"></p>
-    <div class="lanes" id="lanes"></div>
-    <div id="idle" class="idle" hidden></div>
-    <div id="check"></div>
+  <div class="console" id="console">
+    <div class="c-head"><span class="c-race" id="raceTitle">LOADING…</span><span class="chip" id="chip"></span><span class="c-clock" id="clock"></span></div>
+    <div class="c-sub" id="sub"></div>
+    <div class="c-chart"><canvas id="chart" aria-label="Price race chart"></canvas><div class="c-empty" id="chartEmpty">Loading the race…</div></div>
+    <div class="rows" id="lanes"></div>
+    <div class="c-foot" id="foot"></div>
   </div>
+  <div class="checks" id="check"></div>
+
+  <p class="lead">Five trending Solana tokens race for three minutes. Pick the one you think climbs most. Live prices from CoinGecko. Points only: no money, nothing to buy. Sign in with Smaran: no wallet, no SOL.</p>
 
   <section id="meBox" hidden>
     <h2>Your Derby</h2>
@@ -175,11 +194,12 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   <section>
     <h2>How it works</h2>
     <ul class="notes">
-      <li>A race has up to five tokens from CoinGecko's list of trending Solana pools. Stable coins and thin pools are left out.</li>
-      <li>Pick while the pick window is open. When the race ends, the token whose price rose the most (or fell the least) comes first.</li>
+      <li>Each race takes up to five tokens from CoinGecko's trending Solana pools. Stable coins and thin pools are left out.</li>
+      <li>You have 45 seconds to pick. Then the race runs for 3 minutes. The token whose price rose the most (or fell the least) comes first.</li>
       <li>1st place earns 3 points, 2nd 2, 3rd 1. Three or more top-3 finishes in a row add 1 more each time. 30 points make you a Derby Champion.</li>
+      <li>CoinGecko's free prices update about once a minute, so the lines move in steps. The faint lines before the start show the last few minutes of real trading.</li>
       <li>Whoever starts or ends a race posts CoinGecko's prices, and the Derby program on Solana records who did. Your page checks those prices against CoinGecko itself and tells you if they differ.</li>
-      <li>Anyone can start the next race when none is running, and any open Derby page ends a finished race. A race nobody ends within 10 minutes is void: no points either way.</li>
+      <li>Anyone can start a race when none is running, and any open Derby page ends a finished one. A race nobody ends within 10 minutes is void: no points either way.</li>
       <li>Picks are free. They run on MagicBlock and are saved on Solana's test network at most once an hour. A test network can be reset.</li>
       <li>This is a game about short price moves, not advice. Nothing here is a reason to buy any token.</li>
     </ul>
@@ -1019,6 +1039,26 @@ globalThis.Smaran = (() => {
     return out;
   }
 
+
+  /** Logo, name and most-traded pool for each mint: Map mint -> {image, name, pool}. One call. */
+  async function tokenInfo(mints) {
+    const d = await cg('/networks/solana/tokens/multi/' + mints.join(',') + '?include=top_pools');
+    const out = new Map();
+    for (const t of d.data || []) {
+      const a = t.attributes || {}, pools = ((t.relationships || {}).top_pools || {}).data || [];
+      const img = a.image_url && !/missing/.test(a.image_url) ? a.image_url : '';
+      out.set(a.address, { image: img, name: a.name || '', pool: pools[0] ? pools[0].id.split('_').slice(1).join('_') : '' });
+    }
+    return out;
+  }
+
+  /** Minute closes (USD) for a pool over the last `minutes`, oldest first: [[unix seconds, usd], ...]. */
+  async function history(pool, minutes = 15) {
+    const d = await cg('/networks/solana/pools/' + pool + '/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=' + minutes);
+    const list = (((d || {}).data || {}).attributes || {}).ohlcv_list || [];
+    return list.map((c) => [c[0], Number(c[4])]).filter((c) => c[1] > 0).sort((a, b) => a[0] - b[0]);
+  }
+
   // ---------------------------------------------------------------- the board (matches programs/derby)
   const L = { HEADER: 64, NROUNDS: 8, ROUND: 448, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
     O_OPEN: 8, O_LOCK: 12, O_END: 16, O_CLOSED: 20, O_OPENER: 24, O_CLOSER: 56, O_RUNNERS: 88, RUNNER: 64, O_PICKS: 408, O_RANK: 428,
@@ -1100,7 +1140,7 @@ globalThis.Smaran = (() => {
     43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.',
   };
 
-  const api = { API, toUnits, toUsd, trendingRunners, prices, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
+  const api = { API, toUnits, toUsd, trendingRunners, prices, tokenInfo, history, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.DerbyCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
@@ -1119,25 +1159,24 @@ globalThis.Smaran = (() => {
   const enc = new TextEncoder();
   const BOARD = W.PublicKey.findProgramAddressSync([enc.encode('smaran-derby-board')], PROGRAM)[0];
   const GROUPS = [0, 1, 2, 3].map((i) => W.PublicKey.findProgramAddressSync([enc.encode('smaran-derby'), Uint8Array.of(i)], PROGRAM)[0]);
-  const PICK_SECS = +CFG.derbyPickSecs || 120, RACE_SECS = +CFG.derbyRaceSecs || 300, CHECK_WINDOW = 150, TOLERANCE = 0.05;
+  // A round is a pick window, then the race. The program takes the race length counted from the opening.
+  const PICK_SECS = +CFG.derbyPickSecs || 45, TOTAL_SECS = +CFG.derbyRaceSecs || 225;
+  const PRE = 600, POLL_MS = 10000, CHECK_WINDOW = 150, TOLERANCE = 0.05, AUTO_NEXT = [8, 14];
+  const COLORS = ['#e8a317', '#e07a5f', '#c9b98f', '#9fb35a', '#c48bb5'];
   const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
-  let me = null, myKey = null, mine = null, regGroup = null, board = null, players = [], live = new Map(), liveAt = 0;
-  let busy = false, closing = false, settling = false, lastFetchKey = '';
+  let me = null, myKey = null, mine = null, regGroup = null, board = null, players = [];
+  let busy = false, closing = false, settling = false, sel = null, nextAt = 0, nextFor = -1;
   const checks = new Map(); // round id -> { start, end }: 'mine' | 'ok' | {off: pct}
+  // what the chart shows for the latest round
+  let view = null; // { id, info: Map, hist: Map mint -> [[t, usd]], samples: Map mint -> [[t, units]], live: Map, liveAt, changedAt, disp: [] }
   $('programLink').href = 'https://explorer.solana.com/address/' + PROGRAM.toBase58() + '?cluster=devnet';
 
   const now = () => Math.floor(Date.now() / 1000);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const short = (k) => k.slice(0, 4) + '…' + k.slice(-4);
   const pct = (a, b) => (Number(a) / Number(b) - 1) * 100;
-  const fmtPct = (p) => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(2) + '%';
+  const fmtPct = (p) => (p > 0 ? '+' : p < 0 ? '-' : '') + Math.abs(p).toFixed(2) + '%';
   const cls = (p) => (p > 0.0001 ? 'up' : p < -0.0001 ? 'down' : 'flat0');
-  function fmtUsd(u) {
-    const v = D.toUsd(u);
-    if (v >= 1) return '$' + v.toFixed(3);
-    const z = Math.max(0, -Math.floor(Math.log10(v)) - 1);
-    return '$' + v.toFixed(Math.min(12, z + 4));
-  }
   const mmss = (s) => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   function toast(text) {
     const t = $('toast');
@@ -1154,99 +1193,309 @@ globalThis.Smaran = (() => {
       players = D.readPlayers(W, list.slice(1).map((a) => (a ? a.data : null)));
       mine = myKey ? players.find((p) => p.key === myKey) || null : null;
     } catch (e) {
-      $('stage').textContent = 'Could not reach MagicBlock. Retrying…';
+      $('sub').textContent = 'Could not reach MagicBlock. Retrying…';
       return;
     }
-    await livePrices();
-    noteChecks();
+    syncView();
     render();
     autoClose();
     autoSettle();
   }
+
+  /** Start following the latest round: logos and pools, then the last minutes of real prices. */
+  function syncView() {
+    const r = board && board.latest;
+    if (!r) { view = null; return; }
+    if (view && view.id === r.id) return;
+    sel = null;
+    view = { id: r.id, info: new Map(), hist: new Map(), samples: new Map(), live: new Map(), liveAt: 0, changedAt: 0, disp: r.runners.map(() => null), imgs: new Map(), anim: 0 };
+    const v = view, mints = r.runners.map((x) => x.mint);
+    (async () => {
+      try {
+        const info = await D.tokenInfo(mints);
+        if (view !== v) return;
+        v.info = info;
+        for (const [m, t] of info) if (t.image) { const im = new Image(); im.onload = () => draw(); im.src = t.image; v.imgs.set(m, im); }
+        renderRows();
+        const minutes = Math.min(40, Math.ceil((now() - (r.open - PRE)) / 60) + 1);
+        for (const m of mints) {
+          const t = info.get(m);
+          if (!t || !t.pool) continue;
+          await sleep(2200); // CoinGecko's free API refuses bursts: space the calls out
+          try { v.hist.set(m, await D.history(t.pool, minutes)); } catch (e) { /* CoinGecko busy: no history for this one */ }
+          if (view !== v) return;
+          draw();
+        }
+      } catch (e) { /* logos and history are extras */ }
+    })();
+    livePrices(true);
+  }
+
   async function livePrices(force) {
-    const r = board && board.latest, st = D.stage(r, now());
-    if (!r || !(st === 'picking' || st === 'racing' || st === 'ending')) return;
-    const key = r.id + ':' + r.runners.map((x) => x.mint).join(',');
-    if (!force && key === lastFetchKey && Date.now() - liveAt < 30000) return;
+    const r = board && board.latest, st = D.stage(r, now()), v = view;
+    if (!r || !v || !(st === 'picking' || st === 'racing' || st === 'ending')) return;
+    if (!force && Date.now() - v.liveAt < POLL_MS - 500) return;
+    v.liveAt = Date.now();
     try {
-      live = await D.prices(r.runners.map((x) => x.mint));
-      liveAt = Date.now(); lastFetchKey = key;
+      const p = await D.prices(r.runners.map((x) => x.mint));
+      if (view !== v) return;
+      let changed = false;
+      for (const x of r.runners) {
+        const u = p.get(x.mint); if (!u) continue;
+        const s = v.samples.get(x.mint) || [];
+        if (!s.length || s[s.length - 1][1] !== u) { s.push([now(), u]); changed = true; }
+        v.samples.set(x.mint, s); v.live.set(x.mint, u);
+      }
+      if (changed) { v.changedAt = Date.now(); startAnim(); }
+      noteChecks();
+      renderRows(); renderFoot(); renderChecks();
     } catch (e) { /* keep the last prices; CoinGecko may be busy */ }
   }
-  function compare(posted, mintKey, kind, r) {
+  function compare(posted, kind, r) {
     const c = checks.get(r.id) || {};
     if (c[kind]) return;
     let worst = 0;
-    for (const x of r.runners) { const l = live.get(x.mint); if (!l) return; worst = Math.max(worst, Math.abs(pct(l, posted(x)))); }
+    for (const x of r.runners) { const l = view.live.get(x.mint); if (!l) return; worst = Math.max(worst, Math.abs(pct(l, posted(x)))); }
     c[kind] = worst <= TOLERANCE * 100 ? 'ok' : { off: worst };
     checks.set(r.id, c);
   }
   function noteChecks() {
     const r = board && board.latest;
-    if (!r || !liveAt || Date.now() - liveAt > 40000) return;
-    const t = Math.floor(liveAt / 1000);
-    if (r.phase === 'open' && t - r.open <= CHECK_WINDOW) compare((x) => x.start, 'start', 'start', r);
-    if (r.phase === 'closed' && t - r.closed <= CHECK_WINDOW) compare((x) => x.end, 'end', 'end', r);
+    if (!r || !view || !view.liveAt) return;
+    const t = Math.floor(view.liveAt / 1000);
+    if (r.phase === 'open' && t - r.open <= CHECK_WINDOW) compare((x) => x.start, 'start', r);
   }
 
-  // ---------------------------------------------------------------- drawing
-  function lanesHTML(r, st) {
-    const ended = r.phase === 'closed';
-    const rows = r.runners.map((x, i) => {
-      const cur = ended ? x.end : live.get(x.mint);
-      return { x, i, p: cur ? pct(cur, x.start) : null };
+  // ---------------------------------------------------------------- where each runner stands
+  /** Current % change of runner i: the finish if closed, else the latest CoinGecko price. */
+  function current(r, i) {
+    const x = r.runners[i];
+    if (r.phase === 'closed') return pct(x.end, x.start);
+    const u = view && view.live.get(x.mint);
+    return u ? pct(u, x.start) : null;
+  }
+  function places(r) {
+    const v = r.runners.map((x, i) => ({ i, p: current(r, i) }));
+    if (r.phase === 'closed') return r.runners.map((x) => x.rank);
+    const known = v.filter((o) => o.p != null).sort((a, b) => b.p - a.p || a.i - b.i);
+    return v.map((o) => (o.p == null ? 0 : known.indexOf(o) + 1));
+  }
+  const myPickIn = (r) => (mine && mine.pending === r.id ? mine.pendingRunner : null);
+
+  // ---------------------------------------------------------------- chart
+  const cv = $('chart'), g = cv.getContext('2d');
+  let cw = 0, ch = 0;
+  function size() {
+    const b = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    cw = b.width; ch = b.height;
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  new ResizeObserver(size).observe(cv);
+
+  function startAnim() {
+    if (!view) return;
+    view.anim = performance.now();
+    requestAnimationFrame(tick);
+  }
+  function tick() {
+    draw();
+    if (view && performance.now() - view.anim < 1000) requestAnimationFrame(tick);
+  }
+  const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+
+  /** Points [t, pct] for runner i, oldest first, ending at the moment shown. */
+  function series(r, i, tEnd) {
+    const x = r.runners[i], startUsd = D.toUsd(x.start), out = [];
+    for (const [t, usd] of (view.hist.get(x.mint) || [])) if (t >= r.open - PRE && t < Math.min(tEnd, r.phase === 'closed' ? r.end : tEnd)) out.push([t, (usd / startUsd - 1) * 100]);
+    out.push([r.open, 0]);
+    for (const [t, u] of (view.samples.get(x.mint) || [])) if (t > r.open && t <= tEnd) out.push([t, pct(u, x.start)]);
+    if (r.phase === 'closed') out.push([r.end, pct(x.end, x.start)]);
+    out.sort((a, b) => a[0] - b[0]);
+    return out;
+  }
+
+  function draw() {
+    if (!cw || !ch) return;
+    g.clearRect(0, 0, cw, ch);
+    const r = board && board.latest, st = D.stage(r, now());
+    const showing = r && view && view.id === r.id && st !== 'void' && st !== 'none';
+    $('chartEmpty').hidden = !!showing;
+    if (!showing) { $('chartEmpty').textContent = r && st === 'void' ? 'Race #' + r.id + ' was void. Start the next one below.' : (board ? 'No race running. Start one below.' : 'Loading the race…'); return; }
+    const t = now(), tEnd = r.phase === 'closed' ? r.end : Math.min(t, r.end);
+    const x0 = r.open - PRE, x1 = r.end;
+    const L = 8, R = 22, T = 26, B = 16, pw = cw - L - R, ph = ch - T - B;
+    // the last minutes before the start get a narrow strip; the race gets most of the width
+    const preW = pw * 0.26;
+    const X = (s) => (s <= r.open ? L + ((s - x0) / (r.open - x0)) * preW : L + preW + ((Math.min(s, x1) - r.open) / (x1 - r.open)) * (pw - preW));
+    const k = view.anim ? ease((performance.now() - view.anim) / 900) : 1;
+    // the animated end of each line: glide from the previous value to the new one
+    const lines = r.runners.map((x, i) => {
+      const pts = series(r, i, tEnd);
+      const last = pts[pts.length - 1][1];
+      const prev = view.disp[i] == null ? last : view.disp[i];
+      const shown = k >= 1 ? last : prev + (last - prev) * k;
+      if (k >= 1) view.disp[i] = last;
+      return { i, pts, shown };
     });
-    const ps = rows.filter((o) => o.p != null).map((o) => o.p);
-    const lo = Math.min(0, ...ps), hi = Math.max(0, ...ps), span = hi - lo || 1;
-    const order = rows.filter((o) => o.p != null).slice().sort((a, b) => b.p - a.p || a.i - b.i);
-    const myPick = mine && mine.pending === r.id ? mine.pendingRunner : (mine && mine.last === r.id && !mine.pending ? -2 : -1);
-    return rows.map((o) => {
-      const place = ended ? o.x.rank : (o.p == null ? 0 : order.indexOf(o) + 1);
-      const left = o.p == null ? 2 : 2 + ((o.p - lo) / span) * 84;
-      const isMine = myPick === o.i;
-      const canPick = st === 'picking' && me && !(mine && mine.pending === r.id);
-      return '<div class="lane' + (isMine ? ' mine' : '') + (ended && o.x.rank === 1 ? ' win' : '') + '">' +
-        '<div class="lane-top">' + (place ? '<span class="place">' + ORD[place] + '</span>' : '') +
-        '<span class="sym">$' + esc(o.x.symbol) + '</span>' +
-        '<span class="chg ' + (o.p == null ? 'flat0' : cls(o.p)) + '">' + (o.p == null ? '…' : fmtPct(o.p)) + '</span></div>' +
-        '<div class="track" aria-hidden="true"><span class="runner" style="left:' + left.toFixed(1) + '%"></span></div>' +
-        '<div class="lane-low"><span>' + fmtUsd(o.x.start) + (ended ? ' → ' + fmtUsd(o.x.end) : '') + ' · <a href="https://www.geckoterminal.com/solana/tokens/' + o.x.mint + '" target="_blank" rel="noopener">' + short(o.x.mint) + '</a>' +
-        ' · ' + o.x.picks + (o.x.picks === 1 ? ' pick' : ' picks') + (isMine ? ' · <b>your pick</b>' : '') + '</span>' +
-        (canPick ? '<button class="px-btn go" type="button" data-pick="' + o.i + '">Pick</button>' : '') + '</div></div>';
-    }).join('');
-  }
-  function checkHTML(r) {
-    const c = checks.get(r.id) || {};
-    const by = r.byKeeper ? 'the Derby keeper' : 'a player’s page (' + short(r.opener) + ')';
-    const line = (kind, label) => {
-      const v = c[kind];
-      if (v === 'mine') return '<span class="badge ok">' + label + ' prices came from CoinGecko through your page.</span>';
-      if (v === 'ok') return '<span class="badge ok">' + label + ' prices match CoinGecko, checked by your page.</span>';
-      if (v && v.off) return '<span class="badge off">' + label + ' prices differ from CoinGecko by up to ' + v.off.toFixed(1) + '%.</span>';
-      return '<span class="badge">' + label + ' prices not checked: this page was not open when they were posted.</span>';
+    let lo = 0, hi = 0;
+    for (const l of lines) for (const [, p] of l.pts) { if (p < lo) lo = p; if (p > hi) hi = p; }
+    for (const l of lines) { lo = Math.min(lo, l.shown); hi = Math.max(hi, l.shown); }
+    const span0 = Math.max(0.6, hi - lo), pad = span0 * 0.14;
+    lo -= pad; hi += pad;
+    const Y = (p) => T + (1 - (p - lo) / (hi - lo)) * ph;
+
+    // race area and markers
+    g.fillStyle = 'rgba(239,231,214,0.05)';
+    g.fillRect(X(r.open), T, X(r.end) - X(r.open), ph);
+    g.font = '8px "Press Start 2P", monospace'; g.textBaseline = 'top';
+    const steps = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
+    const step = steps.find((s) => (hi - lo) / s <= 5) || 100;
+    g.strokeStyle = '#3a3631'; g.lineWidth = 1; g.fillStyle = '#8f877b'; g.textAlign = 'left';
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      const y = Math.round(Y(v)) + 0.5;
+      g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+      g.fillText((v > 0 ? '+' : '') + (+v.toFixed(2)) + '%', L + 2, y + 3);
+    }
+    g.strokeStyle = '#8f877b'; g.setLineDash([]);
+    const mark = (s, label, dash) => {
+      const x = Math.round(X(s)) + 0.5;
+      g.setLineDash(dash ? [4, 4] : []); g.beginPath(); g.moveTo(x, T - 4); g.lineTo(x, T + ph); g.stroke(); g.setLineDash([]);
+      g.textAlign = s === r.end ? 'right' : 'center'; g.fillText(label, s === r.end ? x - 2 : x, 8);
     };
-    return '<div>' + line('start', 'Start') + (r.phase === 'closed' ? '<br>' + line('end', 'Finish') : '') +
-      '<br><span class="badge">Started by ' + esc(by) + '.</span></div>';
+    mark(r.open, 'START'); if (r.lock < r.end) mark(r.lock, 'GO', true);
+    // finish flag
+    const fx = Math.round(X(r.end));
+    for (let y = T; y < T + ph; y += 6) { g.fillStyle = ((y - T) / 6) % 2 ? '#efe7d6' : '#1f1d1a'; g.fillRect(fx - 3, y, 3, 6); g.fillStyle = ((y - T) / 6) % 2 ? '#1f1d1a' : '#efe7d6'; g.fillRect(fx, y, 3, 6); }
+    g.fillStyle = '#8f877b'; g.textAlign = 'right'; g.fillText('FINISH', fx - 6, 8);
+    // now line
+    if (r.phase !== 'closed' && t < r.end) { const nx = Math.round(X(t)) + 0.5; g.strokeStyle = 'rgba(239,231,214,0.35)'; g.beginPath(); g.moveTo(nx, T); g.lineTo(nx, T + ph); g.stroke(); }
+
+    // lines: faint before the start, bold in the race
+    const pick = myPickIn(r), chosen = sel;
+    const order = lines.slice().sort((a, b) => (a.i === pick || a.i === chosen ? 1 : 0) - (b.i === pick || b.i === chosen ? 1 : 0));
+    for (const l of order) {
+      const col = COLORS[l.i % COLORS.length], pts = l.pts.slice();
+      pts[pts.length - 1] = [pts[pts.length - 1][0], l.shown];
+      const xs = pts.map(([s]) => X(s)), ys = pts.map(([, p]) => Y(p));
+      const lastX = X(tEnd);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      // before the start
+      g.globalAlpha = 0.35; g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath();
+      let started = false;
+      for (let j = 0; j < pts.length && pts[j][0] <= r.open; j++) { if (!started) { g.moveTo(xs[j], ys[j]); started = true; } else g.lineTo(xs[j], ys[j]); }
+      g.stroke(); g.globalAlpha = 1;
+      // the race, as steps (CoinGecko prices change once a minute)
+      g.lineWidth = l.i === pick || l.i === chosen ? 4 : 2.5; g.beginPath();
+      let px = X(r.open), py = Y(0); g.moveTo(px, py);
+      for (let j = 0; j < pts.length; j++) { if (pts[j][0] <= r.open) continue; g.lineTo(xs[j], py); g.lineTo(xs[j], ys[j]); px = xs[j]; py = ys[j]; }
+      g.lineTo(lastX, py); g.stroke();
+      l.endX = lastX; l.endY = py;
+    }
+    // faces at the head of each line, nudged apart so they never sit on top of each other
+    const fr = Math.max(11, Math.min(15, ch / 22)), gap = fr * 2 + 3;
+    const heads = lines.map((l) => ({ l, y: l.endY })).sort((a, b) => a.y - b.y);
+    for (let j = 1; j < heads.length; j++) if (heads[j].y - heads[j - 1].y < gap) heads[j].y = heads[j - 1].y + gap;
+    const over = heads.length ? heads[heads.length - 1].y - (T + ph - fr) : 0;
+    if (over > 0) for (const h of heads) h.y -= over;
+    for (let j = 0; j < heads.length; j++) heads[j].y = Math.max(T + fr, heads[j].y);
+    const pl = places(r);
+    for (const h of heads) {
+      const l = h.l, col = COLORS[l.i % COLORS.length], x = r.runners[l.i];
+      const cx = Math.min(l.endX + fr + 4, L + pw + R - fr - 1), cy = h.y;
+      g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(l.endX, l.endY); g.lineTo(cx - fr, cy); g.stroke();
+      g.save(); g.beginPath(); g.arc(cx, cy, fr, 0, Math.PI * 2); g.closePath(); g.fillStyle = '#2b2824'; g.fill(); g.clip();
+      const im = view.imgs.get(x.mint);
+      if (im && im.complete && im.naturalWidth) g.drawImage(im, cx - fr, cy - fr, fr * 2, fr * 2);
+      else { g.fillStyle = col; g.font = Math.round(fr * 0.9) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(x.symbol.slice(0, 1).toUpperCase(), cx, cy + 1); }
+      g.restore();
+      g.lineWidth = l.i === pick || l.i === chosen ? 4 : 3; g.strokeStyle = col; g.beginPath(); g.arc(cx, cy, fr, 0, Math.PI * 2); g.stroke();
+      if (pl[l.i] === 1) { g.fillStyle = '#e8a317'; g.beginPath(); g.moveTo(cx - 6, cy - fr - 2); g.lineTo(cx - 6, cy - fr - 9); g.lineTo(cx - 3, cy - fr - 5); g.lineTo(cx, cy - fr - 10); g.lineTo(cx + 3, cy - fr - 5); g.lineTo(cx + 6, cy - fr - 9); g.lineTo(cx + 6, cy - fr - 2); g.fill(); }
+      if (l.i === pick) { g.font = '7px "Press Start 2P", monospace'; g.fillStyle = '#e8a317'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText('YOU', cx - fr - 4, cy - fr + 2); }
+    }
   }
+
+  // ---------------------------------------------------------------- the rest of the page
   function render() {
     const t = now(), r = board && board.latest, st = D.stage(r, t);
-    const lanesOn = r && (st === 'picking' || st === 'racing' || st === 'ending' || st === 'closed');
-    $('raceTitle').textContent = r ? 'Race #' + r.id : 'No races yet';
-    $('lanes').innerHTML = lanesOn ? lanesHTML(r, st) : '';
-    $('check').innerHTML = lanesOn ? checkHTML(r) : '';
-    let clock = '', stage = '';
-    if (st === 'picking') { clock = mmss(r.lock - t); stage = 'Pick window open. ' + (me ? (mine && mine.pending === r.id ? 'You picked. The race starts when the window closes.' : 'Tap Pick on the token you think climbs most.') : 'Sign in to pick.') + ' The race runs ' + Math.round((r.end - r.lock) / 60) + (Math.round((r.end - r.lock) / 60) === 1 ? ' minute' : ' minutes') + ' after that.'; }
-    else if (st === 'racing') { clock = mmss(r.end - t); stage = 'Racing. Prices from CoinGecko, refreshed every 30 seconds. Positions are live, not final.'; }
-    else if (st === 'ending') { clock = '0:00'; stage = 'Finished. Waiting for a page to post the finish prices…'; }
-    else if (st === 'closed') stage = 'Final result. ' + (r.runners.find((x) => x.rank === 1) ? '$' + r.runners.find((x) => x.rank === 1).symbol + ' climbed most.' : '');
-    else if (st === 'void') stage = 'This race was void: nobody posted the finish prices in time. No points.';
-    else stage = 'No race yet.';
-    $('clock').textContent = clock;
-    $('stage').innerHTML = esc(stage).replace('Sign in to pick.', '<a href="#" id="stageSign">Sign in to pick.</a>');
-    const idle = !r || st === 'closed' || st === 'void' || st === 'none';
-    $('idle').hidden = !idle;
-    if (idle) $('idle').innerHTML = '<p class="empty" style="margin:12px 0 0">The next race starts when anyone presses Start. It picks five trending tokens from CoinGecko.</p><button id="startRace" class="px-btn go" type="button">Start the next race</button>';
+    $('raceTitle').textContent = r ? 'RACE #' + r.id : 'NO RACES YET';
+    const chip = { picking: ['PICK NOW', 'pick'], racing: ['RACING', 'race'], ending: ['FINISHING', 'race'], closed: ['FINISHED', 'done'], void: ['VOID', ''], none: ['', ''] }[st];
+    $('chip').textContent = chip[0]; $('chip').className = 'chip ' + chip[1]; $('chip').hidden = !chip[0];
+    renderClock(); renderRows(); renderFoot(); renderChecks(); draw();
     renderMe(); renderBoard(); renderRecent();
+  }
+  function renderClock() {
+    const t = now(), r = board && board.latest, st = D.stage(r, t);
+    $('clock').textContent = st === 'picking' ? mmss(r.lock - t) : st === 'racing' ? mmss(r.end - t) : '';
+    let sub = '';
+    if (st === 'picking') sub = 'Pick window. Then a 3-minute race.'.replace('3-minute', Math.round((r.end - r.lock) / 60) + '-minute');
+    else if (st === 'racing' || st === 'ending') {
+      const ago = view && view.changedAt ? Math.floor((Date.now() - view.changedAt) / 1000) : null;
+      sub = 'CoinGecko prices move about once a minute.' + (ago != null ? ' Last move ' + ago + 's ago.' : '');
+    } else if (st === 'closed') sub = 'Final prices from CoinGecko.';
+    else if (st === 'void') sub = 'Nobody posted the finish prices in time, so this race was void. No points.';
+    $('sub').textContent = sub;
+  }
+  function renderRows() {
+    const r = board && board.latest, st = D.stage(r, now());
+    if (!r || !view || st === 'void' || st === 'none') { $('lanes').innerHTML = ''; return; }
+    const pl = places(r), pick = myPickIn(r);
+    const canPick = st === 'picking' && pick == null;
+    const idx = r.runners.map((x, i) => i);
+    if (st !== 'picking') idx.sort((a, b) => (pl[a] || 9) - (pl[b] || 9) || a - b);
+    $('lanes').innerHTML = idx.map((i) => {
+      const x = r.runners[i], p = current(r, i), info = view.info.get(x.mint) || {}, col = COLORS[i % COLORS.length];
+      const face = info.image ? '<img src="' + esc(info.image) + '" alt="" referrerpolicy="no-referrer">' : esc(x.symbol.slice(0, 1).toUpperCase());
+      const tag = i === pick ? '<span class="tag">YOU</span>' : (i === sel && canPick ? '<span class="tag">PICK?</span>' : '<span></span>');
+      return '<button type="button" class="row' + (canPick ? ' can' : '') + (i === sel && canPick ? ' sel' : '') + (i === pick ? ' mine' : '') + '" data-pick="' + i + '"' + (canPick ? '' : ' tabindex="-1"') + '>' +
+        '<span class="pl' + (pl[i] === 1 ? ' p1' : '') + '">' + (pl[i] && st !== 'picking' ? ORD[pl[i]] : '') + '</span>' +
+        '<span class="face" style="border-color:' + col + ';color:' + col + '">' + face + '</span>' +
+        '<span class="nm"><b>$' + esc(x.symbol) + '</b><small>' + esc(info.name && info.name !== x.symbol ? info.name : x.mint.slice(0, 6) + '…') + ' · ' + x.picks + (x.picks === 1 ? ' pick' : ' picks') + '</small></span>' +
+        '<span class="pc ' + (p == null ? 'flat0' : cls(p)) + '">' + (p == null ? '…' : fmtPct(p)) + '</span>' + tag + '</button>';
+    }).join('');
+  }
+  function renderFoot() {
+    const t = now(), r = board && board.latest, st = D.stage(r, t);
+    let h = '';
+    if (st === 'picking') {
+      const pick = myPickIn(r);
+      if (!me) h = '<p class="c-note">Sign in to pick. It takes a name and a password, nothing else.</p><button id="signPick" class="px-btn go" type="button">Sign in to pick</button>';
+      else if (pick != null) h = '<p class="result">You picked <b>$' + esc(r.runners[pick].symbol) + '</b>. The race starts when the clock runs out.</p>';
+      else if (sel == null) h = '<p class="c-note">Tap the token you think climbs most in the next ' + Math.round((r.end - r.lock) / 60) + ' minutes.</p><button id="pickGo" class="px-btn go" type="button" disabled>Choose a token</button>';
+      else h = '<button id="pickGo" class="px-btn go" type="button">Pick $' + esc(r.runners[sel].symbol) + '</button>';
+    } else if (st === 'racing') {
+      const pick = myPickIn(r), pl = places(r);
+      h = pick != null ? '<p class="result">Your pick <b>$' + esc(r.runners[pick].symbol) + '</b> is ' + (pl[pick] ? ORD[pl[pick]] : 'waiting for a price') + ' right now.</p>'
+        : '<p class="c-note">You are watching this race. The next one opens right after it.</p>';
+    } else if (st === 'ending') h = '<p class="c-note">Finished. Posting the finish prices from CoinGecko…</p>';
+    else {
+      if (st === 'closed') {
+        const w = r.runners.find((x) => x.rank === 1);
+        h += '<p class="result"><b>$' + esc(w.symbol) + '</b> wins, ' + fmtPct(pct(w.end, w.start)) + '.';
+        if (mine && mine.last === r.id && mine.lastRank) h += ' Your pick finished ' + ORD[mine.lastRank] + ': +' + mine.lastGain + (mine.lastGain === 1 ? ' point.' : ' points.');
+        else if (mine && mine.pending === r.id) h += ' Scoring your pick…';
+        h += '</p>';
+        if (mine && mine.last === r.id && mine.lastRank) h += '<button id="shareOpen" class="px-btn" type="button">Make a result card</button>';
+      }
+      const left = nextFor === (board ? board.lastId : -1) && nextAt ? Math.max(0, nextAt - t) : null;
+      h += (me && left != null ? '<p class="c-note">Next race in ' + left + 's.</p>' : '') + '<button id="startRace" class="px-btn go" type="button"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Starting…' : 'Start the next race' + (me && left != null ? ' now' : '')) + '</button>';
+    }
+    if ($('foot').dataset.h !== h) { $('foot').innerHTML = h; $('foot').dataset.h = h; }
+  }
+  function renderChecks() {
+    const r = board && board.latest;
+    if (!r || r.phase === 'void') { $('check').innerHTML = ''; return; }
+    const c = checks.get(r.id) || {};
+    const by = r.byKeeper ? 'the Derby keeper' : 'a player’s page';
+    const line = (kind, label) => {
+      const v = c[kind];
+      if (v === 'mine') return '<span class="badge ok">' + label + ' prices: from CoinGecko through your page</span>';
+      if (v === 'ok') return '<span class="badge ok">' + label + ' prices match CoinGecko</span>';
+      if (v && v.off) return '<span class="badge off">' + label + ' prices differ from CoinGecko by up to ' + v.off.toFixed(1) + '%</span>';
+      return '<span class="badge">' + label + ' prices not checked by this page</span>';
+    };
+    $('check').innerHTML = line('start', 'Start') + (r.phase === 'closed' ? line('end', 'Finish') : '') + '<span class="badge">Started by ' + by + '</span>';
   }
   function renderMe() {
     $('meBox').hidden = !me;
@@ -1260,8 +1509,7 @@ globalThis.Smaran = (() => {
     const lr = p.last && board && board.rounds.find((x) => x.id === p.last);
     if (p.last && !p.pending) {
       const pickSym = lr && p.lastRank ? (lr.runners.find((x) => x.rank === p.lastRank) || {}).symbol : '';
-      $('last').innerHTML = '<p style="margin:12px 0 8px">Last race #' + p.last + ': ' + (p.lastRank ? 'your pick' + (pickSym ? ' $' + esc(pickSym) : '') + ' finished ' + ORD[p.lastRank] + ', +' + p.lastGain + ' point' + (p.lastGain === 1 ? '' : 's') + '.' : 'void, no points.') + '</p>' +
-        (p.lastRank ? '<button id="shareOpen" class="px-btn" type="button">Make a result card</button>' : '');
+      $('last').innerHTML = '<p style="margin:12px 0 8px">Last race #' + p.last + ': ' + (p.lastRank ? 'your pick' + (pickSym ? ' $' + esc(pickSym) : '') + ' finished ' + ORD[p.lastRank] + ', +' + p.lastGain + ' point' + (p.lastGain === 1 ? '' : 's') + '.' : 'void, no points.') + '</p>';
     } else if (p.pending) $('last').innerHTML = '<p style="margin:12px 0 0">Your pick in race #' + p.pending + ' is scored when that race ends.</p>';
     else $('last').innerHTML = '';
   }
@@ -1281,7 +1529,6 @@ globalThis.Smaran = (() => {
   }
 
   // ---------------------------------------------------------------- sending
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const codeOf = (err) => { const ie = err && err.InstructionError; return ie && ie[1] && typeof ie[1] === 'object' && 'Custom' in ie[1] ? ie[1].Custom : null; };
   let spare = null; // a throwaway key for visitors who are not signed in, to start or end races
   async function send(keys, data, signer) {
@@ -1307,18 +1554,20 @@ globalThis.Smaran = (() => {
 
   async function startRace() {
     if (busy) return;
-    busy = true; toast('Asking CoinGecko for trending tokens…');
+    busy = true; renderFoot();
     try {
       const runners = await D.trendingRunners(5);
       if (runners.length < 2) throw new Error('CoinGecko has too few trending tokens right now. Try again in a minute.');
       const signer = roundSigner();
-      await refresh();
+      const a = await conn.getAccountInfo(BOARD);
+      board = D.readBoard(W, a.data);
+      const st = D.stage(board.latest, now());
+      if (st === 'picking' || st === 'racing' || st === 'ending') return; // someone else just started one
       const id = board.lastId + 1;
-      await send(roundKeys(signer), D.openData(W, id, PICK_SECS, RACE_SECS, runners), signer);
+      await send(roundKeys(signer), D.openData(W, id, PICK_SECS, TOTAL_SECS, runners), signer);
       checks.set(id, { start: 'mine' });
-      toast('Race #' + id + ' is open. Pick a token.');
     } catch (e) {
-      toast(e.code === 40 || e.code === 41 ? 'Someone else just started a race.' : (e.message || String(e)));
+      if (!(e.code === 40 || e.code === 41)) toast(e.message || String(e));
     } finally { busy = false; await refresh(); }
   }
   async function autoClose() {
@@ -1326,8 +1575,9 @@ globalThis.Smaran = (() => {
     if (closing || D.stage(r, now()) !== 'ending') return;
     closing = true;
     try {
-      await sleep(Math.random() * 5000); // many pages may be open: spread them out
-      await refresh_board_only();
+      await sleep(Math.random() * 4000); // many pages may be open: spread them out
+      const a = await conn.getAccountInfo(BOARD);
+      board = D.readBoard(W, a.data);
       const r2 = board.latest;
       if (D.stage(r2, now()) !== 'ending') return;
       const p = await D.prices(r2.runners.map((x) => x.mint));
@@ -1338,10 +1588,6 @@ globalThis.Smaran = (() => {
     } catch (e) { /* another page closed it first, or CoinGecko was busy: the next refresh tries again */ }
     finally { closing = false; refresh(); }
   }
-  async function refresh_board_only() {
-    const a = await conn.getAccountInfo(BOARD);
-    if (a) board = D.readBoard(W, a.data);
-  }
   async function autoSettle() {
     if (!me || !mine || !mine.pending || settling || busy) return;
     const r = board.rounds.find((x) => x.id === mine.pending);
@@ -1349,52 +1595,69 @@ globalThis.Smaran = (() => {
     if (!(st === 'closed' || st === 'void' || st === 'gone')) return;
     settling = true;
     try {
-      await send([k(new W.PublicKey(myKey), true, false), ...GROUPS.map((g) => k(g, false, true)), k(BOARD, false, false)], Uint8Array.of(6));
+      await send([k(new W.PublicKey(myKey), true, false), ...GROUPS.map((g2) => k(g2, false, true)), k(BOARD, false, false)], Uint8Array.of(6));
       await refresh();
-      if (mine && mine.lastRank) toast('Race #' + mine.last + ': your pick finished ' + ORD[mine.lastRank] + '. +' + mine.lastGain + ' point' + (mine.lastGain === 1 ? '' : 's') + '.');
     } catch (e) { /* 35: nothing to score yet */ }
     finally { settling = false; }
   }
   async function pick(i) {
     if (busy) return;
     const r = board.latest;
-    busy = true; document.querySelectorAll('[data-pick]').forEach((b) => (b.disabled = true));
-    toast('Picking $' + r.runners[i].symbol + '…');
+    busy = true; $('pickGo') && ($('pickGo').disabled = true, $('pickGo').textContent = 'Picking…');
     try {
       if (!regGroup) regGroup = new W.PublicKey((await S.lookup(me.name, { erUrl: ER, baseUrl: BASE })).shard);
-      const base = [k(new W.PublicKey(myKey), true, false), ...GROUPS.map((g) => k(g, false, true)), k(BOARD, false, true), k(regGroup, false, false)];
+      const base = [k(new W.PublicKey(myKey), true, false), ...GROUPS.map((g2) => k(g2, false, true)), k(BOARD, false, true), k(regGroup, false, false)];
       const data = D.pickData(r.id, i, me.name);
       try { await send([...base, k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)], data); }
       catch (e) { if (e.code !== 10 && e.code !== 1) throw e; await send(base, data); } // the save part failed: pick without it
-      toast('You picked $' + r.runners[i].symbol + '. Good luck.');
+      sel = null;
     } catch (e) { toast(e.message || String(e)); }
     finally { busy = false; await refresh(); }
   }
-  $('lanes').onclick = (e) => { const b = e.target.closest('[data-pick]'); if (b && me) pick(+b.dataset.pick); };
-  $('idle').onclick = (e) => { if (e.target.id === 'startRace') startRace(); };
+  $('lanes').onclick = (e) => {
+    const b = e.target.closest('[data-pick]'), r = board && board.latest;
+    if (!b || !r || D.stage(r, now()) !== 'picking' || myPickIn(r) != null) return;
+    sel = +b.dataset.pick;
+    if (!me) { openSignIn(); }
+    renderRows(); renderFoot(); draw();
+  };
+  $('foot').onclick = (e) => {
+    const id = e.target.id;
+    if (id === 'startRace') startRace();
+    else if (id === 'pickGo' && sel != null && me) pick(sel);
+    else if (id === 'signPick') openSignIn();
+    else if (id === 'shareOpen') openShare();
+  };
+
+  // the next race starts on its own a few seconds after the last one, while a signed-in player is watching
+  function autoNext() {
+    const r = board && board.latest, st = D.stage(r, now());
+    const idle = board && (st === 'closed' || st === 'void' || st === 'none');
+    if (!idle || !me || document.hidden) { if (!idle) nextFor = -1; return; }
+    if (nextFor !== board.lastId) { nextFor = board.lastId; nextAt = now() + AUTO_NEXT[0] + Math.floor(Math.random() * (AUTO_NEXT[1] - AUTO_NEXT[0])); }
+    if (now() >= nextAt && !busy) { nextAt = now() + 30; startRace(); }
+  }
 
   // ---------------------------------------------------------------- result card
   async function drawCard() {
     const p = mine, r = board.rounds.find((x) => x.id === p.last);
     const x = r && r.runners.find((y) => y.rank === p.lastRank);
-    const c = $('card'), g = c.getContext('2d');
+    const c = $('card'), cg = c.getContext('2d');
     try { await document.fonts.ready; } catch {}
-    const ink = '#1e1e1e', paper = '#fcf8ec', paper2 = '#efe6cc', red = '#b8302b', gold = '#e8a317', green = '#2f8a3a';
-    g.fillStyle = paper; g.fillRect(0, 0, 1200, 630);
-    g.fillStyle = ink; g.fillRect(0, 0, 1200, 16); g.fillRect(0, 614, 1200, 16); g.fillRect(0, 0, 16, 630); g.fillRect(1184, 0, 16, 630);
-    g.fillStyle = paper2; g.fillRect(40, 430, 1120, 70);
-    g.textBaseline = 'top';
-    g.fillStyle = red; g.font = '34px "Press Start 2P", monospace'; g.fillText('LONG TAIL DERBY', 60, 60);
-    g.fillStyle = ink; g.font = '22px "Press Start 2P", monospace'; g.fillText('RACE #' + p.last, 60, 120);
-    g.font = '44px "Press Start 2P", monospace'; g.fillText('I PICKED $' + (x ? x.symbol.toUpperCase() : '?'), 60, 190);
-    g.fillStyle = ink; g.font = '30px "Press Start 2P", monospace';
-    g.fillText('IT FINISHED ' + ORD[p.lastRank].toUpperCase(), 60, 280);
-    if (x) { const m = pct(x.end, x.start); g.fillStyle = m >= 0 ? green : red; g.fillText(fmtPct(m).replace('\u2212', '-'), 760, 280); }
-    g.fillStyle = gold; g.fillRect(60, 345, 18, 18);
-    g.fillStyle = ink; g.font = '24px "Press Start 2P", monospace'; g.fillText('+' + p.lastGain + (p.lastGain === 1 ? ' POINT. ' : ' POINTS. ') + p.points + ' IN ALL', 96, 342);
-    g.font = '40px "VT323", monospace'; g.fillText(me.name + ' on Smaran. Points only, no money.', 60, 445);
-    g.fillStyle = ink; g.font = '18px "Press Start 2P", monospace'; g.fillText('DATA BY COINGECKO', 60, 545);
-    g.textAlign = 'right'; g.fillText('SOLANA + MAGICBLOCK', 1140, 545); g.textAlign = 'left';
+    const ink = '#1f1d1a', paper = '#efe7d6', dim = '#8f877b', gold = '#e8a317', up = '#9fb35a', down = '#e07a5f';
+    cg.fillStyle = ink; cg.fillRect(0, 0, 1200, 630);
+    cg.fillStyle = gold; cg.fillRect(0, 0, 1200, 14); cg.fillRect(0, 616, 1200, 14);
+    cg.textBaseline = 'top';
+    cg.fillStyle = gold; cg.font = '34px "Press Start 2P", monospace'; cg.fillText('LONG TAIL DERBY', 60, 60);
+    cg.fillStyle = dim; cg.font = '22px "Press Start 2P", monospace'; cg.fillText('RACE #' + p.last, 60, 120);
+    cg.fillStyle = paper; cg.font = '44px "Press Start 2P", monospace'; cg.fillText('I PICKED $' + (x ? x.symbol.toUpperCase() : '?'), 60, 190);
+    cg.font = '30px "Press Start 2P", monospace'; cg.fillText('IT FINISHED ' + ORD[p.lastRank].toUpperCase(), 60, 280);
+    if (x) { const m = pct(x.end, x.start); cg.fillStyle = m >= 0 ? up : down; cg.fillText(fmtPct(m), 760, 280); }
+    cg.fillStyle = gold; cg.fillRect(60, 345, 18, 18);
+    cg.fillStyle = paper; cg.font = '24px "Press Start 2P", monospace'; cg.fillText('+' + p.lastGain + (p.lastGain === 1 ? ' POINT. ' : ' POINTS. ') + p.points + ' IN ALL', 96, 342);
+    cg.fillStyle = dim; cg.font = '40px "VT323", monospace'; cg.fillText(me.name + ' on Smaran. Points only, no money.', 60, 445);
+    cg.fillStyle = paper; cg.font = '18px "Press Start 2P", monospace'; cg.fillText('DATA BY COINGECKO', 60, 545);
+    cg.textAlign = 'right'; cg.fillText('SOLANA + MAGICBLOCK', 1140, 545); cg.textAlign = 'left';
     return c;
   }
   async function openShare() {
@@ -1403,7 +1666,6 @@ globalThis.Smaran = (() => {
     $('shareSave').href = c.toDataURL('image/png');
     $('share').showModal();
   }
-  $('last').onclick = (e) => { if (e.target.id === 'shareOpen') openShare(); };
   $('shareClose').onclick = () => $('share').close();
   $('shareGo').onclick = async () => {
     const c = $('card');
@@ -1437,8 +1699,8 @@ globalThis.Smaran = (() => {
     $('account').textContent = 'Sign in';
     render();
   }
-  const openSignIn = () => { if (me) { signOut(); return; } setMode(false); $('signAlert').textContent = ''; $('signin').showModal(); $('name').focus(); };
-  $('account').onclick = openSignIn;
+  function openSignIn() { if (me) return; setMode(false); $('signAlert').textContent = ''; $('signin').showModal(); $('name').focus(); }
+  $('account').onclick = () => (me ? signOut() : openSignIn());
   $('mode').onclick = () => { setMode(true); $('signAlert').textContent = ''; };
   $('tabIn').onclick = () => { setMode(false); $('signAlert').textContent = ''; };
   $('cancel').onclick = () => $('signin').close();
@@ -1465,13 +1727,18 @@ globalThis.Smaran = (() => {
   };
   addEventListener('pagehide', signOut);
 
-  $('stage').addEventListener('click', (e) => { if (e.target.id === 'stageSign') { e.preventDefault(); openSignIn(); } });
-
+  // ---------------------------------------------------------------- clocks
   refresh();
-  setInterval(() => { if (!busy && !document.hidden) refresh(); }, 10000);
-  setInterval(() => { if (board && board.latest && !document.hidden) { const t = now(), r = board.latest, st = D.stage(r, t);
-    $('clock').textContent = st === 'picking' ? mmss(r.lock - t) : st === 'racing' ? mmss(r.end - t) : $('clock').textContent;
-    if ((st === 'picking' && r.lock - t === 0) || (st === 'racing' && r.end - t === 0)) refresh(); } }, 1000);
+  setInterval(() => { if (!busy && !document.hidden) refresh(); }, 6000);
+  setInterval(() => { if (!document.hidden) livePrices(false); }, 2000);
+  let lastStage = '';
+  setInterval(() => {
+    if (document.hidden || !board) return;
+    const r = board.latest, st = D.stage(r, now());
+    if (st !== lastStage) { lastStage = st; refresh(); return; }
+    renderClock(); autoNext(); renderFoot();
+    if (!view || performance.now() - view.anim > 1000) draw();
+  }, 1000);
 })();
 </script>
 <script data-source="press-feedback">
