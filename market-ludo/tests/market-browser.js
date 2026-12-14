@@ -1,8 +1,8 @@
 'use strict';
-// Market Ludo on the Ludo 3D table, end to end on MagicBlock's devnet rollup with live CoinGecko prices. Nothing faked:
+// Market Ludo (its own app, on a copy of Ludo 3D's table), end to end on MagicBlock's devnet rollup with live CoinGecko prices. Nothing faked:
 // two new players on phone-sized screens. A taps a token in the lobby (signs up on the way) and starts a race with it;
 // B cannot take A's token, takes a free one; the other two race as bots; a page ends the race; each page scores its
-// player. Short races (45 s picks, 120 s) through SMARAN_CONFIG. usage: node ludo-freeflow-3d/tests/market-browser.js
+// player. Short races (45 s picks, 120 s) through SMARAN_CONFIG. usage: node market-ludo/tests/market-browser.js
 const os = require('os'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright');
 const URL = process.argv[2] || 'file://' + path.resolve(__dirname, '..', 'index.html');
@@ -21,6 +21,8 @@ async function open(browser) {
   await p.addInitScript((relay) => { globalThis.SMARAN_CONFIG = Object.assign({ vegamPickSecs: 45, vegamRaceSecs: 120 }, relay == null ? {} : { vegamRelay: relay }); }, process.env.VEGAM_RELAY == null ? null : process.env.VEGAM_RELAY);
   await p.goto(URL, { waitUntil: 'load' });
   await p.waitForSelector('#lfStartMarket', { timeout: 90000 });
+  p.onlyPlay = !(await p.$('#lfStartBots')) && !(await p.$('#lfStartOnline')) && (await p.$eval('#lfStartMarket', (e) => e.textContent.trim())) === 'PLAY' && (await p.title()) === 'Market Ludo';
+  await p.screenshot({ path: path.join(SHOTS, 'start.png') });
   await p.click('#lfStartMarket');
   await p.waitForSelector('#mkPanel', { timeout: 30000 });
   return p;
@@ -36,7 +38,7 @@ async function signUpVia(p, name) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
   try {
     const [a, b] = await Promise.all([open(browser), open(browser)]); globalThis.__pages = { a, b };
-    C('Market Ludo opens on the Ludo 3D table', true);
+    C('Market Ludo is its own app: one PLAY button, no bots or online modes', a.onlyPlay && b.onlyPlay);
     await a.waitForFunction(() => { const S = globalThis.VegamMarket.state; return S.stage === 'lobby' && S.lobby.length >= 2; }, null, { timeout: 15 * 60000 });
     C('the lobby shows trending CoinGecko tokens', true, (await M(a, () => globalThis.VegamMarket.tokens().map((t) => t.symbol).join(' '))));
     await a.screenshot({ path: path.join(SHOTS, 'lobby.png') });

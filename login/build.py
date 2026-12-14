@@ -266,6 +266,11 @@ transform_html(ROOT / 'ludo-freeflow-3d' / 'index.html', 'ludo-freeflow-3d/index
     ('smaran.js', inline_smaran_js),
     ('profile.js', inline_profile_js),
 ])
+# Market Ludo is built by market-ludo/app/build.mjs (a copy of Ludo 3D's table, moved by live prices)
+transform_html(ROOT / 'market-ludo' / 'index.html', 'market-ludo/index.html', [
+    ('smaran.js', inline_smaran_js),
+    ('profile.js', inline_profile_js),
+])
 transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),

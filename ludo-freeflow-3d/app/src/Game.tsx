@@ -65,7 +65,6 @@ import type {
 import {gameAudio, type GameState} from './utils';
 import {fairDie, Freeflow} from './freeflow';
 import {LOBBY_WAIT, Online, TEAM} from './online';
-import {Market} from './market';
 
 /** Static initial camera config matching CLASSIC preset (never recreated inline on <Canvas>). */
 const INITIAL_CAMERA_CONFIG = {
@@ -373,7 +372,7 @@ function placedSkin(skin: BoardSkinConfig, v: number): BoardSkinConfig {
 }
 
 /** what the table needs from the game, whichever game it is */
-interface Source { pieces: number[][]; me: number | null; waiting: (number | null)[]; rolls: (number | null)[]; names: string[]; online: boolean; over: boolean; winner: number | null; market?: boolean }
+interface Source { pieces: number[][]; me: number | null; waiting: (number | null)[]; rolls: (number | null)[]; names: string[]; online: boolean; over: boolean; winner: number | null }
 function onlineSource(): Source {
   const S = Online.state, t = S.t;
   const seats = t ? t.seats : [];
@@ -384,32 +383,6 @@ function onlineSource(): Source {
     rolls: t ? seats.map(s => (s.seated && s.last ? s.last : null)) : [null, null, null, null],
     names: t ? seats.map((s, p) => (p === S.seat ? 'You' : s.seated ? s.name || TEAM[p] : 'Open')) : TEAM.slice(),
   };
-}
-/** Market Ludo: each colour's lead pawn stands where its token's price puts it; the other three wait in the yard */
-function marketSource(): Source {
-  const S = Market.state, t = Market.tokens();
-  const pieces = [0, 1, 2, 3].map(i => (i < t.length ? [Market.square(i), -1, -1, -1] : [-1, -1, -1, -1]));
-  const names = [0, 1, 2, 3].map(i => {
-    if (!t[i]) return TEAM[i];
-    const who = S.stage === 'lobby' ? 'free' : Market.ownerName(i) || 'bot';
-    return '$' + t[i].symbol + ' · ' + who;
-  });
-  const r = S.round, closed = S.stage === 'closed' && r;
-  const win = closed ? r.runners.findIndex((x: any) => x.rank === 1) : -1;
-  return {pieces, me: Market.myIndex(), online: false, market: true, over: !!closed, winner: win >= 0 ? win : null,
-    waiting: [null, null, null, null], rolls: [null, null, null, null], names};
-}
-function marketBanner(): {text: string; tone: LudoHudSnapshot['bannerTone']} {
-  const S = Market.state;
-  if (S.msg) return {text: S.msg, tone: S.bad ? 'crimson' : 'gold'};
-  if (S.stage === 'loading') return {text: 'Loading the market race…', tone: 'neutral'};
-  if (S.stage === 'lobby') return {text: 'Tap a token to start a race with it. Others get a minute to join.', tone: 'gold'};
-  const me = Market.myIndex(), pl = Market.places(), t = Market.tokens();
-  if (S.stage === 'picking') return {text: me === null ? 'A race is filling up. Tap a free token to join.' : `$${t[me].symbol} is yours. The race starts when the minute is up.`, tone: 'gold'};
-  if (S.stage === 'racing') return {text: me === null ? 'Watching. Live CoinGecko prices move the pawns.' : `Your $${t[me].symbol} is ${['', '1st', '2nd', '3rd', '4th'][pl[me]] || 'waiting for a price'} right now.`, tone: me !== null && pl[me] === 1 ? 'emerald' : 'gold'};
-  if (S.stage === 'ending') return {text: 'Finished. Posting the finish prices from CoinGecko…', tone: 'neutral'};
-  const w = S.round ? S.round.runners.findIndex((x: any) => x.rank === 1) : -1;
-  return {text: w >= 0 ? `$${S.round.runners[w].symbol} wins.` + (me === w ? ' That was yours!' : '') : 'Race over.', tone: me === w ? 'emerald' : 'neutral'};
 }
 /** the line under the top bar while online: what you can do now */
 function onlineBanner(): {text: string; tone: LudoHudSnapshot['bannerTone']} {
@@ -450,7 +423,6 @@ function autoPick(pieces: number[], legal: number[]): number | null {
 function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, isPaused, cameraPreset, skin, patternSeed, pieceStyle, diceStyle,
   previewMode, previewSpinNonce, previewBurstNonce, orbitYawRef, actionBridgeRef, onHudUpdate}: SceneProps) {
   useSyncExternalStore(Online.subscribe, Online.version);
-  useSyncExternalStore(Market.subscribe, Market.version);
   const diceRef = useRef<PhysicalDiceHandle>(null);
   const confettiRef = useRef<ConfettiHandle>(null);
   const groups = useRef<Record<string, THREE.Group | null>>({});
@@ -495,7 +467,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const e = engineRef.current;
   (globalThis as any).LudoLocal = e; // for tests: the game against the bots
   const online = Online.inMatch;
-  const src: Source = Market.active ? marketSource() : online ? onlineSource()
+  const src: Source = online ? onlineSource()
     : {pieces: e.pieces, me: 0, waiting: e.waiting, rolls: e.rolls, names: BOT_NAMES, online: false, over: e.over, winner: e.winner};
   const srcRef = useRef(src); srcRef.current = src;
   const view = src.me ?? 0;
@@ -503,7 +475,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const skinRef = useRef(shownSkin); skinRef.current = shownSkin;
   const myLegal = (): number[] => {
     const s = srcRef.current;
-    if (s.me === null || s.market) return [];
+    if (s.me === null) return [];
     if (s.online) return Online.canMove() ? Online.legalNow() : [];
     const d = e.waiting[0];
     return d !== null ? e.legal(0, d) : [];
@@ -511,7 +483,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const phaseNow = (): TurnPhase => (tumblingRef.current ? 'ROLLING' : myLegal().length ? 'SELECT_PAWN' : 'WAIT_ROLL');
   const pushHud = useCallback(() => {
     const s = srcRef.current;
-    onHudUpdate(hudFor(s, s.market ? marketBanner() : s.online ? onlineBanner() : bannerRef.current, myLegal(), focusedRef.current, s.online ? 0 : e.captures[0], phaseNow()));
+    onHudUpdate(hudFor(s, s.online ? onlineBanner() : bannerRef.current, myLegal(), focusedRef.current, s.online ? 0 : e.captures[0], phaseNow()));
     setTick(t => t + 1);
   }, [onHudUpdate]);
   useEffect(() => { pushHud(); }, [pushHud]);
@@ -541,7 +513,6 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const triggerRoll = useCallback(() => {
     if (!playing()) return;
     const s = srcRef.current;
-    if (s.market) return; // Market Ludo has no dice: prices move the pawns
     if (s.online) {
       const m = Online.mine, S = Online.state;
       if (!m || !Online.canMove() || s.me === null) return;
@@ -608,7 +579,6 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const lastView = useRef(view);
   const prevKeys = useRef({confirm: false, left: false, right: false});
   const botClock = useRef(1.1);
-  const marketDone = useRef(0);
   const hudClock = useRef(0);
   const layoutFor = (s: Source, v: number) => {
     const pawns: PawnState[] = [];
@@ -618,7 +588,6 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const pathFor = (seat: number, i: number, from: number, to: number, v: number): Position3D[] => {
     const q = slotOf(seat, v);
     if (to < 0) return [getBaseWorldPos(q, i, -1)];
-    if (to < from && from - to <= 12) { const back: Position3D[] = []; for (let n = from - 1; n >= to; n--) back.push(getBaseWorldPos(q, i, n)); return back; }
     if (from < 0 || to < from || to - from > 12) return [getBaseWorldPos(q, i, to)];
     const out: Position3D[] = [];
     for (let n = from + 1; n <= to; n++) out.push(getBaseWorldPos(q, i, n));
@@ -638,13 +607,9 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
       prevKeys.current = {confirm: !!a.confirm, left: !!a.left, right: !!a.right};
     }
     // the bots roll every half second
-    if (go && !s.online && !s.market && !e.over) {
+    if (go && !s.online && !e.over) {
       botClock.current -= dt;
       if (botClock.current <= 0) { botClock.current = 0.5; e.botsStep(BOTS); hudClock.current = 0; }
-    }
-    if (s.market && s.over && s.winner !== null && Market.state.round && marketDone.current !== Market.state.round.id) {
-      marketDone.current = Market.state.round.id;
-      if (s.winner === s.me) endingRef.current = 2.2;
     }
     if (endingRef.current > 0) {
       endingRef.current -= dt;
@@ -706,7 +671,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
 
   const legalSet = new Set(myLegal());
   const myWaiting = src.me !== null ? src.waiting[src.me] : null;
-  const canPlayerRoll = !src.market && gameState.status === 'PLAYING' && !isPaused && !src.over && src.me !== null && myWaiting === null && !tumblingRef.current
+  const canPlayerRoll = gameState.status === 'PLAYING' && !isPaused && !src.over && src.me !== null && myWaiting === null && !tumblingRef.current
     && (!src.online || (Online.canMove() && !!Online.mine && ((!Online.mine.pending && Online.state.rollSeq === null) || Online.unanswered())));
   const homeCounts = [0, 1, 2, 3].map(q => src.pieces[(q + view) % 4].filter(x => x === 56).length) as [number, number, number, number];
   const names = [0, 1, 2, 3].map(q => src.names[(q + view) % 4].toUpperCase());

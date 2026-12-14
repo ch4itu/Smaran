@@ -60,8 +60,6 @@ import type {
 import BackgroundMusic from './utils/BackgroundMusic';
 import {AccountLine, LeaderboardPanel, OnlinePanel, RelicLine, SignInPanel} from './OnlinePanels';
 import {Online} from './online';
-import {Market} from './market';
-import {MarketPanel} from './MarketPanel';
 import {
   gameAudio,
   type GameState,
@@ -319,7 +317,6 @@ export default function App() {
   const [signIn, setSignIn] = useState<{then: () => void} | null>(null);
   const [invite, setInvite] = useState('');
   const online = useSyncExternalStore(Online.subscribe, () => Online.inMatch);
-  const market = useSyncExternalStore(Market.subscribe, () => Market.active);
   const [showControlHint, setShowControlHint] = useState(true);
   const [skinToast, setSkinToast] = useState<string | null>(null);
 
@@ -708,7 +705,7 @@ export default function App() {
                   color: activeSkin.metalTrimLight,
                 }}>
                 <span className="text-amber-50">
-                  {online && Online.state.t ? `Code ${Online.state.t.idx}-${Online.state.t.match}` : market ? 'Market Ludo' : 'Vs bots'}
+                  {online && Online.state.t ? `Code ${Online.state.t.idx}-${Online.state.t.match}` : 'Vs bots'}
                 </span>
               </div>
 
@@ -969,15 +966,6 @@ export default function App() {
                   onClick={() => { gameAudio.playCrispClick(); setOnlineOpen(true); }}
                   className="w-full text-base sm:text-lg [@media(max-height:450px)]:text-sm">
                   <span>PLAY ONLINE</span>
-                </RelicButton>
-
-                <RelicButton
-                  type="button"
-                  id="lfStartMarket"
-                  skin={committedSkin}
-                  onClick={() => { gameAudio.playCrispClick(); Market.enter(); startRun(1, 0); }}
-                  className="w-full text-base sm:text-lg [@media(max-height:450px)]:text-sm">
-                  <span>MARKET LUDO</span>
                 </RelicButton>
 
                 <div className="w-full grid grid-cols-3 gap-1.5 [&_button>span]:px-1.5">
@@ -1315,7 +1303,7 @@ export default function App() {
                     gameAudio.playCrispClick();
                     setIsGameMenuOpen(false);
                     setIsHowToPlayOpen(false);
-                    if (online) Online.leave(); else { if (Market.active) Market.leave(); setGameState((prev) => ({...prev, status: 'START'})); }
+                    if (online) Online.leave(); else setGameState((prev) => ({...prev, status: 'START'}));
                   }}
                   className="text-[11px] sm:text-xs">
                   <Home size={13} />
@@ -1406,7 +1394,7 @@ export default function App() {
                   skin={committedSkin}
                   onClick={() => {
                     gameAudio.playCrispClick();
-                    if (online) Online.leave(); else { if (Market.active) Market.leave(); setGameState((prev) => ({...prev, status: 'START'})); }
+                    if (online) Online.leave(); else setGameState((prev) => ({...prev, status: 'START'}));
                   }}
                   className="w-full text-sm">
                   <Home size={16} />
@@ -1489,7 +1477,7 @@ export default function App() {
                   skin={committedSkin}
                   onClick={() => {
                     gameAudio.playCrispClick();
-                    if (online) Online.leave(); else { if (Market.active) Market.leave(); setGameState((prev) => ({...prev, status: 'START'})); }
+                    if (online) Online.leave(); else setGameState((prev) => ({...prev, status: 'START'}));
                   }}
                   className="w-full text-sm">
                   <Home size={16} />
@@ -1520,7 +1508,7 @@ export default function App() {
                 YOU WIN!
               </h2>
               <p className="text-amber-100 text-sm text-center">
-                {market ? 'Your token climbed the most. +3 points, kept on Solana.' : <>All four of your tokens are home{online ? '. The win is on the leaderboard and your Smaran profile.' : '.'}</>}
+                All four of your tokens are home{online ? '. The win is on the leaderboard and your Smaran profile.' : '.'}
               </p>
               {online && <RelicLine skin={committedSkin} />}
               <div className="w-full grid grid-cols-1 [@media(max-height:450px)]:grid-cols-2 gap-2">
@@ -1531,18 +1519,18 @@ export default function App() {
                   autoFocus
                   onClick={() => {
                     gameAudio.playCrispClick();
-                    if (online) Online.leave(); else if (market) setGameState((prev) => ({...prev, status: 'PLAYING'})); else resetGame();
+                    if (online) Online.leave(); else resetGame();
                   }}
                   className="w-full text-base">
                   <RotateCw size={18} />
-                  <span>{online ? 'BACK TO THE TABLES' : market ? 'NEXT RACE' : 'PLAY AGAIN'}</span>
+                  <span>{online ? 'BACK TO THE TABLES' : 'PLAY AGAIN'}</span>
                 </RelicButton>
                 <RelicButton
                   type="button"
                   skin={committedSkin}
                   onClick={() => {
                     gameAudio.playCrispClick();
-                    if (online) Online.leave(); else { if (Market.active) Market.leave(); setGameState((prev) => ({...prev, status: 'START'})); }
+                    if (online) Online.leave(); else setGameState((prev) => ({...prev, status: 'START'}));
                   }}
                   className="w-full text-sm">
                   <Home size={16} />
@@ -1552,9 +1540,6 @@ export default function App() {
             </div>
           </OrnateFrame>
         </MenuOverlay>
-      )}
-      {gameState.status === 'PLAYING' && market && !isPaused && (
-        <MarketPanel skin={activeSkin} onSignIn={then => setSignIn({then})} />
       )}
       {onlineOpen && !online && (
         <OnlinePanel skin={committedSkin} invite={invite} onClose={() => setOnlineOpen(false)} onSignIn={then => setSignIn({then})} />
