@@ -38,7 +38,10 @@
 //!                      Solana, then delegate it again with 3)
 //!   6 UpdateEnvelope   [owner s, shard w]                               data: name_hash 32, envelope 212
 //!                      (passphrase change: the entry's own key replaces its locked copy; the key itself stays;
-//!                      only as a transaction's own instruction, not from another program: error 18)
+//!                      only as a transaction's own instruction, not from another program: error 18;
+//!                      once per name per UTC day and 4 per shard per day, by the rollup's clock: error 20. Each
+//!                      change marks the shard unsaved and a save can be paid from the shard's reserve, so without
+//!                      a limit one player could empty that reserve, and through refills the save fund)
 //!   196.. (8-byte MagicBlock undelegation callback) [shard w, buffer s, payer s w, system]
 #![cfg_attr(target_arch = "bpf", no_std)]
 use solana_compiler_builtins as _;
@@ -162,6 +165,11 @@ const DAY_WINDOW: i64 = 86_400;
 const DAY_MAX: u16 = 40;
 const SHORT_AT: usize = 24;
 const DAY_AT: usize = 40;
+// Limit on passphrase changes (UpdateEnvelope): header 50..58 start of the day window, 58..60 changes in it; and in each
+// entry, bytes 284..288 hold the UTC day of that name's last change (zero: never changed). Both are zero in older shards.
+const CHANGE_AT: usize = 50;
+const CHANGE_MAX: u16 = 4;
+const LAST_CHANGE: usize = 72 + ENVELOPE; // 284, the entry's spare bytes after the locked copy
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
 const MAX_ACCOUNTS: usize = 10;
@@ -189,6 +197,7 @@ const ERR_VALIDATOR: u32 = 16;
 const ERR_UNCHANGED: u32 = 17;
 const ERR_NESTED: u32 = 18;
 const ERR_BUSY: u32 = 19;
+const ERR_CHANGE_LIMIT: u32 = 20;
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -516,6 +525,22 @@ fn window_take(d: &mut [u8], at: usize, now: i64, len: i64, max: u16) -> Result<
     Ok(())
 }
 
+/// One passphrase change for the entry at `e`: at most one per name per UTC day and CHANGE_MAX per shard per day.
+/// Checked before anything is changed, so a refused change records nothing.
+fn change_take(d: &mut [u8], e: usize, now: i64) -> Result<(), u32> {
+    let day = (now.max(0) / DAY_WINDOW) as u32;
+    let last = u32::from_le_bytes([d[e + LAST_CHANGE], d[e + LAST_CHANGE + 1], d[e + LAST_CHANGE + 2], d[e + LAST_CHANGE + 3]]);
+    if last != 0 && last >= day {
+        return Err(ERR_CHANGE_LIMIT);
+    }
+    let mut probe = [0u8; HEADER];
+    probe.copy_from_slice(&d[..HEADER]);
+    window_take(&mut probe, CHANGE_AT, now, DAY_WINDOW, CHANGE_MAX).map_err(|_| ERR_CHANGE_LIMIT)?;
+    d[..HEADER].copy_from_slice(&probe);
+    d[e + LAST_CHANGE..e + LAST_CHANGE + 4].copy_from_slice(&day.to_le_bytes());
+    Ok(())
+}
+
 /// Both windows must have room; checked before either is changed, so a busy shard records nothing.
 fn rate_take(d: &mut [u8], now: i64) -> Result<(), u32> {
     let mut probe = [0u8; HEADER];
@@ -725,6 +750,7 @@ fn ix_update_envelope(c: &Ctx) -> Result<(), u32> {
     if !eq32(&d[e + 40..e + 72], owner.key()) {
         return Err(ERR_NOT_OWNER);
     }
+    change_take(d, e, unix_now()?)?;
     d[e + 72..e + 72 + ENVELOPE].copy_from_slice(envelope);
     d[UNSAVED] = 1;
     log("sabha: locked copy replaced by its owner");
@@ -1134,6 +1160,50 @@ mod tests {
             rate_take(&mut d, 1_800_000_000).unwrap();
         }
         assert!(rate_take(&mut d, 1_700_000_000).is_ok());
+    }
+    fn shard() -> Vec<u8> {
+        let mut d = vec![0u8; SHARD_SIZE];
+        d[0..8].copy_from_slice(MAGIC);
+        d
+    }
+    const T: i64 = 1_800_000_000; // a moment in UTC day 20,833
+    #[test]
+    fn a_name_changes_its_passphrase_once_a_day() {
+        let mut d = shard();
+        let e = HEADER;
+        assert!(change_take(&mut d, e, T).is_ok());
+        assert_eq!(change_take(&mut d, e, T + 60), Err(ERR_CHANGE_LIMIT));
+        let next_day = (T / DAY_WINDOW + 1) * DAY_WINDOW;
+        assert_eq!(change_take(&mut d, e, next_day - 1), Err(ERR_CHANGE_LIMIT));
+        assert!(change_take(&mut d, e, next_day).is_ok());
+    }
+    #[test]
+    fn a_shard_takes_four_passphrase_changes_a_day() {
+        let mut d = shard();
+        for s in 0..CHANGE_MAX as usize {
+            assert!(change_take(&mut d, HEADER + s * ENTRY, T + s as i64).is_ok());
+        }
+        let before = d.clone();
+        assert_eq!(change_take(&mut d, HEADER + 4 * ENTRY, T + 10), Err(ERR_CHANGE_LIMIT));
+        assert_eq!(d, before, "a refused change records nothing");
+        assert!(change_take(&mut d, HEADER + 4 * ENTRY, T + DAY_WINDOW).is_ok());
+    }
+    #[test]
+    fn the_change_limit_leaves_sign_ups_and_the_locked_copy_alone() {
+        let mut d = shard();
+        let e = HEADER + 3 * ENTRY;
+        d[e + 72..e + 72 + ENVELOPE].fill(7);
+        d[UNSAVED] = 1;
+        for _ in 0..10 {
+            rate_take(&mut d, T).unwrap();
+        }
+        change_take(&mut d, e, T).unwrap();
+        assert!(d[e + 72..e + 72 + ENVELOPE].iter().all(|&b| b == 7));
+        assert_eq!(d[UNSAVED], 1);
+        assert_eq!(u16::from_le_bytes([d[SHORT_AT + 8], d[SHORT_AT + 9]]), 10);
+        assert_eq!(u16::from_le_bytes([d[CHANGE_AT + 8], d[CHANGE_AT + 9]]), 1);
+        assert_eq!(LAST_CHANGE + 4, ENTRY);
+        assert!(CHANGE_AT + 10 <= HEADER && CHANGE_AT >= DAY_AT + 10);
     }
     #[test]
     fn only_the_admin_may_ask_for_timed_commits() {

@@ -39,9 +39,11 @@ const STREAKS: [u8; 32] = NET_STREAKS;
 const BOARD: [u8; 32] = NET_BOARD;
 // 6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb: EternalBliss
 const ETERNAL: [u8; 32] = NET_ETERNAL;
+// 6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem: Smaran profiles
+const PROFILE: [u8; 32] = NET_PROFILE;
 
 /// (program, seed, form). Form 0: the address is [seed]; 1: [seed, a]; 2: [seed, a, b].
-const LIST: [(&[u8; 32], &[u8], u8); 9] = [
+const LIST: [(&[u8; 32], &[u8], u8); 11] = [
     (&REGISTRY, b"sabha-reg", 1),      // 0 registry shards of the first step: a = shard
     (&REGISTRY, b"sabha-reg", 2),      // 1 registry shards of later steps: a = step, b = shard
     (&PLAY, b"play-reg", 0),           // 2 the achievement and relic register
@@ -51,6 +53,8 @@ const LIST: [(&[u8; 32], &[u8], u8); 9] = [
     (&BOARD, b"mo-board", 1),          // 6 Magic Over leaderboards: a = board
     (&ETERNAL, b"eb-land", 1),         // 7 EternalBliss worlds: a = world
     (&ETERNAL, b"eb-book", 1),         // 8 EternalBliss character books: a = book
+    (&PROFILE, b"smaran-profile", 1),  // 9 profile groups: a = group
+    (&PROFILE, b"smaran-profile-p", 1), // 10 profile game pages: a = page
 ];
 
 /// MagicBlock's charge per save once a delegation's free saves are used, set to the announced higher fee

@@ -43,6 +43,7 @@ const PLAY = id('PLAY', 'HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B');
 const STREAKS = id('STREAKS', 'A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi');
 const BOARD = id('BOARD', 'BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU');
 const ETERNAL = id('ETERNAL', '6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb');
+const PROFILE = id('PROFILE', '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem');
 
 // 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today). Must match SAVE_FEE in the program.
 const SAVE_FEE = 1000000;
@@ -88,6 +89,13 @@ function accounts() {
   }
   for (let i = 0; i < 8; i++) {
     add(`eternalbliss book ${i}`, ETERNAL, ['eb-book', [i]], AS, 8, i, 0, [30], [41, i]);
+  }
+  // profile: hand back is CommitUndelegate (8) and delegate is 1, both with a kind byte (0 group, 1 page)
+  for (let i = 0; i < 8; i++) {
+    add(`profile group ${i}`, PROFILE, ['smaran-profile', [i]], AS, 9, i, 0, [8, i, 0], Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS), Buffer.from([0])]));
+  }
+  for (let i = 0; i < 8; i++) {
+    add(`profile page ${i}`, PROFILE, ['smaran-profile-p', [i]], AS, 10, i, 0, [8, i, 1], Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS), Buffer.from([1])]));
   }
   return list;
 }

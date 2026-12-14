@@ -3,10 +3,14 @@ name = "smaran_profile"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Smaran profiles: one record per Smaran username, with every game's results, on MagicBlock's devnet rollup."
+description = "Smaran profiles: one record per Smaran username, with every game's results, on a MagicBlock rollup. Devnet by default; build with --features mainnet or rehearsal for the others."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[features]
+rehearsal = []
+mainnet = []
 
 [dependencies]
 solana-compiler-builtins = "=0.3.0"

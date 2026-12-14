@@ -270,6 +270,7 @@ fn only_the_owner_sets_the_dynasty() {
 }
 
 #[test]
+#[cfg_attr(any(feature = "mainnet", feature = "rehearsal"), ignore = "Yugam and Yantram are not on this network yet")]
 fn only_a_game_writer_records_results_and_each_match_counts_once() {
     let mut w = world(10_000_000);
     create(&mut w, P, "alice");
@@ -361,6 +362,7 @@ fn pages_are_made_like_groups() {
 }
 
 #[test]
+#[cfg_attr(any(feature = "mainnet", feature = "rehearsal"), ignore = "Yugam and Yantram are not on this network yet")]
 fn yantram_writes_its_page_slot_only() {
     let mut w = world(10_000_000);
     create(&mut w, P, "alice");
@@ -404,6 +406,7 @@ fn yantram_writes_its_page_slot_only() {
 }
 
 #[test]
+#[cfg_attr(any(feature = "mainnet", feature = "rehearsal"), ignore = "Yugam and Yantram are not on this network yet")]
 fn pages_save_with_the_kind_byte() {
     let mut w = world(10_000_000);
     create(&mut w, P, "alice");
@@ -443,4 +446,18 @@ fn ludo_writes_its_own_slot_and_nobody_elses() {
     // game 4 has no writer
     let c = pentry(&w, P, P, true, false, 7);
     assert_eq!(record_page_call(&mut w, LWRITER, 4, &[c], false), ERR_WRITER);
+}
+
+#[test]
+#[cfg(any(feature = "mainnet", feature = "rehearsal"))]
+fn games_not_on_this_network_write_nothing() {
+    // Yugam and Yantram have no program on this network (all-zero address): even a signer at the writer address
+    // derived from that zero address is refused
+    let mut w = world(10_000_000);
+    create(&mut w, P, "alice");
+    let a = pentry(&w, P, P, true, false, 0x0200_0004);
+    assert_eq!(record_page_call(&mut w, SWRITER, GAME_YANTRAM, &[a], false), ERR_WRITER);
+    let e = entry(&w, P, true, 1, false, 3, 7);
+    assert_eq!(record_call(&mut w, WRITER, GAME_YUGAM, &[e]), ERR_WRITER);
+    assert_eq!(rd16(&slot(&w, P, GAME_YANTRAM), G_PLAYED), 0);
 }

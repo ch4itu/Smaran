@@ -29,6 +29,7 @@ The save fund is the one part that does not run on a rollup: it lives on Solana.
 | Smaran Streaks | groups `["smaran-streaks", n]` of `A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi` |
 | Magic Over leaderboards | `["mo-board", n]` of `BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU` |
 | EternalBliss | worlds `["eb-land", n]` and character books `["eb-book", n]` of `6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb` |
+| Smaran profiles | groups `["smaran-profile", n]` and game pages `["smaran-profile-p", n]` of `6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem` |
 
 The other apps' accounts (Magic Over's tables, Ludo Freeflow's tables, SmaranWorld's rooms and signs) do not pay for saves, so they need no reserve.
 
