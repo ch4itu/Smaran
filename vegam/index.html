@@ -5398,7 +5398,9 @@ void main() {
       const res = await fetch(RELAY, { signal: ctl.signal, cache: 'no-store' });
       clearTimeout(t);
       const j = await res.json();
-      if (!res.ok || j.round !== r.id || !j.at || Date.now() - j.at > 15000) throw new Error('stale');
+      if (!res.ok) throw new Error('relay ' + res.status);
+      // the relay is up but has not seen this race yet (it looks every few seconds): ask again soon, not in a minute
+      if (j.round !== r.id || !j.at || Date.now() - j.at > 15000) { relayDownUntil = Date.now() + 5000; return null; }
       const out = new Map();
       for (const x of r.runners) if (j.prices[x.mint]) { const u = D.toUnits(j.prices[x.mint]); if (u > 0n) out.set(x.mint, u); }
       if (!out.size) throw new Error('empty');
