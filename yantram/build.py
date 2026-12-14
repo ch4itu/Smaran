@@ -2,6 +2,8 @@
 """Builds yantram/index.html: the Yantram game with online play through Smaran and MagicBlock.
 
 Input: source/yantram-hybrid.html, the game as delivered (one self-contained file). The build:
+  - puts Yantram Wastelands (wastelands/) in the page itself: its code, stylesheet and mount.js, started and stopped by
+    menu.js, with no frame and no second page; renames the game's names for the host it was first made for (RENAMES)
   - exposes the game's network object, data tables and match settings (globalThis.YT_NET, YT_DATA, YT_CFG) for onchain.js
   - makes the MagicBlock rollup the online backend (in place of the public MQTT brokers, torrent trackers and Worker)
   - lets the Smaran username become the pilot's callsign
@@ -235,6 +237,14 @@ PATCHES = [
      'let at=-Math.sin(n.camYaw),Ft=-Math.cos(n.camYaw),rt=Me.y+(Me.transformT>.5?2.4:4.4);sE.set(Me.x+at*2.4+se*.35,rt+Ae*.35,Me.z+Ft*2.4+Re*.35),t.camera.position.lerp(sE,Math.min(1,e*25)),'
      'Fg.set(Me.x+at*60,rt-1.4,Me.z+Ft*60),t.camera.up.set(0,1,0),t.camera.lookAt(Fg)}'
      'else if(D.tps){let me=t.normalizeAngle(Me.bodyYaw-n.camYaw);n.camYaw=t.normalizeAngle(n.camYaw+me*Math.min(1,e*6.8));'),
+    # the armory's guns fire from the gun barrels and missile pods of the drawn mech (armory/armory.js YT_PORT), not from
+    # fixed points beside the body: the primary's four barrels take turns, and each heavy shot leaves from its pod
+    ('p.pMuzzleToggle*=-1;let Tt=p.pMuzzleToggle*1.65,rn=p.px+Ye*2.9+Math.cos(p.pTorsoYaw)*Tt,la=p.pz+xe*2.9-Math.sin(p.pTorsoYaw)*Tt,ja=Ye,Er=0,ri=xe;if(na!==null){let Kn=Math.hypot(na.x-rn,na.y-Sf,na.z-la),gi=Math.min(.45,Kn/Is.speed)*.72,Mo=na.x+na.vx*gi-rn,Vo=na.y-Sf,To=na.z+na.vz*gi-la,_a=Math.hypot(Mo,Vo,To)||1;ja=Mo/_a,Er=Vo/_a,ri=To/_a}p.blueShotsFired+=1,(globalThis.YT_WPN&&YT_WPN.fire(i.loadout.primary,{Wr,x:rn,y:Sf,z:la,dx:ja,dy:Er,dz:ri,na,p,se:se.current,G:G.current,ge:ge.current}))||Wr({faction:"blue",x:rn,y:Sf,z:la,vx:ja*Is.speed,vy:Er*Is.speed,vz:ri*Is.speed,damage:Is.damage,shieldMult:Is.shieldMult,splash:Is.splash,hitKind:i.loadout.primary==="concussion"?"heavy":"light",color:i.loadout.primary==="gatling"?p.pMuzzleToggle>0?"#ffbe0b":"#ff8811":Is.color,size:i.loadout.primary==="concussion"?.48:.28}),ke.current.recoil=1,sr(rn,p.py+2.4,',
+     'p.pMuzzleToggle*=-1;let ytTip=globalThis.YT_PORT?.(ke.current,i.loadout.primary,ke.current.barrelIndex=((ke.current.barrelIndex||0)+1)%4),ytY=ytTip?.y??Sf,Tt=p.pMuzzleToggle*1.65,rn=ytTip?.x??p.px+Ye*2.9+Math.cos(p.pTorsoYaw)*Tt,la=ytTip?.z??p.pz+xe*2.9-Math.sin(p.pTorsoYaw)*Tt,ja=Ye,Er=0,ri=xe;if(na!==null){let Kn=Math.hypot(na.x-rn,na.y-ytY,na.z-la),gi=Math.min(.45,Kn/Is.speed)*.72,Mo=na.x+na.vx*gi-rn,Vo=na.y-ytY,To=na.z+na.vz*gi-la,_a=Math.hypot(Mo,Vo,To)||1;ja=Mo/_a,Er=Vo/_a,ri=To/_a}p.blueShotsFired+=1,(globalThis.YT_WPN&&YT_WPN.fire(i.loadout.primary,{Wr,x:rn,y:ytY,z:la,dx:ja,dy:Er,dz:ri,na,p,se:se.current,G:G.current,ge:ge.current}))||Wr({faction:"blue",x:rn,y:ytY,z:la,vx:ja*Is.speed,vy:Er*Is.speed,vz:ri*Is.speed,damage:Is.damage,shieldMult:Is.shieldMult,splash:Is.splash,hitKind:i.loadout.primary==="concussion"?"heavy":"light",color:i.loadout.primary==="gatling"?p.pMuzzleToggle>0?"#ffbe0b":"#ff8811":Is.color,size:i.loadout.primary==="concussion"?.48:.28}),ke.current.recoil=1,sr(rn,ytY,'),
+    ('p.pHeavyCd=Yr.cooldown;if(!(globalThis.YT_WPN&&YT_WPN.heavy(i.loadout.heavy,{Wr,p,na})))for(let Ye=0;Ye<Yr.burst;Ye++){let xe=Yr.burst>1?(Ye-(Yr.burst-1)/2)*.14:0,Tt=p.pTorsoYaw+xe,rn=-Math.sin(Tt),la=-Math.cos(Tt),ja=p.px+rn*1.8+Math.cos(Tt)*.9,Er=p.py+(p.pMode==="hover"?1.4:2.6),ri=p.pz+la*1.8-Math.sin(',
+     "p.pHeavyCd=Yr.cooldown;if(!(globalThis.YT_WPN&&YT_WPN.heavy(i.loadout.heavy,{Wr:shot=>Wr({...shot,...globalThis.YT_PORT?.(ke.current,'heavy',1)}),p,na})))for(let Ye=0;Ye<Yr.burst;Ye++){let xe=Yr.burst>1?(Ye-(Yr.burst-1)/2)*.14:0,Tt=p.pTorsoYaw+xe,rn=-Math.sin(Tt),la=-Math.cos(Tt),ytPod=globalThis.YT_PORT?.(ke.current,'heavy',Yr.burst===1?1:Ye),ja=ytPod?.x??p.px+rn*1.8+Math.cos(Tt)*.9,Er=ytPod?.y??p.py+(p.pMode==='hover'?1.4:2.6),ri=ytPod?.z??p.pz+la*1.8-Math.sin("),
+    # menu.js pauses the Classic scene (its frame loop) while the Hangar or Wastelands covers it
+    ('children:(0,fa.jsxs)(JO,{', 'children:(0,fa.jsxs)(JO,{onCreated:s=>{s.gl.domElement.ytScene=s.get},'),
 ]
 
 
@@ -271,6 +281,18 @@ PLAIN_PATCHES = [
 ]
 
 
+# the game's names for the host it was first made for, renamed: nothing in the page names that host or loads from it
+RENAMES = [
+    ('data-playground-modal', 'data-yt-modal', 4),
+    ('playground-mute', 'yt-mute', 3),
+    ('playgroundConfig', 'ytConfig', 1),
+    ('__PLAYGROUND_BOOT_STATE__', '__YT_BOOT_STATE__', 1),
+    ('PLAYGROUND_CAN_HANDLE_BACK_KEY', 'YT_CAN_HANDLE_BACK_KEY', 1),
+    ('__playgroundSafePointerLockPatched__', '__ytSafePointerLockPatched__', 1),
+    ('[usePlayground]', '[yt-sdk]', 1),
+]
+
+
 def build(plain=True):
     html = SRC.read_text(encoding='utf-8')
     start = html.find('function Ite(t){')
@@ -290,6 +312,10 @@ def build(plain=True):
     if plain:  # the game's old online code goes (see strip_plain.py)
         import strip_plain
         html, _ = strip_plain.strip(html)
+    for old, new, want in RENAMES:
+        if html.count(old) != want:
+            sys.exit(f'build: expected {want} of {old!r}, found {html.count(old)}')
+        html = html.replace(old, new)
     smaran = (ROOT / 'login' / 'smaran.js').read_text(encoding='utf-8')
     net = (HERE / 'onchain.js').read_text(encoding='utf-8')
     prof = (ROOT / 'profile' / 'profile.js').read_text(encoding='utf-8')
@@ -298,22 +324,35 @@ def build(plain=True):
     adsjs = (ROOT / 'ads' / 'ads.js').read_text(encoding='utf-8')
     boards = (HERE / 'billboards.js').read_text(encoding='utf-8')
     armory = (HERE / 'armory' / 'armory.js').read_text(encoding='utf-8')
-    for name, js in (('smaran.js', smaran), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('ads.js', adsjs), ('billboards.js', boards), ('armory.js', armory), ('menu.js', menu)):
+    wastes = (HERE / 'wastelands' / 'wastelands.js').read_text(encoding='utf-8')
+    wastes_css = (HERE / 'wastelands' / 'wastelands.css').read_text(encoding='utf-8')
+    wastes_mount = (HERE / 'wastelands' / 'mount.js').read_text(encoding='utf-8')
+    for name, js in (('smaran.js', smaran), ('profile.js', prof), ('onchain.js', net), ('options.js', opts), ('ads.js', adsjs), ('billboards.js', boards), ('armory.js', armory), ('wastelands.js', wastes), ('wastelands/mount.js', wastes_mount), ('menu.js', menu)):
         if '</script' in js.lower():
             sys.exit(f'build: {name} contains </script')
+    if '</style' in wastes_css.lower():
+        sys.exit('build: wastelands.css contains </style')
     head = '</head>'
     if html.count(head) != 1:
         sys.exit('build: expected one </head>')
     # options.js and the tracks go first: the game's music player asks for a track as soon as it mounts
     cover = (HERE / 'data' / 'cover.json').read_text(encoding='utf-8')
     previews = (HERE / 'data' / 'map-previews.json').read_text(encoding='utf-8')
-    html = html.replace(head, f'<script data-source="cover">globalThis.YT_COVER={cover};</script>\n<script data-source="map-previews">globalThis.YT_MAPVIEW={previews};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="ads.js">\n{adsjs}\n</script>\n<script data-source="billboards.js">\n{boards}\n</script>\n<script data-source="armory.js">\n{armory}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
+    html = html.replace(head, f'<script data-source="cover">globalThis.YT_COVER={cover};</script>\n<script data-source="map-previews">globalThis.YT_MAPVIEW={previews};</script>\n<script data-source="music">{track_data()}</script>\n<script data-source="options.js">\n{opts}\n</script>\n<script data-source="ads.js">\n{adsjs}\n</script>\n<script data-source="billboards.js">\n{boards}\n</script>\n<script data-source="armory.js">\n{armory}\n</script>\n<style id="ytWastesCss" data-source="wastelands.css" media="not all">\n{wastes_css}\n</style>\n<script data-source="wastelands.js">\n{wastes}\n</script>\n<script data-source="wastelands/mount.js">\n{wastes_mount}\n</script>\n<script data-source="menu.js">\n{menu}\n</script>\n{head}')
     if plain:
         html = html.replace('<script data-source="cover">', '<script>globalThis.YT_PLAIN=1;</script>\n<script data-source="cover">', 1)
     tail = '</body>'
     if html.count(tail) != 1:
         sys.exit('build: expected one </body>')
     html = html.replace(tail, f'<script data-source="smaran.js">\n{smaran}\n</script>\n<script data-source="profile.js">\n{prof}\n</script>\n<script data-source="onchain.js">\n{net}\n</script>\n{tail}')
+    # Wastelands runs in this page, so its code must be here once. Nothing may name the old host or load from Google (the
+    # --full copy keeps the game's Direct rooms, which use Google's public STUN servers to connect two browsers)
+    if html.count('globalThis.YT_WASTES_BOOT=function(){') != 1:
+        sys.exit('build: expected Wastelands once')
+    import re
+    left = sorted(set(m.lower() for m in re.findall(r'(?i)playground|gstatic|google' if plain else r'(?i)playground|gstatic', html)))
+    if left:
+        sys.exit(f'build: the page still names {left}')
     return html
 
 

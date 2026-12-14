@@ -471,8 +471,8 @@
 
   // ---- menus in field-ops colours: warm charcoal panels, sand text, amber for the main action, muted green for
   // online, brick red for joining; no glow and no purple gradient. Only inside the game's menus (they carry
-  // data-playground-modal); the in-match HUD keeps its own colours.
-  const M = '[data-playground-modal]';
+  // data-yt-modal); the in-match HUD keeps its own colours.
+  const M = '[data-yt-modal]';
   const menus = document.createElement('style');
   menus.textContent = `
 ${M} [class*="bg-slate-9"]{background-color:rgba(30,28,25,.95)!important}
