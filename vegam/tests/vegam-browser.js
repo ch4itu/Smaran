@@ -47,7 +47,8 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     const lanes = await a.$$eval('.row', (l) => l.length);
     C('page A starts a race with trending CoinGecko tokens', lanes >= 2, lanes + ' runners, ' + await text(a, '#raceTitle'));
     await b.waitForFunction(() => /JOIN NOW/.test(document.getElementById('chip').textContent), null, { timeout: 30000 });
-    C('the race opens on the Ludo board', (await text(a, '#viewBtn')) === 'CHART' && lanes <= 4, lanes + ' tokens');
+    const vmode = await a.$eval('#console', (e) => e.dataset.mode);
+    C('the race opens on the Ludo board', (vmode === '3d' || vmode === 'board') && lanes <= 4, lanes + ' tokens, ' + vmode);
     await a.waitForTimeout(4000);
     await a.screenshot({ path: path.join(SHOTS, 'picking.png'), fullPage: true });
 
