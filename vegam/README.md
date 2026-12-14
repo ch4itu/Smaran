@@ -1,6 +1,6 @@
-# Vegam: a token race
+# Vegam: market Ludo
 
-Five trending Solana tokens race for two minutes on a live chart. You pick the one you think climbs the most. Prices come from CoinGecko. Points only: no money, no stakes, nothing to buy. You play with just a name and a password: no wallet, no crypto needed.
+Four trending Solana tokens race around a Ludo board for two minutes, moved by their live prices. You pick the one you think climbs the most. Prices come from CoinGecko. Points only: no money, no stakes, nothing to buy. You play with just a name and a password: no wallet, no crypto needed.
 
 Play: https://ch4itu.github.io/Smaran/vegam/
 
@@ -8,9 +8,9 @@ Play: https://ch4itu.github.io/Smaran/vegam/
 
 ## How a race goes
 
-1. A race starts with five tokens from CoinGecko's trending Solana pools. Stable coins, SOL itself, pools under $25,000 of liquidity and pools under $100,000 of daily volume are left out, and no two tokens share a name.
+1. A race starts with four tokens from CoinGecko's trending Solana pools, one per Ludo colour. Stable coins, SOL itself, pools under $25,000 of liquidity and pools under $100,000 of daily volume are left out, and no two tokens share a name.
 2. You have 1 minute to pick. Tap a token, then press Pick. One pick per race.
-3. The race runs for 2 minutes on a chart. Each token is a line, with its logo riding the end of it. The faint lines before the start show the last minutes of real trading from CoinGecko's minute data. Live prices come every few seconds through a small [price relay](relay/README.md) that holds a CoinGecko key; when it is down, the page uses CoinGecko's free prices, which change about once a minute, and the corner of the chart counts down to the next move.
+3. The race runs for 2 minutes on a Ludo board. Each token's logo is its piece, standing as far from its start as its price has moved since the race opened: squares = 50 × (1 − e^(−|change| / 3%)), so small moves show clearly and big ones slow down near home. A rise moves it forward; a fall of about 0.8% or more sends it back to its yard. The piece furthest along is the token that has risen most, so the board and the result always agree. A CHART button shows the same race as price lines, with faint lines for the last minutes of real trading from CoinGecko's minute data. Live prices come every few seconds through a small [price relay](relay/README.md) that holds a CoinGecko key; when it is down, the page uses CoinGecko's free prices, which change about once a minute, and the corner of the chart counts down to the next move.
 4. When the race ends, any open Vegam page posts the finish prices. The token whose price rose the most (or fell the least) comes first.
 5. The next race starts on its own a few seconds later while a signed-in player is watching.
 
@@ -31,7 +31,7 @@ Points are kept on Solana today. The SmaranWorld rewards are being built and wil
 The Vegam program on Solana cannot read CoinGecko. So whoever starts or ends a race posts the prices their page got from CoinGecko, and the program records who did it. Every Vegam page then checks those prices against CoinGecko itself and shows one of:
 
 - "prices: from CoinGecko through your page" (your page posted them),
-- "prices match CoinGecko" (within 5%),
+- "prices match CoinGecko" (within 10%, checked in the first 45 seconds; these tokens move fast),
 - "prices differ from CoinGecko by up to X%",
 - "prices not checked by this page" (it was not open when they were posted).
 

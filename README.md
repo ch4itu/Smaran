@@ -149,8 +149,8 @@ Keep up to three habits, one check-in a day. It shows the same login works for e
 | **Read more** | [programs/streaks/README.md](programs/streaks/README.md) |
 | **Uses MagicBlock** | Check-ins on the public rollup, saved to Solana at most once an hour |
 
-### 8. Vegam: a token race with no money
-Five trending Solana long-tail tokens from CoinGecko race for two minutes on a live chart. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
+### 8. Vegam: market Ludo, with no money
+Four trending Solana long-tail tokens from CoinGecko race around a Ludo board for two minutes, moved by their live prices. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
 
 | | |
 | --- | --- |

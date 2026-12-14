@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Vegam: five trending Solana tokens race for two minutes. Pick the one you think climbs most. Live prices from CoinGecko. Points only, no money. Play with just a name and a password: no wallet, no crypto.">
-<title>Vegam · token race</title>
+<meta name="description" content="Vegam, market Ludo: four trending Solana tokens race around a Ludo board for two minutes, moved by their live prices. Pick the one you think climbs most. Live prices from CoinGecko. Points only, no money. Play with just a name and a password: no wallet, no crypto.">
+<title>Vegam · market Ludo</title>
 <style data-source="arcade.css">
 /* Smaran arcade look, shared by every Smaran app.
    Fonts: Press Start 2P (headings, buttons, numbers) and VT323 (reading text), both under the SIL Open Font License 1.1
@@ -104,6 +104,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .chip.pick { background: #e8a317; color: #1f1d1a; }
   .chip.race { background: #e07a5f; color: #1f1d1a; }
   .chip.done { background: #efe7d6; color: #1f1d1a; }
+  .chip.view { border: 2px solid #8f877b; background: transparent; color: #efe7d6; cursor: pointer; font-family: var(--px-head); }
   .c-clock { margin-left: auto; font-family: var(--px-head); font-size: 22px; letter-spacing: 1px; }
   .c-sub { padding: 0 12px 4px; color: var(--c-dim); font-size: 19px; line-height: 1.15; min-height: 1.2em; }
   .c-chart { position: relative; flex: 1 1 auto; min-height: 170px; border-top: 2px solid var(--c-line); border-bottom: 2px solid var(--c-line); }
@@ -177,12 +178,12 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 <body class="px-page">
 <main>
   <header class="top">
-    <div class="brand"><span>Vegam</span><small>token race</small></div>
+    <div class="brand"><span>Vegam</span><small>market ludo</small></div>
     <button id="account" class="px-btn" type="button">Sign in</button>
   </header>
 
   <div class="console" id="console">
-    <div class="c-head"><span class="c-race" id="raceTitle">LOADING…</span><span class="chip" id="chip"></span><span class="c-clock" id="clock"></span></div>
+    <div class="c-head"><span class="c-race" id="raceTitle">LOADING…</span><span class="chip" id="chip"></span><button class="chip view" id="viewBtn" type="button" hidden>CHART</button><span class="c-clock" id="clock"></span></div>
     <div class="c-sub" id="sub"></div>
     <button class="win" id="win" type="button"></button>
     <div class="c-chart"><canvas id="chart" aria-label="Price race chart"></canvas><div class="c-empty" id="chartEmpty">Loading the race…</div><div class="next" id="next" hidden></div></div>
@@ -192,7 +193,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   </div>
   <div class="checks" id="check"></div>
 
-  <p class="lead">Five trending Solana tokens race for two minutes. Pick the one you think climbs most. Prices from CoinGecko. Points only: no money, nothing to buy. Play with just a name and a password: no wallet, no crypto needed.</p>
+  <p class="lead">Four trending Solana tokens race around a Ludo board for two minutes. Their live prices move the pieces: a rise moves a token forward, a fall sends it back towards its yard. Pick the one you think climbs most. Prices from CoinGecko. Points only: no money, nothing to buy. Play with just a name and a password: no wallet, no crypto needed.</p>
 
   <div class="tabs" role="tablist" id="tabs">
     <button type="button" role="tab" data-tab="winPane" aria-selected="true">What you win</button>
@@ -233,7 +234,8 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   <section class="pane" id="howPane" hidden>
     <h2>How it works</h2>
     <ul class="notes">
-      <li>Each race takes up to five tokens from CoinGecko's trending Solana pools. Stable coins and thin pools are left out.</li>
+      <li>Each race takes four tokens from CoinGecko's trending Solana pools, one per Ludo colour. Stable coins and thin pools are left out.</li>
+      <li>On the board, each piece stands as far from its start as its price has moved since the race opened. Small moves show clearly and big ones slow down near home; a fall of about 0.8% or more sends a piece back to its yard. The piece furthest along is the token that has risen most. Tap CHART to see the same race as price lines.</li>
       <li>You have 1 minute to pick. Then the race runs for 2 minutes. The token whose price rose the most (or fell the least) comes first.</li>
       <li>1st place earns 3 points, 2nd 2, 3rd 1. Three or more top-3 finishes in a row add 1 more each time. 30 points make you a Vegam Champion.</li>
       <li>Live prices come every few seconds from a small Vegam server that holds a CoinGecko key. When that server is down, the page uses CoinGecko's free prices, which update about once a minute: the lines then move in steps and the corner of the chart counts down to the next move. The faint lines before the start show the last few minutes of real trading.</li>
@@ -1204,8 +1206,8 @@ globalThis.Smaran = (() => {
   // live prices: our relay (a paid CoinGecko key on a server, every few seconds) when it is up, else CoinGecko's free feed
   const RELAY = CFG.vegamRelay !== undefined ? CFG.vegamRelay : 'https://play.lil.ooo/vegam/prices';
   let relayDownUntil = 0;
-  const PRE = 600, POLL_MS = 10000, RELAY_MS = 3000, CHECK_WINDOW = 150, TOLERANCE = 0.05, AUTO_NEXT = [8, 14];
-  const COLORS = ['#e8a317', '#e07a5f', '#c9b98f', '#9fb35a', '#c48bb5'];
+  const PRE = 600, POLL_MS = 10000, RELAY_MS = 3000, CHECK_WINDOW = 45, TOLERANCE = 0.1, AUTO_NEXT = [8, 14];
+  const COLORS = ['#c0563f', '#d9a13b', '#7d9a3a', '#8a6aa8', '#c9b98f']; // Ludo's four in calm tones, then a fifth for 5-token races
   const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
   let me = null, myKey = null, mine = null, regGroup = null, board = null, players = [];
   let busy = false, closing = false, settling = false, sel = null, nextAt = 0, nextFor = -1;
@@ -1314,7 +1316,7 @@ globalThis.Smaran = (() => {
         v.samples.set(x.mint, s); v.live.set(x.mint, u);
       }
       const first = !v.fetched; v.fetched = true;
-      if (changed) { if (!first) v.changedAt = Date.now(); startAnim(); }
+      if (changed) { if (!first) v.changedAt = Date.now(); startAnim(); walk(); }
       noteChecks();
       renderRows(); renderFoot(); renderChecks();
       if (changed && !first) bumpRows();
@@ -1393,6 +1395,7 @@ globalThis.Smaran = (() => {
     const showing = r && view && view.id === r.id && st !== 'void' && st !== 'none';
     $('chartEmpty').hidden = !!showing;
     if (!showing) { $('chartEmpty').textContent = r && st === 'void' ? 'Race #' + r.id + ' was void. Start the next one below.' : (board ? 'No race running. Start one below.' : 'Loading the race…'); return; }
+    if (boardOn(r)) { drawLudo(r, st); return; }
     const t = now(), tEnd = r.phase === 'closed' ? r.end : Math.min(t, r.end);
     const x0 = r.open - PRE, x1 = r.end;
     const L = 8, R = 22, T = 26, B = 16, pw = cw - L - R, ph = ch - T - B;
@@ -1486,13 +1489,146 @@ globalThis.Smaran = (() => {
     }
   }
 
+  // ---------------------------------------------------------------- Market Ludo: the race on a Ludo board
+  // Same geometry as Ludo Freeflow: a 15x15 board, 52 track squares, 5 home-lane squares, then home.
+  // Each token's piece moves with its price since the start: small moves show clearly, big ones slow down near home
+  // (squares = 50 x (1 - e^(-|change| / CURVE))). Gains move it forward; a fall of about 0.8% or more sends it back to its yard.
+  // The winner is still the token whose price rose most, which is also the piece furthest along.
+  const LP = [[6,13],[6,12],[6,11],[6,10],[6,9],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],[0,7],[0,6],[1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[9,6],[10,6],[11,6],[12,6],[13,6],[14,6],[14,7],[14,8],[13,8],[12,8],[11,8],[10,8],[9,8],[8,9],[8,10],[8,11],[8,12],[8,13],[8,14],[7,14],[6,14]];
+  const LSTART = [0, 13, 26, 39], LBASE = [[0, 9], [0, 0], [9, 0], [9, 9]];
+  const LLANE = [[[7,13],[7,12],[7,11],[7,10],[7,9]], [[1,7],[2,7],[3,7],[4,7],[5,7]], [[7,1],[7,2],[7,3],[7,4],[7,5]], [[13,7],[12,7],[11,7],[10,7],[9,7]]];
+  const CURVE = 3, MINSQ = -12, HOME = 56;
+  let mode = 'board';
+  try { mode = localStorage.getItem('vegam-view') || 'board'; } catch {}
+  const boardOn = (r) => mode === 'board' && r && r.runners.length <= 4;
+  /** Where runner i should stand: squares from its start (MINSQ - 1 means back in the yard). */
+  function targetSq(r, i) {
+    const p = current(r, i);
+    if (p == null) return 0;
+    const q = Math.sign(p) * Math.round(50 * (1 - Math.exp(-Math.abs(p) / CURVE)));
+    return q < MINSQ ? MINSQ - 1 : Math.min(HOME, q);
+  }
+  function cellOf(i, q) {
+    if (q < MINSQ) return [LBASE[i][0] + 3, LBASE[i][1] + 3];
+    if (q <= 50) return LP[(LSTART[i] + q + 52 * 4) % 52].map((v) => v + 0.5);
+    if (q <= 55) return LLANE[i][q - 51].map((v) => v + 0.5);
+    return [7.5, 7.5];
+  }
+  // pieces walk one square at a time towards where the price puts them
+  let walking = 0;
+  function walk() {
+    if (!view || !board || !board.latest) return;
+    const r = board.latest;
+    view.sq = view.sq || r.runners.map((x, i) => targetSq(r, i));
+    view.hop = view.hop || r.runners.map(() => null);
+    let moving = false;
+    r.runners.forEach((x, i) => {
+      const t = targetSq(r, i), cur = view.sq[i];
+      if (cur === t) return;
+      moving = true;
+      if (!view.hop[i]) {
+        const next = cur < MINSQ ? MINSQ : (t > cur ? cur + 1 : (cur === MINSQ && t < MINSQ ? MINSQ - 1 : cur - 1));
+        view.hop[i] = { from: cur, to: next, t0: performance.now() };
+        if (!view.moveFrom) view.moveFrom = {};
+        if (view.moveFrom[i] == null) view.moveFrom[i] = cur;
+      }
+    });
+    if (moving && !walking) { walking = 1; requestAnimationFrame(walkFrame); }
+  }
+  function walkFrame() {
+    let busyHop = false;
+    const r = board && board.latest;
+    if (view && view.hop && r) {
+      view.hop.forEach((h, i) => {
+        if (!h) return;
+        if (performance.now() - h.t0 >= 130) {
+          view.sq[i] = h.to; view.hop[i] = null;
+          const t = targetSq(r, i);
+          if (view.sq[i] !== t) busyHop = true;
+          else if (view.moveFrom && view.moveFrom[i] != null) { pushFloat(i, t - view.moveFrom[i]); view.moveFrom[i] = null; }
+        } else busyHop = true;
+      });
+    }
+    draw();
+    if (busyHop) { walk(); requestAnimationFrame(walkFrame); } else walking = 0;
+  }
+  const floats = [];
+  function pushFloat(i, d) { if (d) floats.push({ i, d, t0: performance.now() }); }
+
+  function drawLudo(r, st) {
+    const side = Math.floor(Math.min(cw, ch) - 6), S = side / 15, ox = (cw - side) / 2, oy = (ch - side) / 2;
+    const P = (x, y) => [ox + x * S, oy + y * S];
+    const sand = '#e8dcc0', line = '#1f1d1a';
+    g.fillStyle = '#2b2824'; g.fillRect(ox, oy, side, side);
+    // yards
+    for (let i = 0; i < 4; i++) {
+      const [bx, by] = LBASE[i], col = COLORS[i], [x, y] = P(bx, by);
+      g.fillStyle = col; g.fillRect(x, y, 6 * S, 6 * S);
+      g.fillStyle = '#1f1d1a'; g.fillRect(x + S, y + S, 4 * S, 4 * S);
+      if (i >= r.runners.length) { g.fillStyle = 'rgba(31,29,26,.7)'; g.fillRect(x, y, 6 * S, 6 * S); }
+      else { g.fillStyle = col; g.font = Math.max(6, Math.round(S * 0.36)) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$' + r.runners[i].symbol.toUpperCase().slice(0, 9), x + 3 * S, y + (view.sq && view.sq[i] < MINSQ ? 1.6 : 3) * S); }
+    }
+    // track and home lanes
+    const cell = (cx, cy, c) => { const [x, y] = P(cx, cy); g.fillStyle = c; g.fillRect(x, y, S, S); g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1); };
+    for (const [x, y] of LP) cell(x, y, sand);
+    for (let i = 0; i < 4; i++) { const [x, y] = LP[LSTART[i]]; cell(x, y, COLORS[i]); for (const [a, b] of LLANE[i]) cell(a, b, COLORS[i]); }
+    // home
+    const [hx, hy] = P(6, 6), hs = 3 * S, cx0 = hx + hs / 2, cy0 = hy + hs / 2;
+    const tri = [[[hx, hy + hs], [hx + hs, hy + hs]], [[hx, hy], [hx, hy + hs]], [[hx + hs, hy], [hx, hy]], [[hx + hs, hy + hs], [hx + hs, hy]]];
+    tri.forEach((t, i) => { g.fillStyle = COLORS[i]; g.beginPath(); g.moveTo(cx0, cy0); g.lineTo(t[0][0], t[0][1]); g.lineTo(t[1][0], t[1][1]); g.closePath(); g.fill(); });
+    g.fillStyle = '#1f1d1a'; g.font = Math.max(7, Math.round(S * 0.42)) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('VEGAM', cx0, cy0);
+    // scale note
+    g.fillStyle = '#8f877b'; g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom';
+    g.fillText('BIGGER MOVE, MORE SQUARES', ox + side - 3, oy + side - 3);
+    // pieces
+    if (!view.sq) view.sq = r.runners.map((x, i) => targetSq(r, i));
+    const pl = places(r), pick = myPickIn(r), rad = S * 0.46;
+    const spots = r.runners.map((x, i) => {
+      const h = view.hop && view.hop[i];
+      let [gx, gy] = cellOf(i, view.sq[i]), lift = 0;
+      if (h) { const k = Math.min(1, (performance.now() - h.t0) / 130), [ax, ay] = cellOf(i, h.from), [bx2, by2] = cellOf(i, h.to); gx = ax + (bx2 - ax) * k; gy = ay + (by2 - ay) * k; lift = Math.sin(k * Math.PI) * S * 0.35; }
+      return { i, gx, gy, lift };
+    });
+    // pieces sharing a square sit side by side
+    for (const s of spots) { const same = spots.filter((o) => Math.abs(o.gx - s.gx) < 0.2 && Math.abs(o.gy - s.gy) < 0.2); if (same.length > 1) { const k = same.indexOf(s); s.dx = (k - (same.length - 1) / 2) * 0.42; } }
+    const order = spots.slice().sort((a, b) => (a.i === pick ? 1 : 0) - (b.i === pick ? 1 : 0));
+    for (const s of order) {
+      const x = r.runners[s.i], col = COLORS[s.i];
+      const cx = ox + (s.gx + (s.dx || 0)) * S, cy = oy + s.gy * S - s.lift;
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(cx, oy + s.gy * S + rad * 0.75, rad * 0.8, rad * 0.25, 0, 0, Math.PI * 2); g.fill();
+      g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.closePath(); g.fillStyle = '#2b2824'; g.fill(); g.clip();
+      const im = view.imgs.get(x.mint);
+      if (im && im.complete && im.naturalWidth) g.drawImage(im, cx - rad, cy - rad, rad * 2, rad * 2);
+      else { g.fillStyle = col; g.font = Math.round(rad) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(x.symbol.slice(0, 1).toUpperCase(), cx, cy + 1); }
+      g.restore();
+      g.lineWidth = s.i === pick ? 4 : 3; g.strokeStyle = col; g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.stroke();
+      if (pl[s.i] === 1 && st !== 'picking') { g.fillStyle = '#e8a317'; const c = cy - rad - 2; g.beginPath(); g.moveTo(cx - 7, c); g.lineTo(cx - 7, c - 8); g.lineTo(cx - 3, c - 4); g.lineTo(cx, c - 9); g.lineTo(cx + 3, c - 4); g.lineTo(cx + 7, c - 8); g.lineTo(cx + 7, c); g.fill(); }
+      if (s.i === pick) { g.font = '7px "Press Start 2P", monospace'; g.fillStyle = '#efe7d6'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('YOU', cx, cy + rad + 3); }
+    }
+    // how far each piece just moved, floating up
+    const tnow = performance.now();
+    for (let k = floats.length - 1; k >= 0; k--) {
+      const f = floats[k], age = (tnow - f.t0) / 1400;
+      if (age >= 1) { floats.splice(k, 1); continue; }
+      const s = spots[f.i]; if (!s) continue;
+      g.globalAlpha = 1 - age; g.font = '10px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillStyle = f.d > 0 ? '#9fb35a' : '#e07a5f';
+      g.fillText((f.d > 0 ? '+' : '') + f.d, ox + s.gx * S, oy + s.gy * S - rad - 10 - age * 18);
+      g.globalAlpha = 1;
+    }
+    if (floats.length) requestAnimationFrame(() => draw());
+  }
+  $('viewBtn').onclick = () => { mode = mode === 'board' ? 'chart' : 'board'; try { localStorage.setItem('vegam-view', mode); } catch {} renderView(); draw(); };
+  function renderView() { const r = board && board.latest; $('viewBtn').textContent = boardOn(r) ? 'CHART' : 'BOARD'; $('viewBtn').hidden = !r || r.runners.length > 4; }
+
   // ---------------------------------------------------------------- the rest of the page
   function render() {
     const t = now(), r = board && board.latest, st = D.stage(r, t);
     $('raceTitle').textContent = r ? 'RACE #' + r.id : 'NO RACES YET';
     const chip = { picking: ['PICK NOW', 'pick'], racing: ['RACING', 'race'], ending: ['FINISHING', 'race'], closed: ['FINISHED', 'done'], void: ['VOID', ''], none: ['', ''] }[st];
     $('chip').textContent = chip[0]; $('chip').className = 'chip ' + chip[1]; $('chip').hidden = !chip[0];
-    renderClock(); renderRows(); renderFoot(); renderChecks(); draw();
+    renderClock(); renderRows(); renderFoot(); renderChecks(); renderView(); walk(); draw();
     renderMe(); renderBoard(); renderRecent(); renderWin();
   }
   function renderClock() {
@@ -1668,7 +1804,7 @@ globalThis.Smaran = (() => {
     if (busy) return;
     busy = true; renderFoot();
     try {
-      const runners = await D.trendingRunners(5);
+      const runners = await D.trendingRunners(+CFG.vegamRunners || 4);
       if (runners.length < 2) throw new Error('CoinGecko has too few trending tokens right now. Try again in a minute.');
       const signer = roundSigner();
       const a = await conn.getAccountInfo(BOARD);
