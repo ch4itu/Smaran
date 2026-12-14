@@ -168,6 +168,7 @@ const ERR_UNCHANGED: u32 = 35;
 const ERR_TOO_SOON: u32 = 37;
 const ERR_WRITER: u32 = 38; // not a game that may write results
 const ERR_DYNASTY: u32 = 39;
+const ERR_RECOVER: u32 = 43; // recovery: not delegated, or the delegation program did not hand it back
 // ---------------------------------------------------------------- runtime
 /// One account as the loader hands it over, or as a host test builds it.
 #[cfg_attr(not(target_arch = "bpf"), allow(dead_code))]
@@ -347,8 +348,8 @@ mod sys {
             is_writable: a.is_writable,
             executable: a.executable,
         };
-        let mut m: [SolAccountMeta; 8] = [NULL_META; 8];
-        let mut infos: [SolAccountInfo; 8] = [info_of(&accs[0]); 8];
+        let mut m: [SolAccountMeta; 10] = [NULL_META; 10];
+        let mut infos: [SolAccountInfo; 10] = [info_of(&accs[0]); 10];
         for (i, (idx, w, s)) in cpi.metas.iter().enumerate() {
             m[i] = SolAccountMeta { pubkey: accs[*idx].key, is_writable: *w, is_signer: *s };
             infos[i] = info_of(&accs[*idx]);
@@ -1081,6 +1082,97 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+
+// ---------------------------------------------------------------- recovery without the rollup
+// If MagicBlock's rollup stops answering, a delegated group or page would stay locked on Solana. The delegation program
+// lets the owner program ask for it back (RequestUndelegation, signed by whoever paid the delegation rent) and, once
+// 9,000 slots (about an hour) pass with no answer, take it back as last saved on Solana (UndelegateWithRollbackAfter-
+// Timeout). Results not yet saved are lost; everything saved stays. A live rollup normally answers the request itself.
+const DLP_REQUEST_UNDELEGATION: u8 = 26;
+const DLP_ROLLBACK_AFTER_TIMEOUT: u8 = 27;
+const HEAP: u64 = 0x3_0000_0000; // the program's 32 KiB heap; a group (10,176 bytes) fits
+
+/// data: tag, idx, kind. The account must be this program's group or page `idx`, currently delegated.
+fn recover_target(c: &Ctx, at: usize) -> Result<(&'static [u8], usize, u8, u8), u32> {
+    if c.ix.len() != 3 || c.ix[1] as usize >= NGROUPS {
+        return Err(ERR_DATA);
+    }
+    let (seed, size, _) = kind_of(c.ix[2])?;
+    let idx_b = [c.ix[1]];
+    let (key, bump) = find_pda(&[seed, &idx_b], c.program_id);
+    if !eq32(&key, c.accs[at].key()) {
+        return Err(ERR_PDA);
+    }
+    if !eq32(c.accs[at].owner(), &DELEGATION_PROGRAM) {
+        return Err(ERR_RECOVER);
+    }
+    Ok((seed, size, c.ix[1], bump))
+}
+
+/// 9 RequestRecovery (Solana) [rent payer s w, account, this program, request w, delegation record, delegation metadata
+/// w, system, delegation program]  data: idx, kind
+#[inline(never)]
+fn ix_request_recovery(c: &Ctx) -> Result<(), u32> {
+    let accs = c.accs;
+    if c.n < 8 || !eq32(accs[2].key(), c.program_id) || !eq32(accs[7].key(), &DELEGATION_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    if !accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (seed, _, idx, bump) = recover_target(c, 1)?;
+    let (idx_b, bump_b) = ([idx], [bump]);
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(0, true, true), (1, false, true), (2, false, false), (3, true, false), (4, false, false), (5, true, false), (6, false, false)],
+            data: &[DLP_REQUEST_UNDELEGATION, 0, 0, 0, 0, 0, 0, 0],
+            seeds: &[&[seed, &idx_b, &bump_b]],
+        },
+    )?;
+    log("profile: recovery requested");
+    Ok(())
+}
+
+/// 10 Recover (Solana, anyone, after the request expires) [account w, this program, request w, delegation record w,
+/// delegation metadata w, rent payer w, commit state w, commit record w, commit reimbursement w, delegation program]
+/// data: idx, kind. The delegation program hands the account back empty; this puts back its last saved copy.
+#[inline(never)]
+fn ix_recover(c: &Ctx) -> Result<(), u32> {
+    let accs = c.accs;
+    if c.n < 10 || !eq32(accs[1].key(), c.program_id) || !eq32(accs[9].key(), &DELEGATION_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (seed, size, idx, bump) = recover_target(c, 0)?;
+    let acct = &accs[0];
+    let len = acct.len();
+    if len != size {
+        return Err(ERR_DATA);
+    }
+    let keep = unsafe { core::slice::from_raw_parts_mut(HEAP as *mut u8, len) };
+    keep.copy_from_slice(acct.data());
+    let (idx_b, bump_b) = ([idx], [bump]);
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(0, true, true), (1, false, false), (2, true, false), (3, true, false), (4, true, false), (5, true, false), (6, true, false), (7, true, false), (8, true, false)],
+            data: &[DLP_ROLLBACK_AFTER_TIMEOUT, 0, 0, 0, 0, 0, 0, 0],
+            seeds: &[&[seed, &idx_b, &bump_b]],
+        },
+    )?;
+    if !eq32(acct.owner(), c.program_id) {
+        return Err(ERR_RECOVER);
+    }
+    unsafe {
+        *acct.data_len = len as u64;
+    }
+    acct.data().copy_from_slice(keep);
+    log("profile: recovered to Solana from its last save");
+    Ok(())
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
     let mut accs: [Acc; MAX_ACCOUNTS] = [Acc::empty(); MAX_ACCOUNTS];
@@ -1100,6 +1192,8 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             4 => ix_save(&c),
             6 => ix_record(&c),
             8 => ix_commit_undelegate(&c),
+            9 => ix_request_recovery(&c),
+            10 => ix_recover(&c),
             _ => Err(ERR_TAG),
         }
     };

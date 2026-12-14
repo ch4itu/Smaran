@@ -198,6 +198,7 @@ const ERR_UNCHANGED: u32 = 17;
 const ERR_NESTED: u32 = 18;
 const ERR_BUSY: u32 = 19;
 const ERR_CHANGE_LIMIT: u32 = 20;
+const ERR_RECOVER: u32 = 21; // recovery: the shard is not delegated, or the delegation program refused (for example, too early)
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -409,8 +410,8 @@ fn invoke(accs: &[Acc], cpi: &Cpi) -> Result<(), u32> {
         is_writable: false,
         is_signer: false,
     };
-    let mut m: [SolAccountMeta; 8] = [NULL_META; 8];
-    let mut infos: [SolAccountInfo; 8] = [accs[0].info(); 8];
+    let mut m: [SolAccountMeta; 10] = [NULL_META; 10];
+    let mut infos: [SolAccountInfo; 10] = [accs[0].info(); 10];
     for (i, (idx, w, s)) in metas.iter().enumerate() {
         m[i] = SolAccountMeta { pubkey: accs[*idx].key, is_writable: *w, is_signer: *s };
         infos[i] = accs[*idx].info();
@@ -1068,6 +1069,110 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+
+// ---------------------------------------------------------------- recovery without the rollup
+// If MagicBlock's rollup stops answering, a delegated shard would stay locked on Solana. MagicBlock's delegation program
+// has a way out: the owner program asks for its account back (RequestUndelegation, signed by whoever paid the
+// delegation rent), and once 9,000 slots (about an hour) pass with no answer, the owner program takes the account back
+// as it was last saved on Solana (UndelegateWithRollbackAfterTimeout). Anything played after the last save is lost; all
+// saved names stay. If the rollup is alive it normally answers the request itself, saving first.
+const DLP_REQUEST_UNDELEGATION: u8 = 26;
+const DLP_ROLLBACK_AFTER_TIMEOUT: u8 = 27;
+const HEAP: u64 = 0x3_0000_0000; // the program's 32 KiB heap; a shard (10,144 bytes) fits
+
+/// The shard PDA for (step, idx) and its signer seeds, checked against `shard`.
+fn recover_target(shard: &Acc, ix: &[u8], program_id: &[u8; 32]) -> Result<(u8, u8, u8), u32> {
+    if ix.len() != 3 {
+        return Err(ERR_DATA);
+    }
+    let (gen, idx) = (ix[1], ix[2]);
+    let (pda, bump) = shard_pda(gen, idx, program_id);
+    if !eq32(&pda, shard.key()) {
+        return Err(ERR_PDA);
+    }
+    if !eq32(shard.owner(), &DELEGATION_PROGRAM) {
+        return Err(ERR_RECOVER);
+    }
+    Ok((gen, idx, bump))
+}
+
+/// 7 RequestRecovery (Solana) [rent payer s w, shard, this program, request w, delegation record, delegation metadata w,
+/// system, delegation program]  data: step, idx. The delegation program checks that the payer is the one that paid
+/// the shard's delegation rent.
+#[inline(never)]
+fn ix_request_recovery(c: &Ctx) -> Result<(), u32> {
+    let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
+    top_level()?;
+    if n < 8 || !eq32(accs[2].key(), program_id) || !eq32(accs[7].key(), &DELEGATION_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    if !accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (gen, idx, bump) = recover_target(&accs[1], ix, program_id)?;
+    let (gen_b, idx_b, bump_b) = ([gen], [idx], [bump]);
+    let seeds0: [&[u8]; 3] = [SHARD_SEED, &idx_b, &bump_b];
+    let seeds1: [&[u8]; 4] = [SHARD_SEED, &gen_b, &idx_b, &bump_b];
+    let seeds: &[&[u8]] = if gen == 0 { &seeds0 } else { &seeds1 };
+    let data = [DLP_REQUEST_UNDELEGATION, 0, 0, 0, 0, 0, 0, 0];
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(0, true, true), (1, false, true), (2, false, false), (3, true, false), (4, false, false), (5, true, false), (6, false, false)],
+            data: &data,
+            seeds: &[seeds],
+        },
+    )
+    .map_err(|_| ERR_RECOVER)?;
+    log("sabha: recovery requested");
+    Ok(())
+}
+
+/// 8 Recover (Solana, anyone, once the request has expired) [shard w, this program, request w, delegation record w,
+/// delegation metadata w, rent payer w, commit state w, commit record w, commit reimbursement w, delegation program]
+/// data: step, idx. The delegation program hands the shard back with no data; this puts back the last saved copy.
+#[inline(never)]
+fn ix_recover(c: &Ctx) -> Result<(), u32> {
+    let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
+    top_level()?;
+    if n < 10 || !eq32(accs[1].key(), program_id) || !eq32(accs[9].key(), &DELEGATION_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let shard = &accs[0];
+    let (gen, idx, bump) = recover_target(shard, ix, program_id)?;
+    let len = shard.len();
+    if len != SHARD_SIZE {
+        return Err(ERR_SHARD);
+    }
+    let keep = unsafe { core::slice::from_raw_parts_mut(HEAP as *mut u8, len) };
+    keep.copy_from_slice(shard.data());
+    let (gen_b, idx_b, bump_b) = ([gen], [idx], [bump]);
+    let seeds0: [&[u8]; 3] = [SHARD_SEED, &idx_b, &bump_b];
+    let seeds1: [&[u8]; 4] = [SHARD_SEED, &gen_b, &idx_b, &bump_b];
+    let seeds: &[&[u8]] = if gen == 0 { &seeds0 } else { &seeds1 };
+    let data = [DLP_ROLLBACK_AFTER_TIMEOUT, 0, 0, 0, 0, 0, 0, 0];
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(0, true, true), (1, false, false), (2, true, false), (3, true, false), (4, true, false), (5, true, false), (6, true, false), (7, true, false), (8, true, false)],
+            data: &data,
+            seeds: &[seeds],
+        },
+    )
+    .map_err(|_| ERR_RECOVER)?;
+    if !eq32(shard.owner(), program_id) {
+        return Err(ERR_RECOVER);
+    }
+    unsafe {
+        *shard.data_len = len as u64;
+    }
+    shard.data().copy_from_slice(keep);
+    log("sabha: shard recovered to Solana from its last save");
+    Ok(())
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
     let mut accs: [Acc; MAX_ACCOUNTS] = [Acc::empty(); MAX_ACCOUNTS];
@@ -1087,6 +1192,8 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             4 => ix_commit(&c, false),
             5 => ix_commit(&c, true),
             6 => ix_update_envelope(&c),
+            7 => ix_request_recovery(&c),
+            8 => ix_recover(&c),
             _ => Err(ERR_TAG),
         }
     };
