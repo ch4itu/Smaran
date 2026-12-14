@@ -1,12 +1,12 @@
 'use strict';
-// Long Tail Derby, end to end on MagicBlock's devnet rollup with live CoinGecko prices. Nothing faked:
+// Vegam, end to end on MagicBlock's devnet rollup with live CoinGecko prices. Nothing faked:
 // two new players on phone-sized screens; the first starts a race from the page, both pick, the pages end the race
 // with CoinGecko's prices, and each page scores its player's pick. Short races (30 s picks, 90 s race) through
-// SMARAN_CONFIG. Passwords live only in memory. usage: node derby/tests/derby-browser.js [page url]
+// SMARAN_CONFIG. Passwords live only in memory. usage: node vegam/tests/vegam-browser.js [page url]
 const os = require('os'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright');
 const URL = process.argv[2] || 'file://' + path.resolve(__dirname, '..', 'index.html');
-const SHOTS = process.env.DERBY_SHOTS || path.join(os.tmpdir(), 'derby-shots');
+const SHOTS = process.env.DERBY_SHOTS || path.join(os.tmpdir(), 'vegam-shots');
 require('fs').mkdirSync(SHOTS, { recursive: true });
 const tag6 = () => crypto.randomBytes(3).toString('hex');
 const [P1, P2, PASS] = ['dy_' + tag6(), 'dy_' + tag6(), crypto.randomBytes(18).toString('base64url') + '#Q7'];
@@ -79,7 +79,8 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     C('both players on the points table', board.includes(P1) && board.includes(P2));
     C('recent races lists the race', /#\d+/.test(await text(a, '#recent')));
 
-    await a.click('#shareOpen');
+    await a.click('#tabs [data-tab="meBox"]');
+    await a.click('#last .shareBtn');
     await a.waitForSelector('#share[open]');
     await a.waitForTimeout(500);
     await a.screenshot({ path: path.join(SHOTS, 'card.png') });
@@ -90,6 +91,8 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
 
     C('no sideways scroll at 390 px', (await overflow(a)) <= 0 && (await overflow(b)) <= 0);
     C('Data by CoinGecko shown', /Data by CoinGecko/.test(await text(a, 'footer')));
+    const fits = await a.evaluate(() => { const c = document.getElementById('console').getBoundingClientRect(); return c.bottom <= innerHeight + 2 && !!document.querySelector('#foot .px-btn, #foot .c-note, #foot .result'); });
+    C('the whole game fits one phone screen', fits);
     C('no page errors', !a.errors.length && !b.errors.length, [...a.errors, ...b.errors].join('; ').slice(0, 200));
   } catch (e) {
     C('run', false, e.message.split('\n')[0]);

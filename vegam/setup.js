@@ -2,7 +2,7 @@
 // Makes Long Tail Derby's board and four player groups (rent plus a 0.05 SOL reserve that pays for saving to Solana),
 // delegates them to MagicBlock's devnet rollup, and sets the keeper. Run once by the operator after deploying
 // programs/derby; safe to run again (a finished step is skipped).
-// usage: node derby/setup.js <program address> <operator keypair> [--keeper <pubkey>] [--base url] [--er url]
+// usage: node vegam/setup.js <program address> <operator keypair> [--keeper <pubkey>] [--base url] [--er url]
 const fs = require('fs');
 const path = require('path');
 const web3 = require(require.resolve('@solana/web3.js', { paths: [__dirname, path.join(__dirname, '../programs/save-fund/refill')] }));
@@ -10,7 +10,7 @@ const { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionI
 
 const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
-if (args.length < 2) { console.error('usage: node derby/setup.js <program> <operator keypair> [--keeper pubkey]'); process.exit(2); }
+if (args.length < 2) { console.error('usage: node vegam/setup.js <program> <operator keypair> [--keeper pubkey]'); process.exit(2); }
 const PROGRAM = new PublicKey(args[0]);
 const op = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(args[1], 'utf8'))));
 const base = new Connection(opt('--base') || 'https://api.devnet.solana.com', 'confirmed');

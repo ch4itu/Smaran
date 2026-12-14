@@ -1,5 +1,5 @@
-/*! Long Tail Derby core: CoinGecko (GeckoTerminal keyless API) and the Derby board on MagicBlock's rollup. MIT. */
-// Used by the Derby page (inlined by login/build.py) and by derby/keeper.js (Node). Needs solanaWeb3 (`W`).
+/*! Vegam core: CoinGecko (GeckoTerminal keyless API) and the Vegam board on MagicBlock's rollup. MIT. */
+// Used by the Vegam page (inlined by login/build.py) and by vegam/keeper.js (Node). Needs solanaWeb3 (`W`).
 // Data by CoinGecko: https://www.coingecko.com/en/api . The keyless API needs no key, so nothing secret is in here.
 (function (root) {
   'use strict';
@@ -92,7 +92,7 @@
     return list.map((c) => [c[0], Number(c[4])]).filter((c) => c[1] > 0).sort((a, b) => a[0] - b[0]);
   }
 
-  // ---------------------------------------------------------------- the board (matches programs/derby)
+  // ---------------------------------------------------------------- the board (matches programs/derby, the Vegam program)
   const L = { HEADER: 64, NROUNDS: 8, ROUND: 448, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
     O_OPEN: 8, O_LOCK: 12, O_END: 16, O_CLOSED: 20, O_OPENER: 24, O_CLOSER: 56, O_RUNNERS: 88, RUNNER: 64, O_PICKS: 408, O_RANK: 428,
     REC: 128, RECS: 79, R_NAME: 32, R_FLAGS: 67, R_JOINED: 68, R_POINTS: 72, R_PLAYED: 76, R_PODIUM: 80, R_FIRSTS: 84, R_STREAK: 88,
@@ -167,12 +167,12 @@
 
   /** The program's custom error, as a sentence. */
   const ERRORS = {
-    1: 'Some accounts were missing.', 2: 'This needs your signature.', 22: 'Only the operator may do that.', 30: 'That name is not registered in Smaran.',
-    17: 'Derby is full for now.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
+    1: 'Some accounts were missing.', 2: 'This needs your signature.', 22: 'Only the operator may do that.', 30: 'That name has no account yet. Create one first.',
+    17: 'Vegam is full for now.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
     40: 'A round is already running.', 41: 'That round is not open any more.', 42: 'Picks for this round have closed.',
     43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.',
   };
 
   const api = { API, toUnits, toUsd, trendingRunners, prices, tokenInfo, history, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
-  if (typeof module === 'object' && module.exports) module.exports = api; else root.DerbyCore = api;
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.VegamCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
