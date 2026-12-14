@@ -9487,6 +9487,10 @@ camera-controls/dist/camera-controls.module.js:
 #ytHome .chip i{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid rgba(0,0,0,.4)}
 #ytHome .chip em{font-style:normal;margin-left:auto;font-size:12px}
 #ytHome .chip.sel{border-color:#e9a23b;background:#3a3020}
+#ytHome .chip em.ready{color:#1e1c19;background:#e9a23b;border-radius:6px;padding:2px 6px;font-weight:900;font-size:11px;letter-spacing:.04em}
+#ytHome .hgoal{margin:4px 0 0;font-size:13px;color:#cfc4b2;cursor:pointer}#ytHome .hgoal b{color:#fff}#ytHome .hgoal i{font-style:normal;color:#e9a23b;font-weight:900}
+#ytHome .pin{align-self:flex-start;min-height:44px}#ytHome .pin[aria-pressed=true]{border-color:#e9a23b;color:#f0b45a}
+#ytHome .hgoalHome{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px;letter-spacing:.01em;text-transform:none}
 #ytHome .hi{background:rgba(30,28,25,.85);border:1px solid #4a443a;border-radius:14px;padding:10px 12px}
 #ytHome .hn{display:flex;align-items:baseline;gap:10px}#ytHome .hn b{font-size:22px;color:#fff}#ytHome .hn span{font-size:13px;color:#f0b45a;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 #ytHome .hi p{margin:4px 0 6px;font-size:14px;color:#ddd3c2}
@@ -9753,7 +9757,7 @@ camera-controls/dist/camera-controls.module.js:
       <div class="actions">
         <button class="play" data-act="play">${room ? 'BACK TO MY ROOM' : 'PLAY'}<small>${room ? 'Your online match' : 'Against the computer, Classic or Wastelands'}</small></button>
         ${room ? leaveHTML() : `<button class="second" data-act="online">PLAY ONLINE<small>Classic, against other pilots</small></button>`}
-        <div class="row ${globalThis.YT_ARMORY ? 'r2' : ''}">${globalThis.YT_ARMORY ? `<button class="ghost" data-act="hangar">Hangar</button>` : ''}<button class="ghost" data-act="help">How to play</button></div>
+        <div class="row ${globalThis.YT_ARMORY ? 'r2' : ''}">${globalThis.YT_ARMORY ? `<button class="ghost" data-act="hangar">Hangar${homeGoal()}</button>` : ''}<button class="ghost" data-act="help">How to play</button></div>
       </div>
       ${PLAIN ? `<div class="more"><b>MORE GAMES</b><div class="g">${GAMES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
         <p>One account for all of them. <a href="../index.html" target="_blank" rel="noopener">See everything at Smaran</a></p></div>` : ''}
@@ -10052,9 +10056,9 @@ camera-controls/dist/camera-controls.module.js:
     const have='You have '+progress.points+' Wastelands win point'+(progress.points===1?'':'s');
     const classicWon=!extras[id]&&!progress.items.includes(id)&&!!globalThis.YantramChain?.armory?.ITEM?.[id]&&Ar().owns(id);
     const hint=active?'Your '+what+' for the next Wastelands match':own?(classicWon?'Won in Classic, yours here too':'You own it'):
-      'Costs '+cost+' &middot; '+have+(action?'':'. Win Wastelands matches for more');
+      action?'Costs '+cost+' &middot; '+have:toGo(id)+' &middot; '+have;
     return `<div class="hi"><div class="hn"><b>${esc(it.name)}</b><span>Wastelands &middot; ${esc(what)}</span></div>${gearDetails(id,it)}</div>
-      <p class="herr" id="ytHangErr"></p>
+      ${pinHTML(id)}<p class="herr" id="ytHangErr"></p>
       <button class="play use" data-act="${action}" ${action?'':'disabled'}>${label}<small>${hint}</small></button>`
   }
   async function equipLocal(claim){
@@ -10157,6 +10161,43 @@ camera-controls/dist/camera-controls.module.js:
     });
     return rows.length ? `<ul class="tr">${rows.join('')}</ul>` : '<ul class="tr"><li>Standard on every count</li></ul>';
   }
+  // ---- goals: how far each locked item is, and one pinned goal per mode (Classic, Wastelands), kept in this browser
+  const goalKey='yt-goal-v1';
+  function goalBook(){try{const g=JSON.parse(localStorage.getItem(goalKey)||'{}');return g&&typeof g==='object'&&!Array.isArray(g)?g:{}}catch{return {}}}
+  const goalMode=()=>localMode()?'wastes':'classic';
+  function goal(){const g=goalBook()[pilotId()]||{};const id=g[goalMode()];return id&&!ownsHere(id)&&choicesAll().includes(id)?id:null}
+  function setGoal(id){const b=goalBook(),me=b[pilotId()]||(b[pilotId()]={});if(id)me[goalMode()]=id;else delete me[goalMode()];try{localStorage.setItem(goalKey,JSON.stringify(b))}catch{}}
+  const choicesAll=()=>tabs().flatMap(([k])=>choices(k));
+  const ownsHere=id=>localMode()?unlocked(id):Ar().owns(id);
+  // win points still needed for `id` (0: ready now; null: unknown, for example Classic while signed out)
+  function needFor(id){
+    if(ownsHere(id))return 0;
+    if(localMode())return Math.max(0,winPoints[(wpn(id)||{}).slot||'mech']-(progress.points||0));
+    const ch=Ar().chain;
+    if(!ch||!ch.signedIn||ch.stale)return null;
+    return ch.unclaimed>0?0:4-ch.points%4;
+  }
+  // "3 more wins to Titan" (Wastelands: one point a win) or "3 more points to Titan" (Classic: 2 a win against pilots)
+  function toGo(id,short){
+    const n=needFor(id),name=(wpn(id)||Ar().CHASSIS[id]||{}).name||id;
+    if(n===null)return short?'':'Sign in to see how close you are';
+    if(n===0)return short?'Ready':'Ready to unlock';
+    const unit=localMode()?(n===1?'win':'wins'):(n===1?'point':'points');
+    return short?n+' to go':n+' more '+unit+' to '+name;
+  }
+  function goalLine(){
+    const id=goal();
+    if(!id)return '';
+    return `<p class="hgoal" data-act="pick" data-v="${id}">Goal: <b>${esc((wpn(id)||Ar().CHASSIS[id]).name)}</b> &middot; ${toGo(id)==='Ready to unlock'?'<i>Ready to unlock</i>':esc(toGo(id).split(' to ')[0])}</p>`;
+  }
+  function pinHTML(id){
+    if(ownsHere(id))return '';
+    const on=goal()===id;
+    return `<button class="ghost sm pin" data-act="pin" data-v="${id}" aria-pressed="${on}">${on?'Goal pinned &middot; unpin':'Pin as my goal'}</button>`;
+  }
+  function homeGoal(){
+    try{const id=goal();if(!id)return '';const t=toGo(id);return `<small class="hgoalHome">${t==='Ready to unlock'?'Goal ready: ':'Goal: '}${esc((wpn(id)||Ar().CHASSIS[id]).name)}${t==='Ready to unlock'||!t?'':' &middot; '+esc(t.split(' to ')[0])}</small>`}catch{return ''}
+  }
   function earnHTML() {
     const ch = Ar().chain;
     if (!ch || !ch.signedIn) return `<div class="earn"><p>Locked. Win online matches for Classic win points: every 4 unlock one item.</p><button class="ghost sm" data-act="signin">Sign in to see your points</button></div>`;
@@ -10170,19 +10211,19 @@ camera-controls/dist/camera-controls.module.js:
     const what = w ? SLOT_NAME[w.slot] : 'mech';
     const canClaim = !own && A.chain && A.chain.signedIn && A.chain.unclaimed > 0;
     const label = using ? 'IN USE' : own ? 'USE THIS ' + what.toUpperCase() : canClaim ? 'UNLOCK' : 'LOCKED';
-    const sub = using ? `Your ${what} for the next match` : own ? 'You own it. ' + esc(c.name) + ' for your next match' : canClaim ? 'Uses 4 Classic win points. Yours to keep' : 'Every 4 Classic win points unlock one item';
+    const sub = using ? `Your ${what} for the next match` : own ? 'You own it. ' + esc(c.name) + ' for your next match' : canClaim ? 'Ready to unlock. Uses 4 Classic win points, yours to keep' : esc(toGo(pick));
     const act = own ? 'use' : canClaim ? 'claim' : '';
     const role = (localMode()?'Wastelands':'Classic') + ' · ' + (w ? what : c.role);
     return `<div class="hi"><div class="hn"><b>${esc(c.name)}</b><span>${esc(role)}</span></div>${gearDetails(pick,c)}</div>
-      ${own ? '' : earnHTML()}<p class="herr" id="ytHangErr"></p>
+      ${own ? '' : earnHTML()}${pinHTML(pick)}<p class="herr" id="ytHangErr"></p>
       <button class="play use" data-act="${act}" ${act && !using ? '' : 'disabled'}>${label}<small>${sub}</small></button>`;
   }
   function hangarSide() {
     const A = Ar(), list = choices(slot);
     const color = id => wpn(id) ? wpn(id).color : A.CHASSIS[id].armor, name = id => (wpn(id) || A.CHASSIS[id]).name;
     return `${hangarSum()}<div class="seg tabs">${tabs().map(([k, n]) => `<button class="${k === slot ? 'sel' : ''}" data-act="hslot" data-v="${k}">${n}</button>`).join('')}</div>
-      ${slot==='squad'?`<div class="seg seats">${squad().map((id,i)=>`<button class="${i===seat?'sel':''}" data-act="seat" data-v="${i}">${esc(extras[id].short)}</button>`).join('')}</div>`:''}
-      <div class="chips">${list.map(id => `<button class="chip ${id === pick ? 'sel' : ''} ${inUse(id) ? 'on' : ''}" data-act="pick" data-v="${id}"><i style="background:${color(id)}"></i>${esc(name(id))}${(localMode()?unlocked(id):A.owns(id)) ? '' : `<em aria-label="Locked">🔒${localMode() ? ' ' + winPoints[(wpn(id) || {}).slot || 'mech'] : ''}</em>`}</button>`).join('')}</div>
+      ${slot==='squad'?`<div class="seg seats">${squad().map((id,i)=>`<button class="${i===seat?'sel':''}" data-act="seat" data-v="${i}">${esc(extras[id].short)}</button>`).join('')}</div>`:localMode()?`<div class="seg seats" style="visibility:hidden" aria-hidden="true"><button tabindex="-1">&nbsp;</button></div>`:''}
+      <div class="chips">${list.map(id => `<button class="chip ${id === pick ? 'sel' : ''} ${inUse(id) ? 'on' : ''}" data-act="pick" data-v="${id}"><i style="background:${color(id)}"></i>${esc(name(id))}${(localMode()?unlocked(id):A.owns(id)) ? '' : needFor(id)===0 ? `<em class="ready" aria-label="Ready to unlock">Ready</em>` : `<em aria-label="Locked, ${esc(toGo(id))}">${goal()===id?'★ ':'🔒 '}${esc(toGo(id,true))}</em>`}</button>`).join('')}</div>
       <div id="ytHangInfo">${hangarInfo()}</div>`;
   }
   // the top of the Hangar: whose gear this is (Classic or Wastelands) and the points it is unlocked with
@@ -10191,7 +10232,7 @@ camera-controls/dist/camera-controls.module.js:
     const pts = localMode() ? `<b>${progress.points}</b> Wastelands win points. Unlock: main gun 1, heavy 2, special 3, squad 4, mech 5`
       : ch && ch.signedIn && !ch.stale ? `<b>${ch.points}</b> Classic win points from online wins. Every 4 unlock one item` : 'Classic gear is won in online matches. Every 4 Classic win points unlock one item';
     return `${roomHangar() ? '' : `<div class="seg hmode">${[['classic', 'Classic gear'], ['wastes', 'Wastelands gear']].map(([v, l]) => `<button class="${(v === 'wastes') === wastes ? 'sel' : ''}" data-act="region" data-v="${v}">${l}</button>`).join('')}</div>`}
-      <p class="hsum">${pts}</p>`;
+      <p class="hsum">${pts}</p>${goalLine()}`;
   }
   function hangarHTML() {
     previewAction=false;
@@ -10221,13 +10262,8 @@ camera-controls/dist/camera-controls.module.js:
   // the loadout change.
   let sizeKey = '';
   function sizeSide(side) {
-    if(hangBack!=='room'){
-      side.style.setProperty('--hc','0px');
-      side.style.setProperty('--hi','146px');
-      return
-    }
     const A = Ar(); if (!A || !A.ORDER) return;
-    const ch = A.chain || {}, key = [side.clientWidth, ch.signedIn, ch.points, ch.unclaimed, JSON.stringify(A.loadout), A.mine, (A.CHASSIS_ORDER || []).map(id => +!!A.owns(id)).join(''), ['primary', 'heavy', 'special'].map(k => (A.ORDER[k] || []).map(id => +!!A.owns(id)).join('')).join('|')].join('~');
+    const ch = A.chain || {}, key = [side.clientWidth, ch.signedIn, ch.points, ch.unclaimed, JSON.stringify(A.loadout), A.mine, wastes, progress.points, progress.items.length, goal(), (A.CHASSIS_ORDER || []).map(id => +!!A.owns(id)).join(''), ['primary', 'heavy', 'special'].map(k => (A.ORDER[k] || []).map(id => +!!A.owns(id)).join('')).join('|')].join('~');
     if (key === sizeKey) return;
     const keepSlot = slot, keepPick = pick, probe = document.createElement('div');
     probe.className = 'side'; probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:' + side.clientWidth + 'px';
@@ -10237,9 +10273,8 @@ camera-controls/dist/camera-controls.module.js:
       // pass 1: the tallest main button and list; pass 2: the tallest info with that button in it
       for (const pass of [1, 2]) {
         probe.style.setProperty('--hu', hu + 'px');
-        for (const [k] of SLOT_TABS) {
-          const list = k === 'mech' ? A.CHASSIS_ORDER : A.ORDER[k];
-          for (const id of list || []) {
+        for (const [k] of tabs()) {
+          for (const id of choices(k)) {
             slot = k; pick = id; probe.innerHTML = hangarSide();
             const info = probe.querySelector('#ytHangInfo'); info.style.minHeight = '0';
             if (pass === 1) { hc = Math.max(hc, probe.querySelector('.chips').offsetHeight); hu = Math.max(hu, probe.querySelector('.use').offsetHeight); }
@@ -10266,7 +10301,7 @@ camera-controls/dist/camera-controls.module.js:
     requestAnimationFrame(() => hang && hang.resize && hang.resize()); // the stage takes what the list leaves
     for (const r of side.querySelectorAll('.wv .rot')) r.style.animationDelay = -(performance.now() % 7000) + 'ms';
   }
-  if (globalThis.YT_ARMORY) globalThis.YT_ARMORY.onChange(() => { syncLoadout(); refreshHangar(); });
+  if (globalThis.YT_ARMORY) globalThis.YT_ARMORY.onChange(() => { syncLoadout(); refreshHangar(); if (screen === 'home' && root.classList.contains('on')) { const btn = root.querySelector('[data-act=hangar]'), g = homeGoal(); if (btn && !btn.innerHTML.endsWith(g)) render(); } });
   function closeHangar() { if (hang) { hang.close(); hang = null; } }
   addEventListener('resize', () => hang && hang.resize());
 
@@ -10432,7 +10467,8 @@ camera-controls/dist/camera-controls.module.js:
         const A = Ar(); pick = chosen(v);
         refreshHangar(); hang && hang.set(viewOf(pick));
       }
-      else if (act === 'pick') { pick = v; refreshHangar(); hang && hang.set(viewOf(v)); }
+      else if (act === 'pick') { pick = v; if(!choices(slot).includes(v)){const t=tabs().find(([k])=>choices(k).includes(v));if(t)slot=t[0]} refreshHangar(); hang && hang.set(viewOf(v)); }
+      else if (act === 'pin') { setGoal(goal()===v?null:v); refreshHangar(); }
       else if(act==='seat'){seat=+v;pick=squad()[seat];refreshHangar();hang?.set(viewOf(pick))}
       else if(act==='localUse'||act==='localClaim'){await equipLocal(act==='localClaim')}
       else if(act==='region'){setWastes(v==='wastes');if(screen==='hangar'){slot='mech';pick=chosen('mech');refreshHangar();hang?.set(viewOf(pick))}}

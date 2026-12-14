@@ -145,6 +145,7 @@ These numbers come from a script that talks straight to the rollup, not from a b
   - the result reaching both profiles once (the pilot who left takes a loss);
   - a co-op room;
   - that players spend 0 SOL.
+- `tests/hangar-goals-browser.js`: each locked item says how far it is ("3 to go", "3 more wins to Titan"), affordable ones say Ready, and one item can be pinned as the goal, shown at the top of the Hangar and under Hangar on the start menu, kept over a reload. Classic while signed out shows no count.
 - `tests/hangar-steady-browser.js`: the Hangar does not move when you change tab or pick. For every tab and pick (24 states) on a phone, a small phone and a landscape phone, the tabs, the list, the turntable, the main button and the whole side panel stay where they are.
 - `tests/leave-room-browser.js`: phone-size (390x844, touch) check of the start menu. A player in a room sees Back to my room and a Leave room button (Play online is hidden). The first tap arms Leave room ("Tap again to leave") and it disarms by itself. A second tap leaves on chain and returns to the Play menu. Also checks button heights are at least 44 px and there are no page errors. Set `LV_NAME` and `LV_PASS` to reuse a player; `LV_SAVE=<file>` saves a new one.
 - `tests/won-item-online.js`: earning items for real on devnet: four online wins (a script drives the mech to the red core, deciding from what the page sees), claiming Titan and the Tesla gun, and a match with both, which the Yantram program accepts.

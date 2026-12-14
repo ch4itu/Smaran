@@ -19,12 +19,16 @@ let bad = 0;
     const chips=await p.$$eval('#ytHome .chip',cs=>cs.map(x=>x.dataset.v));
     for(const id of chips){
       await p.click(`#ytHome .chip[data-v="${id}"]`); await p.waitForTimeout(250);
+      // clicking scrolls the item into view; measure the layout, not the scroll position
+      await p.evaluate(()=>{scrollTo(0,0);document.querySelectorAll('#ytHome, #ytHome *').forEach(e=>{if(e.scrollTop)e.scrollTop=0})});
       const m=await p.evaluate(()=>{const r=s=>{const e=document.querySelector(s);if(!e)return null;const q=e.getBoundingClientRect();return [Math.round(q.top),Math.round(q.height)]};
         return {tabs:r('#ytHome .tabs'),chips:r('#ytHome .chips'),info:r('#ytHome .hi'),earn:r('#ytHome .earn'),use:r('#ytHome .use'),stage:r('#ytHome .stage'),side:r('#ytHome .side')}});
       rows.push([t,id,m]);
     }
   }
-  const sig=k=>new Set(rows.map(r=>JSON.stringify(r[2][k]))).size;
+  // positions that differ by at most 1 px (sub-pixel rounding) count as the same
+  const sig=k=>{const v=rows.map(r=>r[2][k]).filter(Boolean);if(v.length<rows.length)return new Set(rows.map(r=>JSON.stringify(r[2][k]))).size;
+    const spread=i=>Math.max(...v.map(x=>x[i]))-Math.min(...v.map(x=>x[i]));return spread(0)<=1&&spread(1)<=1?1:1+spread(0)+spread(1)};
   for (const k of ['tabs','chips','stage','use','side']) { const d=sig(k); const ok=d===1; if(!ok) bad++; console.log((ok?'PASS':'FAIL'),n,k,'stays put in',rows.length,'states (distinct positions: '+d+')'); }
   await c.close();
  }
