@@ -10,7 +10,7 @@ Play: https://ch4itu.github.io/Smaran/vegam/
 
 1. A race starts with five tokens from CoinGecko's trending Solana pools. Stable coins, SOL itself, pools under $25,000 of liquidity and pools under $100,000 of daily volume are left out, and no two tokens share a name.
 2. You have 1 minute to pick. Tap a token, then press Pick. One pick per race.
-3. The race runs for 2 minutes on a chart. Each token is a line, with its logo riding the end of it. The faint lines before the start show the last minutes of real trading from CoinGecko's minute data. CoinGecko's free prices change about once a minute, so the lines move in steps, and the corner of the chart counts down to the next move.
+3. The race runs for 2 minutes on a chart. Each token is a line, with its logo riding the end of it. The faint lines before the start show the last minutes of real trading from CoinGecko's minute data. Live prices come every few seconds through a small [price relay](relay/README.md) that holds a CoinGecko key; when it is down, the page uses CoinGecko's free prices, which change about once a minute, and the corner of the chart counts down to the next move.
 4. When the race ends, any open Vegam page posts the finish prices. The token whose price rose the most (or fell the least) comes first.
 5. The next race starts on its own a few seconds later while a signed-in player is watching.
 
@@ -46,7 +46,7 @@ The keeper is optional. It is a small script (`keeper.js`) that starts and ends 
 - `GET /networks/solana/tokens/multi/{addresses}?include=top_pools` gives each token's logo, name and main pool.
 - `GET /networks/solana/pools/{pool}/ohlcv/minute` gives the minute-by-minute history drawn before the start.
 
-All are GeckoTerminal's free keyless API (api.geckoterminal.com/api/v2), called straight from the player's browser. There is no API key anywhere, so none can leak. Prices are stored on chain as whole units of 0.000000000001 USD. Data by CoinGecko.
+These are GeckoTerminal's free keyless API (api.geckoterminal.com/api/v2), called straight from the player's browser. The optional relay uses the paid `/onchain/simple/networks/solana/token_price` endpoint with a key kept only on the server: no key is in this repository or in any page. Prices are stored on chain as whole units of 0.000000000001 USD. Data by CoinGecko.
 
 ## Solana and MagicBlock
 

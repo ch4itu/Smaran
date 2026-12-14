@@ -236,7 +236,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
       <li>Each race takes up to five tokens from CoinGecko's trending Solana pools. Stable coins and thin pools are left out.</li>
       <li>You have 1 minute to pick. Then the race runs for 2 minutes. The token whose price rose the most (or fell the least) comes first.</li>
       <li>1st place earns 3 points, 2nd 2, 3rd 1. Three or more top-3 finishes in a row add 1 more each time. 30 points make you a Vegam Champion.</li>
-      <li>CoinGecko's free prices update about once a minute, so the lines move in steps. The corner of the chart counts down to the next move. The faint lines before the start show the last few minutes of real trading.</li>
+      <li>Live prices come every few seconds from a small Vegam server that holds a CoinGecko key. When that server is down, the page uses CoinGecko's free prices, which update about once a minute: the lines then move in steps and the corner of the chart counts down to the next move. The faint lines before the start show the last few minutes of real trading.</li>
       <li>Whoever starts or ends a race posts CoinGecko's prices, and the Vegam program on Solana records who did. Your page checks those prices against CoinGecko itself and tells you if they differ.</li>
       <li>Anyone can start a race when none is running, and any open Vegam page ends a finished one. A race nobody ends within 10 minutes is void: no points either way.</li>
       <li>Picks are free. They run on MagicBlock and are saved on Solana's test network at most once an hour. A test network can be reset.</li>
@@ -1201,7 +1201,10 @@ globalThis.Smaran = (() => {
   const GROUPS = [0, 1, 2, 3].map((i) => W.PublicKey.findProgramAddressSync([enc.encode('smaran-derby'), Uint8Array.of(i)], PROGRAM)[0]);
   // A round is a pick window, then the race. The program takes the race length counted from the opening.
   const PICK_SECS = +CFG.derbyPickSecs || 60, TOTAL_SECS = +CFG.derbyRaceSecs || 180;
-  const PRE = 600, POLL_MS = 10000, CHECK_WINDOW = 150, TOLERANCE = 0.05, AUTO_NEXT = [8, 14];
+  // live prices: our relay (a paid CoinGecko key on a server, every few seconds) when it is up, else CoinGecko's free feed
+  const RELAY = CFG.vegamRelay !== undefined ? CFG.vegamRelay : 'https://play.lil.ooo/vegam/prices';
+  let relayDownUntil = 0;
+  const PRE = 600, POLL_MS = 10000, RELAY_MS = 3000, CHECK_WINDOW = 150, TOLERANCE = 0.05, AUTO_NEXT = [8, 14];
   const COLORS = ['#e8a317', '#e07a5f', '#c9b98f', '#9fb35a', '#c48bb5'];
   const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
   let me = null, myKey = null, mine = null, regGroup = null, board = null, players = [];
@@ -1273,13 +1276,35 @@ globalThis.Smaran = (() => {
     livePrices(true);
   }
 
+  /** Prices for the running race from our relay: Map mint -> units, or null when the relay cannot help. */
+  async function relayPrices(r) {
+    if (!RELAY || Date.now() < relayDownUntil) return null;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 2500);
+      const res = await fetch(RELAY, { signal: ctl.signal, cache: 'no-store' });
+      clearTimeout(t);
+      const j = await res.json();
+      if (!res.ok || j.round !== r.id || !j.at || Date.now() - j.at > 15000) throw new Error('stale');
+      const out = new Map();
+      for (const x of r.runners) if (j.prices[x.mint]) { const u = D.toUnits(j.prices[x.mint]); if (u > 0n) out.set(x.mint, u); }
+      if (!out.size) throw new Error('empty');
+      return out;
+    } catch (e) { relayDownUntil = Date.now() + 60000; return null; }
+  }
+
   async function livePrices(force) {
     const r = board && board.latest, st = D.stage(r, now()), v = view;
     if (!r || !v || !(st === 'picking' || st === 'racing' || st === 'ending')) return;
-    if (!force && (v.loadingHist || Date.now() - v.liveAt < POLL_MS - 500)) return;
-    v.liveAt = Date.now();
+    const relayUp = RELAY && Date.now() >= relayDownUntil;
+    if (!force && Date.now() - v.liveAt < (relayUp ? RELAY_MS : POLL_MS) - 500) return;
+    if (!force && !relayUp && v.loadingHist) return; // the free feed allows about 10 calls a minute: wait for the history
+    if (v.polling) return;
+    v.polling = true; v.liveAt = Date.now();
     try {
-      const p = await D.prices(r.runners.map((x) => x.mint));
+      let p = relayUp ? await relayPrices(r) : null;
+      v.relay = !!p;
+      if (p) v.relayAt = Date.now();
+      else p = await D.prices(r.runners.map((x) => x.mint));
       if (view !== v) return;
       let changed = false;
       for (const x of r.runners) {
@@ -1294,6 +1319,7 @@ globalThis.Smaran = (() => {
       renderRows(); renderFoot(); renderChecks();
       if (changed && !first) bumpRows();
     } catch (e) { /* keep the last prices; CoinGecko may be busy */ }
+    finally { v.polling = false; }
   }
   function compare(posted, kind, r) {
     const c = checks.get(r.id) || {};
@@ -1476,7 +1502,7 @@ globalThis.Smaran = (() => {
     if (st === 'picking') sub = 'Pick window. Then a 3-minute race.'.replace('3-minute', Math.round((r.end - r.lock) / 60) + '-minute');
     else if (st === 'racing' || st === 'ending') {
       const ago = view && view.changedAt ? Math.floor((Date.now() - view.changedAt) / 1000) : null;
-      sub = 'CoinGecko prices move about once a minute.' + (ago != null ? ' Last move ' + ago + 's ago.' : '');
+      sub = view && view.relay ? 'Live prices from CoinGecko, every few seconds.' : 'CoinGecko prices move about once a minute.' + (ago != null ? ' Last move ' + ago + 's ago.' : '');
     } else if (st === 'closed') sub = 'Final prices from CoinGecko.';
     else if (st === 'void') sub = 'Nobody posted the finish prices in time, so this race was void. No points.';
     $('sub').textContent = sub;
@@ -1599,6 +1625,7 @@ globalThis.Smaran = (() => {
     const r = board && board.latest, st = D.stage(r, now()), el = $('next');
     if (!view || !(st === 'picking' || st === 'racing')) { el.hidden = true; return; }
     el.hidden = false;
+    if (view.relay && Date.now() - (view.relayAt || 0) < 15000) { el.textContent = '● LIVE · COINGECKO'; el.className = 'next soon'; return; }
     if (!view.changedAt) { el.textContent = 'WAITING FOR COINGECKO'; el.className = 'next'; return; }
     const left = 60 - Math.floor((Date.now() - view.changedAt) / 1000) % 60;
     el.textContent = 'NEXT PRICE MOVE ~' + left + 's';
@@ -1606,8 +1633,11 @@ globalThis.Smaran = (() => {
   }
   function bumpRows() {
     for (const f of document.querySelectorAll('#lanes .face, #lanes .pc')) { f.classList.remove('bump'); void f.offsetWidth; f.classList.add('bump'); }
-    const r = board && board.latest;
-    if (r && myPickIn(r) != null && navigator.vibrate) { try { navigator.vibrate(12); } catch {} }
+    const r = board && board.latest, pick = r ? myPickIn(r) : null;
+    if (pick == null) return;
+    const place = places(r)[pick];
+    if (bumpRows.place && place !== bumpRows.place && navigator.vibrate) { try { navigator.vibrate(12); } catch {} }
+    bumpRows.place = place;
   }
 
   // ---------------------------------------------------------------- sending
@@ -1662,7 +1692,7 @@ globalThis.Smaran = (() => {
       board = D.readBoard(W, a.data);
       const r2 = board.latest;
       if (D.stage(r2, now()) !== 'ending') return;
-      const p = await D.prices(r2.runners.map((x) => x.mint));
+      const p = (await relayPrices(r2)) || await D.prices(r2.runners.map((x) => x.mint));
       const ends = r2.runners.map((x) => p.get(x.mint) || x.start);
       const signer = roundSigner();
       await send(roundKeys(signer), D.closeData(r2.id, ends), signer);

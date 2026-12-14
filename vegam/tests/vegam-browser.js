@@ -17,7 +17,7 @@ async function open(browser, tag) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   const p = await ctx.newPage(); p.tag = tag; p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
-  await p.addInitScript(() => { globalThis.SMARAN_CONFIG = { derbyPickSecs: 30, derbyRaceSecs: 90 }; });
+  await p.addInitScript((relay) => { globalThis.SMARAN_CONFIG = Object.assign({ derbyPickSecs: 30, derbyRaceSecs: 90 }, relay == null ? {} : { vegamRelay: relay }); }, process.env.VEGAM_RELAY == null ? null : process.env.VEGAM_RELAY);
   await p.goto(URL, { waitUntil: 'load' });
   await p.waitForFunction(() => /RACE #|NO RACES/.test(document.getElementById('raceTitle').textContent), null, { timeout: 60000 });
   return p;
@@ -66,6 +66,7 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     await a.waitForTimeout(25000);
     await a.screenshot({ path: path.join(SHOTS, 'racing.png'), fullPage: true });
     C('race is live with moving positions', true, await text(a, '#clock'));
+    if (process.env.VEGAM_RELAY) { const live = await a.waitForFunction(() => /LIVE/.test(document.getElementById('next').textContent), null, { timeout: 30000 }).then(() => true, () => false); C('live prices come through the relay', live, await text(a, '#next')); }
 
     await Promise.all([a, b].map((p) => p.waitForFunction(() => /FINISHED/.test(document.getElementById('chip').textContent), null, { timeout: 240000 })));
     C('a page ends the race with CoinGecko prices', true, (await text(a, '#foot')).slice(0, 60));
