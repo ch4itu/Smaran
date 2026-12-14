@@ -26,7 +26,7 @@ if (!KEY) { console.error('no CoinGecko key: set CG_KEY_FILE'); process.exit(2);
 const PORT = Number(process.env.PORT || 8790);
 const HOST = process.env.HOST || '127.0.0.1';
 const ORIGINS = (process.env.ORIGINS || 'https://ch4itu.github.io,https://foreverarcade.ar.io').split(',').map((s) => s.trim()).filter(Boolean);
-const BOARD = process.env.BOARD || 'BrZ2PtCChZ95GDAf9MZVrRU1pGDowN8Z9EegfiN6pR23';
+const BOARD = process.env.BOARD || '3ZAVMZcXHg5Rsa62nmQ9ZJSJuNFsoteas3SbBMpHfyfD';
 const ER = process.env.ER || 'https://devnet-as.magicblock.app';
 const EVERY = Math.max(2000, Number(process.env.EVERY_MS || 3000));
 const CG = 'https://pro-api.coingecko.com/api/v3/onchain';

@@ -1101,8 +1101,8 @@ globalThis.Smaran = (() => {
     return list.map((c) => [c[0], Number(c[4])]).filter((c) => c[1] > 0).sort((a, b) => a[0] - b[0]);
   }
 
-  // ---------------------------------------------------------------- the board (matches programs/derby, the Vegam program)
-  const L = { HEADER: 64, NROUNDS: 8, ROUND: 448, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
+  // ---------------------------------------------------------------- the board (matches programs/vegam)
+  const L = { HEADER: 64, NROUNDS: 8, ROUND: 600, O_OWNERS: 440, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
     O_OPEN: 8, O_LOCK: 12, O_END: 16, O_CLOSED: 20, O_OPENER: 24, O_CLOSER: 56, O_RUNNERS: 88, RUNNER: 64, O_PICKS: 408, O_RANK: 428,
     REC: 128, RECS: 79, R_NAME: 32, R_FLAGS: 67, R_JOINED: 68, R_POINTS: 72, R_PLAYED: 76, R_PODIUM: 80, R_FIRSTS: 84, R_STREAK: 88,
     R_BEST: 90, R_PEND: 92, R_PEND_RUNNER: 96, R_LAST: 100, R_LAST_RANK: 104, R_LAST_GAIN: 105, VOID_AFTER: 600, CHAMPION: 30 };
@@ -1119,7 +1119,8 @@ globalThis.Smaran = (() => {
     for (let i = 0; i < n; i++) {
       const o = L.O_RUNNERS + i * L.RUNNER;
       const sym = Array.from(r.subarray(o + 32, o + 48)).filter((c) => c).map((c) => String.fromCharCode(c)).join('');
-      runners.push({ mint: b58(W, r.subarray(o, o + 32)), symbol: sym, start: u64(r, o + 48), end: u64(r, o + 56), picks: u32(r, L.O_PICKS + i * 4), rank: r[L.O_RANK + i] });
+      const ow = r.subarray(L.O_OWNERS + i * 32, L.O_OWNERS + i * 32 + 32);
+      runners.push({ mint: b58(W, r.subarray(o, o + 32)), symbol: sym, start: u64(r, o + 48), end: u64(r, o + 56), picks: u32(r, L.O_PICKS + i * 4), rank: r[L.O_RANK + i], owner: ow.some((x) => x) ? b58(W, ow) : null });
     }
     return { id, phase: PHASES[r[L.O_PHASE]] || 'empty', byKeeper: !!r[L.O_BY_KEEPER], open: u32(r, L.O_OPEN), lock: u32(r, L.O_LOCK), end: u32(r, L.O_END),
       closed: u32(r, L.O_CLOSED), opener: b58(W, r.subarray(L.O_OPENER, L.O_OPENER + 32)), closer: b58(W, r.subarray(L.O_CLOSER, L.O_CLOSER + 32)), runners };
@@ -1179,7 +1180,7 @@ globalThis.Smaran = (() => {
     1: 'Some accounts were missing.', 2: 'This needs your signature.', 22: 'Only the operator may do that.', 30: 'That name has no account yet. Create one first.',
     17: 'Vegam is full for now.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
     40: 'A round is already running.', 41: 'That round is not open any more.', 42: 'Picks for this round have closed.',
-    43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.',
+    43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.', 46: 'Someone just took that token. Pick another.',
   };
 
   const api = { API, toUnits, toUsd, trendingRunners, prices, tokenInfo, history, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
@@ -1192,15 +1193,15 @@ globalThis.Smaran = (() => {
   const W = globalThis.solanaWeb3, S = globalThis.SabhaSol, D = globalThis.VegamCore;
   const CFG = (globalThis.SMARAN_CONFIG && typeof globalThis.SMARAN_CONFIG === 'object') ? globalThis.SMARAN_CONFIG : {};
   const $ = (id) => document.getElementById(id);
-  const PROGRAM = new W.PublicKey(CFG.derbyProgram || '51nuozr1tSJmnSpdePJEFb6Uxxh8xq5Ns3eoCCYaYQNz');
+  const PROGRAM = new W.PublicKey(CFG.vegamProgram || '7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN');
   const MAGIC_PROGRAM = new W.PublicKey(CFG.magicProgram || 'Magic11111111111111111111111111111111111111');
   const MAGIC_CONTEXT = new W.PublicKey(CFG.magicContext || 'MagicContext1111111111111111111111111111111');
   const FEE_VAULT = new W.PublicKey(CFG.erFeeVault || '5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ');
   const ER = S.DEFAULT_ER, BASE = S.DEFAULT_BASE;
   const conn = new W.Connection(ER, 'confirmed');
   const enc = new TextEncoder();
-  const BOARD = W.PublicKey.findProgramAddressSync([enc.encode('smaran-derby-board')], PROGRAM)[0];
-  const GROUPS = [0, 1, 2, 3].map((i) => W.PublicKey.findProgramAddressSync([enc.encode('smaran-derby'), Uint8Array.of(i)], PROGRAM)[0]);
+  const BOARD = W.PublicKey.findProgramAddressSync([enc.encode('smaran-vegam-board')], PROGRAM)[0];
+  const GROUPS = [0, 1, 2, 3].map((i) => W.PublicKey.findProgramAddressSync([enc.encode('smaran-vegam'), Uint8Array.of(i)], PROGRAM)[0]);
   // A round is a pick window, then the race. The program takes the race length counted from the opening.
   const PICK_SECS = +CFG.derbyPickSecs || 60, TOTAL_SECS = +CFG.derbyRaceSecs || 180;
   // live prices: our relay (a paid CoinGecko key on a server, every few seconds) when it is up, else CoinGecko's free feed
@@ -1341,6 +1342,7 @@ globalThis.Smaran = (() => {
   // ---------------------------------------------------------------- where each runner stands
   /** Current % change of runner i: the finish if closed, else the latest CoinGecko price. */
   function current(r, i) {
+    if (r.phase === 'lobby') return 0;
     const x = r.runners[i];
     if (r.phase === 'closed') return pct(x.end, x.start);
     const u = view && view.live.get(x.mint);
@@ -1352,7 +1354,38 @@ globalThis.Smaran = (() => {
     const known = v.filter((o) => o.p != null).sort((a, b) => b.p - a.p || a.i - b.i);
     return v.map((o) => (o.p == null ? 0 : known.indexOf(o) + 1));
   }
-  const myPickIn = (r) => (mine && mine.pending === r.id ? mine.pendingRunner : null);
+  const myPickIn = (r) => {
+    if (!r || !myKey) return null;
+    const i = r.runners.findIndex((x) => x.owner === myKey);
+    return i >= 0 ? i : (mine && mine.pending === r.id ? mine.pendingRunner : null);
+  };
+  const nameOf = (key) => { const p = players.find((x) => x.key === key); return p ? p.name : key.slice(0, 4) + '…'; };
+  const humans = (r) => r.runners.filter((x) => x.owner).length;
+
+  // ---------------------------------------------------------------- the lobby: no race running, four trending tokens wait
+  // Tapping one starts a race with it as yours; others have the pick window to take the rest; free tokens race as bots.
+  let lobby = null; // { at, runners: [{mint, symbol, name, image, units}], imgs: Map, loading }
+  const LOBBY_AFTER = 15; // seconds to show a finished race before the lobby
+  function lobbyOn() {
+    if (!board) return false;
+    const r = board.latest, st = D.stage(r, now());
+    return st === 'none' || st === 'void' || (st === 'closed' && now() - r.closed > LOBBY_AFTER);
+  }
+  async function loadLobby(force) {
+    if (lobby && lobby.loading) return;
+    if (!force && lobby && Date.now() - lobby.at < 60000) return;
+    const was = lobby;
+    lobby = Object.assign({}, was || { runners: [], imgs: new Map() }, { loading: true });
+    try {
+      const runners = await D.trendingRunners(+CFG.vegamRunners || 4);
+      const imgs = new Map();
+      for (const x of runners) if (x.image && !/missing/.test(x.image)) { const im = new Image(); im.onload = () => draw(); im.src = x.image; imgs.set(x.mint, im); }
+      lobby = { at: Date.now(), runners, imgs, loading: false };
+      if (sel != null && sel >= runners.length) sel = null;
+    } catch (e) { lobby = Object.assign({}, was || { runners: [], imgs: new Map(), at: 0 }, { loading: false }); }
+    render();
+  }
+  const lobbyRound = () => ({ id: 0, phase: 'lobby', runners: (lobby ? lobby.runners : []).map((x) => ({ mint: x.mint, symbol: x.symbol, start: x.units, end: 0n, picks: 0, rank: 0, owner: null })) });
 
   // ---------------------------------------------------------------- chart
   const cv = $('chart'), g = cv.getContext('2d');
@@ -1391,11 +1424,18 @@ globalThis.Smaran = (() => {
   function draw() {
     if (!cw || !ch) return;
     g.clearRect(0, 0, cw, ch);
+    if (lobbyOn()) {
+      const lr = lobbyRound();
+      $('chartEmpty').hidden = mode === 'board' && lr.runners.length > 0;
+      if (!$('chartEmpty').hidden) { $('chartEmpty').textContent = lobby && lobby.loading && !lr.runners.length ? 'Asking CoinGecko for trending tokens…' : 'Tap a token below to start a race.'; return; }
+      drawLudo(lr, 'lobby', { imgs: lobby.imgs, sq: lr.runners.map(() => 0), hop: null });
+      return;
+    }
     const r = board && board.latest, st = D.stage(r, now());
     const showing = r && view && view.id === r.id && st !== 'void' && st !== 'none';
     $('chartEmpty').hidden = !!showing;
     if (!showing) { $('chartEmpty').textContent = r && st === 'void' ? 'Race #' + r.id + ' was void. Start the next one below.' : (board ? 'No race running. Start one below.' : 'Loading the race…'); return; }
-    if (boardOn(r)) { drawLudo(r, st); return; }
+    if (boardOn(r)) { drawLudo(r, st, view); return; }
     const t = now(), tEnd = r.phase === 'closed' ? r.end : Math.min(t, r.end);
     const x0 = r.open - PRE, x1 = r.end;
     const L = 8, R = 22, T = 26, B = 16, pw = cw - L - R, ph = ch - T - B;
@@ -1555,7 +1595,7 @@ globalThis.Smaran = (() => {
   const floats = [];
   function pushFloat(i, d) { if (d) floats.push({ i, d, t0: performance.now() }); }
 
-  function drawLudo(r, st) {
+  function drawLudo(r, st, v) {
     const side = Math.floor(Math.min(cw, ch) - 6), S = side / 15, ox = (cw - side) / 2, oy = (ch - side) / 2;
     const P = (x, y) => [ox + x * S, oy + y * S];
     const sand = '#e8dcc0', line = '#1f1d1a';
@@ -1566,7 +1606,7 @@ globalThis.Smaran = (() => {
       g.fillStyle = col; g.fillRect(x, y, 6 * S, 6 * S);
       g.fillStyle = '#1f1d1a'; g.fillRect(x + S, y + S, 4 * S, 4 * S);
       if (i >= r.runners.length) { g.fillStyle = 'rgba(31,29,26,.7)'; g.fillRect(x, y, 6 * S, 6 * S); }
-      else { g.fillStyle = col; g.font = Math.max(6, Math.round(S * 0.36)) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$' + r.runners[i].symbol.toUpperCase().slice(0, 9), x + 3 * S, y + (view.sq && view.sq[i] < MINSQ ? 1.6 : 3) * S); }
+      else { g.fillStyle = col; g.font = Math.max(6, Math.round(S * 0.36)) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$' + r.runners[i].symbol.toUpperCase().slice(0, 9), x + 3 * S, y + (v.sq && v.sq[i] < MINSQ ? 1.6 : 3) * S); }
     }
     // track and home lanes
     const cell = (cx, cy, c) => { const [x, y] = P(cx, cy); g.fillStyle = c; g.fillRect(x, y, S, S); g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1); };
@@ -1582,11 +1622,11 @@ globalThis.Smaran = (() => {
     g.fillStyle = '#8f877b'; g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom';
     g.fillText('BIGGER MOVE, MORE SQUARES', ox + side - 3, oy + side - 3);
     // pieces
-    if (!view.sq) view.sq = r.runners.map((x, i) => targetSq(r, i));
+    if (!v.sq) v.sq = r.runners.map((x, i) => targetSq(r, i));
     const pl = places(r), pick = myPickIn(r), rad = S * 0.46;
     const spots = r.runners.map((x, i) => {
-      const h = view.hop && view.hop[i];
-      let [gx, gy] = cellOf(i, view.sq[i]), lift = 0;
+      const h = v.hop && v.hop[i];
+      let [gx, gy] = cellOf(i, v.sq[i]), lift = 0;
       if (h) { const k = Math.min(1, (performance.now() - h.t0) / 130), [ax, ay] = cellOf(i, h.from), [bx2, by2] = cellOf(i, h.to); gx = ax + (bx2 - ax) * k; gy = ay + (by2 - ay) * k; lift = Math.sin(k * Math.PI) * S * 0.35; }
       return { i, gx, gy, lift };
     });
@@ -1598,13 +1638,18 @@ globalThis.Smaran = (() => {
       const cx = ox + (s.gx + (s.dx || 0)) * S, cy = oy + s.gy * S - s.lift;
       g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(cx, oy + s.gy * S + rad * 0.75, rad * 0.8, rad * 0.25, 0, 0, Math.PI * 2); g.fill();
       g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.closePath(); g.fillStyle = '#2b2824'; g.fill(); g.clip();
-      const im = view.imgs.get(x.mint);
+      const im = v.imgs.get(x.mint);
       if (im && im.complete && im.naturalWidth) g.drawImage(im, cx - rad, cy - rad, rad * 2, rad * 2);
       else { g.fillStyle = col; g.font = Math.round(rad) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(x.symbol.slice(0, 1).toUpperCase(), cx, cy + 1); }
       g.restore();
       g.lineWidth = s.i === pick ? 4 : 3; g.strokeStyle = col; g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.stroke();
-      if (pl[s.i] === 1 && st !== 'picking') { g.fillStyle = '#e8a317'; const c = cy - rad - 2; g.beginPath(); g.moveTo(cx - 7, c); g.lineTo(cx - 7, c - 8); g.lineTo(cx - 3, c - 4); g.lineTo(cx, c - 9); g.lineTo(cx + 3, c - 4); g.lineTo(cx + 7, c - 8); g.lineTo(cx + 7, c); g.fill(); }
-      if (s.i === pick) { g.font = '7px "Press Start 2P", monospace'; g.fillStyle = '#efe7d6'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('YOU', cx, cy + rad + 3); }
+      if (pl[s.i] === 1 && st !== 'picking' && st !== 'lobby') { g.fillStyle = '#e8a317'; const c = cy - rad - 2; g.beginPath(); g.moveTo(cx - 7, c); g.lineTo(cx - 7, c - 8); g.lineTo(cx - 3, c - 4); g.lineTo(cx, c - 9); g.lineTo(cx + 3, c - 4); g.lineTo(cx + 7, c - 8); g.lineTo(cx + 7, c); g.fill(); }
+      if (st !== 'lobby') {
+        const tag = s.i === pick ? 'YOU' : x.owner ? nameOf(x.owner).slice(0, 7) : 'BOT';
+        g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'top';
+        const tw = g.measureText(tag).width + 6; g.fillStyle = 'rgba(31,29,26,.85)'; g.fillRect(cx - tw / 2, cy + rad + 2, tw, 11);
+        g.fillStyle = s.i === pick ? '#e8a317' : x.owner ? '#efe7d6' : '#8f877b'; g.fillText(tag, cx, cy + rad + 4);
+      }
     }
     // how far each piece just moved, floating up
     const tnow = performance.now();
@@ -1625,8 +1670,10 @@ globalThis.Smaran = (() => {
   // ---------------------------------------------------------------- the rest of the page
   function render() {
     const t = now(), r = board && board.latest, st = D.stage(r, t);
-    $('raceTitle').textContent = r ? 'RACE #' + r.id : 'NO RACES YET';
-    const chip = { picking: ['PICK NOW', 'pick'], racing: ['RACING', 'race'], ending: ['FINISHING', 'race'], closed: ['FINISHED', 'done'], void: ['VOID', ''], none: ['', ''] }[st];
+    const lob = lobbyOn();
+    if (lob) loadLobby(false);
+    $('raceTitle').textContent = lob ? 'RACE #' + ((board ? board.lastId : 0) + 1) : r ? 'RACE #' + r.id : 'NO RACES YET';
+    const chip = lob ? ['NEW RACE', 'pick'] : { picking: ['JOIN NOW', 'pick'], racing: ['RACING', 'race'], ending: ['FINISHING', 'race'], closed: ['FINISHED', 'done'], void: ['VOID', ''], none: ['', ''] }[st];
     $('chip').textContent = chip[0]; $('chip').className = 'chip ' + chip[1]; $('chip').hidden = !chip[0];
     renderClock(); renderRows(); renderFoot(); renderChecks(); renderView(); walk(); draw();
     renderMe(); renderBoard(); renderRecent(); renderWin();
@@ -1635,7 +1682,8 @@ globalThis.Smaran = (() => {
     const t = now(), r = board && board.latest, st = D.stage(r, t);
     $('clock').textContent = st === 'picking' ? mmss(r.lock - t) : st === 'racing' ? mmss(r.end - t) : '';
     let sub = '';
-    if (st === 'picking') sub = 'Pick window. Then a 3-minute race.'.replace('3-minute', Math.round((r.end - r.lock) / 60) + '-minute');
+    if (lobbyOn()) sub = 'Tap a token to start a race with it. Others get 1 minute to join; free tokens race as bots.';
+    else if (st === 'picking') sub = humans(r) + (humans(r) === 1 ? ' player' : ' players') + ' in, ' + (r.runners.length - humans(r)) + ' free. Free tokens race as bots.';
     else if (st === 'racing' || st === 'ending') {
       const ago = view && view.changedAt ? Math.floor((Date.now() - view.changedAt) / 1000) : null;
       sub = view && view.relay ? 'Live prices from CoinGecko, every few seconds.' : 'CoinGecko prices move about once a minute.' + (ago != null ? ' Last move ' + ago + 's ago.' : '');
@@ -1644,6 +1692,17 @@ globalThis.Smaran = (() => {
     $('sub').textContent = sub;
   }
   function renderRows() {
+    if (lobbyOn()) {
+      const lr = lobby ? lobby.runners : [];
+      $('lanes').innerHTML = lr.map((x, i) => {
+        const col = COLORS[i % COLORS.length], face = x.image && !/missing/.test(x.image) ? '<img src="' + esc(x.image) + '" alt="" referrerpolicy="no-referrer">' : esc(x.symbol.slice(0, 1).toUpperCase());
+        return '<button type="button" class="row can' + (i === sel ? ' sel' : '') + '" data-pick="' + i + '"><span class="pl"></span>' +
+          '<span class="face" style="border-color:' + col + ';color:' + col + '">' + face + '</span>' +
+          '<span class="nm"><b>$' + esc(x.symbol) + '</b><small>' + esc(x.name && x.name !== x.symbol ? x.name : x.mint.slice(0, 6) + '…') + '</small></span>' +
+          '<span class="pc flat0">' + (i === sel ? '' : 'free') + '</span>' + (i === sel ? '<span class="tag">PICK?</span>' : '<span></span>') + '</button>';
+      }).join('');
+      return;
+    }
     const r = board && board.latest, st = D.stage(r, now());
     if (!r || !view || st === 'void' || st === 'none') { $('lanes').innerHTML = ''; return; }
     const pl = places(r), pick = myPickIn(r);
@@ -1652,28 +1711,37 @@ globalThis.Smaran = (() => {
     if (st !== 'picking') idx.sort((a, b) => (pl[a] || 9) - (pl[b] || 9) || a - b);
     $('lanes').innerHTML = idx.map((i) => {
       const x = r.runners[i], p = current(r, i), info = view.info.get(x.mint) || {}, col = COLORS[i % COLORS.length];
+      const free = !x.owner, can = canPick && free;
       const face = info.image ? '<img src="' + esc(info.image) + '" alt="" referrerpolicy="no-referrer">' : esc(x.symbol.slice(0, 1).toUpperCase());
-      const tag = i === pick ? '<span class="tag">YOU</span>' : (i === sel && canPick ? '<span class="tag">PICK?</span>' : '<span></span>');
-      return '<button type="button" class="row' + (canPick ? ' can' : '') + (i === sel && canPick ? ' sel' : '') + (i === pick ? ' mine' : '') + '" data-pick="' + i + '"' + (canPick ? '' : ' tabindex="-1"') + '>' +
+      const who = i === pick ? 'you' : x.owner ? nameOf(x.owner) : (st === 'picking' ? 'free, or a bot' : 'bot');
+      const tag = i === pick ? '<span class="tag">YOU</span>' : (i === sel && can ? '<span class="tag">PICK?</span>' : '<span></span>');
+      return '<button type="button" class="row' + (can ? ' can' : '') + (i === sel && can ? ' sel' : '') + (i === pick ? ' mine' : '') + '" data-pick="' + i + '"' + (can ? '' : ' tabindex="-1"') + '>' +
         '<span class="pl' + (pl[i] === 1 ? ' p1' : '') + '">' + (pl[i] && st !== 'picking' ? ORD[pl[i]] : '') + '</span>' +
         '<span class="face" style="border-color:' + col + ';color:' + col + '">' + face + '</span>' +
-        '<span class="nm"><b>$' + esc(x.symbol) + '</b><small>' + esc(info.name && info.name !== x.symbol ? info.name : x.mint.slice(0, 6) + '…') + ' · ' + x.picks + (x.picks === 1 ? ' pick' : ' picks') + '</small></span>' +
+        '<span class="nm"><b>$' + esc(x.symbol) + '</b><small>' + esc(who) + '</small></span>' +
         '<span class="pc ' + (p == null ? 'flat0' : cls(p)) + '">' + (p == null ? '…' : fmtPct(p)) + '</span>' + tag + '</button>';
     }).join('');
   }
   function renderFoot() {
     const t = now(), r = board && board.latest, st = D.stage(r, t);
     let h = '';
-    if (st === 'picking') {
+    if (lobbyOn()) {
+      const lr = lobby ? lobby.runners : [];
+      if (!me) h = '<p class="c-note">Sign in to start a race. It takes a name and a password, nothing else.</p><button id="signPick" class="px-btn go" type="button">Sign in to play</button>';
+      else if (busy) h = '<button class="px-btn go" type="button" disabled>Starting the race…</button>';
+      else if (sel == null || !lr[sel]) h = '<p class="c-note">Tap the token you think climbs most in the next 2 minutes.</p><button id="pickGo" class="px-btn go" type="button" disabled>Choose a token</button>';
+      else h = '<button id="pickGo" class="px-btn go" type="button">Start with $' + esc(lr[sel].symbol) + '</button>';
+    } else if (st === 'picking') {
       const pick = myPickIn(r);
-      if (!me) h = '<p class="c-note">Sign in to pick. It takes a name and a password, nothing else.</p><button id="signPick" class="px-btn go" type="button">Sign in to pick</button>';
-      else if (pick != null) h = '<p class="result">You picked <b>$' + esc(r.runners[pick].symbol) + '</b>. The race starts when the clock runs out.</p>';
-      else if (sel == null) h = '<p class="c-note">Tap the token you think climbs most in the next ' + Math.round((r.end - r.lock) / 60) + ' minutes.</p><button id="pickGo" class="px-btn go" type="button" disabled>Choose a token</button>';
-      else h = '<button id="pickGo" class="px-btn go" type="button">Pick $' + esc(r.runners[sel].symbol) + '</button>';
+      if (!me) h = '<p class="c-note">Sign in to join. It takes a name and a password, nothing else.</p><button id="signPick" class="px-btn go" type="button">Sign in to join</button>';
+      else if (pick != null) h = '<p class="result"><b>$' + esc(r.runners[pick].symbol) + '</b> is yours. The race starts when the clock runs out' + (humans(r) < r.runners.length ? '; tokens nobody takes race as bots.' : '.') + '</p>';
+      else if (humans(r) >= r.runners.length) h = '<p class="c-note">All four tokens are taken. Watch this race, then start the next one.</p>';
+      else if (sel == null || r.runners[sel].owner) h = '<p class="c-note">Tap a free token to join this race.</p><button id="pickGo" class="px-btn go" type="button" disabled>Choose a free token</button>';
+      else h = '<button id="pickGo" class="px-btn go" type="button">Join with $' + esc(r.runners[sel].symbol) + '</button>';
     } else if (st === 'racing') {
       const pick = myPickIn(r), pl = places(r);
       h = pick != null ? '<p class="result">Your pick <b>$' + esc(r.runners[pick].symbol) + '</b> is ' + (pl[pick] ? ORD[pl[pick]] : 'waiting for a price') + ' right now.</p>'
-        : '<p class="c-note">You are watching this race. The next one opens right after it.</p>';
+        : '<p class="c-note">You are watching this race. When it ends, tap a token to start the next one.</p>';
     } else if (st === 'ending') h = '<p class="c-note">Finished. Posting the finish prices from CoinGecko…</p>';
     else {
       if (st === 'closed') {
@@ -1684,8 +1752,7 @@ globalThis.Smaran = (() => {
         h += '</p>';
         if (mine && mine.last === r.id && mine.lastRank) h += '<button id="shareOpen" class="px-btn" type="button">Make a result card</button>';
       }
-      const left = nextFor === (board ? board.lastId : -1) && nextAt ? Math.max(0, nextAt - t) : null;
-      h += (me && left != null ? '<p class="c-note">Next race in ' + left + 's.</p>' : '') + '<button id="startRace" class="px-btn go" type="button"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Starting…' : 'Start the next race' + (me && left != null ? ' now' : '')) + '</button>';
+      h += '<button id="toLobby" class="px-btn go" type="button">Next race</button>';
     }
     if ($('foot').dataset.h !== h) { $('foot').innerHTML = h; $('foot').dataset.h = h; }
   }
@@ -1779,12 +1846,13 @@ globalThis.Smaran = (() => {
   // ---------------------------------------------------------------- sending
   const codeOf = (err) => { const ie = err && err.InstructionError; return ie && ie[1] && typeof ie[1] === 'object' && 'Custom' in ie[1] ? ie[1].Custom : null; };
   let spare = null; // a throwaway key for visitors who are not signed in, to start or end races
-  async function send(keys, data, signer) {
+  const send = (keys, data, signer) => sendIxs([{ keys, data }], signer);
+  async function sendIxs(list, signer) {
     let sk = null, kp = signer;
     if (!kp) { sk = Uint8Array.from(me.secretKey); kp = W.Keypair.fromSecretKey(sk); }
     try {
       const { blockhash } = await conn.getLatestBlockhash();
-      const tx = new W.Transaction({ feePayer: kp.publicKey, recentBlockhash: blockhash }).add(new W.TransactionInstruction({ programId: PROGRAM, keys, data }));
+      const tx = new W.Transaction({ feePayer: kp.publicKey, recentBlockhash: blockhash }).add(...list.map((x) => new W.TransactionInstruction({ programId: PROGRAM, keys: x.keys, data: x.data })));
       tx.sign(kp);
       const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
       for (let i = 0; i < 60; i++) {
@@ -1800,22 +1868,29 @@ globalThis.Smaran = (() => {
   const roundSigner = () => (me ? null : (spare = spare || W.Keypair.generate()));
   const roundKeys = (signer) => [k(signer ? signer.publicKey : new W.PublicKey(myKey), true, false), k(BOARD, false, true)];
 
-  async function startRace() {
-    if (busy) return;
+  /** Start a race with lobby token `i` as yours: open the round and take the token in one transaction. */
+  async function startWith(i) {
+    if (busy || !me || !lobby || !lobby.runners[i]) return;
     busy = true; renderFoot();
     try {
-      const runners = await D.trendingRunners(+CFG.vegamRunners || 4);
-      if (runners.length < 2) throw new Error('CoinGecko has too few trending tokens right now. Try again in a minute.');
-      const signer = roundSigner();
+      const runners = lobby.runners;
+      if (!regGroup) regGroup = new W.PublicKey((await S.lookup(me.name, { erUrl: ER, baseUrl: BASE })).shard);
       const a = await conn.getAccountInfo(BOARD);
       board = D.readBoard(W, a.data);
       const st = D.stage(board.latest, now());
-      if (st === 'picking' || st === 'racing' || st === 'ending') return; // someone else just started one
+      if (st === 'picking') { toast('Someone just started a race. Join it with a free token.'); return; }
+      if (st === 'racing' || st === 'ending') { toast('A race is running. Start the next one when it ends.'); return; }
       const id = board.lastId + 1;
-      await send(roundKeys(signer), D.openData(W, id, PICK_SECS, TOTAL_SECS, runners), signer);
+      const me_ = new W.PublicKey(myKey);
+      const open = { keys: [k(me_, true, false), k(BOARD, false, true)], data: D.openData(W, id, PICK_SECS, TOTAL_SECS, runners) };
+      const base = [k(me_, true, false), ...GROUPS.map((g2) => k(g2, false, true)), k(BOARD, false, true), k(regGroup, false, false)];
+      const data = D.pickData(id, i, me.name);
+      try { await sendIxs([open, { keys: [...base, k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)], data }]); }
+      catch (e) { if (e.code !== 10 && e.code !== 1) throw e; await sendIxs([open, { keys: base, data }]); }
       checks.set(id, { start: 'mine' });
+      sel = null; lobby = null;
     } catch (e) {
-      if (!(e.code === 40 || e.code === 41)) toast(e.message || String(e));
+      toast(e.code === 40 || e.code === 41 ? 'Someone just started a race. Join it with a free token.' : (e.message || String(e)));
     } finally { busy = false; await refresh(); }
   }
   async function autoClose() {
@@ -1864,27 +1939,22 @@ globalThis.Smaran = (() => {
   }
   $('lanes').onclick = (e) => {
     const b = e.target.closest('[data-pick]'), r = board && board.latest;
-    if (!b || !r || D.stage(r, now()) !== 'picking' || myPickIn(r) != null) return;
-    sel = +b.dataset.pick;
+    if (!b) return;
+    if (lobbyOn()) sel = +b.dataset.pick;
+    else {
+      if (!r || D.stage(r, now()) !== 'picking' || myPickIn(r) != null || r.runners[+b.dataset.pick].owner) return;
+      sel = +b.dataset.pick;
+    }
     if (!me) { openSignIn(); }
     renderRows(); renderFoot(); draw();
   };
   $('foot').onclick = (e) => {
     const id = e.target.id;
-    if (id === 'startRace') startRace();
-    else if (id === 'pickGo' && sel != null && me) pick(sel);
+    if (id === 'toLobby') { const r = board && board.latest; if (r) r.closed = Math.min(r.closed, now() - LOBBY_AFTER - 1); sel = null; render(); }
+    else if (id === 'pickGo' && sel != null && me) (lobbyOn() ? startWith(sel) : pick(sel));
     else if (id === 'signPick') openSignIn();
     else if (id === 'shareOpen') openShare();
   };
-
-  // the next race starts on its own a few seconds after the last one, while a signed-in player is watching
-  function autoNext() {
-    const r = board && board.latest, st = D.stage(r, now());
-    const idle = board && (st === 'closed' || st === 'void' || st === 'none');
-    if (!idle || !me || document.hidden) { if (!idle) nextFor = -1; return; }
-    if (nextFor !== board.lastId) { nextFor = board.lastId; nextAt = now() + AUTO_NEXT[0] + Math.floor(Math.random() * (AUTO_NEXT[1] - AUTO_NEXT[0])); }
-    if (now() >= nextAt && !busy) { nextAt = now() + 30; startRace(); }
-  }
 
   // ---------------------------------------------------------------- result card
   async function drawCard() {
@@ -1980,12 +2050,13 @@ globalThis.Smaran = (() => {
   refresh();
   setInterval(() => { if (!busy && !document.hidden) refresh(); }, 6000);
   setInterval(() => { if (!document.hidden) livePrices(false); }, 2000);
-  let lastStage = '';
+  let lastStage = '', lastLobby = false;
   setInterval(() => {
     if (document.hidden || !board) return;
     const r = board.latest, st = D.stage(r, now());
     if (st !== lastStage) { lastStage = st; refresh(); return; }
-    renderClock(); autoNext(); renderFoot(); renderNext();
+    if (lobbyOn() !== lastLobby) { lastLobby = lobbyOn(); render(); }
+    renderClock(); renderFoot(); renderNext();
     if (!view || performance.now() - view.anim > 1000) draw();
   }, 1000);
 })();

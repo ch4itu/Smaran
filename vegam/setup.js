@@ -1,7 +1,7 @@
 'use strict';
-// Makes Long Tail Derby's board and four player groups (rent plus a 0.05 SOL reserve that pays for saving to Solana),
+// Makes Vegam's board and four player groups (rent plus a 0.05 SOL reserve that pays for saving to Solana),
 // delegates them to MagicBlock's devnet rollup, and sets the keeper. Run once by the operator after deploying
-// programs/derby; safe to run again (a finished step is skipped).
+// programs/vegam; safe to run again (a finished step is skipped).
 // usage: node vegam/setup.js <program address> <operator keypair> [--keeper <pubkey>] [--base url] [--er url]
 const fs = require('fs');
 const path = require('path');
@@ -16,11 +16,11 @@ const op = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(args
 const base = new Connection(opt('--base') || 'https://api.devnet.solana.com', 'confirmed');
 const er = new Connection(opt('--er') || 'https://devnet-as.magicblock.app', 'confirmed');
 const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
-const GROUP_SIZE = 10176, BOARD_SIZE = 3648, RESERVE = 50_000_000; // sizes in programs/derby
+const GROUP_SIZE = 10176, BOARD_SIZE = 4864, RESERVE = 50_000_000; // sizes in programs/vegam
 const pda = (seeds, program) => PublicKey.findProgramAddressSync(seeds, program)[0];
 const k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable });
-const accounts = [{ kind: 1, idx: 0, size: BOARD_SIZE, key: pda([Buffer.from('smaran-derby-board')], PROGRAM), name: 'board' }]
-  .concat([0, 1, 2, 3].map(i => ({ kind: 0, idx: i, size: GROUP_SIZE, key: pda([Buffer.from('smaran-derby'), Buffer.from([i])], PROGRAM), name: 'group ' + i })));
+const accounts = [{ kind: 1, idx: 0, size: BOARD_SIZE, key: pda([Buffer.from('smaran-vegam-board')], PROGRAM), name: 'board' }]
+  .concat([0, 1, 2, 3].map(i => ({ kind: 0, idx: i, size: GROUP_SIZE, key: pda([Buffer.from('smaran-vegam'), Buffer.from([i])], PROGRAM), name: 'group ' + i })));
 
 async function send(conn, ixs) {
   const tx = new Transaction().add(...ixs);

@@ -18,7 +18,7 @@ if (!secret) { console.error('no keypair'); process.exit(2); }
 const me = W.Keypair.fromSecretKey(Uint8Array.from(JSON.parse(secret)));
 const er = new W.Connection(opt('--er', 'https://devnet-as.magicblock.app'), 'confirmed');
 const PICK = Number(opt('--pick', 60)), RACE = Number(opt('--race', 180));
-const BOARD = W.PublicKey.findProgramAddressSync([Buffer.from('smaran-derby-board')], PROGRAM)[0];
+const BOARD = W.PublicKey.findProgramAddressSync([Buffer.from('smaran-vegam-board')], PROGRAM)[0];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 

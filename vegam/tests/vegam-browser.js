@@ -40,26 +40,28 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     await Promise.all([signUp(a, P1), signUp(b, P2)]);
     C('two new players sign up with Smaran', true, P1 + ', ' + P2);
 
-    // wait until no race is running, then start one from page A
-    await a.waitForSelector('#startRace', { timeout: 15 * 60000 });
-    await a.click('#startRace');
-    await a.waitForFunction(() => /PICK NOW/.test(document.getElementById('chip').textContent), null, { timeout: 120000 });
+    // wait for the lobby (no race running), then page A starts a race by taking the first token
+    await a.waitForFunction(() => /NEW RACE/.test(document.getElementById('chip').textContent) && document.querySelectorAll('#lanes .row').length >= 2, null, { timeout: 15 * 60000 });
+    await a.click('[data-pick="0"]'); await a.click('#pickGo');
+    await a.waitForFunction(() => /JOIN NOW/.test(document.getElementById('chip').textContent), null, { timeout: 120000 });
     const lanes = await a.$$eval('.row', (l) => l.length);
     C('page A starts a race with trending CoinGecko tokens', lanes >= 2, lanes + ' runners, ' + await text(a, '#raceTitle'));
-    await b.waitForFunction(() => /PICK NOW/.test(document.getElementById('chip').textContent), null, { timeout: 30000 });
+    await b.waitForFunction(() => /JOIN NOW/.test(document.getElementById('chip').textContent), null, { timeout: 30000 });
     C('the race opens on the Ludo board', (await text(a, '#viewBtn')) === 'CHART' && lanes <= 4, lanes + ' tokens');
     await a.waitForTimeout(4000);
     await a.screenshot({ path: path.join(SHOTS, 'picking.png'), fullPage: true });
 
-    await a.click('[data-pick="0"]'); await a.click('#pickGo');
     await a.waitForFunction(() => /YOU/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
+    await b.waitForFunction((n) => document.getElementById('lanes').textContent.includes(n), P1, { timeout: 30000 });
+    await b.click('[data-pick="0"]');
+    C("a token another player took cannot be picked", !(await b.$('#lanes .row.sel')));
     await b.click('[data-pick="1"]'); await b.click('#pickGo');
     await b.waitForFunction(() => /YOU/.test(document.getElementById('lanes').textContent), null, { timeout: 60000 });
-    C('both players pick (first pick makes their records)', true);
+    C('page A starts the race with its token, page B joins with a free one', true);
     const again = await a.$('#pickGo');
     C('a player cannot pick twice in one race', !again);
-    const seen = await b.waitForFunction(() => /\b1 pick\b/.test(document.getElementById('lanes').textContent), null, { timeout: 30000 }).then(() => true, () => false);
-    C('picks are counted on chain and shown to everyone', seen, seen ? '' : (await text(b, '#lanes')).slice(0, 160));
+    const seen = await a.waitForFunction((n) => document.getElementById('lanes').textContent.includes(n) && /bot|free/.test(document.getElementById('lanes').textContent), P2, { timeout: 30000 }).then(() => true, () => false);
+    C('owners are on chain and shown to everyone; the rest are bots', seen, seen ? '' : (await text(a, '#lanes')).slice(0, 160));
     C('start prices checked on page B', /match CoinGecko|differ from CoinGecko/.test(await text(b, '#check')), (await text(b, '#check')).slice(0, 90));
     C('page A says its own prices came from CoinGecko', /through your page/.test(await text(a, '#check')));
 
