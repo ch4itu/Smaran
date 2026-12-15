@@ -204,6 +204,21 @@ function ShowcaseTokensTurntable({
  * - Never shifts the board up or down when Style Studio, Pause Menu, or HUD overlays open/close.
  * - Uses horizontal-FOV framing on portrait so minor viewport height changes never bounce the board.
  */
+/** Market Ludo: the race panel covers the lower part of the screen, so draw the table higher, in the space above it */
+function MarketViewOffset() {
+  const {camera, size} = useThree();
+  useFrame(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    const el = Market.active ? document.getElementById('mkPanel') : null;
+    const lift = el ? Math.round(Math.min(el.getBoundingClientRect().height, size.height * 0.6) * 0.42) : 0;
+    const cur = cam.view && cam.view.enabled ? cam.view.offsetY : 0;
+    if (lift === cur && (!lift || (cam.view!.fullWidth === size.width && cam.view!.fullHeight === size.height))) return;
+    if (lift) cam.setViewOffset(size.width, size.height, 0, lift, size.width, size.height);
+    else cam.clearViewOffset();
+  });
+  return null;
+}
+
 function CameraRig({
   cameraPreset,
   orbitYawRef,
@@ -716,6 +731,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
 
   return (
     <group>
+      <MarketViewOffset />
       <CameraRig cameraPreset={cameraPreset} orbitYawRef={orbitYawRef} shakeRef={shakeRef} focusPosRef={focusPosRef}
         isTitleMode={gameState.status === 'START'} isPaused={isPaused} />
       <LudoBoardAndWorld skin={shownSkin} patternSeed={patternSeed} canPlayerRoll={canPlayerRoll} onRequestRoll={triggerRoll}

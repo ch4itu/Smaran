@@ -14,7 +14,7 @@ const G = globalThis as any;
 
 export const MARKET_COLORS = ['Red', 'Blue', 'Green', 'Yellow'];
 const CFG0 = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
-const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, BASE = 8;
+const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, BASE = 20, UP = 36, DOWN = 19, YARD_PCT = 8;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -22,9 +22,11 @@ export interface Token { mint: string; symbol: string; name: string; image: stri
 export interface MState {
   active: boolean; version: number; stage: 'loading' | 'lobby' | 'picking' | 'racing' | 'ending' | 'closed';
   round: any | null; lastId: number; lobby: Token[]; live: Map<string, bigint>; relay: boolean; changedAt: number;
+  /** price samples for the live chart: seconds, and each token's % since the start */
+  series: { t: number; p: (number | null)[] }[];
   names: Map<string, string>; me: any | null; busy: boolean; msg: string; bad: boolean; images: Map<string, string>;
 }
-const S: MState = { active: false, version: 0, stage: 'loading', round: null, lastId: 0, lobby: [], live: new Map(), relay: false, changedAt: 0,
+const S: MState = { active: false, version: 0, stage: 'loading', round: null, lastId: 0, lobby: [], live: new Map(), relay: false, changedAt: 0, series: [],
   names: new Map(), me: null, busy: false, msg: '', bad: false, images: new Map() };
 const subs = new Set<() => void>();
 const changed = () => { S.version++; subs.forEach(f => f()); };
@@ -60,7 +62,7 @@ async function read() {
   const p = Online.state.player;
   S.me = p ? players.find((x: any) => x.key === p.publicKey) || null : null;
   const r = b.latest, st = D.stage(r, now());
-  if (!r || r.id !== (S.round && S.round.id)) { S.live = new Map(); S.changedAt = 0; }
+  if (!r || r.id !== (S.round && S.round.id)) { S.live = new Map(); S.changedAt = 0; S.series = []; }
   S.round = r; S.lastId = b.lastId;
   const was = S.stage;
   S.stage = st === 'none' || st === 'void' || (st === 'closed' && now() - r.closed > LOBBY_AFTER) ? 'lobby' : st === 'closed' ? 'closed' : st;
@@ -88,7 +90,7 @@ async function prices() {
   const r = S.round;
   if (!r || !(S.stage === 'picking' || S.stage === 'racing' || S.stage === 'ending')) return;
   const up = Date.now() >= relayDownUntil;
-  if (Date.now() - priceAt < (up ? 3000 : 10000) - 300) return;
+  if (Date.now() - priceAt < (up ? 1000 : 10000) - 300) return;
   priceAt = Date.now();
   let p = up ? await relayPrices(r) : null;
   S.relay = !!p;
@@ -96,6 +98,16 @@ async function prices() {
   let moved = false;
   for (const x of r.runners) { const u = p!.get(x.mint); if (u && S.live.get(x.mint) !== u) { if (S.live.has(x.mint)) moved = true; S.live.set(x.mint, u); } }
   if (moved) S.changedAt = Date.now();
+  sample();
+}
+/** one point on the live chart (the start is 0% for everyone) */
+function sample() {
+  const r = S.round;
+  if (!r) return;
+  if (!S.series.length) S.series.push({ t: r.open, p: r.runners.map(() => 0) });
+  const t = r.phase === 'closed' ? Math.max(r.end, S.series[S.series.length - 1].t) : Date.now() / 1000;
+  S.series.push({ t, p: r.runners.map((_: any, i: number) => pct(i)) });
+  if (S.series.length > 600) S.series.splice(1, S.series.length - 600);
 }
 async function logos() {
   const r = S.round;
@@ -180,7 +192,7 @@ async function autoSettle() {
   } catch { /* nothing to score yet */ } finally { settling = false; }
 }
 
-let looping = false;
+let looping = false, finishedFor = 0;
 async function loop() {
   if (looping) return;
   looping = true;
@@ -188,7 +200,8 @@ async function loop() {
     try { await read(); await Promise.all([prices(), logos(), lobby()]); autoClose(); autoSettle(); if (S.bad && S.msg.startsWith('Could not reach')) say(''); }
     catch (e: any) { say('Could not reach MagicBlock. Retrying…', true); }
     changed();
-    await sleep(2000);
+    if (S.round && S.round.phase === 'closed' && S.series.length && finishedFor !== S.round.id) { finishedFor = S.round.id; sample(); } // the finish point, from the prices on chain
+    await sleep(1000);
   }
   looping = false;
 }
@@ -207,10 +220,14 @@ function pct(i: number): number | null {
 function square(i: number): number {
   const p = pct(i);
   if (p == null) return BASE;
-  const q = Math.sign(p) * Math.round(48 * (1 - Math.exp(-Math.abs(p) / CURVE)));
+  // pawns start mid-way round the track: a rise walks a pawn towards home, a dip walks it back,
+  // and only a big drop (8% or more) knocks it into the yard
+  if (p <= -YARD_PCT) return -1;
+  const q = Math.sign(p) * Math.round((p > 0 ? UP : DOWN) * (1 - Math.exp(-Math.abs(p) / CURVE)));
   const s = BASE + q;
   return s < 0 ? -1 : Math.min(56, s);
 }
+function series() { return S.series; }
 function tokens(): Token[] { return S.stage === 'lobby' ? S.lobby : S.round ? S.round.runners.map((x: any) => ({ mint: x.mint, symbol: x.symbol, name: '', image: '' })) : []; }
 function owner(i: number): string | null { return S.stage === 'lobby' || !S.round ? null : S.round.runners[i]?.owner || null; }
 function myIndex(): number | null {
@@ -235,7 +252,8 @@ export const Market = {
   get active() { return S.active; },
   enter() { if (S.active) return; S.active = true; S.stage = 'loading'; lobbyAt = 0; changed(); loop(); },
   leave() { S.active = false; changed(); },
-  pct, square, tokens, owner, myIndex, places,
+  pct, square, tokens, owner, myIndex, places, series,
+  pickSecs: PICK_SECS, totalSecs: TOTAL_SECS,
   ownerName(i: number) { const o = owner(i); if (!o) return null; return o === Online.state.player?.publicKey ? 'You' : S.names.get(o) || o.slice(0, 4) + '…'; },
   image(i: number) { const t = tokens()[i]; return t ? S.images.get(t.mint) || t.image || '' : ''; },
   clock(): number | null { const r = S.round; if (!r) return null; if (S.stage === 'picking') return Math.max(0, r.lock - now()); if (S.stage === 'racing') return Math.max(0, r.end - now()); return null; },
