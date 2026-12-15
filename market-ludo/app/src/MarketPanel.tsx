@@ -10,6 +10,43 @@ const ORD = ['', '1st', '2nd', '3rd', '4th'];
 const fmt = (p: number | null) => (p == null ? '…' : (p > 0 ? '+' : p < 0 ? '-' : '') + Math.abs(p).toFixed(2) + '%');
 const mmss = (s: number) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
+/** the race so far: each token's % since the start, one line per colour, live */
+function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
+  const pts = Market.series(), r = Market.state.round;
+  if (!r || pts.length < 1) return null;
+  const W = 340, H = 92, L = 4, R = 46, T = 6, B = 6;
+  const t0 = r.open, t1 = r.end, tp = r.lock;
+  let m = 0.25;
+  for (const q of pts) for (const v of q.p) if (v != null) m = Math.max(m, Math.abs(v));
+  m *= 1.15;
+  const x = (t: number) => L + (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0) * (W - L - R);
+  const y = (v: number) => T + (1 - (v + m) / (2 * m)) * (H - T - B);
+  const lines = r.runners.map((_: any, i: number) => pts.filter(q => q.p[i] != null).map(q => [x(q.t), y(q.p[i] as number)] as [number, number]));
+  const fmt = (v: number) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(2) + '%';
+  // labels at the right edge, nudged apart so they never sit on top of each other
+  const ends = lines.map((l: [number, number][], i: number) => ({i, y: l.length ? l[l.length - 1][1] : y(0), v: pts[pts.length - 1].p[i]})).sort((a: any, b: any) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 11) ends[k].y = ends[k - 1].y + 11;
+  const shift = Math.max(0, ends[ends.length - 1].y - (H - 4));
+  ends.forEach((e: any) => { e.y -= shift; });
+  return (
+    <svg id="mkChart" viewBox={`0 0 ${W} ${H}`} className="w-full block" style={{height: 92}} aria-label="Live price chart">
+      <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke={skin.metalTrimColor + '66'} strokeDasharray="3 3" />
+      <line x1={x(tp)} x2={x(tp)} y1={T} y2={H - B} stroke={skin.metalTrimColor + '44'} />
+      <text x={x(tp) + 3} y={T + 8} fontSize="8" fill={skin.metalTrimLight + 'aa'}>race</text>
+      {lines.map((l: [number, number][], i: number) => l.length > 1 && (
+        <polyline key={i} points={l.map(([a, b]) => a.toFixed(1) + ',' + b.toFixed(1)).join(' ')} fill="none"
+          stroke={skin.factionColors[i].primary} strokeWidth={i === me ? 3 : 1.8} strokeLinejoin="round" strokeLinecap="round" opacity={me === null || i === me ? 1 : 0.85} />
+      ))}
+      {lines.map((l: [number, number][], i: number) => l.length > 0 && (
+        <circle key={'d' + i} cx={l[l.length - 1][0]} cy={l[l.length - 1][1]} r={i === me ? 3.5 : 2.5} fill={skin.factionColors[i].primary} />
+      ))}
+      {ends.map((e: any) => e.v != null && (
+        <text key={'t' + e.i} x={W - R + 4} y={e.y + 3} fontSize="9" fontWeight="800" fill={skin.factionColors[e.i].primary}>{fmt(e.v)}</text>
+      ))}
+    </svg>
+  );
+}
+
 export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: (then: () => void) => void}) {
   useSyncExternalStore(Market.subscribe, Market.version);
   useSyncExternalStore(Online.subscribe, Online.version);
@@ -46,6 +83,7 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
           {S.relay && (S.stage === 'picking' || S.stage === 'racing') && <span className="text-[10px] font-bold text-emerald-300 tracking-widest">● LIVE</span>}
           <span className="ml-auto text-xl font-black tabular-nums" style={{fontFamily: THEME.fontDisplay, color: skin.metalTrimLight}}>{clock !== null ? mmss(clock) : ''}</span>
         </div>
+        {S.stage !== 'lobby' && <div className="px-2 pb-1"><RaceChart skin={skin} me={me} /></div>}
         <div id="mkRows">
           {order.map(i => {
             const p = Market.pct(i), who = S.stage === 'lobby' ? 'free' : Market.ownerName(i) || (S.stage === 'picking' ? 'free · or a bot' : 'bot');

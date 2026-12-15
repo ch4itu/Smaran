@@ -1301,7 +1301,7 @@ export default function App() {
                 <div className="space-y-2 text-xs sm:text-sm text-amber-100/90 leading-snug">
                   <p><strong style={{color: committedSkin.metalTrimLight}}>The race.</strong> Four trending Solana tokens from CoinGecko, one per colour. Each race lasts three minutes: one minute to pick, two minutes of racing.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Pick.</strong> Tap a token to start a race with it. Other players have a minute to join with a free token. One player per token. Tokens nobody takes race as bots.</p>
-                  <p><strong style={{color: committedSkin.metalTrimLight}}>Moving.</strong> Each token's price change since the start moves its pawn. Up moves it forward, down moves it back, a big drop sends it to the yard. No dice.</p>
+                  <p><strong style={{color: committedSkin.metalTrimLight}}>Moving.</strong> Each token's price change since the start moves its pawn. All pawns start half-way round. Up moves a pawn towards home, down moves it back, a drop of 8% or more knocks it into the yard. No dice.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Winning.</strong> The token that climbed most wins. Points: 3 for 1st, 2 for 2nd, 1 for 3rd. Points build your town in SmaranWorld. No money, ever.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Fair.</strong> Start and finish prices come from CoinGecko and are written on Solana through MagicBlock, so anyone can check them.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Account.</strong> A name and a password (Smaran). No wallet, no seed phrase, no SOL.</p>

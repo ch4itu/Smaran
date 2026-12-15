@@ -16,7 +16,7 @@
 //   ORIGINS       pages allowed to read it, comma separated (default https://ch4itu.github.io,https://foreverarcade.ar.io)
 //   BOARD         Vegam board account (default the devnet board)
 //   ER            MagicBlock rollup RPC (default https://devnet-as.magicblock.app)
-//   EVERY_MS      how often to ask CoinGecko during a race (default 3000)
+//   EVERY_MS      how often to ask CoinGecko during a race (default 1000: its prices change about every 3 s, sometimes every 1 s)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +28,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 const ORIGINS = (process.env.ORIGINS || 'https://ch4itu.github.io,https://foreverarcade.ar.io').split(',').map((s) => s.trim()).filter(Boolean);
 const BOARD = process.env.BOARD || '3ZAVMZcXHg5Rsa62nmQ9ZJSJuNFsoteas3SbBMpHfyfD';
 const ER = process.env.ER || 'https://devnet-as.magicblock.app';
-const EVERY = Math.max(2000, Number(process.env.EVERY_MS || 3000));
+const EVERY = Math.max(1000, Number(process.env.EVERY_MS || 1000));
 const CG = 'https://pro-api.coingecko.com/api/v3/onchain';
 
 // vegam-core reads the board; it needs only a tiny stand-in for solanaWeb3's PublicKey (base58 out)
@@ -68,7 +68,7 @@ async function tick() {
     if (!r || !(st === 'picking' || st === 'racing' || st === 'ending')) {
       if (current.round) log('no race running; resting');
       current = { round: 0, at: 0, prices: {} };
-      return 10000; // nothing to do: look again in 10 s, without calling CoinGecko
+      return 3000; // nothing to do: look at the board again in 3 s (no CoinGecko call)
     }
     const p = await cgPrices(r.runners.map((x) => x.mint));
     const prices = {};
