@@ -14,7 +14,7 @@ const G = globalThis as any;
 
 export const MARKET_COLORS = ['Red', 'Blue', 'Green', 'Yellow'];
 const CFG0 = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
-const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, BASE = 20, UP = 36, DOWN = 19;
+const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, HOME = 56;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -222,11 +222,10 @@ function pct(i: number): number | null {
 /** the square of colour i's lead pawn: -1 its yard, 0..50 the track, 51..55 its home lane, 56 home */
 function square(i: number): number {
   const p = pct(i);
-  if (p == null) return BASE;
-  // pawns start mid-way round the track: a rise walks a pawn towards home, a dip walks it back (never off the board)
-  const q = Math.sign(p) * Math.round((p > 0 ? UP : DOWN) * (1 - Math.exp(-Math.abs(p) / CURVE)));
-  const s = BASE + q;
-  return s < 0 ? -1 : Math.min(56, s);
+  if (p == null || p <= 0) return 0;
+  // like real Ludo: every pawn starts on its own start square; a rise walks it towards home (about 15 squares for +1%,
+  // home at about +15%), and a coin that is down waits at the start
+  return Math.min(HOME, Math.round(HOME * (1 - Math.exp(-p / CURVE))));
 }
 function series() { return S.series; }
 /** changes when a new race begins, so the board puts the pawns back at the start without walking them there */

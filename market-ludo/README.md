@@ -2,7 +2,7 @@
 
 **Play:** [ch4itu.github.io/Smaran/market-ludo](https://ch4itu.github.io/Smaran/market-ludo/)
 
-Ludo moved by live prices. Four trending Solana tokens from CoinGecko race round a 3D Ludo board, one token per colour. No dice: each token's price change since the start moves its pawn. All pawns start half-way round. Up moves a pawn towards home, down moves it back, a drop of 8% or more knocks it into the yard. A live chart under the board shows every token's line. No money, only points.
+Ludo moved by live prices. Four trending Solana tokens from CoinGecko race round a 3D Ludo board, one token per colour. No dice: each token's price change since the start moves its pawn. Like real Ludo, every pawn starts on its own start square: when its coin goes up it walks towards home (about 15 squares for every 1%), and when the coin is down it waits at the start. A live chart under the board shows every token's line. No money, only points.
 
 ## How a race goes
 

@@ -1460,10 +1460,11 @@ export const BOARD_SKINS: Record<BoardSkinId, BoardSkinConfig> = {
     lanternGlow: '#8a6f48',
     moteColor: '#6b5d4c',
     factionColors: [
-      {primary: '#b93530', light: '#cd776e', emissive: '#3d1512'},
-      {primary: '#275ea5', light: '#6f93c4', emissive: '#13253f'},
-      {primary: '#4ea767', light: '#8ec39c', emissive: '#1d3a25'},
-      {primary: '#e8b01c', light: '#edd089', emissive: '#4a3712'},
+      // Market Ludo: deeper, heritage-board tones (a painted wooden Ludo board, not plastic)
+      {primary: '#a63c34', light: '#c47b70', emissive: '#3a1611'},
+      {primary: '#305b8e', light: '#7a95b8', emissive: '#14243a'},
+      {primary: '#4c8a5c', light: '#8db497', emissive: '#1b3322'},
+      {primary: '#c9993a', light: '#dcc08a', emissive: '#3f2f12'},
     ],
   },
   moon: {
