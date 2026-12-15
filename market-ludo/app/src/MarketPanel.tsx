@@ -49,6 +49,12 @@ function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
   );
 }
 
+/** whether the race just shown is the one that earned this achievement (a relic earned earlier waits under RELICS) */
+function earnedNow(id: number, mine: any) {
+  if (!mine) return false;
+  return id === 3 ? mine.lastRank === 1 : id === 4 ? mine.lastRank >= 1 && mine.lastRank <= 3 && mine.streak >= 3 : !!mine.champion && mine.lastGain > 0 && mine.points - mine.lastGain < 30;
+}
+
 /** the end of a race: who won, for everyone at the table (players and watchers), until they tap Next race */
 function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => void}) {
   useSyncExternalStore(MarketRelic.subscribe, MarketRelic.version);
@@ -93,7 +99,7 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
           })}
         </div>
         <div className="px-3 py-2.5 flex flex-col gap-1.5">
-          {MarketRelic.state.achs.filter(a => a.status === 'earned' || a.status === 'recorded').slice(0, 1).map(a => (
+          {MarketRelic.state.achs.filter(a => (a.status === 'earned' || a.status === 'recorded') && earnedNow(a.id, mine)).slice(0, 1).map(a => (
             <button key={a.id} type="button" id="mkResultClaim" disabled={MarketRelic.state.busy} onClick={() => { gameAudio.playCrispClick(); MarketRelic.claim(a.id); }}
               className="w-full min-h-[40px] font-black tracking-wider border-2 disabled:opacity-60" style={{background: '#ffd98a', color: '#1a0e08', borderColor: '#ffd98a'}}>
               {MarketRelic.state.busy ? MarketRelic.state.msg || 'One moment…' : `\u2728 ${a.name}! CLAIM YOUR RELIC`}
