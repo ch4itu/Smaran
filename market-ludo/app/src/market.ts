@@ -1,4 +1,4 @@
-/* Market Ludo (Vegam) on this table: four trending Solana tokens, one per colour, moved by their live CoinGecko prices.
+/* Market Ludo on this table: four trending Solana tokens, one per colour, moved by their live CoinGecko prices.
  * Program 7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN (programs/vegam) on Solana Devnet, its board and player groups
  * delegated to devnet-as.magicblock.app. No money: points only.
  * - No race running: four trending tokens wait. Tapping one starts a race with it as yours (open + take, one transaction).
@@ -14,7 +14,7 @@ const G = globalThis as any;
 
 export const MARKET_COLORS = ['Red', 'Blue', 'Green', 'Yellow'];
 const CFG0 = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
-const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, BASE = 20, UP = 36, DOWN = 19, YARD_PCT = 8;
+const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, BASE = 20, UP = 36, DOWN = 19;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -24,9 +24,11 @@ export interface MState {
   round: any | null; lastId: number; lobby: Token[]; live: Map<string, bigint>; relay: boolean; changedAt: number;
   /** price samples for the live chart: seconds, and each token's % since the start */
   series: { t: number; p: (number | null)[] }[];
+  /** everyone who has raced, most points first */
+  players: any[];
   names: Map<string, string>; me: any | null; busy: boolean; msg: string; bad: boolean; images: Map<string, string>;
 }
-const S: MState = { active: false, version: 0, stage: 'loading', round: null, lastId: 0, lobby: [], live: new Map(), relay: false, changedAt: 0, series: [],
+const S: MState = { active: false, version: 0, stage: 'loading', round: null, lastId: 0, lobby: [], live: new Map(), relay: false, changedAt: 0, series: [], players: [],
   names: new Map(), me: null, busy: false, msg: '', bad: false, images: new Map() };
 const subs = new Set<() => void>();
 const changed = () => { S.version++; subs.forEach(f => f()); };
@@ -59,6 +61,7 @@ async function read() {
   const b = D.readBoard(c.W, list[0].data);
   const players = D.readPlayers(c.W, list.slice(1).map((a: any) => (a ? a.data : null)));
   S.names = new Map(players.map((p: any) => [p.key, p.name]));
+  S.players = players.filter((x: any) => x.played > 0).sort((a: any, b: any) => b.points - a.points || b.firsts - a.firsts);
   const p = Online.state.player;
   S.me = p ? players.find((x: any) => x.key === p.publicKey) || null : null;
   const r = b.latest, st = D.stage(r, now());
@@ -220,14 +223,14 @@ function pct(i: number): number | null {
 function square(i: number): number {
   const p = pct(i);
   if (p == null) return BASE;
-  // pawns start mid-way round the track: a rise walks a pawn towards home, a dip walks it back,
-  // and only a big drop (8% or more) knocks it into the yard
-  if (p <= -YARD_PCT) return -1;
+  // pawns start mid-way round the track: a rise walks a pawn towards home, a dip walks it back (never off the board)
   const q = Math.sign(p) * Math.round((p > 0 ? UP : DOWN) * (1 - Math.exp(-Math.abs(p) / CURVE)));
   const s = BASE + q;
   return s < 0 ? -1 : Math.min(56, s);
 }
 function series() { return S.series; }
+/** changes when a new race begins, so the board puts the pawns back at the start without walking them there */
+function raceKey() { return S.stage === 'lobby' || S.stage === 'loading' || !S.round ? 'lobby' : 'r' + S.round.id; }
 function tokens(): Token[] { return S.stage === 'lobby' ? S.lobby : S.round ? S.round.runners.map((x: any) => ({ mint: x.mint, symbol: x.symbol, name: '', image: '' })) : []; }
 function owner(i: number): string | null { return S.stage === 'lobby' || !S.round ? null : S.round.runners[i]?.owner || null; }
 function myIndex(): number | null {
@@ -253,7 +256,7 @@ export const Market = {
   enter() { if (S.active) return; S.active = true; S.stage = 'loading'; lobbyAt = 0; changed(); loop(); },
   leave() { S.active = false; changed(); },
   pct, square, tokens, owner, myIndex, places, series,
-  pickSecs: PICK_SECS, totalSecs: TOTAL_SECS,
+  pickSecs: PICK_SECS, totalSecs: TOTAL_SECS, raceKey, champion: 30,
   ownerName(i: number) { const o = owner(i); if (!o) return null; return o === Online.state.player?.publicKey ? 'You' : S.names.get(o) || o.slice(0, 4) + '…'; },
   image(i: number) { const t = tokens()[i]; return t ? S.images.get(t.mint) || t.image || '' : ''; },
   clock(): number | null { const r = S.round; if (!r) return null; if (S.stage === 'picking') return Math.max(0, r.lock - now()); if (S.stage === 'racing') return Math.max(0, r.end - now()); return null; },

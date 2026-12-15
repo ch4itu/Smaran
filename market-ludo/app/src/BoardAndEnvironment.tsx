@@ -1810,7 +1810,7 @@ export const LudoBoardAndWorld = React.memo(function LudoBoardAndWorld({
       </group>
 
       {/* === 4. SCULPTED RELIC DICE CRADLE (WITH RAPIER COLLIDERS) === */}
-      <group position={DICE_TRAY_POS}>
+      <group position={DICE_TRAY_POS} visible={!(globalThis as any).VegamMarket?.active}>
         <mesh
           position={[0, -0.14, 0]}
           receiveShadow

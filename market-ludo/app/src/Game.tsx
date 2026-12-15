@@ -1,4 +1,5 @@
 import {Canvas, useFrame, useThree} from '@react-three/fiber';
+import {Html} from '@react-three/drei';
 import {Bloom, EffectComposer} from '@react-three/postprocessing';
 import {Physics} from '@react-three/rapier';
 import {BlendFunction, Effect} from 'postprocessing';
@@ -621,6 +622,8 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const shown = useRef<Record<string, number>>({});
   const flights = useRef<Record<string, Flight>>({});
   const lastView = useRef(view);
+  const lastRace = useRef('');
+  const tags = useRef<Record<number, THREE.Group | null>>({});
   const prevKeys = useRef({confirm: false, left: false, right: false});
   const botClock = useRef(1.1);
   const marketDone = useRef(0);
@@ -674,10 +677,16 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
 
     // token flights (a new view, e.g. a seat taken online, starts from where things stand)
     if (lastView.current !== v) { lastView.current = v; shown.current = {}; flights.current = {}; }
+    // market: a new race puts every pawn straight back on its start square (no walking back from the last race)
+    const rk = s.market ? Market.raceKey() : '';
+    if (lastRace.current !== rk) { lastRace.current = rk; shown.current = {}; flights.current = {}; }
     const lay = layoutFor(s, v), style = moveAnimRef.current, hop = getConfig('pawnHopDuration');
+    if (s.market) for (let seat = 0; seat < 4; seat++) { const L = lay[`${seat}-0`]; if (L) L.scale *= 1.7; } // one big pawn per token
     for (let seat = 0; seat < 4; seat++) for (let i = 0; i < 4; i++) {
       const id = `${seat}-${i}`, g = groups.current[id], now = s.pieces[seat][i];
       if (!g) continue;
+      g.visible = !(s.market && i > 0); // market: one pawn per token, the other three are not in play
+      if (s.market && i === 0) { const tg = tags.current[seat]; if (tg) tg.position.set(g.position.x, g.position.y + 1.9, g.position.z); }
       const was = shown.current[id];
       if (was === undefined) { shown.current[id] = now; const L0 = lay[id]; g.position.set(L0.pos[0], L0.pos[1], L0.pos[2]); g.scale.setScalar(L0.scale); }
       else if (was !== now) {
@@ -736,8 +745,26 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
         isTitleMode={gameState.status === 'START'} isPaused={isPaused} />
       <LudoBoardAndWorld skin={shownSkin} patternSeed={patternSeed} canPlayerRoll={canPlayerRoll} onRequestRoll={triggerRoll}
         paused={isPaused && previewMode === 'none'} currentTurn={0} homeCounts={homeCounts} showBoardLabels={showBoardLabels} names={names} />
-      <PhysicalDice ref={diceRef} skinId={skin.id} diceStyle={diceStyle} diceAnim={getDiceAnimForDiceStyle(diceStyle.id, skin.diceAnim)}
-        canPlayerRoll={canPlayerRoll} paused={isPaused} onRequestRoll={triggerRoll} onSettled={() => {}} />
+      {src.market && Market.tokens().map((t, i) => {
+        const p = Market.pct(i), img = Market.image(i), col = shownSkin.factionColors[slotOf(i, view)].primary;
+        return (
+          <group key={'tag' + i} ref={(el: THREE.Group | null) => { tags.current[i] = el; }}>
+            <Html center zIndexRange={[20, 0]} style={{pointerEvents: 'none'}}>
+              <div style={{display: 'flex', alignItems: 'center', gap: 4, padding: '2px 7px 2px 2px', borderRadius: 999, whiteSpace: 'nowrap',
+                background: 'rgba(16,8,6,0.88)', border: `2px solid ${col}`, color: '#fff3d6', font: '800 11px system-ui, sans-serif',
+                boxShadow: i === src.me ? `0 0 0 2px #ffd98a, 0 0 12px ${col}` : 'none'}}>
+                <span style={{width: 18, height: 18, borderRadius: 999, overflow: 'hidden', background: col, display: 'grid', placeItems: 'center', fontSize: 10}}>
+                  {img ? <img src={img} alt="" referrerPolicy="no-referrer" style={{width: '100%', height: '100%', objectFit: 'cover'}} /> : t.symbol.slice(0, 1)}
+                </span>
+                <span>{i === src.me ? 'YOU ' : ''}${t.symbol}</span>
+                {p != null && Market.state.stage !== 'lobby' && <span style={{color: p > 0 ? '#86efac' : p < 0 ? '#fda4af' : '#e7d8bd'}}>{(p > 0 ? '+' : '') + p.toFixed(2)}%</span>}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+      {!src.market && <PhysicalDice ref={diceRef} skinId={skin.id} diceStyle={diceStyle} diceAnim={getDiceAnimForDiceStyle(diceStyle.id, skin.diceAnim)}
+        canPlayerRoll={canPlayerRoll} paused={isPaused} onRequestRoll={triggerRoll} onSettled={() => {}} />}
       {previewMode === 'tokens' && <ShowcaseTokensTurntable skin={skin} pieceStyle={pieceStyle} />}
       {previewMode === 'dice' && (
         <ShowcaseDicePedestal diceStyle={diceStyle} diceAnim={getDiceAnimForDiceStyle(diceStyle.id, skin.diceAnim)}

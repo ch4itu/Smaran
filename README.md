@@ -149,13 +149,13 @@ Keep up to three habits, one check-in a day. It shows the same login works for e
 | **Read more** | [programs/streaks/README.md](programs/streaks/README.md) |
 | **Uses MagicBlock** | Check-ins on the public rollup, saved to Solana at most once an hour |
 
-### 8. Vegam: market Ludo, with no money
-Four trending Solana long-tail tokens from CoinGecko race around a Ludo board for two minutes, moved by their live prices. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
+### 8. Market Ludo: Ludo moved by live prices, with no money
+Four trending Solana long-tail tokens from CoinGecko race around a 3D Ludo board, moved by their live prices. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
 
 | | |
 | --- | --- |
-| **Play** | [vegam](https://ch4itu.github.io/Smaran/vegam/) |
-| **Read more** | [vegam/README.md](vegam/README.md) |
+| **Play** | [market-ludo](https://ch4itu.github.io/Smaran/market-ludo/) |
+| **Read more** | [market-ludo/README.md](market-ludo/README.md) |
 | **Uses MagicBlock** | Races, picks and points on the public rollup, saved to Solana at most once an hour |
 
 **Relics tie them together.** A relic is a record of something you did, like a medal. You earn it in Magic Over, it shows in EternalBliss and SmaranWorld, and you can give it to another player. It has no money value: no buying, no selling, no marketplace, no betting. More: [programs/play/README.md](programs/play/README.md).

@@ -169,7 +169,7 @@
   /** The program's custom error, as a sentence. */
   const ERRORS = {
     1: 'Some accounts were missing.', 2: 'This needs your signature.', 22: 'Only the operator may do that.', 30: 'That name has no account yet. Create one first.',
-    17: 'Vegam is full for now.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
+    17: 'The game is full for now. Try again in a moment.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
     40: 'A round is already running.', 41: 'That round is not open any more.', 42: 'Picks for this round have closed.',
     43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.', 46: 'Someone just took that token. Pick another.',
   };
