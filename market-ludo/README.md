@@ -18,7 +18,7 @@ Three achievements each earn one relic, drawn with MagicBlock VRF by the shared 
 - **Hot Streak:** finish in the top 3 three races in a row.
 - **Market Champion:** reach 30 points.
 
-After the race the page saves the player's record to Solana, the relic program checks the achievement from that saved copy on MagicBlock's private rollup, and VRF draws the relic. It belongs to the player, shows in every Smaran game, and can be given away. No money is involved.
+After the race the page saves the player's record to Solana, the relic program checks the achievement from that saved copy on MagicBlock's private rollup, and VRF draws the relic. It belongs to the player, shows in every Smaran game, and can be given away. A player's first relic also gives them a village in [SmaranWorld](../smaranworld/README.md), theirs for good, even if the relic is given away or the password is lost. The game points there with a quiet link after each race. No money is involved.
 
 Sign-in is Smaran: a name and a password. No wallet, no seed phrase, no SOL.
 

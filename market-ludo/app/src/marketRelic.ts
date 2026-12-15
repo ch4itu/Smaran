@@ -31,11 +31,11 @@ const ERRORS: Record<number, string> = {
   21: 'The relic draw is still running. Try again in a few seconds.', 30: 'The save reserve needs a refill.',
 };
 
-export interface Relic { id: string; kind: number; rarity: number; minted: number }
+export interface Relic { id: string; kind: number; rarity: number; minted: number; earned?: boolean }
 export interface AchState { id: number; name: string; how: string; earned: boolean; status: 'locked' | 'earned' | 'recorded' | 'drawn' }
-export interface MRState { busy: boolean; msg: string; bad: boolean; achs: AchState[]; relics: Relic[]; reveal: (Relic & {ach: string}) | null; loaded: boolean }
+export interface MRState { busy: boolean; msg: string; bad: boolean; achs: AchState[]; relics: Relic[]; reveal: (Relic & {ach: string}) | null; loaded: boolean; village: boolean }
 
-let state: MRState = {busy: false, msg: '', bad: false, achs: ACHS.map(a => ({...a, earned: false, status: 'locked'})), relics: [], reveal: null, loaded: false};
+let state: MRState = {busy: false, msg: '', bad: false, achs: ACHS.map(a => ({...a, earned: false, status: 'locked'})), relics: [], reveal: null, loaded: false, village: false};
 const subs = new Set<() => void>();
 let version = 0;
 const set = (s: Partial<MRState>) => { state = {...state, ...s}; version++; subs.forEach(f => f()); };
@@ -95,9 +95,19 @@ function myRelics(shards: (Uint8Array | null)[], me: Uint8Array): (Relic & {shar
   shards.forEach((d, i) => {
     if (!d) return;
     for (let o = 16; o + 112 <= d.length; o += 112)
-      if (d[o] === 1 && same(d.subarray(o + 40, o + 72), me)) out.push({id: hex(d.subarray(o + 8, o + 40)), kind: d[o + 1], rarity: d[o + 2], minted: u32(d, o + 104), shard: i});
+      if (d[o] === 1 && same(d.subarray(o + 40, o + 72), me)) out.push({id: hex(d.subarray(o + 8, o + 40)), kind: d[o + 1], rarity: d[o + 2], minted: u32(d, o + 104), earned: same(d.subarray(o + 72, o + 104), me), shard: i});
   });
   return out.sort((a, b) => b.minted - a.minted);
+}
+/** True if the player ever earned a relic (its origin), wherever it is now: that keeps their SmaranWorld village for good. */
+function earnedAny(shards: (Uint8Array | null)[], me: Uint8Array) {
+  return shards.some(d => { if (!d) return false; for (let o = 16; o + 112 <= d.length; o += 112) if (d[o] === 1 && same(d.subarray(o + 72, o + 104), me)) return true; return false; });
+}
+/** SmaranWorld, opened at the player's own village when they keep one. */
+export function worldLink(key?: string | null) {
+  const CFG = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
+  const base = CFG.smaranWorldUrl || 'https://ch4itu.github.io/Smaran/smaranworld/';
+  return key ? base + (base.includes('?') ? '&' : '?') + 'keeper=' + encodeURIComponent(key) : base;
 }
 function earned(id: number, me: any) {
   if (!me) return false;
@@ -120,7 +130,7 @@ export async function refresh() {
       const h = have.get(a.id), e = earned(a.id, me) || !!h;
       return {...a, earned: e, status: (h ? (h.flags === 2 ? 'drawn' : 'recorded') : e ? 'earned' : 'locked') as AchState['status']};
     });
-    set({achs, relics: myRelics(rel, key).map(({shard, ...r}) => r), loaded: true});
+    set({achs, relics: myRelics(rel, key).map(({shard, ...r}) => r), loaded: true, village: earnedAny(rel, key)});
   } catch { /* keep what we had */ }
 }
 
@@ -233,7 +243,7 @@ export async function claim(id: number) {
     if (relic) await save(L.REL[relic.shard]);
     const achs = state.achs.map(x => x.id === id ? {...x, earned: true, status: 'drawn' as const} : x);
     const relics = rels.map(({shard, ...r}) => r);
-    set({busy: false, msg: '', achs, relics, reveal: relic ? {id: relic.id, kind: relic.kind, rarity: relic.rarity, minted: relic.minted, ach: a.name} : null});
+    set({busy: false, msg: '', achs, relics, village: true, reveal: relic ? {id: relic.id, kind: relic.kind, rarity: relic.rarity, minted: relic.minted, ach: a.name} : null});
   } catch (e: any) {
     set({busy: false, bad: true, msg: e.message || String(e)});
   }

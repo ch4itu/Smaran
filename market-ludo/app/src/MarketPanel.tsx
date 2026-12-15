@@ -4,7 +4,7 @@ import React, {useEffect, useState, useSyncExternalStore} from 'react';
 import {THEME, type BoardSkinConfig} from './constants';
 import {Market} from './market';
 import {Online} from './online';
-import {MarketRelic, relicSvg, rarityColour, KIND_NAMES, RARITY_NAMES} from './marketRelic';
+import {MarketRelic, relicSvg, rarityColour, worldLink, KIND_NAMES, RARITY_NAMES} from './marketRelic';
 import {gameAudio} from './utils';
 
 const ORD = ['', '1st', '2nd', '3rd', '4th'];
@@ -69,6 +69,7 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
               You finished {ORD[mine.lastRank]}{mine.lastGain ? ` · +${mine.lastGain} point${mine.lastGain === 1 ? '' : 's'}` : ' · no points this time'}
             </p>
           ) : me !== null ? <p className="text-sm font-bold mt-0.5" style={{color: skin.metalTrimLight}}>Adding up your points…</p> : null}
+          {mine && <div className="mt-1"><WorldLink skin={skin} id="mkResultWorld" /></div>}
         </div>
         <div>
           {res.rows.map((x: any) => {
@@ -105,6 +106,17 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
   );
 }
 
+/** A quiet link to SmaranWorld: your own village if you keep one, otherwise the world */
+function WorldLink({skin, id}: {skin: BoardSkinConfig; id?: string}) {
+  const me = Online.state.player?.publicKey || null, v = MarketRelic.state.village;
+  return (
+    <a id={id} href={worldLink(v ? me : null)} target="_blank" rel="noopener" onClick={() => gameAudio.playCrispClick()}
+      className="block text-center text-[11px] font-bold underline underline-offset-2" style={{color: skin.metalTrimLight}}>
+      {v ? '\u{1F3E1} Visit your village in SmaranWorld, yours for good \u2192' : '\u{1F3E1} Earn a relic and keep a village in SmaranWorld for good \u2192'}
+    </a>
+  );
+}
+
 /** A relic just drawn: its picture, name and rarity */
 function RelicReveal({skin}: {skin: BoardSkinConfig}) {
   const v = MarketRelic.state.reveal;
@@ -117,8 +129,11 @@ function RelicReveal({skin}: {skin: BoardSkinConfig}) {
         <div className="mx-auto my-3 w-[150px] h-[150px]" dangerouslySetInnerHTML={{__html: relicSvg(v, 150)}} />
         <p id="mkRelicName" className="text-2xl font-black" style={{color: col, fontFamily: THEME.fontDisplay}}>{RARITY_NAMES[v.rarity] || 'Relic'} {KIND_NAMES[v.kind] || 'Relic'}</p>
         <p className="text-xs text-amber-100/80 mt-1">Drawn by MagicBlock VRF, so nobody could pick it. It is yours, kept on Solana, and shows in every Smaran game. You can give it to someone too.</p>
+        <p className="text-xs mt-1.5" style={{color: skin.metalTrimLight}}>Your first relic also gives you a village in SmaranWorld, yours for good: give the relic away or lose your password, and the village still stays yours.</p>
+        <a id="mkRevealWorld" href={worldLink(Online.state.player?.publicKey)} target="_blank" rel="noopener"
+          className="mt-3 block w-full min-h-[40px] leading-[40px] font-black tracking-wider border-2" style={{borderColor: col, color: col}}>VISIT YOUR VILLAGE</a>
         <button type="button" id="mkRevealOk" onClick={() => { gameAudio.playCrispClick(); MarketRelic.closeReveal(); }}
-          className="mt-3 w-full min-h-[44px] font-black tracking-wider border-2" style={{background: col, color: '#140a06', borderColor: col, fontFamily: THEME.fontDisplay}}>KEEP IT</button>
+          className="mt-2 w-full min-h-[44px] font-black tracking-wider border-2" style={{background: col, color: '#140a06', borderColor: col, fontFamily: THEME.fontDisplay}}>KEEP IT</button>
       </div>
     </div>
   );
@@ -143,6 +158,7 @@ function RelicShelf({skin, signedIn, onSignIn}: {skin: BoardSkinConfig; signedIn
       ))}
       {R.msg && <p id="mkRelicMsg" className={'px-2 py-1 text-[11px] text-center ' + (R.bad ? 'text-rose-300' : 'text-amber-100/85')}>{R.msg}</p>}
       {!signedIn && <button type="button" onClick={onSignIn} className="w-full py-1 text-[11px] underline text-amber-100/80">Sign in to earn relics</button>}
+      <div className="px-2 py-1"><WorldLink skin={skin} id="mkShelfWorld" /></div>
       {R.relics.length > 0 && (
         <div className="px-2 py-1.5">
           <p className="text-[10px] font-black tracking-widest mb-1" style={{color: skin.metalTrimLight}}>YOUR RELICS ({R.relics.length})</p>
