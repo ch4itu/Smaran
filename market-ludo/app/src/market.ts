@@ -257,6 +257,8 @@ export const Market = {
   leave() { S.active = false; changed(); },
   pct, square, tokens, owner, myIndex, places, series,
   pickSecs: PICK_SECS, totalSecs: TOTAL_SECS, raceKey, champion: 30,
+  /** for the relic flow (marketRelic.ts): the chain handles and the signed sender of the public rollup */
+  chain, send,
   ownerName(i: number) { const o = owner(i); if (!o) return null; return o === Online.state.player?.publicKey ? 'You' : S.names.get(o) || o.slice(0, 4) + '…'; },
   image(i: number) { const t = tokens()[i]; return t ? S.images.get(t.mint) || t.image || '' : ''; },
   /** the last finished race, whatever the screen shows now: places, finish %, who had each token */

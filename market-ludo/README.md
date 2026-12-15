@@ -10,6 +10,16 @@ Ludo moved by live prices. Four trending Solana tokens from CoinGecko race round
 - **Race (2 minutes).** Live prices move the pawns.
 - **Finish.** Finish prices from CoinGecko are written on Solana. The token that climbed most wins. Points: 3 for 1st, 2 for 2nd, 1 for 3rd. Points build a town in SmaranWorld.
 
+## Relics
+
+Three achievements each earn one relic, drawn with MagicBlock VRF by the shared relic program ([`programs/play`](../programs/play/README.md)), the same one as Magic Over's and Ludo Freeflow's:
+
+- **Market Winner:** win a race.
+- **Hot Streak:** finish in the top 3 three races in a row.
+- **Market Champion:** reach 30 points.
+
+After the race the page saves the player's record to Solana, the relic program checks the achievement from that saved copy on MagicBlock's private rollup, and VRF draws the relic. It belongs to the player, shows in every Smaran game, and can be given away. No money is involved.
+
 Sign-in is Smaran: a name and a password. No wallet, no seed phrase, no SOL.
 
 ## How it is built

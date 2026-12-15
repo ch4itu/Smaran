@@ -158,6 +158,28 @@ const P_GROUP_SIZE: usize = 10_176;
 const P_PAGE_SIZE: usize = 5_120;
 const P_HEADER: usize = 64;
 const P_REC: usize = 128;
+// Market Ludo (programs/vegam): three achievements read from the player's own record in a Market Ludo player group.
+// The registry entry for GAME_MARKET names the Market Ludo program; its groups live on MagicBlock's public rollup and
+// are read here from their copy on Solana, which players save after a race (at most once a minute).
+/// Market Winner: at least one race won.
+const ACH_MARKET_WIN: u16 = 3;
+/// Hot Streak: three top-3 finishes in a row at least once.
+const ACH_MARKET_STREAK: u16 = 4;
+/// Market Champion: 30 points, the Champion flag the Market Ludo program sets.
+const ACH_MARKET_CHAMPION: u16 = 5;
+const GAME_MARKET: [u8; 16] = *b"market-ludo\0\0\0\0\0";
+const V_GROUP_SEED: &[u8] = b"smaran-vegam";
+const V_MAGIC: &[u8; 8] = b"SMVGAM01";
+const V_GROUP_SIZE: usize = 10_176;
+const V_GROUPS: u8 = 4;
+const V_HEADER: usize = 64;
+const V_REC: usize = 128;
+const V_RECS: usize = 79;
+const V_IDX: usize = 8;
+const V_FLAGS: usize = 67; // 1 in use, 2 Champion
+const V_FIRSTS: usize = 84; // u32
+const V_BEST: usize = 90; // u16 longest run of top-3 finishes
+const V_LAST: usize = 100; // u32 round id of the last scored race
 const P_PREC: usize = 64;
 const P_RECS: usize = 79;
 const P_IDX: usize = 8;
@@ -914,6 +936,9 @@ fn ix_claim(c: &Ctx) -> Result<(), u32> {
     if c.ix.len() >= 3 && rd16(c.ix, 1) == ACH_LUDO_WIN {
         return ix_claim_ludo(c);
     }
+    if c.ix.len() >= 3 && matches!(rd16(c.ix, 1), ACH_MARKET_WIN | ACH_MARKET_STREAK | ACH_MARKET_CHAMPION) {
+        return ix_claim_market(c);
+    }
     if c.n < 10 || !matches!(c.ix.len(), 4 | 8) {
         return Err(ERR_DATA);
     }
@@ -1061,6 +1086,88 @@ fn ix_claim_ludo(c: &Ctx) -> Result<(), u32> {
     wr64(d, o + A_ISSUED, now as u64);
     log("play: achievement recorded");
     mark_and_save(c, 2 + si, 9, 10)
+}
+
+/// Market Ludo achievements. [player s, registry, ach0 w, ach1 w, ach2 w, ach3 w, Market Ludo group, magic, context w,
+/// vault w]; data: tag, ach u16 (3, 4 or 5), group idx, record idx. The record must be in use, hold the player's key and
+/// show the achievement (a win, a best run of 3, the Champion flag). Each once per player.
+fn ix_claim_market(c: &Ctx) -> Result<(), u32> {
+    if c.n < 10 || c.ix.len() != 5 {
+        return Err(ERR_DATA);
+    }
+    let player = &c.accs[0];
+    if !player.is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let ach = rd16(c.ix, 1);
+    let (gidx, rec) = (c.ix[3], c.ix[4] as usize);
+    if gidx >= V_GROUPS || rec >= V_RECS {
+        return Err(ERR_RANGE);
+    }
+    check_ledger(c, &c.accs[1], KIND_REG, false)?;
+    for i in 0..SHARDS {
+        if check_ledger(c, &c.accs[2 + i], KIND_ACH, true)? as usize != i {
+            return Err(ERR_ACCOUNTS);
+        }
+    }
+    let reg = c.accs[1].data();
+    let entry = game_entry(reg, &GAME_MARKET).ok_or(ERR_GAME_OFF)?;
+    if entry[48] != 1 {
+        return Err(ERR_GAME_OFF);
+    }
+    let mut prog = [0u8; 32];
+    prog.copy_from_slice(&entry[16..48]);
+    let group = &c.accs[6];
+    if !eq32(group.owner(), &prog) {
+        return Err(ERR_OWNER);
+    }
+    let (gkey, _) = find_pda(&[V_GROUP_SEED, &[gidx]], &prog);
+    if !eq32(&gkey, group.key()) {
+        return Err(ERR_PDA);
+    }
+    let g = group.data();
+    if g.len() != V_GROUP_SIZE || &g[..8] != V_MAGIC || g[V_IDX] != gidx {
+        return Err(ERR_TABLE);
+    }
+    let r = V_HEADER + rec * V_REC;
+    if g[r + V_FLAGS] & 1 == 0 || !eq32(&g[r..r + 32], player.key()) {
+        return Err(ERR_NOT_WINNER);
+    }
+    let earned = match ach {
+        ACH_MARKET_WIN => rd32(g, r + V_FIRSTS) >= 1,
+        ACH_MARKET_STREAK => rd16(g, r + V_BEST) >= 3,
+        _ => g[r + V_FLAGS] & 2 != 0,
+    };
+    if !earned {
+        return Err(ERR_NOT_WINNER);
+    }
+    let mut who = [0u8; 32];
+    who.copy_from_slice(player.key());
+    let shards = [c.accs[2].data() as &[u8], c.accs[3].data(), c.accs[4].data(), c.accs[5].data()];
+    if find_claim(shards, &who, &GAME_MARKET, ach).is_some() {
+        return Err(ERR_ALREADY_CLAIMED);
+    }
+    let (si, s) = (0..SHARDS)
+        .find_map(|i| first_free(c.accs[2 + i].data(), ACH_PER, ACH_SLOT).map(|s| (i, s)))
+        .ok_or(ERR_CAPACITY)?;
+    let (_, now) = clock();
+    let d = c.accs[2 + si].data();
+    let o = HEADER + s * ACH_SLOT;
+    for b in d[o..o + ACH_SLOT].iter_mut() {
+        *b = 0;
+    }
+    d[o + A_STATE] = 1;
+    d[o + A_FLAGS] = F_ELIGIBLE;
+    wr16(d, o + A_ID, ach);
+    d[o + A_GAME..o + A_GAME + 16].copy_from_slice(&GAME_MARKET);
+    d[o + A_PLAYER..o + A_PLAYER + 32].copy_from_slice(&who);
+    // event_ref: the last race the record counted, then the group and record
+    wr32(d, o + A_EVENT, rd32(g, r + V_LAST));
+    d[o + A_EVENT + 4] = gidx;
+    d[o + A_EVENT + 5] = rec as u8;
+    wr64(d, o + A_ISSUED, now as u64);
+    log("play: achievement recorded");
+    mark_and_save(c, 2 + si, 8, 9)
 }
 
 // ---------------------------------------------------------------- relic request and callback

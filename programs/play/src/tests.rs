@@ -685,7 +685,7 @@ fn claim_refuses_forged_or_misdirected_accounts() {
     assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(ACH_SIX_HITTER, 1)), ERR_PDA);
     // table index out of range, unknown achievement
     assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(ACH_SIX_HITTER, 16)), ERR_RANGE);
-    assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(3, 0)), ERR_NO_ACH);
+    assert_eq!(call(&mut fx.w, &m, &Fx::claim_ix(9, 0)), ERR_NO_ACH);
     // unsigned player
     let mut m = fx.claim_metas(p, t);
     m[0].1 = false;
@@ -2056,4 +2056,109 @@ fn freeflow_winner_refuses_forged_profiles_and_follows_the_registry() {
     assert_eq!(fx.claim(pl, 0), 0);
     assert_eq!(ludo_claim(&mut fx, pl, g, p, 2, 1), 0);
     assert_eq!(fx.ach_count(), 2);
+}
+
+// ---------------------------------------------------------------- Market Ludo (read from Market Ludo player groups)
+const VEGAM: [u8; 32] = [0x66; 32];
+
+/// A Market Ludo player group at `gidx`, with record `rec` owned by player `p`: wins, best run, flags.
+fn market_group(fx: &mut Fx, gidx: u8, rec: usize, p: u16, firsts: u32, best: u16, flags: u8) -> usize {
+    let mut g = vec![0u8; V_GROUP_SIZE];
+    g[..8].copy_from_slice(V_MAGIC);
+    g[V_IDX] = gidx;
+    let r = V_HEADER + rec * V_REC;
+    g[r..r + 32].copy_from_slice(&pk(p));
+    g[r + V_FLAGS] = flags;
+    wr32(&mut g, r + V_FIRSTS, firsts);
+    wr16(&mut g, r + V_BEST, best);
+    wr32(&mut g, r + V_LAST, 88);
+    fx.add(find_pda(&[V_GROUP_SEED, &[gidx]], &VEGAM).0, VEGAM, 1_000_000, g, false)
+}
+
+fn market_claim(fx: &mut Fx, player: usize, group: usize, ach: u16, gidx: u8, rec: u8) -> u32 {
+    let m = vec![
+        (player, true, false),
+        (fx.reg, false, false),
+        (fx.ach[0], false, true),
+        (fx.ach[1], false, true),
+        (fx.ach[2], false, true),
+        (fx.ach[3], false, true),
+        (group, false, false),
+        (fx.magic, false, false),
+        (fx.ctx, false, true),
+        (fx.vault, false, true),
+    ];
+    let mut ix = vec![7];
+    ix.extend_from_slice(&ach.to_le_bytes());
+    ix.push(gidx);
+    ix.push(rec);
+    call(&mut fx.w, &m, &ix)
+}
+
+fn market_ready() -> Fx {
+    let mut fx = Fx::ready();
+    assert_eq!(fx.register(&GAME_MARKET, &VEGAM, 1), 0);
+    fx
+}
+
+#[test]
+fn market_winner_is_claimed_from_the_group_and_draws_a_relic() {
+    let mut fx = market_ready();
+    let g = market_group(&mut fx, 2, 7, 60, 1, 0, 1);
+    let pl = fx.player(60);
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 2, 7), 0);
+    let (sh, sl) = fx.find_ach(60).unwrap();
+    let a = fx.ach_slot(sh, sl);
+    assert_eq!(rd16(&a, A_ID), ACH_MARKET_WIN);
+    assert_eq!(&a[A_GAME..A_GAME + 16], &GAME_MARKET);
+    assert_eq!(rd32(&a, A_EVENT), 88);
+    assert_eq!((a[A_EVENT + 4], a[A_EVENT + 5]), (2, 7));
+    assert_eq!(fx.request(pl, sh, sl as u16), 0);
+    let seq = rd32(&fx.ach_slot(sh, sl), A_REQ_SEQ);
+    let rnd = rnd_for(4321, 9);
+    assert_eq!(fx.callback(sh as u8, sl as u16, seq, &rnd), 0);
+    let (rs, rl) = fx.find_relic(&rnd).unwrap();
+    assert_eq!(&fx.rel_slot(rs, rl)[L_OWNER..L_OWNER + 32], &pk(60));
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 2, 7), ERR_ALREADY_CLAIMED, "once per player");
+}
+
+#[test]
+fn market_achievements_need_what_they_say() {
+    let mut fx = market_ready();
+    let g = market_group(&mut fx, 0, 3, 61, 0, 2, 1);
+    let pl = fx.player(61);
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 0, 3), ERR_NOT_WINNER, "no win yet");
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_STREAK, 0, 3), ERR_NOT_WINNER, "best run 2");
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_CHAMPION, 0, 3), ERR_NOT_WINNER, "not a Champion");
+    let g2 = market_group(&mut fx, 1, 4, 62, 5, 4, 3);
+    let pl2 = fx.player(62);
+    assert_eq!(market_claim(&mut fx, pl, g2, ACH_MARKET_WIN, 1, 4), ERR_NOT_WINNER, "someone else's record");
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_WIN, 1, 5), ERR_NOT_WINNER, "a record not in use");
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_WIN, 1, 79), ERR_RANGE);
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_WIN, 4, 4), ERR_RANGE);
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_WIN, 1, 4), 0);
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_STREAK, 1, 4), 0);
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_CHAMPION, 1, 4), 0);
+    assert_eq!(market_claim(&mut fx, pl2, g2, ACH_MARKET_STREAK, 1, 4), ERR_ALREADY_CLAIMED);
+    assert_eq!(fx.ach_count(), 3);
+}
+
+#[test]
+fn market_claims_refuse_forged_groups_and_follow_the_registry() {
+    let mut fx = Fx::ready();
+    let g = market_group(&mut fx, 3, 1, 63, 2, 0, 1);
+    let pl = fx.player(63);
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 3, 1), ERR_GAME_OFF, "Market Ludo not registered");
+    assert_eq!(fx.register(&GAME_MARKET, &VEGAM, 0), 0);
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 3, 1), ERR_GAME_OFF, "switched off");
+    assert_eq!(fx.register(&GAME_MARKET, &VEGAM, 1), 0);
+    let fg = fx.w[g].clone();
+    let forged = fx.add(fg.key, ATTACKER, 1, fg.data.clone(), false);
+    assert_eq!(market_claim(&mut fx, pl, forged, ACH_MARKET_WIN, 3, 1), ERR_OWNER, "same bytes, another owner");
+    let wrong = fx.add(pk(501), VEGAM, 1, fg.data.clone(), false);
+    assert_eq!(market_claim(&mut fx, pl, wrong, ACH_MARKET_WIN, 3, 1), ERR_PDA, "right owner, wrong address");
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 2, 1), ERR_PDA, "the wrong group index named");
+    // a Freeflow Winner claim does not stand in for a Market Winner
+    assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 3, 1), 0);
+    assert_eq!(fx.ach_count(), 1);
 }
