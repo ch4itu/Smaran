@@ -78,7 +78,9 @@ async function signUpVia(p, name) {
     C('each page scores its player (3/2/1)', ra.points === pts(ra.lastRank) && rb.points === pts(rb.lastRank), `A ${ra.lastRank}: ${ra.points}, B ${rb.lastRank}: ${rb.points}`);
     const sym = await M(a, () => globalThis.VegamMarket.state.round.runners.find((x) => x.rank === 1).symbol);
     const heads = await Promise.all([a, b].map((p) => p.waitForSelector('#mkWinner', { timeout: 30000 }).then((e) => e.textContent()).catch(() => '')));
-    const winA = ra.lastRank === 1 ? 'You won!' : '$' + sym + ' won', winB = rb.lastRank === 1 ? 'You won!' : '$' + sym + ' won';
+    // a player's win names the player ("You won!" for them, "<name> won!" for the rest); a bot's names the coin
+    const winA = ra.lastRank === 1 ? 'You won!' : rb.lastRank === 1 ? P2 + ' won!' : '$' + sym + ' won';
+    const winB = rb.lastRank === 1 ? 'You won!' : ra.lastRank === 1 ? P1 + ' won!' : '$' + sym + ' won';
     C('both players see who won', heads[0] === winA && heads[1] === winB, heads.join(' / '));
     await a.screenshot({ path: path.join(SHOTS, 'results.png') });
     // the winner (if a player won) claims the Market Winner relic: save to Solana, record on the private rollup, VRF draw

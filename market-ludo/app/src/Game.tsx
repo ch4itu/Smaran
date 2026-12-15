@@ -211,10 +211,14 @@ function MarketViewOffset() {
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const el = Market.active ? document.getElementById('mkPanel') : null;
-    const lift = el ? Math.round(Math.min(el.getBoundingClientRect().height, size.height * 0.6) * 0.42) : 0;
-    const cur = cam.view && cam.view.enabled ? cam.view.offsetY : 0;
-    if (lift === cur && (!lift || (cam.view!.fullWidth === size.width && cam.view!.fullHeight === size.height))) return;
-    if (lift) cam.setViewOffset(size.width, size.height, 0, lift, size.width, size.height);
+    const rect = el ? el.getBoundingClientRect() : null;
+    const side = !!rect && rect.left > size.width * 0.4; // the panel stands on the right (wide screens)
+    const ox = rect && side ? Math.round((size.width - rect.left) * 0.5) : 0;
+    const oy = rect && !side ? Math.round(Math.min(rect.height, size.height * 0.6) * 0.42) : 0;
+    const on = !!(ox || oy), v = cam.view;
+    if (on && v && v.enabled && v.offsetX === ox && v.offsetY === oy && v.fullWidth === size.width && v.fullHeight === size.height) return;
+    if (!on && !(v && v.enabled)) return;
+    if (on) cam.setViewOffset(size.width, size.height, ox, oy, size.width, size.height);
     else cam.clearViewOffset();
   });
   return null;
@@ -324,6 +328,7 @@ function SceneAtmosphereSync({bgHex}: {bgHex: string}) {
 const HIGHLIGHT_ROLLOFF_FRAG = `
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   vec3 c = max(inputColor.rgb, vec3(0.0));
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.86); // a little less saturation: calmer, less gaudy colours
   float peak = max(c.r, max(c.g, c.b));
   if (peak > 0.8) {
     float n = 1.0 - 0.04 / (peak - 0.6);
@@ -760,7 +765,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
                   {img ? <img src={img} alt="" referrerPolicy="no-referrer" style={{width: '100%', height: '100%', objectFit: 'cover'}} /> : t.symbol.slice(0, 1)}
                 </span>
                 <span>{i === src.me ? 'YOU ' : ''}${t.symbol}</span>
-                {p != null && Market.state.stage !== 'lobby' && <span style={{color: p > 0 ? '#86efac' : p < 0 ? '#fda4af' : '#e7d8bd'}}>{(p > 0 ? '+' : '') + p.toFixed(2)}%</span>}
+                {p != null && Market.state.stage !== 'lobby' && <span style={{color: p > 0 ? '#9ccfa6' : p < 0 ? '#e39a8f' : '#e7d8bd'}}>{(p > 0 ? '+' : '') + p.toFixed(2)}%</span>}
               </div>
             </Html>
           </group>
@@ -1050,7 +1055,7 @@ export function Game({
                 <Bloom
                   luminanceThreshold={1.08}
                   luminanceSmoothing={0.85}
-                  intensity={0.38}
+                  intensity={0.24}
                   mipmapBlur
                 />
                 <HighlightRolloff />

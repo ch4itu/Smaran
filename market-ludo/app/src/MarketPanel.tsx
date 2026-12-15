@@ -56,14 +56,17 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
   if (!res || !res.rows.length) return null;
   const me = res.mine, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
   const w = res.rows[0];
-  const head = me === w.i ? 'You won!' : `$${w.symbol} won`;
+  const human = w.who !== 'bot';
+  const head = me === w.i ? 'You won!' : human ? `${w.who} won!` : `$${w.symbol} won`;
+  const sub = `$${w.symbol} \u00B7 ${w.pct > 0 ? '+' : w.pct < 0 ? '-' : ''}${Math.abs(w.pct).toFixed(2)}%` + (human ? '' : ' \u00B7 a bot, no points');
   const mine = me !== null && S.me && S.me.last === res.id ? S.me : null;
   return (
-    <div id="mkResults" role="dialog" aria-label="Race results" className="absolute inset-x-0 top-[64px] z-40 px-3 pointer-events-auto">
+    <div id="mkResults" role="dialog" aria-label="Race results" className="absolute inset-x-0 top-[64px] z-40 px-3 pointer-events-auto lg:inset-x-auto lg:right-3 lg:w-[400px] lg:px-0">
       <div className="mx-auto max-w-sm border-2 shadow-2xl" style={{background: 'rgba(16,8,6,0.95)', borderColor: skin.metalTrimColor}}>
         <div className="px-3 pt-3 pb-2 text-center">
           <p className="text-[10px] font-black tracking-[0.2em]" style={{color: skin.metalTrimLight}}>RACE #{res.id} RESULTS</p>
-          <p id="mkWinner" className="text-2xl font-black leading-tight mt-0.5" style={{color: me === w.i ? '#86efac' : '#fff3d6', fontFamily: THEME.fontDisplay}}>{head}</p>
+          <p id="mkWinner" className="text-2xl font-black leading-tight mt-0.5" style={{color: me === w.i ? '#9ccfa6' : '#fff3d6', fontFamily: THEME.fontDisplay}}>{head}</p>
+          <p className="text-xs font-bold text-amber-100/70">{sub}</p>
           {mine && mine.lastRank > 0 ? (
             <p className="text-sm font-bold mt-0.5" style={{color: skin.metalTrimLight}}>
               You finished {ORD[mine.lastRank]}{mine.lastGain ? ` · +${mine.lastGain} point${mine.lastGain === 1 ? '' : 's'}` : ' · no points this time'}
@@ -84,7 +87,7 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
                   <b className="block truncate text-sm text-amber-50">${x.symbol}</b>
                   <small className="block truncate text-[11px]" style={{color: x.i === me ? skin.metalTrimLight : '#d6c4a8aa'}}>{x.who}</small>
                 </span>
-                <span className={'text-sm font-black tabular-nums ' + (Math.abs(p) < 0.0001 ? 'text-amber-100/60' : p > 0 ? 'text-emerald-300' : 'text-rose-300')}>{fmt(p)}</span>
+                <span className={'text-sm font-black tabular-nums ' + (Math.abs(p) < 0.0001 ? 'text-amber-100/60' : p > 0 ? 'text-[#9ccfa6]' : 'text-[#e39a8f]')}>{fmt(p)}</span>
               </div>
             );
           })}
@@ -96,7 +99,7 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
               {MarketRelic.state.busy ? MarketRelic.state.msg || 'One moment…' : `\u2728 ${a.name}! CLAIM YOUR RELIC`}
             </button>
           ))}
-          {MarketRelic.state.bad && MarketRelic.state.msg && <p className="text-[11px] text-center text-rose-300">{MarketRelic.state.msg}</p>}
+          {MarketRelic.state.bad && MarketRelic.state.msg && <p className="text-[11px] text-center text-[#e39a8f]">{MarketRelic.state.msg}</p>}
           <p className="text-[10px] text-center text-amber-100/60">Finish prices from CoinGecko, recorded on Solana. Players get 3, 2 and 1 points; bots get none.</p>
           <button type="button" id="mkNext" onClick={() => { gameAudio.playCrispClick(); onClose(); }}
             className="w-full min-h-[44px] font-black tracking-wider border-2" style={{background: skin.metalTrimColor, color: '#1a0e08', borderColor: skin.metalTrimColor, fontFamily: THEME.fontDisplay}}>NEXT RACE</button>
@@ -156,7 +159,7 @@ function RelicShelf({skin, signedIn, onSignIn}: {skin: BoardSkinConfig; signedIn
             : <span className="text-[10px] font-bold" style={{color: a.status === 'drawn' ? '#86efac' : '#d6c4a888'}}>{a.status === 'drawn' ? 'CLAIMED' : 'LOCKED'}</span>}
         </div>
       ))}
-      {R.msg && <p id="mkRelicMsg" className={'px-2 py-1 text-[11px] text-center ' + (R.bad ? 'text-rose-300' : 'text-amber-100/85')}>{R.msg}</p>}
+      {R.msg && <p id="mkRelicMsg" className={'px-2 py-1 text-[11px] text-center ' + (R.bad ? 'text-[#e39a8f]' : 'text-amber-100/85')}>{R.msg}</p>}
       {!signedIn && <button type="button" onClick={onSignIn} className="w-full py-1 text-[11px] underline text-amber-100/80">Sign in to earn relics</button>}
       <div className="px-2 py-1"><WorldLink skin={skin} id="mkShelfWorld" /></div>
       {R.relics.length > 0 && (
@@ -218,11 +221,11 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
     <>
     {showResults && <ResultsCard skin={skin} onClose={() => setSeen(R.id)} />}
     <RelicReveal skin={skin} />
-    <div id="mkPanel" className="absolute inset-x-0 bottom-0 z-30 pointer-events-auto px-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))]">
-      <div className="mx-auto max-w-md border-2 backdrop-blur-md" style={{background: 'rgba(16,8,6,0.9)', borderColor: skin.metalTrimColor + 'aa'}}>
+    <div id="mkPanel" className="absolute inset-x-0 bottom-0 z-30 pointer-events-auto px-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))] lg:inset-x-auto lg:right-3 lg:top-[64px] lg:bottom-3 lg:w-[400px] lg:px-0 lg:pb-0">
+      <div className="mx-auto max-w-md border-2 backdrop-blur-md lg:max-w-none lg:max-h-full lg:overflow-y-auto" style={{background: 'rgba(16,8,6,0.9)', borderColor: skin.metalTrimColor + 'aa'}}>
         <div className="flex items-center gap-2 px-3 pt-2 pb-1 text-amber-50">
           <span id="mkChip" className="px-1.5 py-0.5 text-[10px] font-black tracking-widest" style={{background: skin.metalTrimColor, color: '#1a0e08'}}>{chip}</span>
-          {S.relay && (S.stage === 'picking' || S.stage === 'racing') && <span className="text-[10px] font-bold text-emerald-300 tracking-widest">● LIVE</span>}
+          {S.relay && (S.stage === 'picking' || S.stage === 'racing') && <span className="text-[10px] font-bold text-[#9ccfa6] tracking-widest">● LIVE</span>}
           <span className="ml-auto text-xl font-black tabular-nums" style={{fontFamily: THEME.fontDisplay, color: skin.metalTrimLight}}>{clock !== null ? mmss(clock) : ''}</span>
         </div>
         {S.stage !== 'lobby' && <div className="px-2 pb-1"><RaceChart skin={skin} me={me} /></div>}
@@ -242,14 +245,14 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
                   <b className="block truncate text-sm text-amber-50">${t[i].symbol}</b>
                   <small className="block truncate text-[11px]" style={{color: mine ? skin.metalTrimLight : '#d6c4a8aa'}}>{mine ? 'You' : who}</small>
                 </span>
-                <span className={'text-sm font-black tabular-nums ' + (p == null || Math.abs(p) < 0.0001 ? 'text-amber-100/60' : p > 0 ? 'text-emerald-300' : 'text-rose-300')}>{S.stage === 'lobby' ? '' : fmt(p)}</span>
+                <span className={'text-sm font-black tabular-nums ' + (p == null || Math.abs(p) < 0.0001 ? 'text-amber-100/60' : p > 0 ? 'text-[#9ccfa6]' : 'text-[#e39a8f]')}>{S.stage === 'lobby' ? '' : fmt(p)}</span>
               </button>
             );
           })}
         </div>
         <div className="px-3 py-2 flex flex-col gap-1.5">
           {action}
-          {S.msg && S.bad && <p className={'text-xs text-center ' + (S.bad ? 'text-rose-300' : 'text-amber-100/85')}>{S.msg}</p>}
+          {S.msg && S.bad && <p className={'text-xs text-center ' + (S.bad ? 'text-[#e39a8f]' : 'text-amber-100/85')}>{S.msg}</p>}
           {!signedIn && <button type="button" id="mkSignIn" onClick={() => { gameAudio.playCrispClick(); onSignIn(() => {}); }} className="text-xs underline text-amber-100/80">Sign in to keep your points</button>}
           {S.me && S.round && S.me.last === S.round.id && S.me.lastRank > 0 && (S.stage === 'closed' || S.stage === 'lobby') && (
             <p id="mkResult" className="text-sm text-center font-black" style={{color: S.me.lastRank === 1 ? '#86efac' : skin.metalTrimLight}}>

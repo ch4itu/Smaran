@@ -887,7 +887,7 @@ export default function App() {
       )}
 
       {/* === DIRECT TABLETOP ACTION CONTROLS (Kinetic Astrolabe Cast Button & Faceted Pawn Medallions) === */}
-      {gameState.status === 'PLAYING' && !isPaused && (
+      {gameState.status === 'PLAYING' && !isPaused && !market && (
         <div className="absolute inset-0 pointer-events-none z-20">
           {(canPlayerRoll || isPlayerSelecting) && (
             <div
@@ -1301,7 +1301,7 @@ export default function App() {
                 <div className="space-y-2 text-xs sm:text-sm text-amber-100/90 leading-snug">
                   <p><strong style={{color: committedSkin.metalTrimLight}}>The race.</strong> Four trending Solana tokens from CoinGecko, one per colour. Each race lasts three minutes: one minute to pick, two minutes of racing.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Pick.</strong> Tap a token to start a race with it. Other players have a minute to join with a free token. One player per token. Tokens nobody takes race as bots.</p>
-                  <p><strong style={{color: committedSkin.metalTrimLight}}>Moving.</strong> Each token's price change since the start moves its pawn. Each token has one big pawn, starting half-way round. Up moves it towards home, down moves it back. No dice, no captures: the market moves everything.</p>
+                  <p><strong style={{color: committedSkin.metalTrimLight}}>Moving.</strong> Each token's price change since the start moves its pawn. Each coin has one big pawn on its own start square, like real Ludo. When the coin goes up, its pawn walks towards home (about 15 squares for every 1%); when it is down, the pawn waits at the start. No dice, no captures: the market moves everything.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Winning.</strong> The token that climbed most wins. Points: 3 for 1st, 2 for 2nd, 1 for 3rd, plus 1 extra for every top-3 finish after two in a row. 30 points make you a Champion, kept on Solana for good. See where you stand under Top players. No money, ever.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Relics.</strong> Your first win, three top-3 finishes in a row, and becoming a Champion each earn a relic, drawn by MagicBlock VRF so nobody can pick it. Relics are yours, kept on Solana, show in every Smaran game, and can be given to someone else. Your first relic also gives you a village in SmaranWorld, the shared world of Smaran games, yours for good.</p>
                   <p><strong style={{color: committedSkin.metalTrimLight}}>Fair.</strong> Start and finish prices come from CoinGecko and are written on Solana through MagicBlock, so anyone can check them.</p>
