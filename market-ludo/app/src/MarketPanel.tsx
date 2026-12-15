@@ -21,6 +21,7 @@ function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
   m *= 1.15;
   const x = (t: number) => L + (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0) * (W - L - R);
   const y = (v: number) => T + (1 - (v + m) / (2 * m)) * (H - T - B);
+  const ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
   const lines = r.runners.map((_: any, i: number) => pts.filter(q => q.p[i] != null).map(q => [x(q.t), y(q.p[i] as number)] as [number, number]));
   const fmt = (v: number) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(2) + '%';
   // labels at the right edge, nudged apart so they never sit on top of each other
@@ -35,13 +36,13 @@ function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
       <text x={x(tp) + 3} y={T + 8} fontSize="8" fill={skin.metalTrimLight + 'aa'}>race</text>
       {lines.map((l: [number, number][], i: number) => l.length > 1 && (
         <polyline key={i} points={l.map(([a, b]) => a.toFixed(1) + ',' + b.toFixed(1)).join(' ')} fill="none"
-          stroke={skin.factionColors[i].primary} strokeWidth={i === me ? 3 : 1.8} strokeLinejoin="round" strokeLinecap="round" opacity={me === null || i === me ? 1 : 0.85} />
+          stroke={skin.factionColors[ci(i)].primary} strokeWidth={i === me ? 3 : 1.8} strokeLinejoin="round" strokeLinecap="round" opacity={me === null || i === me ? 1 : 0.85} />
       ))}
       {lines.map((l: [number, number][], i: number) => l.length > 0 && (
-        <circle key={'d' + i} cx={l[l.length - 1][0]} cy={l[l.length - 1][1]} r={i === me ? 3.5 : 2.5} fill={skin.factionColors[i].primary} />
+        <circle key={'d' + i} cx={l[l.length - 1][0]} cy={l[l.length - 1][1]} r={i === me ? 3.5 : 2.5} fill={skin.factionColors[ci(i)].primary} />
       ))}
       {ends.map((e: any) => e.v != null && (
-        <text key={'t' + e.i} x={W - R + 4} y={e.y + 3} fontSize="9" fontWeight="800" fill={skin.factionColors[e.i].primary}>{fmt(e.v)}</text>
+        <text key={'t' + e.i} x={W - R + 4} y={e.y + 3} fontSize="9" fontWeight="800" fill={skin.factionColors[ci(e.i)].primary}>{fmt(e.v)}</text>
       ))}
     </svg>
   );
@@ -54,13 +55,15 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
   useEffect(() => { const id = setInterval(() => tick(t => t + 1), 1000); return () => clearInterval(id); }, []);
   const [sel, setSel] = useState<number | null>(null);
   const S = Market.state, t = Market.tokens(), me = Market.myIndex(), pl = Market.places(), clock = Market.clock();
+  const rank = S.me ? S.players.findIndex((x: any) => x.key === S.me.key) + 1 : 0; // 0: no finished race yet
   const signedIn = !!Online.state.player;
   const canTake = (i: number) => (S.stage === 'lobby' || (S.stage === 'picking' && me === null && !Market.owner(i))) && !S.busy;
   useEffect(() => { if (sel !== null && !canTake(sel)) setSel(null); });
   const chip = {loading: 'LOADING', lobby: 'NEW RACE', picking: 'JOIN NOW', racing: 'RACING', ending: 'FINISHING', closed: 'FINISHED'}[S.stage];
   const order = t.map((_, i) => i);
   if (S.stage === 'racing' || S.stage === 'ending' || S.stage === 'closed') order.sort((a, b) => (pl[a] || 9) - (pl[b] || 9) || a - b);
-  const colors = skin.factionColors;
+  const colors = skin.factionColors, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
+  const [board, setBoard] = useState(false);
   const take = () => {
     if (sel === null) return;
     gameAudio.playCrispClick();
@@ -93,7 +96,7 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
                 className={'w-full grid grid-cols-[34px_30px_1fr_auto] items-center gap-2 px-3 py-1 text-left border-t ' + (can ? 'cursor-pointer' : 'cursor-default')}
                 style={{borderColor: skin.metalTrimColor + '33', background: sel === i ? skin.metalTrimColor + '33' : mine ? skin.metalTrimColor + '1f' : 'transparent'}}>
                 <span className="text-[11px] font-black text-amber-200/80">{pl[i] && S.stage !== 'picking' && S.stage !== 'lobby' ? ORD[pl[i]] : ''}</span>
-                <span className="w-[30px] h-[30px] rounded-full overflow-hidden border-2 grid place-items-center text-xs font-black" style={{borderColor: colors[i].primary, color: colors[i].primary, background: '#241510'}}>
+                <span className="w-[30px] h-[30px] rounded-full overflow-hidden border-2 grid place-items-center text-xs font-black" style={{borderColor: colors[ci(i)].primary, color: colors[ci(i)].primary, background: '#241510'}}>
                   {img ? <img src={img} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : t[i].symbol.slice(0, 1)}
                 </span>
                 <span className="min-w-0">
@@ -109,7 +112,34 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
           {action}
           {S.msg && S.bad && <p className={'text-xs text-center ' + (S.bad ? 'text-rose-300' : 'text-amber-100/85')}>{S.msg}</p>}
           {!signedIn && <button type="button" id="mkSignIn" onClick={() => { gameAudio.playCrispClick(); onSignIn(() => {}); }} className="text-xs underline text-amber-100/80">Sign in to keep your points</button>}
-          {S.me && <p className="text-[11px] text-center text-amber-100/70">{S.me.points} points · {Math.max(0, 30 - S.me.points)} more to your town in SmaranWorld</p>}
+          {S.me && S.round && S.me.last === S.round.id && S.me.lastRank > 0 && (S.stage === 'closed' || S.stage === 'lobby') && (
+            <p id="mkResult" className="text-sm text-center font-black" style={{color: S.me.lastRank === 1 ? '#86efac' : skin.metalTrimLight}}>
+              You finished {ORD[S.me.lastRank]}{S.me.lastGain ? `: +${S.me.lastGain} point${S.me.lastGain === 1 ? '' : 's'}` : ': no points this time'}
+            </p>
+          )}
+          <div id="mkPoints" className="flex items-center gap-2 px-2 py-1.5 border" style={{borderColor: skin.metalTrimColor + '55', background: skin.metalTrimColor + '14'}}>
+            <span className="text-lg" aria-hidden>{S.me?.champion ? '\u{1F451}' : '\u2B50'}</span>
+            <span className="min-w-0 flex-1 text-[11px] leading-tight text-amber-100/85">
+              {!S.me ? <>Sign in and race to earn points. <b>30 points</b> make you a <b>Champion</b>, kept on Solana for good.</>
+                : S.me.champion ? <><b className="text-amber-50">{S.me.points} points · Champion</b><br />{rank ? `Rank #${rank} of ${S.players.length}. ` : ''}Keep racing to stay on top.</>
+                : <><b className="text-amber-50">{S.me.points} points</b>{rank ? ` · rank #${rank} of ${S.players.length}` : ' · not ranked yet'}<br />{Math.max(0, Market.champion - S.me.points)} more to become a Champion</>}
+            </span>
+            <button type="button" id="mkBoardBtn" onClick={() => { gameAudio.playCrispClick(); setBoard(b => !b); }}
+              className="shrink-0 px-2 py-1 text-[10px] font-black tracking-wider border" style={{borderColor: skin.metalTrimColor, color: skin.metalTrimLight}}>{board ? 'CLOSE' : 'TOP PLAYERS'}</button>
+          </div>
+          {board && (
+            <div id="mkBoard" className="max-h-[150px] overflow-y-auto border" style={{borderColor: skin.metalTrimColor + '44'}}>
+              {S.players.length === 0 && <p className="text-xs text-center text-amber-100/70 py-2">No one has finished a race yet.</p>}
+              {S.players.slice(0, 20).map((x: any, n: number) => (
+                <div key={x.key} className="grid grid-cols-[26px_1fr_auto] gap-1 px-2 py-0.5 text-[11px]"
+                  style={{background: S.me && x.key === S.me.key ? skin.metalTrimColor + '26' : 'transparent', color: '#f5e6c8'}}>
+                  <span className="font-black text-amber-200/80">#{n + 1}</span>
+                  <span className="truncate">{x.champion ? '\u{1F451} ' : ''}{x.name}{S.me && x.key === S.me.key ? ' (you)' : ''}</span>
+                  <span className="tabular-nums font-black">{x.points} pts · {x.firsts} wins</span>
+                </div>
+              ))}
+            </div>
+          )}
           <a href="https://www.coingecko.com/en/api/?utm_source=vegam&utm_medium=referral" target="_blank" rel="noopener" className="text-[10px] text-center underline text-amber-100/60">Prices powered by CoinGecko API</a>
         </div>
       </div>
