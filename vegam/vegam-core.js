@@ -144,7 +144,7 @@
         out.push({ key: b58(W, d.subarray(o, o + 32)), name: new TextDecoder().decode(d.subarray(o + L.R_NAME + 1, o + L.R_NAME + 1 + nl)),
           champion: !!(d[o + L.R_FLAGS] & 2), joined: u32(d, o + L.R_JOINED), points: u32(d, o + L.R_POINTS), played: u32(d, o + L.R_PLAYED),
           podium: u32(d, o + L.R_PODIUM), firsts: u32(d, o + L.R_FIRSTS), streak: u16(d, o + L.R_STREAK), best: u16(d, o + L.R_BEST),
-          pending: u32(d, o + L.R_PEND), pendingRunner: d[o + L.R_PEND_RUNNER], last: u32(d, o + L.R_LAST), lastRank: d[o + L.R_LAST_RANK], lastGain: d[o + L.R_LAST_GAIN] });
+          pending: u32(d, o + L.R_PEND), pendingRunner: d[o + L.R_PEND_RUNNER], last: u32(d, o + L.R_LAST), lastRank: d[o + L.R_LAST_RANK], lastGain: d[o + L.R_LAST_GAIN], group: g, rec: r });
       }
     });
     return out;

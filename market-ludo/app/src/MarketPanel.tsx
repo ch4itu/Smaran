@@ -4,6 +4,7 @@ import React, {useEffect, useState, useSyncExternalStore} from 'react';
 import {THEME, type BoardSkinConfig} from './constants';
 import {Market} from './market';
 import {Online} from './online';
+import {MarketRelic, relicSvg, rarityColour, KIND_NAMES, RARITY_NAMES} from './marketRelic';
 import {gameAudio} from './utils';
 
 const ORD = ['', '1st', '2nd', '3rd', '4th'];
@@ -50,6 +51,7 @@ function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
 
 /** the end of a race: who won, for everyone at the table (players and watchers), until they tap Next race */
 function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => void}) {
+  useSyncExternalStore(MarketRelic.subscribe, MarketRelic.version);
   const S = Market.state, res = Market.results();
   if (!res || !res.rows.length) return null;
   const me = res.mine, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
@@ -87,6 +89,13 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
           })}
         </div>
         <div className="px-3 py-2.5 flex flex-col gap-1.5">
+          {MarketRelic.state.achs.filter(a => a.status === 'earned' || a.status === 'recorded').slice(0, 1).map(a => (
+            <button key={a.id} type="button" id="mkResultClaim" disabled={MarketRelic.state.busy} onClick={() => { gameAudio.playCrispClick(); MarketRelic.claim(a.id); }}
+              className="w-full min-h-[40px] font-black tracking-wider border-2 disabled:opacity-60" style={{background: '#ffd98a', color: '#1a0e08', borderColor: '#ffd98a'}}>
+              {MarketRelic.state.busy ? MarketRelic.state.msg || 'One moment…' : `\u2728 ${a.name}! CLAIM YOUR RELIC`}
+            </button>
+          ))}
+          {MarketRelic.state.bad && MarketRelic.state.msg && <p className="text-[11px] text-center text-rose-300">{MarketRelic.state.msg}</p>}
           <p className="text-[10px] text-center text-amber-100/60">Finish prices from CoinGecko, recorded on Solana. Players get 3, 2 and 1 points; bots get none.</p>
           <button type="button" id="mkNext" onClick={() => { gameAudio.playCrispClick(); onClose(); }}
             className="w-full min-h-[44px] font-black tracking-wider border-2" style={{background: skin.metalTrimColor, color: '#1a0e08', borderColor: skin.metalTrimColor, fontFamily: THEME.fontDisplay}}>NEXT RACE</button>
@@ -96,9 +105,65 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
   );
 }
 
+/** A relic just drawn: its picture, name and rarity */
+function RelicReveal({skin}: {skin: BoardSkinConfig}) {
+  const v = MarketRelic.state.reveal;
+  if (!v) return null;
+  const col = rarityColour(v.rarity);
+  return (
+    <div id="mkReveal" role="dialog" aria-label="Your new relic" className="absolute inset-0 z-50 grid place-items-center px-4 pointer-events-auto" style={{background: 'rgba(8,4,2,0.78)'}}>
+      <div className="w-full max-w-xs border-2 text-center px-4 pt-4 pb-3" style={{background: 'rgba(16,8,6,0.97)', borderColor: col}}>
+        <p className="text-[10px] font-black tracking-[0.2em]" style={{color: skin.metalTrimLight}}>{v.ach.toUpperCase()} · RELIC</p>
+        <div className="mx-auto my-3 w-[150px] h-[150px]" dangerouslySetInnerHTML={{__html: relicSvg(v, 150)}} />
+        <p id="mkRelicName" className="text-2xl font-black" style={{color: col, fontFamily: THEME.fontDisplay}}>{RARITY_NAMES[v.rarity] || 'Relic'} {KIND_NAMES[v.kind] || 'Relic'}</p>
+        <p className="text-xs text-amber-100/80 mt-1">Drawn by MagicBlock VRF, so nobody could pick it. It is yours, kept on Solana, and shows in every Smaran game. You can give it to someone too.</p>
+        <button type="button" id="mkRevealOk" onClick={() => { gameAudio.playCrispClick(); MarketRelic.closeReveal(); }}
+          className="mt-3 w-full min-h-[44px] font-black tracking-wider border-2" style={{background: col, color: '#140a06', borderColor: col, fontFamily: THEME.fontDisplay}}>KEEP IT</button>
+      </div>
+    </div>
+  );
+}
+
+/** The three Market Ludo achievements, what each needs, and the relics the player owns */
+function RelicShelf({skin, signedIn, onSignIn}: {skin: BoardSkinConfig; signedIn: boolean; onSignIn: () => void}) {
+  const R = MarketRelic.state;
+  return (
+    <div id="mkRelics" className="border" style={{borderColor: skin.metalTrimColor + '44'}}>
+      {R.achs.map(a => (
+        <div key={a.id} className="grid grid-cols-[1fr_auto] items-center gap-2 px-2 py-1 text-[11px] border-b" style={{borderColor: skin.metalTrimColor + '22'}}>
+          <span className="min-w-0">
+            <b className="text-amber-50">{a.status === 'drawn' ? '\u2705 ' : a.status === 'locked' ? '\u{1F512} ' : '\u2728 '}{a.name}</b>
+            <span className="block text-amber-100/60">{a.how}</span>
+          </span>
+          {a.status === 'earned' || a.status === 'recorded'
+            ? <button type="button" data-ach={a.id} disabled={R.busy} onClick={() => { gameAudio.playCrispClick(); MarketRelic.claim(a.id); }}
+                className="mkClaim px-2 py-1 text-[10px] font-black tracking-wider disabled:opacity-50" style={{background: skin.metalTrimColor, color: '#1a0e08'}}>CLAIM RELIC</button>
+            : <span className="text-[10px] font-bold" style={{color: a.status === 'drawn' ? '#86efac' : '#d6c4a888'}}>{a.status === 'drawn' ? 'CLAIMED' : 'LOCKED'}</span>}
+        </div>
+      ))}
+      {R.msg && <p id="mkRelicMsg" className={'px-2 py-1 text-[11px] text-center ' + (R.bad ? 'text-rose-300' : 'text-amber-100/85')}>{R.msg}</p>}
+      {!signedIn && <button type="button" onClick={onSignIn} className="w-full py-1 text-[11px] underline text-amber-100/80">Sign in to earn relics</button>}
+      {R.relics.length > 0 && (
+        <div className="px-2 py-1.5">
+          <p className="text-[10px] font-black tracking-widest mb-1" style={{color: skin.metalTrimLight}}>YOUR RELICS ({R.relics.length})</p>
+          <div className="flex gap-1.5 overflow-x-auto">
+            {R.relics.map(x => (
+              <div key={x.id} className="shrink-0 text-center" title={`${RARITY_NAMES[x.rarity]} ${KIND_NAMES[x.kind] || 'Relic'}`}>
+                <div className="w-[44px] h-[44px]" dangerouslySetInnerHTML={{__html: relicSvg(x, 44)}} />
+                <span className="block text-[9px]" style={{color: rarityColour(x.rarity)}}>{KIND_NAMES[x.kind] || 'Relic'}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: (then: () => void) => void}) {
   useSyncExternalStore(Market.subscribe, Market.version);
   useSyncExternalStore(Online.subscribe, Online.version);
+  useSyncExternalStore(MarketRelic.subscribe, MarketRelic.version);
   const [, tick] = useState(0);
   useEffect(() => { const id = setInterval(() => tick(t => t + 1), 1000); return () => clearInterval(id); }, []);
   const [sel, setSel] = useState<number | null>(null);
@@ -112,6 +177,8 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
   if (S.stage === 'racing' || S.stage === 'ending' || S.stage === 'closed') order.sort((a, b) => (pl[a] || 9) - (pl[b] || 9) || a - b);
   const colors = skin.factionColors, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
   const [board, setBoard] = useState(false);
+  const [shelf, setShelf] = useState(false);
+  const claimable = MarketRelic.state.achs.filter(a => a.status === 'earned' || a.status === 'recorded');
   // results stay up for everyone who saw the race (or who arrives within 2 minutes) until they tap Next race
   const [seen, setSeen] = useState(0);
   const R = S.round;
@@ -134,6 +201,7 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
   return (
     <>
     {showResults && <ResultsCard skin={skin} onClose={() => setSeen(R.id)} />}
+    <RelicReveal skin={skin} />
     <div id="mkPanel" className="absolute inset-x-0 bottom-0 z-30 pointer-events-auto px-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))]">
       <div className="mx-auto max-w-md border-2 backdrop-blur-md" style={{background: 'rgba(16,8,6,0.9)', borderColor: skin.metalTrimColor + 'aa'}}>
         <div className="flex items-center gap-2 px-3 pt-2 pb-1 text-amber-50">
@@ -179,9 +247,14 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
                 : S.me.champion ? <><b className="text-amber-50">{S.me.points} points · Champion</b><br />{rank ? `Rank #${rank} of ${S.players.length}. ` : ''}Keep racing to stay on top.</>
                 : <><b className="text-amber-50">{S.me.points} points</b>{rank ? ` · rank #${rank} of ${S.players.length}` : ' · not ranked yet'}<br />{Math.max(0, Market.champion - S.me.points)} more to become a Champion</>}
             </span>
-            <button type="button" id="mkBoardBtn" onClick={() => { gameAudio.playCrispClick(); setBoard(b => !b); }}
-              className="shrink-0 px-2 py-1 text-[10px] font-black tracking-wider border" style={{borderColor: skin.metalTrimColor, color: skin.metalTrimLight}}>{board ? 'CLOSE' : 'TOP PLAYERS'}</button>
+            <span className="shrink-0 flex flex-col gap-1">
+              <button type="button" id="mkRelicBtn" onClick={() => { gameAudio.playCrispClick(); setShelf(b => !b); setBoard(false); MarketRelic.refresh(); }}
+                className="px-2 py-0.5 text-[10px] font-black tracking-wider border" style={{borderColor: skin.metalTrimColor, color: '#1a0e08', background: claimable.length ? '#ffd98a' : skin.metalTrimLight}}>{shelf ? 'CLOSE' : claimable.length ? `RELICS (${claimable.length})` : 'RELICS'}</button>
+              <button type="button" id="mkBoardBtn" onClick={() => { gameAudio.playCrispClick(); setBoard(b => !b); setShelf(false); }}
+                className="px-2 py-0.5 text-[10px] font-black tracking-wider border" style={{borderColor: skin.metalTrimColor, color: skin.metalTrimLight}}>{board ? 'CLOSE' : 'TOP PLAYERS'}</button>
+            </span>
           </div>
+          {shelf && <RelicShelf skin={skin} signedIn={signedIn} onSignIn={() => onSignIn(() => MarketRelic.refresh())} />}
           {board && (
             <div id="mkBoard" className="max-h-[150px] overflow-y-auto border" style={{borderColor: skin.metalTrimColor + '44'}}>
               {S.players.length === 0 && <p className="text-xs text-center text-amber-100/70 py-2">No one has finished a race yet.</p>}

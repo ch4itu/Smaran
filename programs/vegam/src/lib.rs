@@ -32,7 +32,7 @@
 //!                      must belong to the signer in the Smaran registry). Settles the player's previous pick first.
 //!   6 Settle      ER   [player s, group 0..3 w, board]                     scores the signer's last pick if its round closed
 //!   7 Save        ER   [caller s, account w, magic program, magic context w, fee vault w]           kind, idx
-//!                      anyone, at most once an hour, when the account has unsaved changes; paid from its reserve
+//!                      anyone, at most once a minute, when the account has unsaved changes; paid from its reserve
 //!   8 CommitUndelegate ER [caller s w, account w, magic program, magic context w]                   kind, idx
 //!   MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -162,7 +162,7 @@ const VOID_AFTER: i64 = 600; // a round not closed 10 minutes after its end is v
 const CHAMPION_POINTS: u32 = 30;
 
 const NAME_MAX: usize = 32;
-const SAVE_EVERY: i64 = 3_600;
+const SAVE_EVERY: i64 = 60; // a player may save their group to Solana once a minute, so relics can follow a race
 const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE;
 const OPEN_COMMIT_MS: u32 = u32::MAX;

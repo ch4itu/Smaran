@@ -81,7 +81,27 @@ async function signUpVia(p, name) {
     const winA = ra.lastRank === 1 ? 'You won!' : '$' + sym + ' won', winB = rb.lastRank === 1 ? 'You won!' : '$' + sym + ' won';
     C('both players see who won', heads[0] === winA && heads[1] === winB, heads.join(' / '));
     await a.screenshot({ path: path.join(SHOTS, 'results.png') });
-    await a.click('#mkNext');
+    // the winner (if a player won) claims the Market Winner relic: save to Solana, record on the private rollup, VRF draw
+    const winner = ra.lastRank === 1 ? a : rb.lastRank === 1 ? b : null;
+    if (winner) {
+      const btn = await winner.waitForSelector('#mkResultClaim', { timeout: 60000 }).catch(() => null);
+      C('the winner is offered a relic', !!btn);
+      if (btn) {
+        await btn.click();
+        const t0 = Date.now();
+        const got = await winner.waitForSelector('#mkReveal', { timeout: 300000 }).then(() => true, () => false);
+        const name = got ? await winner.$eval('#mkRelicName', (e) => e.textContent) : await winner.evaluate(() => globalThis.MarketRelic.state.msg);
+        C('the relic is drawn with VRF and shown', got, `${name} in ${Math.round((Date.now() - t0) / 1000)} s`);
+        await winner.screenshot({ path: path.join(SHOTS, 'relic.png') });
+        if (got) {
+          await winner.click('#mkRevealOk');
+          const owned = await winner.evaluate(() => globalThis.MarketRelic.state.relics.length);
+          const st = await winner.evaluate(() => globalThis.MarketRelic.state.achs.find((x) => x.id === 3).status);
+          C('the relic is the player\'s and Market Winner shows claimed', owned >= 1 && st === 'drawn', `${owned} relic(s), ${st}`);
+        }
+      }
+    } else console.log('SKIP   relic: a bot won this race, so no player could claim');
+    await a.click('#mkNext').catch(() => {});
     C('Next race closes the results', !(await a.$('#mkResults')));
     C('no sideways scroll at 390 px', (await a.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
     C('no page errors', !a.errors.length && !b.errors.length, [...a.errors, ...b.errors].join('; ').slice(0, 200));
