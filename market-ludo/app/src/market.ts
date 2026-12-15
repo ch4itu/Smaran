@@ -43,7 +43,7 @@ function chain() {
   const BOARD = W.PublicKey.findProgramAddressSync([enc.encode('smaran-vegam-board')], PROGRAM)[0];
   const GROUPS = [0, 1, 2, 3].map(i => W.PublicKey.findProgramAddressSync([enc.encode('smaran-vegam'), Uint8Array.of(i)], PROGRAM)[0]);
   const conn = new W.Connection(SS.DEFAULT_ER, 'confirmed');
-  C = { W, SS, PROGRAM, BOARD, GROUPS, conn, ER: SS.DEFAULT_ER, BASE: SS.DEFAULT_BASE, RELAY: CFG.vegamRelay !== undefined ? CFG.vegamRelay : 'https://play.lil.ooo/vegam/prices',
+  C = { W, SS, PROGRAM, BOARD, GROUPS, conn, ER: SS.DEFAULT_ER, BASE: SS.DEFAULT_BASE, RELAY: CFG.vegamRelay !== undefined ? CFG.vegamRelay : 'https://play.lil.ooo:8443/vegam/prices',
     MAGIC_PROGRAM: new W.PublicKey('Magic11111111111111111111111111111111111111'), MAGIC_CONTEXT: new W.PublicKey('MagicContext1111111111111111111111111111111'),
     FEE_VAULT: new W.PublicKey(CFG.erFeeVault || '5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ') };
   return C;
