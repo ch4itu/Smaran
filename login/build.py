@@ -190,19 +190,34 @@ def inline_public_totals_js(html: str) -> str:
     raise SystemExit('could not find public-totals.js script tag or inline block')
 
 
-derby_core_src = (ROOT / 'derby' / 'derby-core.js').read_text(encoding='utf-8')
+vegam_core_src = (ROOT / 'vegam' / 'vegam-core.js').read_text(encoding='utf-8')
 
 
-def inline_derby_core_js(html: str) -> str:
-    tag = f'<script data-source="derby-core.js">\n{derby_core_src}</script>'
+ludo3d_src = (ROOT / 'vegam' / 'ludo3d.bundle.js').read_text(encoding='utf-8').replace('</script', '<\\/script')
+
+
+def inline_ludo3d_js(html: str) -> str:
+    tag = f'<script data-source="ludo3d.bundle.js">\n{ludo3d_src}</script>'
     patterns = [
-        re.compile(r'<script data-source="derby-core\.js">.*?</script>', flags=re.S),
-        re.compile(r'<script\s+src="(?:\./)?derby-core\.js"\s*></script>'),
+        re.compile(r'<script data-source="ludo3d\.bundle\.js">.*?</script>', flags=re.S),
+        re.compile(r'<script\s+src="(?:\./)?ludo3d\.bundle\.js"\s*></script>'),
     ]
     for rx in patterns:
         if rx.search(html):
             return rx.sub(lambda _: tag, html, count=1)
-    raise SystemExit('could not find derby-core.js script tag or inline block')
+    raise SystemExit('could not find ludo3d.bundle.js script tag or inline block')
+
+
+def inline_vegam_core_js(html: str) -> str:
+    tag = f'<script data-source="vegam-core.js">\n{vegam_core_src}</script>'
+    patterns = [
+        re.compile(r'<script data-source="vegam-core\.js">.*?</script>', flags=re.S),
+        re.compile(r'<script\s+src="(?:\./)?vegam-core\.js"\s*></script>'),
+    ]
+    for rx in patterns:
+        if rx.search(html):
+            return rx.sub(lambda _: tag, html, count=1)
+    raise SystemExit('could not find vegam-core.js script tag or inline block')
 
 
 # ---------------------------------------------------------------- sync standalone JS kits
@@ -251,15 +266,21 @@ transform_html(ROOT / 'ludo-freeflow-3d' / 'index.html', 'ludo-freeflow-3d/index
     ('smaran.js', inline_smaran_js),
     ('profile.js', inline_profile_js),
 ])
+# Market Ludo is built by market-ludo/app/build.mjs (a copy of Ludo 3D's table, moved by live prices)
+transform_html(ROOT / 'market-ludo' / 'index.html', 'market-ludo/index.html', [
+    ('smaran.js', inline_smaran_js),
+    ('profile.js', inline_profile_js),
+])
 transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
 ])
-transform_html(ROOT / 'derby' / 'index.html', 'derby/index.html', [
+transform_html(ROOT / 'vegam' / 'index.html', 'vegam/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
-    ('derby-core.js', inline_derby_core_js),
+    ('vegam-core.js', inline_vegam_core_js),
+    ('ludo3d.bundle.js', inline_ludo3d_js),
 ])
 transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
     ('arcade.css', inline_arcade_css),

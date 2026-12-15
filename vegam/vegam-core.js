@@ -1,5 +1,5 @@
-/*! Long Tail Derby core: CoinGecko (GeckoTerminal keyless API) and the Derby board on MagicBlock's rollup. MIT. */
-// Used by the Derby page (inlined by login/build.py) and by derby/keeper.js (Node). Needs solanaWeb3 (`W`).
+/*! Vegam core: CoinGecko (GeckoTerminal keyless API) and the Vegam board on MagicBlock's rollup. MIT. */
+// Used by the Vegam page (inlined by login/build.py) and by vegam/keeper.js (Node). Needs solanaWeb3 (`W`).
 // Data by CoinGecko: https://www.coingecko.com/en/api . The keyless API needs no key, so nothing secret is in here.
 (function (root) {
   'use strict';
@@ -72,8 +72,28 @@
     return out;
   }
 
-  // ---------------------------------------------------------------- the board (matches programs/derby)
-  const L = { HEADER: 64, NROUNDS: 8, ROUND: 448, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
+
+  /** Logo, name and most-traded pool for each mint: Map mint -> {image, name, pool}. One call. */
+  async function tokenInfo(mints) {
+    const d = await cg('/networks/solana/tokens/multi/' + mints.join(',') + '?include=top_pools');
+    const out = new Map();
+    for (const t of d.data || []) {
+      const a = t.attributes || {}, pools = ((t.relationships || {}).top_pools || {}).data || [];
+      const img = a.image_url && !/missing/.test(a.image_url) ? a.image_url : '';
+      out.set(a.address, { image: img, name: a.name || '', pool: pools[0] ? pools[0].id.split('_').slice(1).join('_') : '' });
+    }
+    return out;
+  }
+
+  /** Minute closes (USD) for a pool over the last `minutes`, oldest first: [[unix seconds, usd], ...]. */
+  async function history(pool, minutes = 15) {
+    const d = await cg('/networks/solana/pools/' + pool + '/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=' + minutes);
+    const list = (((d || {}).data || {}).attributes || {}).ohlcv_list || [];
+    return list.map((c) => [c[0], Number(c[4])]).filter((c) => c[1] > 0).sort((a, b) => a[0] - b[0]);
+  }
+
+  // ---------------------------------------------------------------- the board (matches programs/vegam)
+  const L = { HEADER: 64, NROUNDS: 8, ROUND: 600, O_OWNERS: 440, B_KEEPER: 24, B_LAST_ID: 56, B_ROUNDS: 60, O_ID: 0, O_PHASE: 4, O_N: 5, O_BY_KEEPER: 6,
     O_OPEN: 8, O_LOCK: 12, O_END: 16, O_CLOSED: 20, O_OPENER: 24, O_CLOSER: 56, O_RUNNERS: 88, RUNNER: 64, O_PICKS: 408, O_RANK: 428,
     REC: 128, RECS: 79, R_NAME: 32, R_FLAGS: 67, R_JOINED: 68, R_POINTS: 72, R_PLAYED: 76, R_PODIUM: 80, R_FIRSTS: 84, R_STREAK: 88,
     R_BEST: 90, R_PEND: 92, R_PEND_RUNNER: 96, R_LAST: 100, R_LAST_RANK: 104, R_LAST_GAIN: 105, VOID_AFTER: 600, CHAMPION: 30 };
@@ -90,7 +110,8 @@
     for (let i = 0; i < n; i++) {
       const o = L.O_RUNNERS + i * L.RUNNER;
       const sym = Array.from(r.subarray(o + 32, o + 48)).filter((c) => c).map((c) => String.fromCharCode(c)).join('');
-      runners.push({ mint: b58(W, r.subarray(o, o + 32)), symbol: sym, start: u64(r, o + 48), end: u64(r, o + 56), picks: u32(r, L.O_PICKS + i * 4), rank: r[L.O_RANK + i] });
+      const ow = r.subarray(L.O_OWNERS + i * 32, L.O_OWNERS + i * 32 + 32);
+      runners.push({ mint: b58(W, r.subarray(o, o + 32)), symbol: sym, start: u64(r, o + 48), end: u64(r, o + 56), picks: u32(r, L.O_PICKS + i * 4), rank: r[L.O_RANK + i], owner: ow.some((x) => x) ? b58(W, ow) : null });
     }
     return { id, phase: PHASES[r[L.O_PHASE]] || 'empty', byKeeper: !!r[L.O_BY_KEEPER], open: u32(r, L.O_OPEN), lock: u32(r, L.O_LOCK), end: u32(r, L.O_END),
       closed: u32(r, L.O_CLOSED), opener: b58(W, r.subarray(L.O_OPENER, L.O_OPENER + 32)), closer: b58(W, r.subarray(L.O_CLOSER, L.O_CLOSER + 32)), runners };
@@ -147,12 +168,12 @@
 
   /** The program's custom error, as a sentence. */
   const ERRORS = {
-    1: 'Some accounts were missing.', 2: 'This needs your signature.', 22: 'Only the operator may do that.', 30: 'That name is not registered in Smaran.',
-    17: 'Derby is full for now.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
+    1: 'Some accounts were missing.', 2: 'This needs your signature.', 22: 'Only the operator may do that.', 30: 'That name has no account yet. Create one first.',
+    17: 'Vegam is full for now.', 33: 'Make a pick first.', 35: 'Nothing new to score yet.', 37: 'Too soon to save again.',
     40: 'A round is already running.', 41: 'That round is not open any more.', 42: 'Picks for this round have closed.',
-    43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.',
+    43: 'The race has not finished yet.', 44: 'You already picked in this round.', 45: 'A price was missing.', 46: 'Someone just took that token. Pick another.',
   };
 
-  const api = { API, toUnits, toUsd, trendingRunners, prices, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
-  if (typeof module === 'object' && module.exports) module.exports = api; else root.DerbyCore = api;
+  const api = { API, toUnits, toUsd, trendingRunners, prices, tokenInfo, history, readBoard, readRound, readPlayers, stage, openData, closeData, pickData, ERRORS, L };
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.VegamCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

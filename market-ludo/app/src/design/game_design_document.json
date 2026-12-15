@@ -1,0 +1,112 @@
+{
+  "title": "Gilded Ludo",
+  "language": [
+    "en"
+  ],
+  "hook": "Roll dice and capture rivals",
+  "game_overview": "Roll physical 3D dice across a handcrafted gilded tabletop, outsmarting three tactical AI rivals to race all four sculpted pawns home.",
+  "artstyle": "cinematic",
+  "genre": "board_card",
+  "winning_condition": "Move all four of your player pawns around the 52-tile perimeter, up your colored home column, and into the central crown sanctuary before any AI opponent finishes.",
+  "losing_condition": "Any of the three AI opponents advances all four of their pawns into the central crown sanctuary before you finish.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "any"
+  ],
+  "input_methods": [
+    "touch",
+    "mouse",
+    "keyboard"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": false,
+  "mobile_playable": true,
+  "content_descriptors": [],
+  "controls": [
+    {
+      "input": "Space / Enter / Click or Touch: Tap Dice or Roll Button",
+      "action": "Toss the physics-driven 3D die using the active theme's signature roll animation."
+    },
+    {
+      "input": "1-4 Keys / Left-Right + Space / Click or Touch: Tap Highlighted Pawn",
+      "action": "Select a valid glowing pawn to move via parabolic hop, quantum teleport, hyper-bolt swish, or magnetic glide."
+    },
+    {
+      "input": "Mouse Drag / Touch: Drag on Board",
+      "action": "Smoothly orbit the 3D camera around the handcrafted tabletop board to inspect positions."
+    },
+    {
+      "input": "C Key / Click or Touch: Tap Camera Button",
+      "action": "Cycle between Isometric Classic, Top-Down Tactical, and Dynamic Action camera angles."
+    },
+    {
+      "input": "Relic Atelier / Forge Button / K, P, D, M Keys",
+      "action": "Preview and mix 26 Board Skins, 26 Kinetic 3D Sculpts, 26 Custom Dice with 8 theme dice animations, 12 Commercial-Use Royalty-Free Music tracks, or Forge a unique procedural signature."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Touch Controls Plan",
+      "content": "No virtual pad and no directional buttons. Players directly tap the 3D die or Roll trigger to roll, tap any glowing movable pawn to advance it, and drag across the tabletop background to orbit the camera while keyboard shortcuts remain active on every device.",
+      "summary": "Direct tap and drag interaction on 3D tabletop elements with no virtual pad."
+    },
+    {
+      "title": "Design Pillars",
+      "content": "1. Tactile Craftsmanship: Rich mahogany, inlaid brass, lacquered pawns, and physical tumbling dice create an heirloom tabletop feel. 2. Authentic Tactical Depth: Complete classic Ludo rules including 6-to-deploy, bonus rolls, 8 brass safe stars, exact-roll finishes, triple-six busts, and strategic captures. 3. Expressive Tabletop Juice: Parabolic pawn hops, destination beacon arcs, knockout send-backs, and dynamic camera framing make every turn dramatic.",
+      "summary": "Tactile 3D craftsmanship, authentic strategic rules, and expressive tabletop juice."
+    },
+    {
+      "title": "Core Loop",
+      "content": "On your turn, toss the 3D die to reveal 1-6. Legal pawns illuminate with pulsing selection rings and landing previews. Select a pawn to animate its hop-by-hop advance across the track. Rolling a 6, capturing an unprotected rival, or reaching the central sanctuary awards a bonus roll and bonus points. Three consecutive 6s forfeit the turn. Defeat three AI opponents across escalating Championship Levels (Courtyard Match, Grand Salon, Royal Championship) to claim overall victory; if an AI finishes all four pawns first, the match ends in defeat.",
+      "summary": "Roll physical 3D die, choose tactical pawn move, resolve captures and bonuses, outrace AI."
+    },
+    {
+      "title": "Core Mechanics",
+      "content": "1. Physics Dice Tray: A Rapier 3D die tumbles and bounces inside a velvet-lined brass tray before settling cleanly onto its rolled face. 2. Full Ludo Ruleset: 52-tile perimeter loop, 4 colored home yards, 4 six-step home columns, 8 star/start safe zones with multi-pawn auto-offset stacking, exact-roll sanctuary entry, and rival captures that launch defeated pawns back to base. 3. Heuristic AI Rivals: Three AI personalities evaluate captures, sanctuary finishes, safe-star landings, threat evasion, and yard deployment, escalating in tactical sharpness across three levels. 4. Championship Scoring: Points accrue for steps advanced, safe landings, captures, home finishes, and level victories.",
+      "summary": "Physics dice, complete classic Ludo ruleset, smart AI rivals, and scoring progression."
+    },
+    {
+      "title": "3D Camera & Movement Alignment",
+      "content": "3D Coordinate System: Standard Three.js right-handed space (+Y is Up, +X is Right, -Z is Forward across the board away from the player's Ruby home corner). Camera Perspective: Smoothly damped perspective camera supporting Isometric Classic, Overhead Tactical, and Dynamic Action presets, with automatic portrait FOV pullback so the entire 15x15 board stays framed on any screen. Asset Orientation: The 15x15 tile grid lies cleanly on the XZ plane with tile tops at Y=0 and pawn bases resting strictly at Y=0. Movement Physics Dynamics: The 3D die uses Rapier rigid-body impulses and torque inside bounded walls, while pawns animate via deterministic parabolic hop curves and knockout arcs.",
+      "summary": "Orbitable isometric 3D camera over a flat XZ tabletop aligned to Three.js axes."
+    },
+    {
+      "title": "3D Scene & Environment Structure",
+      "content": "26 Handcrafted Themes & 4 Movement Styles: Adds 9 new editions—Quantum Rift (token dematerializes at origin and beams directly to destination), Hyper-Bolt (high-speed lightning swish leaving crackling electric trail sparks), 4 clean-room desktop-inspired aesthetics (Meadow 2001 glossy retro, Frosted Deck dark glass, Nordic Shell matte minimalism, Alumina Studio satin titanium-quartz), plus 3 elemental favorites (Volcanic Caldera, Atlantis Reef, Feywild Autumn)—bringing the collection to 26 skins, 26 sculpted 3D tokens, and 26 custom engraved dice. 8 Theme-Matched 3D Dice Roll Animations: Every theme pairs with its own bespoke 3D die roll choreography—Classic Toss, Low-G Bounce, Orbital Swirl, Quantum Blink, Volt Cyclone, Meteor Slam, Buoyant Drift, and Snap Cascade—all live-previewable via Test Roll in the Relic Atelier.",
+      "summary": "26 sanctum themes, 8 custom dice roll animations, 4 token movement styles (hop, teleport, hyper-bolt swish, glide), 26 3D sculpts, and 26 custom dice."
+    },
+    {
+      "title": "Characters & Enemies",
+      "content": "Player Faction (Ruby Crown): Four sculpted crimson lacquer pawns with polished brass collars and faceted finial heads. AI Rivals: Emerald Guardian (defensive safe-zone specialist), Sapphire Tactician (aggressive hunter targeting exposed pawns), and Amber Sprinter (speed-focused runner prioritizing lead pawns and quick finishes).",
+      "summary": "Four color-coded sculpted pawn factions led by the player and three tactical AI rivals."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "Hovering or focusing any legal pawn projects a glowing arc and beacon on its exact destination square, flashing a crimson capture indicator when landing on an enemy pawn. When only one legal move exists, players can trigger it immediately or toggle quick-turn assistance, and turns with zero legal moves pass smoothly after clear feedback.",
+      "summary": "Interactive landing previews, capture warnings, safe-zone halos, and smart auto-pass."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation Juice: Pawns gently bob and squash when selected; the 3D die shakes briefly before launching with angular spin. State Change Juice: Active turn banners shift to the current faction's jewel tone, safe-zone landings emit shimmering gold rings, and bonus rolls trigger an ascending chime. Impact Juice: Captures trigger micro camera shake, brief impact freeze, a burst of 3D confetti shards, and a spinning knockout flight back to the rival yard, paired with wooden clacks, dice rattles, and triumphant fanfare.",
+      "summary": "Tactile anticipation, rhythmic hop cadence, dramatic knockouts, and layered audio."
+    },
+    {
+      "title": "Social Mechanics & Audience",
+      "content": "Designed for fans of classic family board games and tactile 3D tabletop sims, featuring high-score leaderboard runs across a three-stage Royal Championship ladder.",
+      "summary": "Accessible single-player tabletop mastery for casual and strategy board-game fans."
+    },
+    {
+      "title": "Accessibility",
+      "content": "Each faction combines distinct jewel hues with unique base medallions and turn indicator labels. Includes an AI speed toggle (1x / 2x), camera preset switcher, audio mute control, and complete playability via touch, mouse, or keyboard.",
+      "summary": "Distinct faction emblems, clear turn prompts, adjustable pace, and full keyboard or touch play."
+    },
+    {
+      "title": "Structural Integrity",
+      "content": "Clean full-screen 3D board preview behind the Title Overlay -> Active Match HUD with Pause Menu and How-to-Play guide -> Level Complete transition across 3 championship tiers -> Victory or Defeat summary with instant replay and save/resume support.",
+      "summary": "Seamless start, pause, level progression, and save/resume flow."
+    }
+  ]
+}

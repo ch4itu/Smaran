@@ -1,24 +1,24 @@
 'use strict';
-// Long Tail Derby keeper: keeps rounds going. Opens a round when none is running (5 trending Solana tokens from
+// Vegam keeper: keeps rounds going. Opens a round when none is running (5 trending Solana tokens from
 // CoinGecko, with their prices) and closes a finished one (prices again). Any key can do this; rounds opened by the
 // key set as keeper in the board are marked "keeper" in the game. No CoinGecko key is needed (keyless API).
-// usage: node derby/keeper.js <program address> <keypair file | env:VAR> [--loop] [--pick 120] [--race 300] [--er url]
+// usage: node vegam/keeper.js <program address> <keypair file | env:VAR> [--loop] [--pick 60] [--race 180 (from open, so 2 minutes of racing)] [--er url]
 // One step by default (for a scheduled job); --loop keeps going until stopped.
 const fs = require('fs');
 const path = require('path');
 const W = require(require.resolve('@solana/web3.js', { paths: [__dirname, path.join(__dirname, '../programs/save-fund/refill')] }));
-const D = require('./derby-core.js');
+const D = require('./vegam-core.js');
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
-if (args.length < 2) { console.error('usage: node derby/keeper.js <program> <keypair file | env:VAR> [--loop]'); process.exit(2); }
+if (args.length < 2) { console.error('usage: node vegam/keeper.js <program> <keypair file | env:VAR> [--loop]'); process.exit(2); }
 const PROGRAM = new W.PublicKey(args[0]);
 const secret = args[1].startsWith('env:') ? process.env[args[1].slice(4)] : fs.readFileSync(args[1], 'utf8');
 if (!secret) { console.error('no keypair'); process.exit(2); }
 const me = W.Keypair.fromSecretKey(Uint8Array.from(JSON.parse(secret)));
 const er = new W.Connection(opt('--er', 'https://devnet-as.magicblock.app'), 'confirmed');
-const PICK = Number(opt('--pick', 120)), RACE = Number(opt('--race', 300));
-const BOARD = W.PublicKey.findProgramAddressSync([Buffer.from('smaran-derby-board')], PROGRAM)[0];
+const PICK = Number(opt('--pick', 60)), RACE = Number(opt('--race', 180));
+const BOARD = W.PublicKey.findProgramAddressSync([Buffer.from('smaran-vegam-board')], PROGRAM)[0];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
