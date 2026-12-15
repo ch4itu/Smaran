@@ -851,7 +851,8 @@ fn ix_open_round(c: &Ctx) -> Result<(), u32> {
     if !(2..=MAX_RUNNERS).contains(&n) || ix.len() != 10 + n * 56 {
         return Err(ERR_DATA);
     }
-    if !(30..=900).contains(&pick) || race < pick + 60 || race > 3_600 {
+    // a race may be quick (10 s to join, 20 s of racing) or long (15 minutes to join, an hour in all)
+    if !(10..=900).contains(&pick) || race < pick + 20 || race > 3_600 {
         return Err(ERR_RANGE);
     }
     let b = board_at(c, 1, true)?;

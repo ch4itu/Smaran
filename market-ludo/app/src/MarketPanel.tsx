@@ -2,7 +2,7 @@
 // now (start a race, join, or watch). The work is in market.ts; sign-in is the table's own (online.ts).
 import React, {useEffect, useState, useSyncExternalStore} from 'react';
 import {THEME, type BoardSkinConfig} from './constants';
-import {Market} from './market';
+import {Market, JOIN_STEPS, RACE_STEPS} from './market';
 import {Online} from './online';
 import {MarketRelic, relicSvg, rarityColour, worldLink, KIND_NAMES, RARITY_NAMES} from './marketRelic';
 import {gameAudio} from './utils';
@@ -203,6 +203,7 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
   const colors = skin.factionColors, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
   const [board, setBoard] = useState(false);
   const [shelf, setShelf] = useState(false);
+  const [adv, setAdv] = useState(false);
   const claimable = MarketRelic.state.achs.filter(a => a.status === 'earned' || a.status === 'recorded');
   // results stay up for everyone who saw the race (or who arrives within 2 minutes) until they tap Next race
   const [seen, setSeen] = useState(0);
@@ -258,6 +259,30 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
         </div>
         <div className="px-3 py-2 flex flex-col gap-1.5">
           {action}
+          {S.stage === 'lobby' && (
+            <div id="mkAdvanced" className="text-[11px] text-amber-100/80">
+              <button type="button" id="mkAdvBtn" onClick={() => { gameAudio.playCrispClick(); setAdv(v => !v); }} className="w-full text-center underline underline-offset-2">
+                {adv ? 'Hide advanced' : `Advanced: ${Market.times.join} s to join, ${Market.times.race} s race`}
+              </button>
+              {adv && (
+                <div className="mt-1 grid gap-1 px-2 py-1.5 border" style={{borderColor: skin.metalTrimColor + '44'}}>
+                  {([['Time to join', 'join', JOIN_STEPS], ['Race time', 'race', RACE_STEPS]] as const).map(([label, key, steps]) => {
+                    const cur = Market.times[key], i = steps.indexOf(cur as never);
+                    const set = (d: number) => { const n = steps[Math.min(steps.length - 1, Math.max(0, i + d))]; gameAudio.playCrispClick(); key === 'join' ? Market.setTimes(n, Market.times.race) : Market.setTimes(Market.times.join, n); };
+                    return (
+                      <div key={key} className="flex items-center gap-2">
+                        <span className="flex-1">{label}</span>
+                        <button type="button" data-time={key + '-'} aria-label={'Less ' + label} disabled={i <= 0} onClick={() => set(-1)} className="w-9 h-8 font-black border disabled:opacity-40" style={{borderColor: skin.metalTrimColor}}>-</button>
+                        <b className="w-14 text-center tabular-nums text-amber-50" data-time-value={key}>{cur < 60 ? cur + ' s' : (cur / 60) + ' min'}</b>
+                        <button type="button" data-time={key + '+'} aria-label={'More ' + label} disabled={i >= steps.length - 1} onClick={() => set(1)} className="w-9 h-8 font-black border disabled:opacity-40" style={{borderColor: skin.metalTrimColor}}>+</button>
+                      </div>
+                    );
+                  })}
+                  <p className="text-[10px] text-amber-100/60">Whoever starts a race sets its times; everyone who joins plays by them.</p>
+                </div>
+              )}
+            </div>
+          )}
           {S.msg && S.bad && <p className={'text-xs text-center ' + (S.bad ? 'text-[#e39a8f]' : 'text-amber-100/85')}>{S.msg}</p>}
           {!signedIn && <button type="button" id="mkSignIn" onClick={() => { gameAudio.playCrispClick(); onSignIn(() => {}); }} className="text-xs underline text-amber-100/80">Sign in to keep your points</button>}
           {S.me && S.round && S.me.last === S.round.id && S.me.lastRank > 0 && (S.stage === 'closed' || S.stage === 'lobby') && (
