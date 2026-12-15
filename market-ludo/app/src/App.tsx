@@ -296,7 +296,7 @@ export default function App() {
   assistOnRef.current = assistOn;
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('CLASSIC');
-  const [skinId, setSkinId] = useState<BoardSkinId>('mahogany');
+  const [skinId, setSkinId] = useState<BoardSkinId>('cyber');
   const [pieceStyle, setPieceStyle] = useState<PieceStyleId>('crown');
   const [diceStyleId, setDiceStyleId] = useState<DiceStyleId>('ivoryGold');
   const [musicTrackId, setMusicTrackId] =

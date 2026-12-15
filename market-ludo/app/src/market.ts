@@ -16,6 +16,15 @@ export const MARKET_COLORS = ['Red', 'Blue', 'Green', 'Yellow'];
 const CFG0 = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
 const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, HOME = 56;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** the times a player sets under Advanced for the races they start (the program allows 10 s to 15 min to join, 20 s to
+ *  about an hour of racing); kept in this browser only */
+export const JOIN_STEPS = [10, 15, 20, 30, 45, 60, 90, 120], RACE_STEPS = [20, 30, 45, 60, 90, 120, 180, 300];
+const TIMES_KEY = 'market-ludo-times';
+const times = (() => {
+  let t = { join: PICK_SECS, race: TOTAL_SECS - PICK_SECS };
+  try { const v = JSON.parse(localStorage.getItem(TIMES_KEY) || 'null'); if (v && JOIN_STEPS.includes(v.join) && RACE_STEPS.includes(v.race)) t = v; } catch { /* defaults */ }
+  return t;
+})();
 const now = () => Math.floor(Date.now() / 1000);
 
 export interface Token { mint: string; symbol: string; name: string; image: string; units?: bigint }
@@ -256,6 +265,14 @@ export const Market = {
   leave() { S.active = false; changed(); },
   pct, square, tokens, owner, myIndex, places, series,
   pickSecs: PICK_SECS, totalSecs: TOTAL_SECS, raceKey, champion: 30,
+  /** the join and race times for races this player starts */
+  get times() { return { ...times }; },
+  setTimes(join: number, race: number) {
+    if (JOIN_STEPS.includes(join)) times.join = join;
+    if (RACE_STEPS.includes(race)) times.race = race;
+    try { localStorage.setItem(TIMES_KEY, JSON.stringify(times)); } catch { /* fine: this browser only */ }
+    changed();
+  },
   /** for the relic flow (marketRelic.ts): the chain handles and the signed sender of the public rollup */
   chain, send,
   ownerName(i: number) { const o = owner(i); if (!o) return null; return o === Online.state.player?.publicKey ? 'You' : S.names.get(o) || o.slice(0, 4) + '…'; },
@@ -285,7 +302,7 @@ export const Market = {
         const t = S.lobby;
         if (!t[i]) throw new Error('Pick a token first.');
         const id = S.lastId + 1, me = new c.W.PublicKey(Online.state.player.publicKey);
-        const open = { keys: [k(me, true, false), k(c.BOARD, false, true)], data: D.openData(c.W, id, PICK_SECS, TOTAL_SECS, t) };
+        const open = { keys: [k(me, true, false), k(c.BOARD, false, true)], data: D.openData(c.W, id, times.join, times.join + times.race, t) };
         try { await send([open, pickIx(id, i, true)]); } catch (e: any) { if (e.code !== 10 && e.code !== 1) throw e; await send([open, pickIx(id, i, false)]); }
         lobbyAt = 0;
         say('Race started. $' + t[i].symbol + ' is yours. Others have a minute to join.');

@@ -8,6 +8,7 @@ Ludo moved by live prices. Four trending Solana tokens from CoinGecko race round
 
 - **Pick (1 minute).** Tap a token to start a race with it. Other players have the rest of the minute to join with a free token. One player per token. Tokens nobody takes race as bots.
 - **Race (2 minutes).** Live prices move the pawns.
+- **Your own times.** Under **Advanced** in the lobby, whoever starts a race can set from 10 seconds to 2 minutes to join and from 20 seconds to 5 minutes of racing (the program allows up to 15 minutes to join and an hour in all). Everyone who joins plays by that race's times.
 - **Finish.** Finish prices from CoinGecko are written on Solana. The token that climbed most wins. Points: 3 for 1st, 2 for 2nd, 1 for 3rd. Points build a town in SmaranWorld.
 
 ## Relics

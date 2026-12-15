@@ -42,11 +42,11 @@ async function signUp(p, name) {
     for (let race = 1; race <= 4 && !winner; race++) {
       const [opener, joiner] = race % 2 ? [a, b] : [b, a];
       globalThis.__step = 'lobby'; await opener.waitForFunction(() => { const S = globalThis.VegamMarket.state; return S.stage === 'lobby' && S.lobby.length >= 2 && !S.busy; }, null, { timeout: 15 * 60000 });
-      { const n = await opener.$('#mkNext'); if (n) await n.click(); }
+      { const n = await opener.$('#mkNext'); if (n) await n.click().catch(() => {}); }
       globalThis.__step = 'open'; await opener.click('#mkRow0'); await opener.click('#mkGo');
       globalThis.__step = 'opener-owns'; await opener.waitForFunction(() => globalThis.VegamMarket.myIndex() === 0, null, { timeout: 120000 });
       globalThis.__step = 'joiner-sees'; await joiner.waitForFunction(() => globalThis.VegamMarket.state.stage === 'picking' && !!globalThis.VegamMarket.owner(0), null, { timeout: 60000 });
-      { const n = await joiner.$('#mkNext'); if (n) await n.click(); }
+      { const n = await joiner.$('#mkNext'); if (n) await n.click().catch(() => {}); }
       globalThis.__step = 'join'; await joiner.click('#mkRow1'); await joiner.click('#mkGo');
       globalThis.__step = 'joiner-owns'; await joiner.waitForFunction(() => globalThis.VegamMarket.myIndex() === 1, null, { timeout: 60000 });
       await Promise.all([a, b].map((p) => p.waitForFunction(() => { const S = globalThis.VegamMarket.state; return S.round && S.round.phase === 'closed' && S.me && !S.me.pending && S.me.last === S.round.id; }, null, { timeout: 420000 })));
@@ -55,6 +55,11 @@ async function signUp(p, name) {
       winner = ranks[0] === 1 ? a : ranks[1] === 1 ? b : null;
     }
     C('a player won a race', !!winner);
+    if (winner) {
+      const loser = winner === a ? b : a;
+      await loser.waitForSelector('#mkResults', { timeout: 60000 }).catch(() => null);
+      C('the player who did not win is not offered a relic on the results card', !(await loser.$('#mkResultClaim')));
+    }
     if (winner) {
       const btn = await winner.waitForSelector('#mkResultClaim', { timeout: 60000 }).catch(() => null);
       C('the winner is offered a relic on the results card', !!btn);

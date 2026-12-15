@@ -424,3 +424,20 @@ fn one_player_per_token_and_the_owner_is_recorded() {
     assert_eq!(&b[s + O_OWNERS + 3 * 32..s + O_OWNERS + 4 * 32], &w[Q].key[..]);
     assert!(b[s + O_OWNERS..s + O_OWNERS + 32].iter().all(|&x| x == 0), "token 0 is a bot");
 }
+
+#[test]
+fn race_times_may_be_quick_or_long_within_limits() {
+    let mut w = world();
+    let timed = |id: u32, pick: u16, total: u16| {
+        let mut ix = open_ix(id, 5, &[PRICE; 5]);
+        ix[5..7].copy_from_slice(&pick.to_le_bytes());
+        ix[7..9].copy_from_slice(&total.to_le_bytes());
+        ix
+    };
+    let m = [(STRANGER, true, false), (BOARD, false, true)];
+    assert_eq!(call(&mut w, &m, &timed(1, 9, 60)), ERR_RANGE, "under 10 s to join");
+    assert_eq!(call(&mut w, &m, &timed(1, 15, 34)), ERR_RANGE, "under 20 s of racing");
+    assert_eq!(call(&mut w, &m, &timed(1, 901, 2_000)), ERR_RANGE, "over 15 minutes to join");
+    assert_eq!(call(&mut w, &m, &timed(1, 60, 3_601)), ERR_RANGE, "over an hour in all");
+    assert_eq!(call(&mut w, &m, &timed(1, 15, 45)), 0, "15 s to join and 30 s of racing");
+}
