@@ -209,14 +209,9 @@ export function usePlayground(options?: {enabled?: boolean}) {
           resolve();
           return;
         }
-        const script = document.createElement('script');
-        script.src =
-          'https://www.gstatic.com/play/games/playground/sdk/v1/playground.js';
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () =>
-          reject(new Error('Failed to load Playground SDK script'));
-        document.head.appendChild(script);
+        // Market Ludo loads nothing from outside: Google's Playground SDK script is not fetched, so the
+        // game runs on its own (saves stay in the browser through the game's own code).
+        resolve();
       });
     };
 

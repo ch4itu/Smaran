@@ -747,9 +747,7 @@ export class FakePlaygroundSDK {
       playerId: id,
       displayName: name,
       avatarUrl:
-        id === 'player-1'
-          ? 'https://fonts.gstatic.com/s/i/productlogos/avatar_anonymous/v4/web-64dp/logo_avatar_anonymous_color_64dp.png'
-          : 'https://fonts.gstatic.com/s/i/productlogos/android/v6/web-64dp/logo_android_color_64dp.png',
+        '', // no outside images
       isCurrentPlayer: isCurrent,
       isHost: isHost,
       score: score,

@@ -29,6 +29,19 @@ export const MOVE_ANIM_LABELS: Record<MoveAnimStyle, string> = {
   glide: 'Magnetic Glide',
 };
 import {gameAudio} from './utils/helper';
+// The music is inside the page (64 kbps mono copies of the Playground library tracks), so nothing loads from outside.
+import MUSIC_stadium_rush from './music/stadium_rush.mp3';
+import MUSIC_heroes_journey from './music/heroes_journey.mp3';
+import MUSIC_titan_clash from './music/titan_clash.mp3';
+import MUSIC_high_seas from './music/high_seas.mp3';
+import MUSIC_zen_garden from './music/zen_garden.mp3';
+import MUSIC_grid_runner from './music/grid_runner.mp3';
+import MUSIC_dusty_trail from './music/dusty_trail.mp3';
+import MUSIC_frost_festival from './music/frost_festival.mp3';
+import MUSIC_island_breeze from './music/island_breeze.mp3';
+import MUSIC_candy_pop from './music/candy_pop.mp3';
+import MUSIC_tavern_tales from './music/tavern_tales.mp3';
+import MUSIC_stellar_drift from './music/stellar_drift.mp3';
 
 export interface PieceStyleMeta {
   id: PieceStyleId;
@@ -729,7 +742,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Stadium Brass',
     shortLabel: 'STADIUM',
     vibe: 'Peppy 140 BPM Brass',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/stadium_rush.mp3',
+    url: MUSIC_stadium_rush,
     swatchA: '#9e2a2b',
     swatchB: '#f2c14e',
   },
@@ -738,7 +751,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Imperial Horns',
     shortLabel: 'HEROES',
     vibe: 'Epic Orchestral',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/heroes_journey.mp3',
+    url: MUSIC_heroes_journey,
     swatchA: '#3a5d8c',
     swatchB: '#dbeafe',
   },
@@ -747,7 +760,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Titan War Drums',
     shortLabel: 'TITAN',
     vibe: 'Epic War Drums',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/titan_clash.mp3',
+    url: MUSIC_titan_clash,
     swatchA: '#1f2336',
     swatchB: '#f5b83d',
   },
@@ -756,7 +769,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Harbor Shanty',
     shortLabel: 'SHANTY',
     vibe: 'Lively 6/8 Fiddle',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/high_seas.mp3',
+    url: MUSIC_high_seas,
     swatchA: '#136b73',
     swatchB: '#f2b880',
   },
@@ -765,7 +778,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Koto Blossom',
     shortLabel: 'KOTO',
     vibe: 'Koto & Temple Bells',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/zen_garden.mp3',
+    url: MUSIC_zen_garden,
     swatchA: '#d9668c',
     swatchB: '#ffe0ec',
   },
@@ -774,7 +787,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Cyber Grid',
     shortLabel: 'CYBER',
     vibe: 'Fast Synthwave Beat',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/grid_runner.mp3',
+    url: MUSIC_grid_runner,
     swatchA: '#192154',
     swatchB: '#26f0ff',
   },
@@ -783,7 +796,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Desert Trail',
     shortLabel: 'DESERT',
     vibe: 'Sunstone Guitar',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/dusty_trail.mp3',
+    url: MUSIC_dusty_trail,
     swatchA: '#b87633',
     swatchB: '#ffe099',
   },
@@ -792,7 +805,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Frost Celesta',
     shortLabel: 'FROST',
     vibe: 'Bells & Celesta',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/frost_festival.mp3',
+    url: MUSIC_frost_festival,
     swatchA: '#3b8ec4',
     swatchB: '#e0f4ff',
   },
@@ -801,7 +814,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Tropical Steel',
     shortLabel: 'ISLAND',
     vibe: 'Peppy Steel Drums',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/island_breeze.mp3',
+    url: MUSIC_island_breeze,
     swatchA: '#1d7a4f',
     swatchB: '#f2cc63',
   },
@@ -810,7 +823,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Candy Pop',
     shortLabel: 'CANDY',
     vibe: 'Bubbly Upbeat Pop',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/candy_pop.mp3',
+    url: MUSIC_candy_pop,
     swatchA: '#eb5ca8',
     swatchB: '#7af0dc',
   },
@@ -819,7 +832,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Clockwork Lute',
     shortLabel: 'TAVERN',
     vibe: 'Peppy Folk Lute',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/tavern_tales.mp3',
+    url: MUSIC_tavern_tales,
     swatchA: '#8c4b23',
     swatchB: '#f0be73',
   },
@@ -828,7 +841,7 @@ export const MUSIC_CATALOG: Record<MusicTrackId, MusicTrackCatalogItem> = {
     name: 'Nebula Synth',
     shortLabel: 'NEBULA',
     vibe: 'Cosmic Arpeggios',
-    url: 'https://storage.googleapis.com/assets-gen-playground/musiclibrary/stellar_drift.mp3',
+    url: MUSIC_stellar_drift,
     swatchA: '#4c2c8c',
     swatchB: '#ff9ee6',
   },

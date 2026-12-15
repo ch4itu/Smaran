@@ -7,7 +7,7 @@ import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname);
 execSync('npx tailwindcss -i src/tw.css -o src/tw.out.css --minify', {cwd: here, stdio: 'ignore'});
 const out = await build({entryPoints: [path.join(here, 'src', 'index.tsx')], bundle: true, minify: true, format: 'iife', target: 'es2020',
-  jsx: 'automatic', write: false, outdir: 'out', legalComments: 'none', loader: {'.woff2': 'dataurl', '.woff': 'dataurl'},
+  jsx: 'automatic', write: false, outdir: 'out', legalComments: 'none', loader: {'.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl'},
   define: {'process.env.NODE_ENV': '"production"'}, logLevel: 'warning'});
 const js = out.outputFiles.find(f => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
 const css = out.outputFiles.find(f => f.path.endsWith('.css')).text;
