@@ -26,9 +26,17 @@ It needs `../vegam-core.js` next to its folder, as in this repo.
 | `ORIGINS` | `https://ch4itu.github.io,https://foreverarcade.ar.io` |
 | `BOARD` | the devnet Vegam board |
 | `ER` | `https://devnet-as.magicblock.app` |
-| `EVERY_MS` | `3000` |
+| `EVERY_MS` | `1000` |
 
 Paths: `/vegam/prices` for pages, `/vegam/health` for a quick check.
+
+## On the server, in one go (Deno, systemd, Caddy)
+
+`setup-server.sh` does everything on an Ubuntu server with Caddy: Deno (uses the installed one or downloads it), the relay files, the key (root only), a `vegam-relay` service, its own Caddy site on port 8443 (existing sites and their login untouched; the Caddyfile is backed up and checked first), ufw, and a check from outside. Safe to run again.
+
+From Windows, `setup-from-windows.bat` asks for the key, puts it on the server without showing it in any command, and runs the script over `ssh sabha`.
+
+The game asks `https://play.lil.ooo:8443/vegam/prices`. On Deno the relay runs through `relay-deno.mjs` (same settings).
 
 ## On a server with Caddy (as a systemd service)
 

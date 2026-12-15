@@ -5316,7 +5316,7 @@ void main() {
   // A round is a pick window, then the race. The program takes the race length counted from the opening.
   const PICK_SECS = +CFG.derbyPickSecs || 60, TOTAL_SECS = +CFG.derbyRaceSecs || 180;
   // live prices: our relay (a paid CoinGecko key on a server, every few seconds) when it is up, else CoinGecko's free feed
-  const RELAY = CFG.vegamRelay !== undefined ? CFG.vegamRelay : 'https://play.lil.ooo/vegam/prices';
+  const RELAY = CFG.vegamRelay !== undefined ? CFG.vegamRelay : 'https://play.lil.ooo:8443/vegam/prices';
   let relayDownUntil = 0;
   const PRE = 600, POLL_MS = 10000, RELAY_MS = 3000, CHECK_WINDOW = 45, TOLERANCE = 0.1, AUTO_NEXT = [8, 14];
   const COLORS = ['#c0563f', '#d9a13b', '#7d9a3a', '#8a6aa8', '#c9b98f']; // Ludo's four in calm tones, then a fifth for 5-token races
