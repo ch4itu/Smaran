@@ -662,7 +662,10 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
     }
     if (s.market && s.over && s.winner !== null && Market.state.round && marketDone.current !== Market.state.round.id) {
       marketDone.current = Market.state.round.id;
-      if (s.winner === s.me) endingRef.current = 2.2;
+      // everyone sees the results card (MarketPanel); the winner's pawn gets the fireworks
+      const L = groups.current[`${s.winner}-0`], col = skinRef.current.factionColors[slotOf(s.winner, v)];
+      if (L) confettiRef.current?.burst([L.position.x, 0.8, L.position.z], col.light, s.winner === s.me ? 90 : 40);
+      playThemeSfx(skinIdRef.current, s.winner === s.me ? 'finish' : 'land');
     }
     if (endingRef.current > 0) {
       endingRef.current -= dt;

@@ -259,6 +259,18 @@ export const Market = {
   pickSecs: PICK_SECS, totalSecs: TOTAL_SECS, raceKey, champion: 30,
   ownerName(i: number) { const o = owner(i); if (!o) return null; return o === Online.state.player?.publicKey ? 'You' : S.names.get(o) || o.slice(0, 4) + '…'; },
   image(i: number) { const t = tokens()[i]; return t ? S.images.get(t.mint) || t.image || '' : ''; },
+  /** the last finished race, whatever the screen shows now: places, finish %, who had each token */
+  results() {
+    const r = S.round;
+    if (!r || r.phase !== 'closed') return null;
+    const p = Online.state.player?.publicKey || null;
+    const mine = p ? r.runners.findIndex((x: any) => x.owner === p) : -1;
+    const rows = r.runners.map((x: any, i: number) => ({
+      i, rank: x.rank, symbol: x.symbol, pct: (Number(x.end) / Number(x.start) - 1) * 100, image: S.images.get(x.mint) || '',
+      who: !x.owner ? 'bot' : x.owner === p ? 'You' : S.names.get(x.owner) || x.owner.slice(0, 4) + '…',
+    })).filter((x: any) => x.rank > 0).sort((a: any, b: any) => a.rank - b.rank);
+    return { id: r.id, rows, mine: mine >= 0 ? mine : null };
+  },
   clock(): number | null { const r = S.round; if (!r) return null; if (S.stage === 'picking') return Math.max(0, r.lock - now()); if (S.stage === 'racing') return Math.max(0, r.end - now()); return null; },
   /** start a race with lobby token i as yours, or join the running pick window with free token i */
   async take(i: number) {

@@ -76,7 +76,13 @@ async function signUpVia(p, name) {
     const ra = await M(a, () => globalThis.VegamMarket.state.me), rb = await M(b, () => globalThis.VegamMarket.state.me);
     const pts = (rank) => [0, 3, 2, 1][rank] || 0;
     C('each page scores its player (3/2/1)', ra.points === pts(ra.lastRank) && rb.points === pts(rb.lastRank), `A ${ra.lastRank}: ${ra.points}, B ${rb.lastRank}: ${rb.points}`);
-    await a.screenshot({ path: path.join(SHOTS, 'final.png') });
+    const sym = await M(a, () => globalThis.VegamMarket.state.round.runners.find((x) => x.rank === 1).symbol);
+    const heads = await Promise.all([a, b].map((p) => p.waitForSelector('#mkWinner', { timeout: 30000 }).then((e) => e.textContent()).catch(() => '')));
+    const winA = ra.lastRank === 1 ? 'You won!' : '$' + sym + ' won', winB = rb.lastRank === 1 ? 'You won!' : '$' + sym + ' won';
+    C('both players see who won', heads[0] === winA && heads[1] === winB, heads.join(' / '));
+    await a.screenshot({ path: path.join(SHOTS, 'results.png') });
+    await a.click('#mkNext');
+    C('Next race closes the results', !(await a.$('#mkResults')));
     C('no sideways scroll at 390 px', (await a.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
     C('no page errors', !a.errors.length && !b.errors.length, [...a.errors, ...b.errors].join('; ').slice(0, 200));
   } catch (e) {
