@@ -3079,12 +3079,12 @@ function installSmaranCity({ engine, config, doc, global, toast, spriteUrl }) {
 //    nothing, so no SOL) and read by every page, guests included. A name shows only after the Smaran registry confirms
 //    it belongs to the key that wrote it; anything else shows as "Visitor".
 //  * Villages: the Alderlands (generateAlderlands: one seed, the same land on every page) hold 144 villages, ring by ring
-//    from the heart, with fields, forests, hills, lakes, desert and tundra between them. The n-th relic ever minted
-//    (the finalized PLAY ledger on Solana) belongs to village n mod 144, and the village is kept by the holder of its
-//    highest-points relic (earliest first on a tie). Every page raises the keeper's monument in the middle of the
-//    village square and shows the keeper's welcome sign. Giving the relic away in Magic Over hands the village to the new
-//    holder. A sign is shown only when its writer is the village's current keeper, so anyone may write to the accounts
-//    but only a keeper's words appear.
+//    from the heart, with fields, forests, hills, lakes, desert and tundra between them. Every player who earns a relic
+//    in any Smaran game (the finalized PLAY ledger on Solana) keeps one village for good: the n-th player to earn a
+//    first relic keeps village n. The keeper is the relic's earner (its origin, which never changes), not its current
+//    holder, so giving a relic away, a lost password or a stolen key never moves a village. Every page raises the
+//    keeper's monument in the middle of the village square and shows the keeper's welcome sign. A sign is shown only
+//    when its writer is the village's keeper, so anyone may write to the accounts but only a keeper's words appear.
 function installSmaranWorld({ engine, global, toast, config, onCount, onTowns }) {
   const W = global.solanaWeb3;
   const none = { join() {}, leave() {}, count: 0, townsOf: () => [], say: async () => {}, setSign: async () => {} };
@@ -3172,17 +3172,21 @@ function installSmaranWorld({ engine, global, toast, config, onCount, onTowns })
     engine.revision++;
     t.object = null;
   }
-  const keeperOf = (t) => t.relic?.owner || null;
+  const keeperOf = (t) => t.relic?.origin || t.relic?.owner || null; // the earner keeps the village for good
   global.smaranVillageMarks = () => towns.filter((t) => t.spot).map((t) => ({ x: t.spot.x + 1, y: t.spot.y + 1, kept: !!t.relic, square: false }));
   const townsOf = (key) => towns.filter((t) => key && keeperOf(t) === key);
   let ledgerRead = false;
   let applyLedger = function (relics) {
     const order = relics.slice().sort((a, b) => (Number(a.mintedAt) - Number(b.mintedAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const best = towns.map(() => null);
-    order.forEach((r, n) => {
-      if (!towns.length) return;
-      const i = n % towns.length, cur = best[i];
-      if (!cur || r.points > cur.points) best[i] = r;
+    // one village per player, for good: the n-th player to earn a first relic keeps village n (later relics of the
+    // same player are collectibles and move no village). Players past the last village wait for the world to grow.
+    const best = towns.map(() => null), seen = new Set();
+    let k = 0;
+    order.forEach((r) => {
+      const who = r.origin || r.owner;
+      if (!who || seen.has(who)) return;
+      seen.add(who);
+      if (k < towns.length) best[k++] = r;
     });
     towns.forEach((t, i) => {
       t.relic = best[i];
@@ -3420,7 +3424,7 @@ function installSmaranWorld({ engine, global, toast, config, onCount, onTowns })
       if (p.x < -160 || p.x > engine.W + 160 || p.y < -60 || p.y > engine.H + 200) continue;
       const height = im?.naturalWidth ? im.naturalHeight / im.naturalWidth * 96 : 120;
       const y = Math.round(p.y + (12 - height) * engine.zoom - 12);
-      const keeper = nameOf(t.relic.owner) || short(t.relic.owner);
+      const keeper = nameOf(keeperOf(t)) || short(keeperOf(t));
       if (t.sign) { pill(ctx, p.x, y - 34, "“" + t.sign + "”", "#1e1e1e", ""); }
       pill(ctx, p.x, y - 17, t.name + " · " + t.relic.name + " relic", "#b8302b", "");
       pill(ctx, p.x, y, "Kept by " + keeper, "#1e1e1e", "");
@@ -3469,11 +3473,11 @@ function installSmaranWorld({ engine, global, toast, config, onCount, onTowns })
     hereVillage = v;
     if (!v) return;
     if (v.relic) {
-      const keeper = nameOf(v.relic.owner) || short(v.relic.owner);
+      const keeper = nameOf(keeperOf(v)) || short(keeperOf(v));
       toast?.(v.name + ", kept by " + keeper + (v.sign ? ": \u201C" + v.sign + "\u201D" : "."));
     } else {
       const kept = towns.filter((t) => t.relic).length;
-      toast?.(v.name + " (" + v.land.toLowerCase() + ") has no keeper yet. " + kept + " of " + towns.length + " villages " + (kept === 1 ? "is" : "are") + " kept. Sign in to Magic Over and hit a four or a six in any match to keep one.");
+      toast?.(v.name + " (" + v.land.toLowerCase() + ") has no keeper yet. " + kept + " of " + towns.length + " villages " + (kept === 1 ? "is" : "are") + " kept. Earn a relic in any Smaran game (a win in Market Ludo, a four or a six in Magic Over) to keep one for good.");
     }
   }, 700);
 
@@ -3815,7 +3819,19 @@ function installCityIdentity({ engine, config, doc, global, toast }) {
   const world = installSmaranWorld({ engine, global, toast, config, onCount: (n) => {
     online.hidden = n === 0; // shown only when someone else is here, to keep the screen clear
     online.textContent = n + (n === 1 ? " other player" : " other players") + " here";
-  }, onTowns: () => { if (townDialog.open) renderTowns(); } });
+  }, onTowns: () => { if (townDialog.open) renderTowns(); visitFromLink(); } });
+  // a link from another Smaran game: ?keeper=<Smaran key> opens that player's village once the relic records are read
+  let linkDone = false;
+  function visitFromLink() {
+    if (linkDone) return;
+    const want = new URLSearchParams(global.location.search).get("keeper");
+    if (!want) { linkDone = true; return; }
+    const t = world.towns.find((x) => x.relic && (x.relic.origin || x.relic.owner) === want);
+    if (!t) return; // not read yet, or no village: try again on the next update
+    linkDone = true;
+    goTo(t);
+    toast?.("Welcome to " + t.name + ". This village is yours for good: your monument stands in the square.");
+  }
   const shared = world;
   sayButton.onclick = () => { sayForm.hidden = !sayForm.hidden; if (!sayForm.hidden) sayText.focus(); };
   sayForm.onsubmit = async (event) => {
@@ -3878,7 +3894,7 @@ function installCityIdentity({ engine, config, doc, global, toast }) {
       for (const t of villages) {
         const li = node("li", "", "display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:19px");
         const label = node("span", "", "min-width:0;overflow-wrap:anywhere");
-        const keeper = t.relic ? world.nameOf(t.relic.owner) : "";
+        const keeper = t.relic ? world.nameOf(t.relic.origin || t.relic.owner) : "";
         label.append(node("b", t.name), " \u00B7 " + t.land.toLowerCase() + " \u00B7 " + (t.relic ? "kept by " + keeper : "no keeper yet"));
         li.dataset.find = (t.name + " " + t.land + " " + keeper).toLowerCase();
         const go = node("button", "Go", "flex:none;min-height:36px;padding:6px 12px");
