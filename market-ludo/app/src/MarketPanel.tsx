@@ -48,6 +48,54 @@ function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
   );
 }
 
+/** the end of a race: who won, for everyone at the table (players and watchers), until they tap Next race */
+function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => void}) {
+  const S = Market.state, res = Market.results();
+  if (!res || !res.rows.length) return null;
+  const me = res.mine, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
+  const w = res.rows[0];
+  const head = me === w.i ? 'You won!' : `$${w.symbol} won`;
+  const mine = me !== null && S.me && S.me.last === res.id ? S.me : null;
+  return (
+    <div id="mkResults" role="dialog" aria-label="Race results" className="absolute inset-x-0 top-[64px] z-40 px-3 pointer-events-auto">
+      <div className="mx-auto max-w-sm border-2 shadow-2xl" style={{background: 'rgba(16,8,6,0.95)', borderColor: skin.metalTrimColor}}>
+        <div className="px-3 pt-3 pb-2 text-center">
+          <p className="text-[10px] font-black tracking-[0.2em]" style={{color: skin.metalTrimLight}}>RACE #{res.id} RESULTS</p>
+          <p id="mkWinner" className="text-2xl font-black leading-tight mt-0.5" style={{color: me === w.i ? '#86efac' : '#fff3d6', fontFamily: THEME.fontDisplay}}>{head}</p>
+          {mine && mine.lastRank > 0 ? (
+            <p className="text-sm font-bold mt-0.5" style={{color: skin.metalTrimLight}}>
+              You finished {ORD[mine.lastRank]}{mine.lastGain ? ` · +${mine.lastGain} point${mine.lastGain === 1 ? '' : 's'}` : ' · no points this time'}
+            </p>
+          ) : me !== null ? <p className="text-sm font-bold mt-0.5" style={{color: skin.metalTrimLight}}>Adding up your points…</p> : null}
+        </div>
+        <div>
+          {res.rows.map((x: any) => {
+            const col = skin.factionColors[ci(x.i)].primary, p = x.pct;
+            return (
+              <div key={x.i} className="grid grid-cols-[34px_30px_1fr_auto] items-center gap-2 px-3 py-1.5 border-t" style={{borderColor: skin.metalTrimColor + '33', background: x.rank === 1 ? skin.metalTrimColor + '26' : 'transparent'}}>
+                <span className="text-base font-black" style={{color: x.rank === 1 ? '#ffd98a' : '#e7d8bd'}}>{x.rank === 1 ? '\u{1F3C6}' : ORD[x.rank]}</span>
+                <span className="w-[30px] h-[30px] rounded-full overflow-hidden border-2 grid place-items-center text-xs font-black" style={{borderColor: col, color: col, background: '#241510'}}>
+                  {x.image ? <img src={x.image} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : x.symbol.slice(0, 1)}
+                </span>
+                <span className="min-w-0">
+                  <b className="block truncate text-sm text-amber-50">${x.symbol}</b>
+                  <small className="block truncate text-[11px]" style={{color: x.i === me ? skin.metalTrimLight : '#d6c4a8aa'}}>{x.who}</small>
+                </span>
+                <span className={'text-sm font-black tabular-nums ' + (Math.abs(p) < 0.0001 ? 'text-amber-100/60' : p > 0 ? 'text-emerald-300' : 'text-rose-300')}>{fmt(p)}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="px-3 py-2.5 flex flex-col gap-1.5">
+          <p className="text-[10px] text-center text-amber-100/60">Finish prices from CoinGecko, recorded on Solana. Players get 3, 2 and 1 points; bots get none.</p>
+          <button type="button" id="mkNext" onClick={() => { gameAudio.playCrispClick(); onClose(); }}
+            className="w-full min-h-[44px] font-black tracking-wider border-2" style={{background: skin.metalTrimColor, color: '#1a0e08', borderColor: skin.metalTrimColor, fontFamily: THEME.fontDisplay}}>NEXT RACE</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: (then: () => void) => void}) {
   useSyncExternalStore(Market.subscribe, Market.version);
   useSyncExternalStore(Online.subscribe, Online.version);
@@ -64,6 +112,11 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
   if (S.stage === 'racing' || S.stage === 'ending' || S.stage === 'closed') order.sort((a, b) => (pl[a] || 9) - (pl[b] || 9) || a - b);
   const colors = skin.factionColors, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
   const [board, setBoard] = useState(false);
+  // results stay up for everyone who saw the race (or who arrives within 2 minutes) until they tap Next race
+  const [seen, setSeen] = useState(0);
+  const R = S.round;
+  const showResults = !!R && R.phase === 'closed' && (S.stage === 'closed' || S.stage === 'lobby') && seen !== R.id
+    && R.runners.some((x: any) => x.rank > 0) && (S.series.length > 1 || Date.now() / 1000 - R.closed < 120);
   const take = () => {
     if (sel === null) return;
     gameAudio.playCrispClick();
@@ -79,6 +132,8 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
       {S.busy ? 'One moment…' : label}</button>;
   }
   return (
+    <>
+    {showResults && <ResultsCard skin={skin} onClose={() => setSeen(R.id)} />}
     <div id="mkPanel" className="absolute inset-x-0 bottom-0 z-30 pointer-events-auto px-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))]">
       <div className="mx-auto max-w-md border-2 backdrop-blur-md" style={{background: 'rgba(16,8,6,0.9)', borderColor: skin.metalTrimColor + 'aa'}}>
         <div className="flex items-center gap-2 px-3 pt-2 pb-1 text-amber-50">
@@ -144,5 +199,6 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
         </div>
       </div>
     </div>
+    </>
   );
 }
