@@ -193,19 +193,7 @@ def inline_public_totals_js(html: str) -> str:
 vegam_core_src = (ROOT / 'vegam' / 'vegam-core.js').read_text(encoding='utf-8')
 
 
-ludo3d_src = (ROOT / 'vegam' / 'ludo3d.bundle.js').read_text(encoding='utf-8').replace('</script', '<\\/script')
 
-
-def inline_ludo3d_js(html: str) -> str:
-    tag = f'<script data-source="ludo3d.bundle.js">\n{ludo3d_src}</script>'
-    patterns = [
-        re.compile(r'<script data-source="ludo3d\.bundle\.js">.*?</script>', flags=re.S),
-        re.compile(r'<script\s+src="(?:\./)?ludo3d\.bundle\.js"\s*></script>'),
-    ]
-    for rx in patterns:
-        if rx.search(html):
-            return rx.sub(lambda _: tag, html, count=1)
-    raise SystemExit('could not find ludo3d.bundle.js script tag or inline block')
 
 
 def inline_vegam_core_js(html: str) -> str:
@@ -275,12 +263,6 @@ transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
-])
-transform_html(ROOT / 'vegam' / 'index.html', 'vegam/index.html', [
-    ('arcade.css', inline_arcade_css),
-    ('smaran.js', inline_smaran_js),
-    ('vegam-core.js', inline_vegam_core_js),
-    ('ludo3d.bundle.js', inline_ludo3d_js),
 ])
 transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
     ('arcade.css', inline_arcade_css),

@@ -1,4 +1,4 @@
-/* Market Ludo (Vegam) on this table: four trending Solana tokens, one per colour, moved by their live CoinGecko prices.
+/* Market Ludo on this table: four trending Solana tokens, one per colour, moved by their live CoinGecko prices.
  * Program 7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN (programs/vegam) on Solana Devnet, its board and player groups
  * delegated to devnet-as.magicblock.app. No money: points only.
  * - No race running: four trending tokens wait. Tapping one starts a race with it as yours (open + take, one transaction).
