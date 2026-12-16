@@ -27,9 +27,19 @@ A relic records a deed. It has no price, and nothing in the program sells, stake
 - **Players pay nothing.** Claims and gifts are rollup transactions signed with the player's Smaran key.
 - **Saved to Solana in the same transaction** (see Saving to Solana above), so apps that read Solana, such as EternalBliss and SmaranWorld, see every relic and its holder.
 
+## The way home without MagicBlock
+
+If MagicBlock's rollup stops for good, the accounts it holds can still come back to Solana, and no key is needed for it.
+
+- **Delegate with the home payer.** When Delegate is given a ninth account, the home payer `["play-home-payer"]` (a system-owned address of this program), the delegation's rent comes from it, topped up by the caller to 0.01 SOL. MagicBlock's delegation program records it as the rent payer, which is what lets this program alone ask for the account back.
+- **RequestHome (14).** Anyone may call it. The program signs for the account and the home payer itself, and asks MagicBlock's delegation program to hand the account back. Its timeout is 9,000 slots, about an hour.
+- **ReturnHome (15).** Anyone may call it once the request has timed out. The delegation program hands the account back with its last state saved on Solana (anything the rollup never saved is lost). It empties the account on the way, so this program copies the data aside first and writes it back after.
+
+Accounts delegated without the home payer (by the operator key, or by an older page) can only come back this way after they are returned once and delegated again with it.
+
 ## Build and test
 
 - **Build:** run `cargo build-bpf` in this folder. It uses `programs/.cargo/config.toml`, the pinned nightly toolchain and `sbpf-linker 0.2.8`, and builds sBPF v3. Programs deployed before 3 December 2026 were built in the older sBPF v0 format with `sbpf-linker 0.2.5`, `target-cpu=v2` and `--arch=v0`; use those settings to reproduce their exact bytes.
-- **Tests:** run from outside `programs/` so the on-chain build settings are not picked up, for example `cd /tmp && cargo test --manifest-path <repo>/programs/play/Cargo.toml`. There are 66 host tests, including the claim rules (`claim_is_personal_to_a_player_who_hit_a_boundary`, `a_four_alone_is_a_boundary`, `claim_is_lifetime_and_once_per_player`) and the refill rules (`anyone_can_hand_back_an_account_whose_reserve_is_low`, `a_stranger_can_delegate_an_account_back_to_the_same_validator`, `forced_commit_is_idempotent_rate_limited_and_permissionless`).
+- **Tests:** run from outside `programs/` so the on-chain build settings are not picked up, for example `cd /tmp && cargo test --manifest-path <repo>/programs/play/Cargo.toml`. There are 72 host tests, including the claim rules (`claim_is_personal_to_a_player_who_hit_a_boundary`, `a_four_alone_is_a_boundary`, `claim_is_lifetime_and_once_per_player`) and the refill rules (`anyone_can_hand_back_an_account_whose_reserve_is_low`, `a_stranger_can_delegate_an_account_back_to_the_same_validator`, `forced_commit_is_idempotent_rate_limited_and_permissionless`).
 
 Project code: [MIT](../../LICENSE).

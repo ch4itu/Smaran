@@ -2162,3 +2162,160 @@ fn market_claims_refuse_forged_groups_and_follow_the_registry() {
     assert_eq!(market_claim(&mut fx, pl, g, ACH_MARKET_WIN, 3, 1), 0);
     assert_eq!(fx.ach_count(), 1);
 }
+
+// ================================================================ the way home without MagicBlock
+fn home_payer(fx: &mut Fx, lamports: u64) -> usize {
+    let key = find_pda(&[HOME_PAYER_SEED], &PROG).0;
+    fx.add(key, SYS, lamports, vec![], false)
+}
+
+#[test]
+fn delegate_with_the_home_payer_pays_the_rent_from_the_program_and_tops_it_up() {
+    let mut fx = Fx::new();
+    let pda = fx.ach[2];
+    let buffer = fx.add(find_pda(&[b"buffer", &fx.w[pda].key], &PROG).0, SYS, 0, vec![], false);
+    let record = fx.add(pk(620), SYS, 0, vec![], false);
+    let meta = fx.add(pk(621), SYS, 0, vec![], false);
+    let home = home_payer(&mut fx, 1_000_000);
+    let stranger = fx.player(11);
+    fx.w[stranger].lamports = RICH;
+    let mut m = vec![
+        (stranger, true, true),
+        (pda, false, true),
+        (fx.prog, false, false),
+        (buffer, false, true),
+        (record, false, true),
+        (meta, false, true),
+        (fx.deleg, false, false),
+        (fx.sys, false, false),
+        (home, false, true),
+    ];
+    let wrong = fx.add(pk(622), SYS, 0, vec![], false);
+    let mut bad = m.clone();
+    bad[8].0 = wrong;
+    assert_eq!(call(&mut fx.w, &bad, &delegate_ix(KIND_ACH, 2, 30_000)), ERR_PDA, "home payer must be the derived one");
+    assert_eq!(call(&mut fx.w, &m, &delegate_ix(KIND_ACH, 2, 30_000)), 0);
+    assert_eq!(fx.w[home].lamports, HOME_FLOAT, "topped up to the float");
+    assert_eq!(fx.w[stranger].lamports, RICH - (HOME_FLOAT - 1_000_000));
+    let c = host::cpis();
+    let d = c.last().unwrap();
+    assert_eq!(d.program, DELEGATION_PROGRAM);
+    assert_eq!(d.metas[0], (fx.w[home].key, true, true), "the home payer pays the delegation");
+    assert_eq!(d.seeds.len(), 2);
+    assert_eq!(d.seeds[1], vec![HOME_PAYER_SEED.to_vec(), vec![255]]);
+    // a full home payer is not topped up again
+    fx.w[pda].owner = PROG;
+    m[0].0 = fx.op;
+    let before = fx.w[fx.op].lamports;
+    assert_eq!(call(&mut fx.w, &m, &delegate_ix(KIND_ACH, 2, 30_000)), 0);
+    assert_eq!(fx.w[fx.op].lamports, before);
+}
+
+fn request_metas(fx: &mut Fx, caller: usize, pda: usize, home: usize) -> Vec<M> {
+    let req = fx.add(pk(630), SYS, 0, vec![], false);
+    let rec = fx.add(pk(631), DELEGATION_PROGRAM, 1, vec![], false);
+    let meta = fx.add(pk(632), DELEGATION_PROGRAM, 1, vec![], false);
+    vec![
+        (caller, true, true),
+        (pda, false, false),
+        (fx.prog, false, false),
+        (req, false, true),
+        (rec, false, false),
+        (meta, false, true),
+        (fx.deleg, false, false),
+        (fx.sys, false, false),
+        (home, false, true),
+    ]
+}
+
+#[test]
+fn anyone_can_ask_for_a_delegated_account_back_and_no_key_signs() {
+    let mut fx = Fx::new();
+    let pda = fx.rel[1];
+    fx.w[pda].owner = DELEGATION_PROGRAM;
+    let home = home_payer(&mut fx, HOME_FLOAT);
+    let stranger = fx.player(12);
+    fx.w[stranger].lamports = RICH;
+    let m = request_metas(&mut fx, stranger, pda, home);
+    assert_eq!(call(&mut fx.w, &m, &[14, KIND_REL, 0]), ERR_PDA, "the named shard must be this account");
+    assert_eq!(call(&mut fx.w, &m, &[14, KIND_REL, 1, 0]), ERR_DATA);
+    let mut bad = m.clone();
+    bad[8].0 = fx.op;
+    assert_eq!(call(&mut fx.w, &bad, &[14, KIND_REL, 1]), ERR_PDA, "home payer must be the derived one");
+    assert_eq!(call(&mut fx.w, &m, &[14, KIND_REL, 1]), 0);
+    let c = host::cpis();
+    let d = c.last().unwrap();
+    assert_eq!(d.program, DELEGATION_PROGRAM);
+    assert_eq!(d.data, DLP_REQUEST_UNDELEGATION.to_vec());
+    assert_eq!(d.metas[0], (fx.w[home].key, true, true));
+    assert_eq!(d.metas[1], (fx.w[pda].key, false, true));
+    assert_eq!(d.metas.len(), 7);
+    assert_eq!(fx.w[stranger].lamports, RICH, "the stranger pays nothing but the fee");
+    // an account that is not delegated has nothing to ask back
+    fx.w[pda].owner = PROG;
+    assert_eq!(call(&mut fx.w, &m, &[14, KIND_REL, 1]), ERR_OWNER);
+}
+
+fn return_metas(fx: &mut Fx, caller: usize, pda: usize, home: usize) -> Vec<M> {
+    let mut v: Vec<M> = vec![(caller, true, true), (pda, false, true), (fx.prog, false, false)];
+    for n in 640..643u16 {
+        let a = fx.add(pk(n), DELEGATION_PROGRAM, 1, vec![], false);
+        v.push((a, false, true));
+    }
+    v.push((home, false, true));
+    for n in 643..646u16 {
+        let a = fx.add(pk(n), SYS, 0, vec![], false);
+        v.push((a, false, true));
+    }
+    v.push((fx.deleg, false, false));
+    v.push((fx.sys, false, false));
+    let buf = fx.add(find_pda(&[HOME_BUFFER_SEED, &fx.w[pda].key], &PROG).0, SYS, 0, vec![], false);
+    v.push((buf, false, true));
+    v
+}
+
+#[test]
+fn return_home_keeps_the_last_saved_state_and_hands_the_account_to_the_program() {
+    let mut fx = Fx::new();
+    let pda = fx.ach[3];
+    fx.w[pda].data[HEADER + 7] = 0xc3;
+    fx.w[pda].data[SHARD_SIZE - 1] = 0x42;
+    let saved = fx.w[pda].data.clone();
+    let lamports = fx.w[pda].lamports;
+    fx.w[pda].owner = DELEGATION_PROGRAM;
+    let home = home_payer(&mut fx, HOME_FLOAT);
+    let stranger = fx.player(13);
+    fx.w[stranger].lamports = RICH;
+    let m = return_metas(&mut fx, stranger, pda, home);
+    let buf = m[12].0;
+    let mut bad = m.clone();
+    bad[12].0 = fx.op;
+    assert_eq!(call(&mut fx.w, &bad, &[15, KIND_ACH, 3]), ERR_PDA, "buffer must be the derived one");
+    let mut bad = m.clone();
+    bad[6].0 = fx.op;
+    assert_eq!(call(&mut fx.w, &bad, &[15, KIND_ACH, 3]), ERR_PDA, "home payer must be the derived one");
+    let mut bad = m.clone();
+    bad[0].1 = false;
+    assert_eq!(call(&mut fx.w, &bad, &[15, KIND_ACH, 3]), ERR_SIGNER);
+    // the delegation program refuses (for example, the request has not timed out): nothing changes
+    host::fail_cpi_to(Some(DELEGATION_PROGRAM));
+    assert_ne!(call(&mut fx.w, &m, &[15, KIND_ACH, 3]), 0);
+    assert_eq!(fx.w[pda].owner, DELEGATION_PROGRAM);
+    assert_eq!(fx.w[pda].data, saved);
+    host::fail_cpi_to(None);
+    assert_eq!(call(&mut fx.w, &m, &[15, KIND_ACH, 3]), 0);
+    assert_eq!(fx.w[pda].owner, PROG, "back with its own program");
+    assert_eq!(fx.w[pda].data, saved, "every byte of the last saved state is kept");
+    assert_eq!(fx.w[pda].lamports, lamports);
+    assert_eq!(fx.w[buf].data.len(), 0);
+    assert_eq!(fx.w[buf].owner, SYS);
+    assert_eq!(fx.w[stranger].lamports, RICH, "the caller pays nothing but the fee");
+    let c = host::cpis();
+    let d = c.iter().find(|x| x.program == DELEGATION_PROGRAM).unwrap();
+    assert_eq!(d.data, DLP_ROLLBACK_AFTER_TIMEOUT.to_vec());
+    assert_eq!(d.metas.len(), 9);
+    assert_eq!(d.metas[0], (fx.w[pda].key, true, true));
+    assert_eq!(d.metas[5], (fx.w[home].key, true, false), "rent goes back to the home payer");
+    // once home, it cannot be "returned" again
+    assert_eq!(call(&mut fx.w, &m, &[15, KIND_ACH, 3]), ERR_OWNER);
+}

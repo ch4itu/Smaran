@@ -23,7 +23,18 @@
 //!  "PLAYVRF1" VRF callback [vrf identity s, ach shard w, registry, rel0 w, rel1 w, rel2 w, rel3 w]
 //!                                                                      randomness 32, ach shard u8, slot u16, seq u32
 //!  10 TransferRelic  ER   [owner s, relic shard w, magic, context w, vault w]   slot u16, new owner 32
+//!  14 RequestHome    base [caller s w, pda, this program, request w, record, metadata w, delegation, system, home payer w]
+//!                                                                      kind, idx   (anyone)
+//!  15 ReturnHome     base [caller s w, pda w, this program, request w, record w, metadata w, home payer w,
+//!                          commit state w, commit record w, reimbursement w, delegation, system, home buffer w]
+//!                                                                      kind, idx   (anyone, once the request has timed out)
 //!  MagicBlock undelegate callback (8 byte discriminator)
+//!
+//! The way home without MagicBlock: delegation pays its rent from the home payer, a system-owned address of this program
+//! ["play-home-payer"], when the caller passes it to Delegate. MagicBlock's delegation program then lets this program,
+//! and nobody else, ask for the account back (RequestHome) and, if the rollup has not answered within its timeout
+//! (9,000 slots, about an hour), take it back with its last state saved on Solana (ReturnHome). Both need no key: the
+//! program signs for the account and for the home payer itself. Changes the rollup never saved are lost.
 #![cfg_attr(target_arch = "bpf", no_std)]
 #[cfg(target_arch = "bpf")]
 use solana_compiler_builtins as _;
@@ -84,6 +95,12 @@ const OPERATOR: [u8; 32] = *include_bytes!("../operator.bin");
 const OPERATOR: [u8; 32] = [0x0e; 32];
 
 const REG_SEED: &[u8] = b"play-reg";
+const HOME_PAYER_SEED: &[u8] = b"play-home-payer";
+const HOME_BUFFER_SEED: &[u8] = b"play-home-buffer";
+/// What the home payer keeps for the delegation's record, metadata and a later request (about 0.005 SOL used).
+const HOME_FLOAT: u64 = 10_000_000;
+const DLP_REQUEST_UNDELEGATION: [u8; 8] = [26, 0, 0, 0, 0, 0, 0, 0];
+const DLP_ROLLBACK_AFTER_TIMEOUT: [u8; 8] = [27, 0, 0, 0, 0, 0, 0, 0];
 const ACH_SEED: &[u8] = b"play-ach";
 const REL_SEED: &[u8] = b"play-rel";
 const MAGIC_LEDGER: &[u8; 8] = b"PPLEDGR1";
@@ -217,7 +234,7 @@ const T_FINISHED: u8 = 6;
 const T_MAX_IDX: u8 = 16;
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
-const MAX_ACCOUNTS: usize = 12;
+const MAX_ACCOUNTS: usize = 14;
 
 // errors
 const ERR_ACCOUNTS: u32 = 1;
@@ -433,8 +450,8 @@ mod sys {
             is_writable: a.is_writable,
             executable: a.executable,
         };
-        let mut m: [SolAccountMeta; 8] = [NULL_META; 8];
-        let mut infos: [SolAccountInfo; 8] = [info_of(&accs[0]); 8];
+        let mut m: [SolAccountMeta; 12] = [NULL_META; 12];
+        let mut infos: [SolAccountInfo; 12] = [info_of(&accs[0]); 12];
         for (i, (idx, w, s)) in cpi.metas.iter().enumerate() {
             m[i] = SolAccountMeta { pubkey: accs[*idx].key, is_writable: *w, is_signer: *s };
             infos[i] = info_of(&accs[*idx]);
@@ -1506,6 +1523,16 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_PDA);
     }
     let buf_bump_b = [buf_bump];
+    // With the home payer (account 8), the delegation's rent comes from this program's own address, so the program alone
+    // can later ask for the account back, with no key (see RequestHome).
+    let home = c.n >= 9;
+    let mut home_bump = 0u8;
+    if home {
+        home_bump = home_payer_ready(c, 0, 8)?;
+    }
+    let home_bump_b = [home_bump];
+    let home_seeds: &[&[u8]] = &[HOME_PAYER_SEED, &home_bump_b];
+    let both: [&[&[u8]]; 2] = [pda_seeds[0], home_seeds];
     let len = pda.len();
     let mut data = [0u8; 52];
     data[12..20].copy_from_slice(&(len as u64).to_le_bytes());
@@ -1556,9 +1583,9 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
         accs,
         &Cpi {
             program: &DELEGATION_PROGRAM,
-            metas: &[(0, true, true), (1, true, true), (2, false, false), (3, true, false), (4, true, false), (5, true, false), (7, false, false)],
+            metas: &[(if home { 8 } else { 0 }, true, true), (1, true, true), (2, false, false), (3, true, false), (4, true, false), (5, true, false), (7, false, false)],
             data: &args[..o],
-            seeds: pda_seeds,
+            seeds: if home { &both } else { pda_seeds },
         },
     )?;
     unsafe {
@@ -1625,6 +1652,155 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- the way home without MagicBlock
+/// Checks that account `home` is this program's home payer and tops it up from `from` (a signer) to HOME_FLOAT.
+/// Returns the home payer's bump.
+fn home_payer_ready(c: &Ctx, from: usize, home: usize) -> Result<u8, u32> {
+    let accs = c.accs;
+    let (key, bump) = find_pda(&[HOME_PAYER_SEED], c.program_id);
+    if !eq32(&key, accs[home].key()) {
+        return Err(ERR_PDA);
+    }
+    if !accs[home].is_writable || !eq32(accs[home].owner(), &SYSTEM_PROGRAM) || accs[home].len() != 0 {
+        return Err(ERR_ACCOUNTS);
+    }
+    let have = accs[home].lamports();
+    if have < HOME_FLOAT {
+        if !accs[from].is_signer {
+            return Err(ERR_SIGNER);
+        }
+        let mut t = [0u8; 12];
+        t[0] = 2;
+        t[4..12].copy_from_slice(&(HOME_FLOAT - have).to_le_bytes());
+        invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(from, true, true), (home, true, false)], data: &t, seeds: &[] })?;
+    }
+    Ok(bump)
+}
+
+/// The ledger account named by `ix[1]`, `ix[2]`, checked against account `at`; returns (kind, idx, bump).
+fn named_ledger(c: &Ctx, at: usize) -> Result<(u8, u8, u8), u32> {
+    let ix = c.ix;
+    if ix.len() != 3 {
+        return Err(ERR_DATA);
+    }
+    let (kind, idx) = (ix[1], ix[2]);
+    seed_of(kind).ok_or(ERR_DATA)?;
+    if (kind != KIND_REG && idx as usize >= SHARDS) || (kind == KIND_REG && idx != 0) {
+        return Err(ERR_DATA);
+    }
+    let (key, bump) = ledger_address(kind, idx, c.program_id);
+    if !eq32(&key, c.accs[at].key()) {
+        return Err(ERR_PDA);
+    }
+    Ok((kind, idx, bump))
+}
+
+#[inline(never)]
+fn ix_request_home(c: &Ctx) -> Result<(), u32> {
+    // [caller s w, pda, this program, request w, record, metadata w, delegation program, system, home payer w]
+    let (accs, program_id) = (c.accs, c.program_id);
+    if c.n < 9 {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (kind, idx, bump) = named_ledger(c, 1)?;
+    if !eq32(accs[2].key(), program_id) || !eq32(accs[6].key(), &DELEGATION_PROGRAM) || !eq32(accs[7].key(), &SYSTEM_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    if !eq32(accs[1].owner(), &DELEGATION_PROGRAM) {
+        return Err(ERR_OWNER);
+    }
+    let home_bump = home_payer_ready(c, 0, 8)?;
+    let seed = seed_of(kind).ok_or(ERR_DATA)?;
+    let (idx_b, bump_b, home_b) = ([idx], [bump], [home_bump]);
+    let pda_seeds: &[&[u8]] = if kind == KIND_REG { &[REG_SEED, &bump_b] } else { &[seed, &idx_b, &bump_b] };
+    let home_seeds: &[&[u8]] = &[HOME_PAYER_SEED, &home_b];
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(8, true, true), (1, false, true), (2, false, false), (3, true, false), (4, false, false), (5, true, false), (7, false, false)],
+            data: &DLP_REQUEST_UNDELEGATION,
+            seeds: &[pda_seeds, home_seeds],
+        },
+    )?;
+    log("play: asked for the account back");
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_return_home(c: &Ctx) -> Result<(), u32> {
+    // [caller s w, pda w, this program, request w, record w, metadata w, home payer w, commit state w, commit record w,
+    //  reimbursement w, delegation program, system, home buffer w]
+    let (accs, program_id) = (c.accs, c.program_id);
+    if c.n < 13 {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (kind, idx, bump) = named_ledger(c, 1)?;
+    let (caller, pda, buffer) = (&accs[0], &accs[1], &accs[12]);
+    if !caller.is_signer || !caller.is_writable {
+        return Err(ERR_SIGNER);
+    }
+    if !eq32(accs[2].key(), program_id) || !eq32(accs[10].key(), &DELEGATION_PROGRAM) || !eq32(accs[11].key(), &SYSTEM_PROGRAM) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (home_key, _) = find_pda(&[HOME_PAYER_SEED], program_id);
+    if !eq32(&home_key, accs[6].key()) {
+        return Err(ERR_PDA);
+    }
+    if !eq32(pda.owner(), &DELEGATION_PROGRAM) {
+        return Err(ERR_OWNER);
+    }
+    let (buf_key, buf_bump) = find_pda(&[HOME_BUFFER_SEED, pda.key()], program_id);
+    if !eq32(&buf_key, buffer.key()) {
+        return Err(ERR_PDA);
+    }
+    let len = pda.len();
+    if len == 0 {
+        return Err(ERR_DATA);
+    }
+    // keep the last saved state: the delegation program empties the account when it hands it back
+    let buf_bump_b = [buf_bump];
+    let mut create = [0u8; 52];
+    create[12..20].copy_from_slice(&(len as u64).to_le_bytes());
+    create[20..52].copy_from_slice(program_id);
+    invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(0, true, true), (12, true, true)], data: &create, seeds: &[&[HOME_BUFFER_SEED, pda.key(), &buf_bump_b]] })?;
+    buffer.data().copy_from_slice(pda.data());
+    let seed = seed_of(kind).ok_or(ERR_DATA)?;
+    let (idx_b, bump_b) = ([idx], [bump]);
+    let pda_seeds: &[&[u8]] = if kind == KIND_REG { &[REG_SEED, &bump_b] } else { &[seed, &idx_b, &bump_b] };
+    invoke(
+        accs,
+        &Cpi {
+            program: &DELEGATION_PROGRAM,
+            metas: &[(1, true, true), (2, false, false), (3, true, false), (4, true, false), (5, true, false), (6, true, false), (7, true, false), (8, true, false), (9, true, false)],
+            data: &DLP_ROLLBACK_AFTER_TIMEOUT,
+            seeds: &[pda_seeds],
+        },
+    )?;
+    if !eq32(pda.owner(), program_id) || pda.len() != 0 {
+        return Err(ERR_OWNER);
+    }
+    unsafe {
+        *pda.data_len = len as u64;
+    }
+    pda.data().copy_from_slice(buffer.data());
+    let need = rent_minimum(len);
+    if pda.lamports() < need {
+        let mut t = [0u8; 12];
+        t[0] = 2;
+        t[4..12].copy_from_slice(&(need - pda.lamports()).to_le_bytes());
+        invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(0, true, true), (1, true, false)], data: &t, seeds: &[] })?;
+    }
+    unsafe {
+        *caller.lamports += *buffer.lamports;
+        *buffer.lamports = 0;
+        *buffer.data_len = 0;
+        *buffer.owner = SYSTEM_PROGRAM;
+    }
+    log("play: home on Solana");
+    Ok(())
+}
+
 // ---------------------------------------------------------------- entry
 fn dispatch(c: &Ctx) -> Result<(), u32> {
     let ix = c.ix;
@@ -1651,6 +1827,8 @@ fn dispatch(c: &Ctx) -> Result<(), u32> {
         11 => vault::open(c),
         12 => vault::migrate(c),
         13 => vault::transfer(c),
+        14 => ix_request_home(c),
+        15 => ix_return_home(c),
         _ => Err(ERR_TAG),
     }
 }
