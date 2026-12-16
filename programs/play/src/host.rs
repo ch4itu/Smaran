@@ -268,6 +268,16 @@ pub(crate) fn invoke(accs: &[Acc], cpi: &Cpi) -> Result<(), u32> {
             }
             return Err(ERR_CPI);
         }
+        // The delegation program's timeout rollback hands the account back empty to its owner program (account 1)
+        if p == crate::DELEGATION_PROGRAM && cpi.data == crate::DLP_ROLLBACK_AFTER_TIMEOUT {
+            let (a, owner) = (&accs[cpi.metas[0].0], *accs[cpi.metas[1].0].key());
+            unsafe {
+                core::ptr::write_bytes(a.data, 0, a.len());
+                *a.data_len = 0;
+                *a.owner = owner;
+            }
+            return Ok(());
+        }
         // Magic program, delegation program and VRF program calls are recorded only
         if p == crate::MAGIC_PROGRAM || p == crate::DELEGATION_PROGRAM || p == crate::VRF_PROGRAM {
             return Ok(());
