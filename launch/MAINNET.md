@@ -63,11 +63,19 @@ Check these again on launch day: run `getIdentity` against both endpoints.
 | Ludo: 8 tables (0.0033 each) and the leaderboard (0.046) | about 0.07 |
 | MagicBlock delegation deposits, 13 accounts at about 0.003 | about 0.04 |
 | A start for the save fund | 0.1 to 0.2 |
+| The registry's home payer (pays delegation rent, so shards can come home with no key) | 0.01 |
 | **Total, 140 places** | **about 1.0 to 1.1** |
 | **Total, 420 places** | **about 1.6 to 1.7** |
 
 Plus a little for fees. Deploying needs about twice a program's rent for a moment (the upload buffer); the buffer's SOL
 comes back when the deploy finishes. Rent is set by the network and can change: `setup.js --dry-run` reads today's.
+
+## If MagicBlock stops for good
+
+Registry shards are delegated with the registry's home payer (`["sabha-home-payer"]`, topped up by `setup.js`). Then
+anyone can ask for a shard back (instruction 7, with the home payer as the ninth account) and, after about an hour with
+no answer, bring it home to Solana with every saved name (instruction 8). No key is needed. Proven on devnet on
+16 December 2026 with a test copy of the registry and a validator nobody runs.
 
 ## Before launch day (yours)
 
