@@ -37,6 +37,9 @@
 //!                      fewer than 10 paid saves, so anyone can refill it: take it off the rollup here, send it SOL on
 //!                      Solana, then delegate it again with 3)
 //!   6                  (was UpdateEnvelope, a passphrase change; removed: Smaran has no passphrase change)
+//!   3 Delegate may take a ninth account, the home payer ["sabha-home-payer"] (a system-owned address of this program,
+//!                      topped up to 0.01 SOL by the payer). The delegation's rent then comes from the program itself,
+//!                      so RequestRecovery (7) needs no key: see "recovery without the rollup".
 //!   196.. (8-byte MagicBlock undelegation callback) [shard w, buffer s, payer s w, system]
 #![cfg_attr(target_arch = "bpf", no_std)]
 use solana_compiler_builtins as _;
@@ -139,6 +142,9 @@ const ER_VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
 const ADMIN: [u8; 32] = NET_ADMIN;
 
 const SHARD_SEED: &[u8] = b"sabha-reg";
+const HOME_PAYER_SEED: &[u8] = b"sabha-home-payer";
+/// What the home payer keeps for a delegation's record and metadata and a later recovery request (about 0.005 SOL used).
+const HOME_FLOAT: u64 = 10_000_000;
 const NSHARDS: u8 = 4;
 const MAX_GEN: u8 = 5; // steps 0..=5: 4 + 8 + 16 + 32 + 64 + 128 shards = 8,820 names
 const HEADER: usize = 64;
@@ -187,6 +193,7 @@ const ERR_VALIDATOR: u32 = 16;
 const ERR_UNCHANGED: u32 = 17;
 const ERR_NESTED: u32 = 18;
 const ERR_BUSY: u32 = 19;
+const ERR_HOME: u32 = 22; // the home payer is not this program's, or it cannot be topped up
 const ERR_RECOVER: u32 = 21; // recovery: the shard is not delegated, or the delegation program refused (for example, too early)
 
 // ---------------------------------------------------------------- input parsing
@@ -730,6 +737,28 @@ fn frequency_ok(admin: bool, ix: &[u8]) -> bool {
     admin || (ix.len() == 39 && u32::from_le_bytes([ix[35], ix[36], ix[37], ix[38]]) == u32::MAX)
 }
 
+/// Checks that account `home` is this program's home payer and tops it up from `from` (a signer) to HOME_FLOAT.
+/// Returns the home payer's bump.
+fn home_payer_ready(accs: &[Acc], program_id: &[u8; 32], from: usize, home: usize) -> Result<u8, u32> {
+    let (key, bump) = find_pda(&[HOME_PAYER_SEED], program_id);
+    let h = &accs[home];
+    if !eq32(&key, h.key()) || !h.is_writable || !eq32(h.owner(), &SYSTEM_PROGRAM) || h.len() != 0 {
+        return Err(ERR_HOME);
+    }
+    let have = unsafe { *h.lamports };
+    if have < HOME_FLOAT {
+        if !accs[from].is_signer {
+            return Err(ERR_SIGNER);
+        }
+        let mut t = [0u8; 12];
+        t[0] = 2; // SystemInstruction::Transfer
+        t[4..12].copy_from_slice(&(HOME_FLOAT - have).to_le_bytes());
+        invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(from, true, true), (home, true, false)], data: &t, seeds: &[] })
+            .map_err(|_| ERR_HOME)?;
+    }
+    Ok(bump)
+}
+
 #[inline(never)]
 fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
@@ -773,6 +802,11 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_PDA);
     }
     let buf_bump_b = [buf_bump];
+    // with the home payer (account 8), the delegation's rent comes from this program's own address
+    let home = n >= 9;
+    let home_bump = if home { home_payer_ready(accs, program_id, 0, 8)? } else { 0 };
+    let home_b = [home_bump];
+    let home_seeds: [&[u8]; 2] = [HOME_PAYER_SEED, &home_b];
     let len = shard.len();
 
     // 1. create buffer PDA (0 lamports, closed again before the end of this tx)
@@ -813,6 +847,8 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
             seeds: &[seeds],
         },
     )?;
+    let one: [&[&[u8]]; 1] = [seeds];
+    let both: [&[&[u8]]; 2] = [seeds, &home_seeds];
     // 4. CPI delegation program: Delegate (discriminator 0u64), args
     let mut args = [0u8; 8 + 4 + 4 + (4 + 9) + (4 + 1) + (4 + 1) + 1 + 32];
     let mut o = 8; // discriminator 0
@@ -844,7 +880,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
         &Cpi {
             program: &DELEGATION_PROGRAM,
             metas: &[
-            (0, true, true),
+            (if home { 8 } else { 0 }, true, true),
             (1, true, true),
             (2, false, false),
             (3, true, false),
@@ -853,7 +889,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
             (7, false, false),
         ],
             data: &args[..o],
-            seeds: &[seeds],
+            seeds: if home { &both } else { &one },
         },
     )?;
     // 5. close buffer back to payer
@@ -1035,8 +1071,9 @@ fn recover_target(shard: &Acc, ix: &[u8], program_id: &[u8; 32]) -> Result<(u8, 
 }
 
 /// 7 RequestRecovery (Solana) [rent payer s w, shard, this program, request w, delegation record, delegation metadata w,
-/// system, delegation program]  data: step, idx. The delegation program checks that the payer is the one that paid
-/// the shard's delegation rent.
+/// system, delegation program (, home payer w)]  data: step, idx. The delegation program checks that the payer is the
+/// one that paid the shard's delegation rent. With the home payer as a ninth account (a shard delegated with it), the
+/// first account is anyone who signs: the program signs for the home payer itself, so no key is needed.
 #[inline(never)]
 fn ix_request_recovery(c: &Ctx) -> Result<(), u32> {
     let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
@@ -1047,19 +1084,25 @@ fn ix_request_recovery(c: &Ctx) -> Result<(), u32> {
     if !accs[0].is_signer {
         return Err(ERR_SIGNER);
     }
+    let home = n >= 9;
+    let home_bump = if home { home_payer_ready(accs, program_id, 0, 8)? } else { 0 };
+    let home_b = [home_bump];
+    let home_seeds: [&[u8]; 2] = [HOME_PAYER_SEED, &home_b];
     let (gen, idx, bump) = recover_target(&accs[1], ix, program_id)?;
     let (gen_b, idx_b, bump_b) = ([gen], [idx], [bump]);
     let seeds0: [&[u8]; 3] = [SHARD_SEED, &idx_b, &bump_b];
     let seeds1: [&[u8]; 4] = [SHARD_SEED, &gen_b, &idx_b, &bump_b];
     let seeds: &[&[u8]] = if gen == 0 { &seeds0 } else { &seeds1 };
+    let one: [&[&[u8]]; 1] = [seeds];
+    let both: [&[&[u8]]; 2] = [seeds, &home_seeds];
     let data = [DLP_REQUEST_UNDELEGATION, 0, 0, 0, 0, 0, 0, 0];
     invoke(
         accs,
         &Cpi {
             program: &DELEGATION_PROGRAM,
-            metas: &[(0, true, true), (1, false, true), (2, false, false), (3, true, false), (4, false, false), (5, true, false), (6, false, false)],
+            metas: &[(if home { 8 } else { 0 }, true, true), (1, false, true), (2, false, false), (3, true, false), (4, false, false), (5, true, false), (6, false, false)],
             data: &data,
-            seeds: &[seeds],
+            seeds: if home { &both } else { &one },
         },
     )
     .map_err(|_| ERR_RECOVER)?;

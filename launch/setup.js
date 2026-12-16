@@ -42,12 +42,16 @@ async function send(label, ixs) {
   spent += cost;
   console.log(`  ${label}: ${sig} (${cost.toFixed(4)} SOL)`);
 }
+// Registry shards are delegated with the registry's home payer, so the delegation's rent comes from the program itself
+// and anyone can bring a shard back to Solana if the rollup stops for good, with no key (registry instructions 7 and 8).
 function delegateKeys(account, program) {
-  return [k(op.publicKey, true, true), k(account, false, true), k(program, false, false),
+  const keys = [k(op.publicKey, true, true), k(account, false, true), k(program, false, false),
     k(pda([Buffer.from('buffer'), account.toBuffer()], program), false, true),
     k(pda([Buffer.from('delegation'), account.toBuffer()], DELEGATION), false, true),
     k(pda([Buffer.from('delegation-metadata'), account.toBuffer()], DELEGATION), false, true),
     k(DELEGATION, false, false), k(SystemProgram.programId, false, false)];
+  if (program.equals(REGISTRY)) keys.push(k(pda([Buffer.from('sabha-home-payer')], REGISTRY), false, true));
+  return keys;
 }
 async function onRollup(account, owner) {
   if (DRY) return true;

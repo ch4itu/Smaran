@@ -147,6 +147,8 @@ function refillIx(acct) {
   });
 }
 
+const HOME_SEED = { [REGISTRY.toBase58()]: 'sabha-home-payer', [PLAY.toBase58()]: 'play-home-payer' };
+
 function delegateIx(acct, payer) {
   return new TransactionInstruction({
     programId: acct.program,
@@ -159,6 +161,9 @@ function delegateIx(acct, payer) {
       { pubkey: pda(['delegation-metadata', acct.address.toBuffer()], DELEGATION), isSigner: false, isWritable: true },
       { pubkey: DELEGATION, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      // the registry and PLAY take their home payer, so the delegation's rent comes from the program and anyone can
+      // bring the account back to Solana if the rollup stops for good (older builds ignore this extra account)
+      ...(HOME_SEED[acct.program.toBase58()] ? [{ pubkey: pda([HOME_SEED[acct.program.toBase58()]], acct.program), isSigner: false, isWritable: true }] : []),
     ],
     data: acct.delegate,
   });
