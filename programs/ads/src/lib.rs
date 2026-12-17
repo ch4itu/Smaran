@@ -96,15 +96,24 @@ const MAGIC_CONTEXT: [u8; 32] = [
 include!("../../net/select.rs");
 const VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
 const OPERATOR: [u8; 32] = NET_ADMIN;
-// The ads authority: the owner's Smaran account "chaitu" on Devnet (9tyzLT4xd8bhxCzEbPsbjy6onW1Psf5o7H6ge82BC9bq).
-// Written into each ads account when it is made; only this key can change the ads.
+// The ads authority: the owner's Smaran account, per network (launch/<network>.json ADS_AUTHORITY; on Devnet "chaitu",
+// 9tyzLT4xd8bhxCzEbPsbjy6onW1Psf5o7H6ge82BC9bq). Written into each ads account when it is made; only this key can change
+// the ads. A build with no owner set does not compile, so a network can't get ads nobody can change.
 #[cfg(feature = "test-owner")]
 include!("test_owner.rs"); // a throwaway owner for the browser tests (made by the test, never committed)
 #[cfg(not(feature = "test-owner"))]
-const AUTHORITY: [u8; 32] = [
-    0x84, 0x2e, 0x8d, 0xc7, 0x3f, 0xd2, 0x9b, 0x5d, 0x61, 0x8e, 0x2e, 0x62, 0x90, 0xf5, 0xea, 0xd6,
-    0xcd, 0x66, 0xa7, 0x54, 0xcb, 0x79, 0x43, 0x7d, 0x05, 0x64, 0xf5, 0xd0, 0x36, 0x34, 0xd2, 0x3c,
-];
+const AUTHORITY: [u8; 32] = NET_ADS_AUTHORITY;
+const fn any_set(a: &[u8; 32]) -> bool {
+    let mut i = 0;
+    while i < 32 {
+        if a[i] != 0 {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+const _: () = assert!(any_set(&AUTHORITY), "set ADS_AUTHORITY (the ads owner's Smaran account) for this network");
 // Layout: header (64 bytes: marker, version, app, length u16, revision u32, authority 32), the live ads (what games
 // read, up to 1984 bytes of JSON) at 64, and a staging area of the same size at 2048. A change is staged in parts
 // (a Solana transaction carries about a kilobyte) and then published in one step, checked against its SHA-256, so a

@@ -8,10 +8,22 @@
 (function () {
   // SMARAN_ADS_CONFIG (set before this file) points at another copy of the program, as the browser tests do
   const OVR = globalThis.SMARAN_ADS_CONFIG || {};
-  const PROGRAM = OVR.program || 'E2gPpQwqUQdWuqnZL1EQBAnAgtUaLtWyRqWxQKgZkKD8'; // programs/ads on Devnet
-  const ER = 'https://devnet-as.magicblock.app';
-  // each app's ads account: the program's address for seeds ["smaran-ads2", app id] (programs/ads/setup.js)
-  const ACCOUNTS = Object.freeze(OVR.accounts || { yantram: '6qFyEspTymohN1Th3Eh9dFAhxFpoYiyjfcv7RwMCA2zm' });
+  // a page built for another network (launch/site.js) carries its ads program and rollup in SMARAN_CONFIG
+  const NET = (globalThis.SMARAN_CONFIG && typeof globalThis.SMARAN_CONFIG === 'object') ? globalThis.SMARAN_CONFIG : {};
+  const PROGRAM = OVR.program || NET.adsProgram || 'E2gPpQwqUQdWuqnZL1EQBAnAgtUaLtWyRqWxQKgZkKD8'; // programs/ads on Devnet
+  const ER = OVR.er || NET.erUrl || 'https://devnet-as.magicblock.app';
+  // the app ids (programs/ads takes 0..7) and each app's ads account: the program's address for seeds
+  // ["smaran-ads2", app id] (programs/ads/setup.js, launch/setup.js)
+  const APPS = Object.freeze({ yantram: 0, smaranworld: 1, 'market-ludo': 2, 'ludo-freeflow': 3 });
+  const DEVNET_ACCOUNTS = { yantram: '6qFyEspTymohN1Th3Eh9dFAhxFpoYiyjfcv7RwMCA2zm' };
+  function accountFor(app) {
+    if (OVR.accounts && OVR.accounts[app]) return OVR.accounts[app];
+    const W = globalThis.solanaWeb3;
+    if (!(app in APPS) || (!NET.adsProgram && !OVR.program && DEVNET_ACCOUNTS[app])) return DEVNET_ACCOUNTS[app] || null;
+    if (!W) return null;
+    return W.PublicKey.findProgramAddressSync([new TextEncoder().encode('smaran-ads2'), Uint8Array.of(APPS[app])], new W.PublicKey(PROGRAM))[0].toBase58();
+  }
+  const ACCOUNTS = Object.freeze(OVR.accounts || DEVNET_ACCOUNTS);
   const SIZE = 4096, HEADER = 64, MAX_JSON = 2048 - HEADER, MAX_ADS = 8; // the live ads; a change is staged at 2048
   const LIMITS = { title: 24, line: 48, sub: 48, site: 40 };
   const LUDO = ['#c8553d', '#4a7fb5', '#d9a23a', '#5f9a5b'];
@@ -22,7 +34,11 @@
     { title: 'MAGIC OVER', line: 'Real-time cricket duels.', sub: 'Six balls. One over. Your timing.', accent: '#7ea65a', site: 'ch4itu.github.io/Smaran' },
     { title: 'SMARANWORLD', line: 'Keep your own village.', sub: 'A shared world, built by its players.', accent: '#d08a4e', site: 'ch4itu.github.io/Smaran' },
     { title: 'YUGAM', line: 'Medieval real-time strategy.', sub: 'Build. Defend. Conquer.', accent: '#a8885a', site: 'ch4itu.github.io/Smaran' },
-  ].map(a => ({ ...a, stripes: !!a.stripes, on: true }));
+    { title: 'MARKET LUDO', line: 'Live prices move the pieces.', sub: 'Pick a token. No money at stake.', accent: '#5f9a5b', site: 'ch4itu.github.io/Smaran' },
+    { title: 'KEEP IT RUNNING', line: 'Anyone can fund the save fund.', sub: 'No owner needed. The apps outlive their maker.', accent: '#d9a23a', site: 'ch4itu.github.io/Smaran' },
+  ].map(a => ({ ...a, stripes: !!a.stripes, on: true }))
+    // a page built for another network shows only the apps that network has
+    .filter(a => !NET.network || ['SMARAN', 'LUDO FREEFLOW', 'BUILT ON SOLANA', 'SMARANWORLD', 'MARKET LUDO', 'KEEP IT RUNNING'].includes(a.title));
 
   // one ad, made safe to draw: plain text within its limits, a #rrggbb colour
   const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
@@ -103,8 +119,17 @@
     return c;
   }
 
+  // the ads an app shows: its ads account's live ads, or the built-in ones (never throws)
+  async function load(app) {
+    try {
+      const addr = accountFor(app);
+      const got = addr ? decode(await readAccount(addr, ER)) : null;
+      return shown(got ? got.ads : []);
+    } catch (e) { return BUILT_IN; }
+  }
+
   globalThis.SmaranAds = Object.freeze({
-    PROGRAM, ER, ACCOUNTS, SIZE, HEADER, MAX_JSON, MAX_ADS, LIMITS, BUILT_IN,
+    PROGRAM, ER, ACCOUNTS, APPS, accountFor, load, SIZE, HEADER, MAX_JSON, MAX_ADS, LIMITS, BUILT_IN,
     sanitize, sanitizeList, shown, encode, decode, readAccount, drawBoard, drawBanner,
   });
 })();

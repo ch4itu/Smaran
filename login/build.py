@@ -239,12 +239,14 @@ transform_html(ROOT / 'eternalbliss' / 'index.html', 'eternalbliss/index.html', 
 ])
 transform_html(ROOT / 'smaranworld' / 'index.html', 'smaranworld/index.html', [
     ('arcade.css', inline_arcade_css),
+    ('ads.js', inline_ads_js),
     ('relics.js', inline_relics_js),
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
 ])
 transform_html(ROOT / 'ludo-freeflow' / 'index.html', 'ludo-freeflow/index.html', [
     ('arcade.css', inline_arcade_css),
+    ('ads.js', inline_ads_js),
     ('smaran.js', inline_smaran_js),
     ('profile.js', inline_profile_js),
     ('public-totals.js', inline_public_totals_js),
@@ -258,6 +260,7 @@ transform_html(ROOT / 'ludo-freeflow-3d' / 'index.html', 'ludo-freeflow-3d/index
 transform_html(ROOT / 'market-ludo' / 'index.html', 'market-ludo/index.html', [
     ('smaran.js', inline_smaran_js),
     ('profile.js', inline_profile_js),
+    ('ads.js', inline_ads_js),
 ])
 transform_html(ROOT / 'streaks' / 'index.html', 'streaks/index.html', [
     ('arcade.css', inline_arcade_css),
