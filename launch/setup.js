@@ -103,7 +103,8 @@ async function place(label, account, program, init, delegate) {
   // 3. Ludo tables 0..7 and the leaderboard (index 255)
   for (const i of [...Array(NTABLES).keys(), BOARD_IDX]) {
     const table = pda([Buffer.from('lf-table'), Buffer.from([i])], LUDO);
-    const rent = i === BOARD_IDX ? boardRent : tableRent;
+    // the leaderboard saves to Solana (at most hourly), so it carries a save reserve like a registry group
+    const rent = i === BOARD_IDX ? boardRent + RESERVE : tableRent;
     await place(i === BOARD_IDX ? 'ludo leaderboard' : `ludo table ${i}`, table, LUDO,
       () => new TransactionInstruction({ programId: LUDO, keys: [k(op.publicKey, true, true), k(table, false, true), k(SystemProgram.programId, false, false)],
         data: Buffer.concat([Buffer.from([0, i]), u64(rent)]) }),

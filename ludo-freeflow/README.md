@@ -20,7 +20,7 @@ More on all the Smaran apps (four games and Smaran Streaks): [BLITZ.md](../BLITZ
 - **Tables on the public rollup.** The 8 tables are accounts created on Solana and delegated to MagicBlock's public rollup (devnet-as). Creating, joining, rolling and moving are rollup transactions that cost players nothing.
 - **Every die from VRF.** A roll asks MagicBlock VRF for randomness tied to that table, match, seat and action, and the die exists only once the VRF program's signed answer has been applied on chain (details below).
 - **No pop-ups while playing.** A seat belongs to a Smaran key, and a key made for the match signs its rolls and moves.
-- **Not saved to Solana.** Tables are reused match after match and stay on the rollup, as does the leaderboard, so they pay for no saves. A rollup reset would clear the leaderboard.
+- **Tables stay on the rollup; the leaderboard is saved to Solana.** Tables are reused match after match and pay for no saves. The leaderboard is saved to Solana at most once per clock hour, and only after a new match was recorded (instruction 12, anyone may send it; the page of a signed-in player does). It pays MagicBlock's fee from its own reserve, at most 24 saves a day. If the rollup cannot be reached, the page reads Solana's copy, which may miss the latest hour. When the reserve runs low, anyone can hand it back, refill it from the save fund and put it back (`programs/save-fund/refill`), with no key of ours.
 
 ## How an online match works
 
