@@ -2163,6 +2163,84 @@ fn market_claims_refuse_forged_groups_and_follow_the_registry() {
     assert_eq!(fx.ach_count(), 1);
 }
 
+// ================================================================ Freeflow Winner from the Ludo leaderboard
+const LUDO_PROG: [u8; 32] = [0x66; 32];
+
+/// The Ludo program's board account with `rows` rows used; row `row` is player `p` with `wins` wins.
+fn board(fx: &mut Fx, rows: u16, row: usize, p: u16, wins: u16) -> usize {
+    let mut b = vec![0u8; LB_SIZE];
+    b[..8].copy_from_slice(LB_MAGIC);
+    wr16(&mut b, 8, rows);
+    let r = 16 + row * LB_ROW;
+    b[r..r + 32].copy_from_slice(&pk(p));
+    wr16(&mut b, r + 48, wins);
+    wr16(&mut b, r + 50, wins + 2);
+    fx.add(find_pda(&[LB_SEED, &[LB_IDX]], &LUDO_PROG).0, LUDO_PROG, 1_000_000, b, false)
+}
+
+fn board_claim(fx: &mut Fx, player: usize, b: usize, row: u8) -> u32 {
+    let m = vec![
+        (player, true, false),
+        (fx.reg, false, false),
+        (fx.ach[0], false, true),
+        (fx.ach[1], false, true),
+        (fx.ach[2], false, true),
+        (fx.ach[3], false, true),
+        (b, false, false),
+        (fx.magic, false, false),
+        (fx.ctx, false, true),
+        (fx.vault, false, true),
+    ];
+    let mut ix = vec![7];
+    ix.extend_from_slice(&ACH_LUDO_BOARD.to_le_bytes());
+    ix.push(0);
+    ix.push(row);
+    call(&mut fx.w, &m, &ix)
+}
+
+#[test]
+fn board_winner_is_claimed_from_the_ludo_board_and_draws_a_relic() {
+    let mut fx = Fx::ready();
+    assert_eq!(fx.register(&GAME_LUDO, &LUDO_PROG, 1), 0);
+    let b = board(&mut fx, 5, 3, 70, 2);
+    let pl = fx.player(70);
+    assert_eq!(board_claim(&mut fx, pl, b, 3), 0);
+    let (sh, sl) = fx.find_ach(70).unwrap();
+    let a = fx.ach_slot(sh, sl);
+    assert_eq!(rd16(&a, A_ID), ACH_LUDO_BOARD);
+    assert_eq!(&a[A_GAME..A_GAME + 16], &GAME_LUDO);
+    assert_eq!(rd32(&a, A_EVENT), 2);
+    assert_eq!(fx.request(pl, sh, sl as u16), 0);
+    let seq = rd32(&fx.ach_slot(sh, sl), A_REQ_SEQ);
+    let rnd = rnd_for(777, 3);
+    assert_eq!(fx.callback(sh as u8, sl as u16, seq, &rnd), 0);
+    let (rs, rl) = fx.find_relic(&rnd).unwrap();
+    assert_eq!(&fx.rel_slot(rs, rl)[L_OWNER..L_OWNER + 32], &pk(70));
+    assert_eq!(board_claim(&mut fx, pl, b, 3), ERR_ALREADY_CLAIMED, "once per player");
+}
+
+#[test]
+fn board_claims_need_a_win_on_the_players_own_row_and_the_real_board() {
+    let mut fx = Fx::ready();
+    let b = board(&mut fx, 5, 1, 71, 1);
+    let pl = fx.player(71);
+    assert_eq!(board_claim(&mut fx, pl, b, 1), ERR_GAME_OFF, "Ludo not registered");
+    assert_eq!(fx.register(&GAME_LUDO, &LUDO_PROG, 1), 0);
+    assert_eq!(board_claim(&mut fx, pl, b, 0), ERR_NOT_WINNER, "somebody else's row");
+    assert_eq!(board_claim(&mut fx, pl, b, 4), ERR_NOT_WINNER, "a row past the ones used");
+    assert_eq!(board_claim(&mut fx, pl, b, 200), ERR_RANGE);
+    let fb = fx.w[b].clone();
+    let forged = fx.add(fb.key, ATTACKER, 1, fb.data.clone(), false);
+    assert_eq!(board_claim(&mut fx, pl, forged, 1), ERR_OWNER, "same bytes, another owner");
+    let wrong = fx.add(pk(502), LUDO_PROG, 1, fb.data.clone(), false);
+    assert_eq!(board_claim(&mut fx, pl, wrong, 1), ERR_PDA, "right owner, wrong address");
+    let none = board(&mut fx, 5, 2, 72, 0);
+    let p2 = fx.player(72);
+    assert_eq!(board_claim(&mut fx, p2, none, 2), ERR_NOT_WINNER, "games played, no win yet");
+    assert_eq!(board_claim(&mut fx, pl, b, 1), 0);
+    assert_eq!(fx.ach_count(), 1);
+}
+
 // ================================================================ the way home without MagicBlock
 fn home_payer(fx: &mut Fx, lamports: u64) -> usize {
     let key = find_pda(&[HOME_PAYER_SEED], &PROG).0;

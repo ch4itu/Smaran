@@ -173,6 +173,16 @@ const GAME_MAGIC_OVER: [u8; 16] = *b"magic-over\0\0\0\0\0\0";
 /// Freeflow Winner: a full win in an online Ludo Freeflow match, read from the player's Smaran profile.
 const ACH_LUDO_WIN: u16 = 2;
 const GAME_LUDO: [u8; 16] = *b"ludo-freeflow\0\0\0";
+/// Freeflow Winner (board): a win recorded on the Ludo Freeflow leaderboard itself, read from the Ludo program's board
+/// account. This is the claim that works where there is no Smaran profile program (the registry entry for GAME_LUDO then
+/// names the Ludo program, not the profile program).
+const ACH_LUDO_BOARD: u16 = 6;
+const LB_SEED: &[u8] = b"lf-table";
+const LB_IDX: u8 = 255;
+const LB_MAGIC: &[u8; 8] = b"LFBOARD1";
+const LB_ROWS: usize = 160;
+const LB_ROW: usize = 56;
+const LB_SIZE: usize = 16 + LB_ROWS * LB_ROW;
 // The Smaran profile program's accounts, as read here (programs/profile). The registry entry for GAME_LUDO names the
 // profile program; its group and page accounts live on MagicBlock's public rollup and are read here from their copy
 // on Solana, which the profile program saves at most once an hour.
@@ -966,6 +976,9 @@ fn ix_claim(c: &Ctx) -> Result<(), u32> {
     if c.ix.len() >= 3 && rd16(c.ix, 1) == ACH_LUDO_WIN {
         return ix_claim_ludo(c);
     }
+    if c.ix.len() >= 3 && rd16(c.ix, 1) == ACH_LUDO_BOARD {
+        return ix_claim_board(c);
+    }
     if c.ix.len() >= 3 && matches!(rd16(c.ix, 1), ACH_MARKET_WIN | ACH_MARKET_STREAK | ACH_MARKET_CHAMPION) {
         return ix_claim_market(c);
     }
@@ -1195,6 +1208,77 @@ fn ix_claim_market(c: &Ctx) -> Result<(), u32> {
     wr32(d, o + A_EVENT, rd32(g, r + V_LAST));
     d[o + A_EVENT + 4] = gidx;
     d[o + A_EVENT + 5] = rec as u8;
+    wr64(d, o + A_ISSUED, now as u64);
+    log("play: achievement recorded");
+    mark_and_save(c, 2 + si, 8, 9)
+}
+
+
+fn ix_claim_board(c: &Ctx) -> Result<(), u32> {
+    // [player s, registry, ach0 w, ach1 w, ach2 w, ach3 w, Ludo board, magic, context w, vault w]; data: tag, ach u16, 0, row
+    if c.n < 10 || c.ix.len() != 5 {
+        return Err(ERR_DATA);
+    }
+    let player = &c.accs[0];
+    if !player.is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let row = c.ix[4] as usize;
+    if row >= LB_ROWS {
+        return Err(ERR_RANGE);
+    }
+    check_ledger(c, &c.accs[1], KIND_REG, false)?;
+    for i in 0..SHARDS {
+        if check_ledger(c, &c.accs[2 + i], KIND_ACH, true)? as usize != i {
+            return Err(ERR_ACCOUNTS);
+        }
+    }
+    let reg = c.accs[1].data();
+    let entry = game_entry(reg, &GAME_LUDO).ok_or(ERR_GAME_OFF)?;
+    if entry[48] != 1 {
+        return Err(ERR_GAME_OFF);
+    }
+    let mut prog = [0u8; 32];
+    prog.copy_from_slice(&entry[16..48]);
+    let board = &c.accs[6];
+    if !eq32(board.owner(), &prog) {
+        return Err(ERR_OWNER);
+    }
+    let (bkey, _) = find_pda(&[LB_SEED, &[LB_IDX]], &prog);
+    if !eq32(&bkey, board.key()) {
+        return Err(ERR_PDA);
+    }
+    let b = board.data();
+    if b.len() != LB_SIZE || &b[..8] != LB_MAGIC {
+        return Err(ERR_TABLE);
+    }
+    let r = 16 + row * LB_ROW;
+    if row >= rd16(b, 8) as usize || !eq32(&b[r..r + 32], player.key()) || rd16(b, r + 48) == 0 {
+        return Err(ERR_NOT_WINNER);
+    }
+    let mut who = [0u8; 32];
+    who.copy_from_slice(player.key());
+    let shards = [c.accs[2].data() as &[u8], c.accs[3].data(), c.accs[4].data(), c.accs[5].data()];
+    if find_claim(shards, &who, &GAME_LUDO, ACH_LUDO_BOARD).is_some() {
+        return Err(ERR_ALREADY_CLAIMED);
+    }
+    let (si, s) = (0..SHARDS)
+        .find_map(|i| first_free(c.accs[2 + i].data(), ACH_PER, ACH_SLOT).map(|s| (i, s)))
+        .ok_or(ERR_CAPACITY)?;
+    let (_, now) = clock();
+    let d = c.accs[2 + si].data();
+    let o = HEADER + s * ACH_SLOT;
+    for x in d[o..o + ACH_SLOT].iter_mut() {
+        *x = 0;
+    }
+    d[o + A_STATE] = 1;
+    d[o + A_FLAGS] = F_ELIGIBLE;
+    wr16(d, o + A_ID, ACH_LUDO_BOARD);
+    d[o + A_GAME..o + A_GAME + 16].copy_from_slice(&GAME_LUDO);
+    d[o + A_PLAYER..o + A_PLAYER + 32].copy_from_slice(&who);
+    // event_ref: the wins the board showed, then the row
+    wr32(d, o + A_EVENT, rd16(b, r + 48) as u32);
+    d[o + A_EVENT + 5] = row as u8;
     wr64(d, o + A_ISSUED, now as u64);
     log("play: achievement recorded");
     mark_and_save(c, 2 + si, 8, 9)
