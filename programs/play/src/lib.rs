@@ -1256,6 +1256,10 @@ fn ix_claim_board(c: &Ctx) -> Result<(), u32> {
     if row >= rd16(b, 8) as usize || !eq32(&b[r..r + 32], player.key()) || rd16(b, r + 48) == 0 {
         return Err(ERR_NOT_WINNER);
     }
+    // a win by the others leaving does not count on its own: the player must also have brought four tokens home
+    if rd16(b, r + 54) < 4 {
+        return Err(ERR_NOT_WINNER);
+    }
     let mut who = [0u8; 32];
     who.copy_from_slice(player.key());
     let shards = [c.accs[2].data() as &[u8], c.accs[3].data(), c.accs[4].data(), c.accs[5].data()];
