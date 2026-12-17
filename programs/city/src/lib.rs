@@ -112,16 +112,12 @@ const MAGIC_CONTEXT: [u8; 32] = [
     5, 69, 180, 36, 196, 165, 40, 191, 95, 180, 3, 47, 68, 82, 130, 142, 187, 56, 171, 193, 210,
     220, 151, 247, 63, 139, 148, 84, 128, 0, 0, 0,
 ];
-// MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57: MagicBlock's devnet rollup (devnet-as.magicblock.app)
-const VALIDATOR: [u8; 32] = [
-    5, 42, 71, 171, 131, 122, 182, 12, 61, 216, 159, 196, 200, 74, 97, 158, 42, 140, 82, 47, 63, 129,
-    136, 254, 226, 67, 138, 88, 169, 118, 23, 178,
-];
-// HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn: the devnet operator (creates, delegates and returns tables)
-const OPERATOR: [u8; 32] = [
-    240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 245, 248, 117, 196, 199, 238, 238, 219, 127, 236, 6,
-    3, 251, 190, 108, 86, 112, 232, 229, 213, 0, 49,
-];
+// The network's addresses (programs/net: devnet by default, `--features rehearsal` or `--features mainnet`)
+include!("../../net/select.rs");
+// MagicBlock's public rollup validator
+const VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
+// the operator (creates, delegates and returns the city's accounts)
+const OPERATOR: [u8; 32] = NET_ADMIN;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 
 

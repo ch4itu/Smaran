@@ -79,18 +79,27 @@ const SLOT_HASHES: [u8; 32] = [
 ];
 // MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo (MagicBlock TEE validator, the one Magic Over's tables live on).
 // If S2 forces the Ludo Freeflow fallback on the public rollup, this is the one constant to change.
+#[cfg(not(any(feature = "mainnet", feature = "rehearsal")))]
 const VALIDATOR: [u8; 32] = [
     5, 61, 71, 26, 133, 158, 115, 46, 104, 11, 201, 88, 248, 65, 7, 43, 143, 63, 188, 25, 115, 155,
     230, 151, 196, 198, 129, 18, 111, 140, 31, 116,
 ];
+// Mainnet and its rehearsal: the public rollup, where Market Ludo's groups live, so a claim reads them live and its cost
+// is known (MagicBlock has not published the private rollup's mainnet prices).
+#[cfg(any(feature = "mainnet", feature = "rehearsal"))]
+include!("../../net/select.rs");
+#[cfg(any(feature = "mainnet", feature = "rehearsal"))]
+const VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 const VRF_CALLBACK: [u8; 8] = *b"PLAYVRF1";
 const IDENTITY_SEED: &[u8] = b"identity";
 
 /// The operator and deploy key, 32 raw bytes written into operator.bin by scripts/set_operator.ts before a build.
 /// An all-zero file means "not configured": every operator instruction is refused.
-#[cfg(not(test))]
+#[cfg(all(not(test), not(any(feature = "mainnet", feature = "rehearsal"))))]
 const OPERATOR: [u8; 32] = *include_bytes!("../operator.bin");
+#[cfg(all(not(test), any(feature = "mainnet", feature = "rehearsal")))]
+const OPERATOR: [u8; 32] = NET_ADMIN;
 #[cfg(test)]
 const OPERATOR: [u8; 32] = [0x0e; 32];
 
@@ -214,7 +223,11 @@ const SPONSOR_MARGIN: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced high
 /// refill it and delegate it again. Above it only the operator can.
 const LOW_RESERVE: u64 = 10 * SPONSOR_MARGIN;
 /// The commit interval anyone but the operator must delegate with (the one the operator uses).
+#[cfg(not(any(feature = "mainnet", feature = "rehearsal")))]
 const OPEN_COMMIT_MS: u32 = 30_000;
+/// Mainnet and its rehearsal: no timed commits. The program saves after each change itself, paid from the reserve.
+#[cfg(any(feature = "mainnet", feature = "rehearsal"))]
+const OPEN_COMMIT_MS: u32 = u32::MAX;
 /// A forced save by anyone but the operator: at most once a day per account, so nobody can burn the reserve with it.
 const OPEN_RESAVE_AFTER_SECS: i64 = 86_400;
 

@@ -13,9 +13,13 @@ import {Online} from './online';
 import {Market} from './market';
 
 const G = globalThis as any;
+const NETCFG = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
+/** On mainnet (and its rehearsal) the relic program runs on the public rollup with Market Ludo itself: a claim reads the
+ * player's record there directly, so there is no save to wait for and no private-rollup sign-in. */
+const PUB = !!NETCFG.playPublic;
 const TEE = 'https://devnet-tee.magicblock.app';
-const BASE = 'https://api.devnet.solana.com';
-const TEE_VALIDATOR = 'MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo';
+const BASE = PUB ? (G.SabhaSol?.DEFAULT_BASE || NETCFG.baseUrl) : 'https://api.devnet.solana.com';
+const TEE_VALIDATOR = PUB ? NETCFG.erValidator : 'MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo';
 const GAME = 'market-ludo';
 export const ACHS = [
   {id: 3, name: 'Market Winner', how: 'Win a race'},
@@ -136,6 +140,7 @@ export async function refresh() {
 
 // ---------------------------------------------------------------- the private rollup
 async function teeUrl(p: any) {
+  if (PUB) return G.SabhaSol?.DEFAULT_ER || NETCFG.erUrl;
   const res = await fetch(`${TEE}/auth/challenge?pubkey=${p.publicKey}`, {signal: AbortSignal.timeout(15000)});
   const {challenge} = await res.json();
   if (!challenge) throw new Error('MagicBlock did not answer. Try again.');
@@ -188,14 +193,14 @@ export async function claim(id: number) {
   const p = Online.state.player as any, me = Market.state.me;
   const a = ACHS.find(x => x.id === id);
   if (!p || !me || !a || state.busy) return;
-  set({busy: true, bad: false, msg: 'Saving your result to Solana…', reveal: null});
+  set({busy: true, bad: false, msg: PUB ? 'One moment…' : 'Saving your result to Solana…', reveal: null});
   try {
     const L = lib(), W = L.W, who = new W.PublicKey(p.publicKey), whoB = who.toBytes();
     const k = (pubkey: any, isSigner: boolean, isWritable: boolean) => ({pubkey, isSigner, isWritable});
     const ix = (keys: any[], data: Uint8Array) => new W.TransactionInstruction({programId: L.PLAY, keys, data});
     const c = Market.chain(), group = c.GROUPS[me.group];
     // 1. Solana's copy of the player's group must show the achievement (saves are allowed once a minute)
-    for (let t = 0; t < 12 && !(await savedShows(group, me.rec, id)); t++) {
+    for (let t = 0; !PUB && t < 12 && !(await savedShows(group, me.rec, id)); t++) {
       if (t % 4 === 0) {
         try {
           await Market.send([{keys: [k(who, true, false), k(group, false, true), k(c.MAGIC_PROGRAM, false, false), k(c.MAGIC_CONTEXT, false, true), k(c.FEE_VAULT, false, true)], data: Uint8Array.of(7, 0, me.group)}]);
@@ -206,9 +211,9 @@ export async function claim(id: number) {
       set({msg: 'Saving your result to Solana… (up to a minute)'});
       await sleep(5000);
     }
-    if (!(await savedShows(group, me.rec, id))) throw new Error('Solana has not caught up yet. Try again in a minute.');
+    if (!PUB && !(await savedShows(group, me.rec, id))) throw new Error('Solana has not caught up yet. Try again in a minute.');
     // 2. record the achievement on the private rollup (it reads the saved copy)
-    set({msg: 'Signing in to MagicBlock…'});
+    if (!PUB) set({msg: 'Signing in to MagicBlock…'});
     const url = await teeUrl(p);
     let h = myAchs(await read(url, L.ACH), whoB).get(id);
     if (!h) {

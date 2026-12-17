@@ -25,7 +25,10 @@ const cfg = {
 // Market Ludo, when the network has it. Its price relay watches one board, so it is off until one runs for this network.
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
 if (MARKET) Object.assign(cfg, { vegamProgram: net.VEGAM, vegamRelay: net.vegamRelay || '' });
-for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
+// Relics (SMARAN PLAY, on the public rollup on these networks) and SmaranWorld, when the network has them
+const WORLD = net.PLAY && net.PLAY !== 'none' && net.CITY && net.CITY !== 'none';
+if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityProgram: net.CITY, smaranWorldUrl: '../smaranworld/' });
+for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 const tag = `<script data-source="network">globalThis.SMARAN_CONFIG = Object.freeze(${JSON.stringify(cfg)});</script>`;
 const MAINNET = name === 'mainnet';
 
@@ -60,6 +63,7 @@ const files = [
   page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : []),
   page('ludo-freeflow/index.html', [...words, ...explorer]),
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
+  ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
