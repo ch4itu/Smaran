@@ -25,6 +25,7 @@ const SAVE_FUND = net.SAVE_FUND ? new PublicKey(net.SAVE_FUND) : null;
 const base = new Connection(net.baseUrl, 'confirmed'), er = new Connection(net.erUrl, 'confirmed');
 const NO_TIMED_COMMITS = 0xffffffff;
 const SHARD_SIZE = 64 + 35 * 288, RESERVE = 25 * 1_000_000; // 25 saves at MagicBlock's announced 0.001 SOL
+const BOARD_RESERVE = 100_000_000; // the Ludo leaderboard's save reserve
 const TABLE_SIZE = 512, BOARD_SIZE = 16 + 160 * 56, BOARD_IDX = 255, NTABLES = 8;
 const u32 = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return b; };
 const u64 = v => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
@@ -103,8 +104,9 @@ async function place(label, account, program, init, delegate) {
   // 3. Ludo tables 0..7 and the leaderboard (index 255)
   for (const i of [...Array(NTABLES).keys(), BOARD_IDX]) {
     const table = pda([Buffer.from('lf-table'), Buffer.from([i])], LUDO);
-    // the leaderboard saves to Solana (at most hourly), so it carries a save reserve like a registry group
-    const rent = i === BOARD_IDX ? boardRent + RESERVE : tableRent;
+    // the leaderboard saves to Solana (at most every 6 hours) from its own reserve: 0.1 SOL is 1,000 saves at today's
+    // 0.0001 SOL fee, about 8 months even if it saved every 6 hours without a break (100 at the announced 0.001)
+    const rent = i === BOARD_IDX ? boardRent + BOARD_RESERVE : tableRent;
     await place(i === BOARD_IDX ? 'ludo leaderboard' : `ludo table ${i}`, table, LUDO,
       () => new TransactionInstruction({ programId: LUDO, keys: [k(op.publicKey, true, true), k(table, false, true), k(SystemProgram.programId, false, false)],
         data: Buffer.concat([Buffer.from([0, i]), u64(rent)]) }),
