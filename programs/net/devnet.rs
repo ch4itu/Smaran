@@ -24,3 +24,5 @@ pub const NET_PROFILE: [u8; 32] = [79, 208, 99, 205, 95, 143, 15, 111, 31, 155, 
 pub const NET_YANTRAM: [u8; 32] = [73, 94, 105, 251, 248, 132, 225, 173, 93, 71, 137, 9, 7, 109, 170, 131, 75, 205, 42, 216, 182, 252, 233, 116, 13, 57, 190, 206, 51, 227, 22, 199];
 // YUGAM: 5QetSvLHHftkE25LGAe1K8YHcV35bnzsjVUC2EUH8wQW (Yugam's realm program (writes profile results))
 pub const NET_YUGAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 147, 179, 114, 80, 151, 210, 216, 25, 31, 236, 9, 99, 57, 99, 241, 2, 200, 125, 94, 233, 255, 163];
+// VEGAM: 7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN (Market Ludo program)
+pub const NET_VEGAM: [u8; 32] = [94, 237, 52, 96, 32, 53, 60, 227, 143, 235, 179, 119, 41, 191, 98, 62, 214, 249, 91, 166, 193, 2, 164, 53, 236, 137, 157, 220, 246, 161, 132, 29];

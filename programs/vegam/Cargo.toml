@@ -11,6 +11,10 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 solana-compiler-builtins = "=0.3.0"
 
+[features]
+rehearsal = []
+mainnet = []
+
 [profile.release]
 overflow-checks = true
 codegen-units = 1

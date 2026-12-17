@@ -43,9 +43,11 @@ const ETERNAL: [u8; 32] = NET_ETERNAL;
 const PROFILE: [u8; 32] = NET_PROFILE;
 // 2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp: Ludo Freeflow (only its leaderboard saves)
 const LUDO: [u8; 32] = NET_LUDO;
+// 7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN: Market Ludo
+const VEGAM: [u8; 32] = NET_VEGAM;
 
 /// (program, seed, form). Form 0: the address is [seed]; 1: [seed, a]; 2: [seed, a, b]; 3: [seed, 255], a = 255.
-const LIST: [(&[u8; 32], &[u8], u8); 12] = [
+const LIST: [(&[u8; 32], &[u8], u8); 14] = [
     (&REGISTRY, b"sabha-reg", 1),      // 0 registry shards of the first step: a = shard
     (&REGISTRY, b"sabha-reg", 2),      // 1 registry shards of later steps: a = step, b = shard
     (&PLAY, b"play-reg", 0),           // 2 the achievement and relic register
@@ -58,6 +60,8 @@ const LIST: [(&[u8; 32], &[u8], u8); 12] = [
     (&PROFILE, b"smaran-profile", 1),  // 9 profile groups: a = group
     (&PROFILE, b"smaran-profile-p", 1), // 10 profile game pages: a = page
     (&LUDO, b"lf-table", 3),           // 11 Ludo Freeflow's leaderboard (a = 255; its tables never save)
+    (&VEGAM, b"smaran-vegam", 1),      // 12 Market Ludo's player groups: a = group
+    (&VEGAM, b"smaran-vegam-board", 0), // 13 Market Ludo's race board
 ];
 
 /// MagicBlock's charge per save once a delegation's free saves are used, set to the announced higher fee

@@ -22,7 +22,10 @@ const cfg = {
   registryProgram: net.REGISTRY, erValidator: net.PUBLIC_ROLLUP, erFeeVault: feeVault,
   ludoProgram: net.LUDO, vrfQueue: net.VRF_QUEUE_PUBLIC,
 };
-for (const [k, v] of Object.entries(cfg)) if (!v || v === 'none') { console.error(`network file has no ${k}`); process.exit(2); }
+// Market Ludo, when the network has it. Its price relay watches one board, so it is off until one runs for this network.
+const MARKET = net.VEGAM && net.VEGAM !== 'none';
+if (MARKET) Object.assign(cfg, { vegamProgram: net.VEGAM, vegamRelay: net.vegamRelay || '' });
+for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 const tag = `<script data-source="network">globalThis.SMARAN_CONFIG = Object.freeze(${JSON.stringify(cfg)});</script>`;
 const MAINNET = name === 'mainnet';
 
@@ -56,6 +59,7 @@ const files = [
   page('login/signin.html', [...words, ...explorer]),
   page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : []),
   page('ludo-freeflow/index.html', [...words, ...explorer]),
+  ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
@@ -69,7 +73,14 @@ for (const [rel, text] of files) {
   const settings = text.slice(text.indexOf(tag), text.indexOf(tag) + tag.length);
   const rest = text.replace(settings, '');
   if (MAINNET && /devnet/i.test(settings)) leaks.push(`${rel}: Devnet in the settings`);
-  for (const k of ['REGISTRY', 'LUDO']) if (devnet[k] && rest.includes(devnet[k]) && !rest.includes(`CFG.${k === 'LUDO' ? 'ludoProgram' : 'registryProgram'} ||`)) leaks.push(`${rel}: Devnet ${k} used without the settings`);
+  for (const k of ['REGISTRY', 'LUDO', 'VEGAM']) {
+    if (!devnet[k]) continue;
+    // the Devnet address may appear only alongside its use as the fallback after the network setting (`X.ludoProgram || "..."`, minified or not)
+    const field = { LUDO: 'ludoProgram', REGISTRY: 'registryProgram', VEGAM: 'vegamProgram' }[k];
+    const uses = rest.split(devnet[k]).length - 1;
+    const guarded = (rest.match(new RegExp(`\\.${field}\\s*\\|\\|\\s*['"]${devnet[k]}`, 'g')) || []).length;
+    if (uses && !guarded) leaks.push(`${rel}: Devnet ${k} used without the settings`);
+  }
 }
 if (leaks.length) { console.error(leaks.join('\n')); process.exit(1); }
 let stale = 0;

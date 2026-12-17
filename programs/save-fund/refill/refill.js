@@ -45,6 +45,7 @@ const BOARD = id('BOARD', 'BcS2Gb1Gihfzqs1UkViNnbQzjGcCGyvXu81VhwsFrUzU');
 const ETERNAL = id('ETERNAL', '6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb');
 const PROFILE = id('PROFILE', '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem');
 const LUDO = id('LUDO', '2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp');
+const VEGAM = id('VEGAM', '7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN');
 
 // 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today). Must match SAVE_FEE in the program.
 const SAVE_FEE = 1000000;
@@ -100,6 +101,11 @@ function accounts() {
   }
   // Ludo Freeflow: only the leaderboard saves (hand back 8 and delegate 1, both open to anyone for it once low)
   add('ludo leaderboard', LUDO, ['lf-table', [255]], AS, 11, 255, 0, [8, 255], Buffer.concat([Buffer.from([1, 255]), u32(NO_TIMED_COMMITS)]));
+  // Market Ludo: hand back is CommitUndelegate (8) and delegate is 1, both with a kind byte (0 group, 1 board)
+  for (let i = 0; i < 4; i++) {
+    add(`market ludo group ${i}`, VEGAM, ['smaran-vegam', [i]], AS, 12, i, 0, [8, 0, i], Buffer.concat([Buffer.from([1, 0, i]), u32(NO_TIMED_COMMITS)]));
+  }
+  add('market ludo board', VEGAM, ['smaran-vegam-board'], AS, 13, 0, 0, [8, 1, 0], Buffer.concat([Buffer.from([1, 1, 0]), u32(NO_TIMED_COMMITS)]));
   return list;
 }
 

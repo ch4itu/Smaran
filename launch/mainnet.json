@@ -1,9 +1,9 @@
 {
   "PUBLIC_ROLLUP": "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57",
   "VRF_QUEUE_PUBLIC": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc",
-  "ADMIN": "AKwVQCgrwFB7vqWZbxsze3XrwJMRG3BtPqJwZe1q2YCL",
-  "REGISTRY": "D7R91vHcrkZLWmsXRCRaq5krSLv5qFgUDvdZWKAYYiMd",
-  "LUDO": "3zbkLZAfdQhzswbFuMCu8n7sb2z8Bp2kXnvYn4LjFW3n",
+  "ADMIN": "ET3JpMo7qxVBzNN1NPxex3jLdQ5EMMt6phA5K4AJ3Cg4",
+  "REGISTRY": "BUzg2V6CU5hahWMYa4jLG6EzfvUFTB6bCyzqKpCA6tQo",
+  "LUDO": "Hz2AbjooXQVyNocazcFXsMjF95mwbSX1pQY9MzkNJ2GP",
   "PLAY": "none",
   "STREAKS": "none",
   "BOARD": "none",
@@ -11,7 +11,8 @@
   "PROFILE": "none",
   "YANTRAM": "none",
   "YUGAM": "none",
-  "SAVE_FUND": "EWsZjppsruW7ybcr2GfDd7GWFdiWcS1SokLidW5iw5Sg",
+  "VEGAM": "ZdK8Qu2z9eXBDYVbPnv7HDZgckroKqEGyMJ4TPXZL3u",
+  "SAVE_FUND": "EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC",
   "baseUrl": "https://api.mainnet-beta.solana.com",
   "erUrl": "https://as.magicblock.app"
 }

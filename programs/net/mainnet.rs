@@ -4,12 +4,12 @@
 pub const NET_PUBLIC_ROLLUP: [u8; 32] = [5, 42, 71, 171, 131, 122, 182, 12, 61, 216, 159, 196, 200, 74, 97, 158, 42, 140, 82, 47, 63, 129, 136, 254, 226, 67, 138, 88, 169, 118, 23, 178];
 // VRF_QUEUE_PUBLIC: 5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc (MagicBlock VRF oracle queue on the public rollup (Ludo dice))
 pub const NET_VRF_QUEUE_PUBLIC: [u8; 32] = [69, 185, 193, 160, 226, 118, 43, 231, 240, 17, 186, 10, 117, 95, 214, 26, 143, 3, 61, 185, 132, 75, 237, 89, 242, 59, 5, 128, 136, 40, 202, 167];
-// ADMIN: AKwVQCgrwFB7vqWZbxsze3XrwJMRG3BtPqJwZe1q2YCL (operator key: registry admin, creates and delegates Ludo tables)
-pub const NET_ADMIN: [u8; 32] = [138, 147, 63, 161, 2, 77, 239, 224, 232, 73, 228, 181, 180, 2, 52, 144, 4, 173, 39, 32, 36, 24, 149, 1, 177, 114, 106, 9, 13, 130, 142, 85];
-// REGISTRY: D7R91vHcrkZLWmsXRCRaq5krSLv5qFgUDvdZWKAYYiMd (Smaran registry program)
-pub const NET_REGISTRY: [u8; 32] = [179, 241, 5, 104, 116, 153, 113, 246, 17, 34, 209, 53, 46, 33, 56, 1, 244, 1, 113, 60, 104, 22, 118, 120, 158, 41, 75, 236, 233, 105, 238, 216];
-// LUDO: 3zbkLZAfdQhzswbFuMCu8n7sb2z8Bp2kXnvYn4LjFW3n (Ludo Freeflow program)
-pub const NET_LUDO: [u8; 32] = [44, 120, 196, 204, 128, 203, 1, 61, 98, 156, 180, 136, 60, 235, 220, 153, 79, 206, 142, 130, 234, 65, 88, 32, 210, 232, 182, 147, 224, 111, 75, 165];
+// ADMIN: ET3JpMo7qxVBzNN1NPxex3jLdQ5EMMt6phA5K4AJ3Cg4 (operator key: registry admin, creates and delegates Ludo tables)
+pub const NET_ADMIN: [u8; 32] = [199, 211, 163, 203, 11, 90, 238, 122, 37, 237, 203, 211, 24, 56, 253, 110, 75, 199, 99, 206, 194, 151, 224, 177, 141, 146, 84, 66, 225, 228, 84, 37];
+// REGISTRY: BUzg2V6CU5hahWMYa4jLG6EzfvUFTB6bCyzqKpCA6tQo (Smaran registry program)
+pub const NET_REGISTRY: [u8; 32] = [155, 192, 195, 19, 83, 34, 195, 202, 144, 79, 254, 67, 75, 247, 10, 251, 19, 25, 101, 3, 187, 88, 94, 147, 124, 131, 214, 54, 199, 59, 158, 136];
+// LUDO: Hz2AbjooXQVyNocazcFXsMjF95mwbSX1pQY9MzkNJ2GP (Ludo Freeflow program)
+pub const NET_LUDO: [u8; 32] = [252, 86, 106, 46, 138, 40, 165, 144, 212, 175, 111, 183, 190, 156, 206, 33, 2, 188, 153, 49, 245, 119, 51, 128, 127, 143, 89, 174, 9, 238, 153, 184];
 // PLAY: none (relics and achievements program)
 pub const NET_PLAY: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // STREAKS: none (Smaran Streaks program)
@@ -24,3 +24,5 @@ pub const NET_PROFILE: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 pub const NET_YANTRAM: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // YUGAM: none (Yugam's realm program (writes profile results))
 pub const NET_YUGAM: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+// VEGAM: ZdK8Qu2z9eXBDYVbPnv7HDZgckroKqEGyMJ4TPXZL3u (Market Ludo program)
+pub const NET_VEGAM: [u8; 32] = [8, 91, 165, 5, 200, 178, 55, 251, 78, 167, 212, 227, 47, 61, 5, 163, 44, 61, 122, 77, 48, 27, 82, 70, 213, 188, 245, 61, 209, 182, 197, 244];

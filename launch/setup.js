@@ -22,11 +22,15 @@ if (net.ADMIN !== op.publicKey.toBase58()) throw new Error(`the keypair is ${op.
 const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
 const VALIDATOR = new PublicKey(net.PUBLIC_ROLLUP), REGISTRY = new PublicKey(net.REGISTRY), LUDO = new PublicKey(net.LUDO);
 const SAVE_FUND = net.SAVE_FUND ? new PublicKey(net.SAVE_FUND) : null;
+const VEGAM = net.VEGAM && net.VEGAM !== 'none' ? new PublicKey(net.VEGAM) : null; // Market Ludo
 const base = new Connection(net.baseUrl, 'confirmed'), er = new Connection(net.erUrl, 'confirmed');
 const NO_TIMED_COMMITS = 0xffffffff;
 const SHARD_SIZE = 64 + 35 * 288, RESERVE = 25 * 1_000_000; // 25 saves at MagicBlock's announced 0.001 SOL
 const BOARD_RESERVE = 300_000_000; // the Ludo leaderboard's save reserve
 const TABLE_SIZE = 512, BOARD_SIZE = 16 + 160 * 56, BOARD_IDX = 255, NTABLES = 8;
+// Market Ludo: 4 player groups and the race board. They save to Solana at most once a day each (mainnet build).
+// A group's reserve of 0.1 SOL is 100 daily saves at MagicBlock's announced 0.001 SOL fee (1,000 at today's).
+const VEGAM_GROUP_SIZE = 64 + 79 * 128, VEGAM_BOARD_SIZE = 64 + 8 * 600, VEGAM_GROUP_RESERVE = 100_000_000, VEGAM_BOARD_RESERVE = RESERVE;
 const u32 = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return b; };
 const u64 = v => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
 const pda = (seeds, program) => PublicKey.findProgramAddressSync(seeds, program)[0];
@@ -77,7 +81,7 @@ async function place(label, account, program, init, delegate) {
   const tableRent = await base.getMinimumBalanceForRentExemption(TABLE_SIZE);
   const boardRent = await base.getMinimumBalanceForRentExemption(BOARD_SIZE);
   console.log(`operator ${op.publicKey.toBase58()}, balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL${DRY ? ' (dry run)' : ''}`);
-  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND]]) {
+  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND], ['market ludo', VEGAM]]) {
     if (!id) continue;
     const a = await base.getAccountInfo(id);
     if (!a || !a.executable) throw new Error(`${name} program ${id.toBase58()} is not deployed on ${net.baseUrl}`);
@@ -111,6 +115,19 @@ async function place(label, account, program, init, delegate) {
       () => new TransactionInstruction({ programId: LUDO, keys: [k(op.publicKey, true, true), k(table, false, true), k(SystemProgram.programId, false, false)],
         data: Buffer.concat([Buffer.from([0, i]), u64(rent)]) }),
       () => new TransactionInstruction({ programId: LUDO, keys: delegateKeys(table, LUDO), data: Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS)]) }));
+  }
+  // 4. Market Ludo: groups 0..3 (kind 0) and the race board (kind 1)
+  if (VEGAM) {
+    const groupRent = await base.getMinimumBalanceForRentExemption(VEGAM_GROUP_SIZE);
+    const vboardRent = await base.getMinimumBalanceForRentExemption(VEGAM_BOARD_SIZE);
+    for (const [kind, idx] of [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0]]) {
+      const acct = kind ? pda([Buffer.from('smaran-vegam-board')], VEGAM) : pda([Buffer.from('smaran-vegam'), Buffer.from([idx])], VEGAM);
+      const lamports = kind ? vboardRent + VEGAM_BOARD_RESERVE : groupRent + VEGAM_GROUP_RESERVE;
+      await place(kind ? 'market ludo board' : `market ludo group ${idx}`, acct, VEGAM,
+        () => new TransactionInstruction({ programId: VEGAM, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
+          data: Buffer.concat([Buffer.from([0, kind, idx]), u64(lamports)]) }),
+        () => new TransactionInstruction({ programId: VEGAM, keys: delegateKeys(acct, VEGAM), data: Buffer.concat([Buffer.from([1, kind, idx]), u32(NO_TIMED_COMMITS)]) }));
+    }
   }
   console.log(`done. spent ${spent.toFixed(4)} SOL, operator balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL`);
 })().catch(e => { console.error('STOPPED:', e.message, (e.logs || []).join('\n')); process.exit(1); });
