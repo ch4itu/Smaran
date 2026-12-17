@@ -2175,6 +2175,7 @@ fn board(fx: &mut Fx, rows: u16, row: usize, p: u16, wins: u16) -> usize {
     b[r..r + 32].copy_from_slice(&pk(p));
     wr16(&mut b, r + 48, wins);
     wr16(&mut b, r + 50, wins + 2);
+    wr16(&mut b, r + 54, 4);
     fx.add(find_pda(&[LB_SEED, &[LB_IDX]], &LUDO_PROG).0, LUDO_PROG, 1_000_000, b, false)
 }
 
@@ -2237,8 +2238,16 @@ fn board_claims_need_a_win_on_the_players_own_row_and_the_real_board() {
     let none = board(&mut fx, 5, 2, 72, 0);
     let p2 = fx.player(72);
     assert_eq!(board_claim(&mut fx, p2, none, 2), ERR_NOT_WINNER, "games played, no win yet");
+    // a win with fewer than four tokens home (the others left) does not count
+    let left = board(&mut fx, 5, 2, 73, 1);
+    let r = 16 + 2 * LB_ROW;
+    wr16(&mut fx.w[left].data, r + 54, 3);
+    let p3 = fx.player(73);
+    assert_eq!(board_claim(&mut fx, p3, left, 2), ERR_NOT_WINNER, "won because the others left");
+    wr16(&mut fx.w[left].data, r + 54, 4);
+    assert_eq!(board_claim(&mut fx, p3, left, 2), 0, "four tokens home");
     assert_eq!(board_claim(&mut fx, pl, b, 1), 0);
-    assert_eq!(fx.ach_count(), 1);
+    assert_eq!(fx.ach_count(), 2);
 }
 
 // ================================================================ the way home without MagicBlock
