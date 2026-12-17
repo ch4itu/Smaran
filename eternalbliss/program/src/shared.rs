@@ -51,6 +51,11 @@ const LEAVE: u8 = 24;
 const HEARTBEAT: u8 = 25;
 const BUILDING_ROOM: u8 = 26;
 const MIGRATE: u8 = 27;
+/// 31: join with a session key. [smaran key s, world w, registry, home book w (, book of the seat being freed w)];
+/// data [31, seat, 0, 0, 0, session key 32, name]. Like 18, but the seat is held by the session key: a key the page
+/// makes for this visit, which then signs every move. Joining again from another device gives the seat to that
+/// device's new session key, and the old one is refused from then on. The character's book record keeps the Smaran key.
+const JOIN_SESSION: u8 = 31;
 const RELEASE_FRESH: u8 = 28;
 const WORLD_COORD_MASK: u16 = 0x1ff;
 const SPAWN: (u16, u16) = (75, 75);
@@ -617,18 +622,25 @@ pub(super) fn play_world(c: &Ctx) -> Result<(), u32> {
     let op = ix[0];
     // join: [player s, world w, registry (, home book w (, book of the seat being freed w))];
     // leave and release: [player s, world w (, home book w)]; everything else: [player s, world w]
+    let join = op == 18 || op == JOIN_SESSION;
     let booked = match op {
-        18 => c.n == 4 || c.n == 5,
+        18 | JOIN_SESSION => c.n == 4 || c.n == 5,
         LEAVE | RELEASE_FRESH => c.n == 3,
         _ => false,
     };
     let accounts_ok = match op {
         18 => (3..=5).contains(&c.n),
+        JOIN_SESSION => c.n == 4 || c.n == 5,
         LEAVE | RELEASE_FRESH => c.n == 2 || c.n == 3,
         _ => c.n == 2,
     };
-    if !accounts_ok || ix.len() < 5 {
+    if !accounts_ok || ix.len() < 5 || (op == JOIN_SESSION && ix.len() < 37 + 3) {
         return Err(ERR_ACCOUNTS);
+    }
+    // the joining name, and for a session join the key that will hold the seat
+    let name: &[u8] = if op == JOIN_SESSION { &ix[37..] } else if op == 18 { &ix[5..] } else { &[] };
+    if name.len() > 32 {
+        return Err(NOT_REGISTERED);
     }
     let signer = &c.accs[0];
     let account = &c.accs[1];
@@ -664,7 +676,8 @@ pub(super) fn play_world(c: &Ctx) -> Result<(), u32> {
     for index in 0..PLAYERS {
         let at = HEADER + index * PLAYER_SIZE;
         let owner = &state[at..at + 32];
-        if eq32(owner, signer.key()) {
+        // a join finds the character's seat by its registered name too, since a session key may hold it
+        if eq32(owner, signer.key()) || (join && !owner.iter().all(|&b| b == 0) && same_name(&state[at + 32..at + 64], name)) {
             existing = Some(at);
             break;
         }
@@ -672,16 +685,29 @@ pub(super) fn play_world(c: &Ctx) -> Result<(), u32> {
             empty = Some(at);
         }
     }
+    if op == JOIN_SESSION {
+        // the session key must be new to this world: not the world, not a key that already holds another seat
+        let session = &ix[5..37];
+        if session.iter().all(|&b| b == 0) || eq32(session, account.key()) || eq32(session, signer.key()) {
+            return Err(ERR_DATA);
+        }
+        for index in 0..PLAYERS {
+            let at = HEADER + index * PLAYER_SIZE;
+            if Some(at) != existing && eq32(&state[at..at + 32], session) {
+                return Err(ERR_DATA);
+            }
+        }
+    }
     let mut p = [0u8; PLAYER_SIZE];
-    let at = if op == 18 {
-        authorize_name(&c.accs[2], signer.key(), &ix[5..])?;
+    let at = if join {
+        authorize_name(&c.accs[2], signer.key(), name)?;
         match existing {
             Some(at) => {
                 p.copy_from_slice(&state[at..at + PLAYER_SIZE]);
                 at
             }
             None if booked => {
-                let (at, from_book) = seat_from_book(c, state, empty.unwrap_or(usize::MAX), now)?;
+                let (at, from_book) = seat_from_book(c, state, empty.unwrap_or(usize::MAX), now, name)?;
                 p = from_book;
                 at
             }
@@ -694,11 +720,15 @@ pub(super) fn play_world(c: &Ctx) -> Result<(), u32> {
         p.copy_from_slice(&state[at..at + PLAYER_SIZE]);
         at
     };
-    if op == 18 {
-        if existing.is_some() && (&p[32..32 + ix.len() - 5] != &ix[5..]
-            || p[32 + ix.len() - 5..64].iter().any(|&b| b != 0))
-        {
+    if join {
+        if existing.is_some() && !same_name(&p[32..64], name) {
             return Err(NOT_REGISTERED);
+        }
+        // the seat now answers to this join's key: the session key, or the Smaran key itself for an older page
+        if op == JOIN_SESSION {
+            p[..32].copy_from_slice(&ix[5..37]);
+        } else {
+            p[..32].copy_from_slice(signer.key());
         }
         restore_safe_tile(state,&mut p);
     } else {
@@ -715,7 +745,7 @@ pub(super) fn play_world(c: &Ctx) -> Result<(), u32> {
             if booked {
                 // the character's record goes too, if it has one
                 let book = book_state(&c.accs[2], c.program_id)?;
-                if let Some(r) = record_of(book, signer.key()) {
+                if let Some(r) = record_of(book, signer.key()).or_else(|| record_named(book, &p[32..64])) {
                     let rec = BOOK_RECORD_AT + r * PLAYER_SIZE;
                     book[rec..rec + PLAYER_SIZE].fill(0);
                     book[BOOK_PLACES + r] = 0;
@@ -731,7 +761,7 @@ pub(super) fn play_world(c: &Ctx) -> Result<(), u32> {
         }
     }
     match op {
-        18 => {}
+        18 | JOIN_SESSION => {}
         19 => move_steps(state, &mut p, &ix[5..], now)?,
         20 if ix.len() == 7 && room(&p).0 == 0 => collect(state, &mut p, read16(ix, 5) as usize, now)?,
         21 if ix.len() == 8 && room(&p).0 == 0 => fight(state, &mut p, read16(ix, 5) as usize, ix[7], now)?,
@@ -893,6 +923,22 @@ fn record_of(book: &[u8], owner: &[u8]) -> Option<usize> {
     (0..BOOK_RECORDS).find(|&r| eq32(&book[BOOK_RECORD_AT + r * PLAYER_SIZE..BOOK_RECORD_AT + r * PLAYER_SIZE + 32], owner))
 }
 
+/// Whether a 32-byte name field holds exactly `name` (zero padded).
+fn same_name(field: &[u8], name: &[u8]) -> bool {
+    !name.is_empty() && name.len() <= 32 && &field[..name.len()] == name && field[name.len()..32].iter().all(|&b| b == 0)
+}
+
+/// The record whose name field equals `field` (a seat's name field, zero padded). Names are unique in the registry.
+fn record_named(book: &[u8], field: &[u8]) -> Option<usize> {
+    if field[..32].iter().all(|&b| b == 0) {
+        return None;
+    }
+    (0..BOOK_RECORDS).find(|&r| {
+        let at = BOOK_RECORD_AT + r * PLAYER_SIZE;
+        !book[at..at + 32].iter().all(|&b| b == 0) && book[at + 32..at + 64] == field[..32]
+    })
+}
+
 fn free_record(book: &[u8]) -> Option<usize> {
     (0..BOOK_RECORDS).find(|&r| book[BOOK_RECORD_AT + r * PLAYER_SIZE..BOOK_RECORD_AT + (r + 1) * PLAYER_SIZE].iter().all(|&b| b == 0))
 }
@@ -901,7 +947,10 @@ fn free_record(book: &[u8]) -> Option<usize> {
 #[inline(never)]
 fn write_back(state: &mut [u8; WORLD_SIZE], at: usize, book: &mut [u8; BOOK_SIZE], number: u8) -> Result<(), u32> {
     let home = home_book(&state[at..at + PLAYER_SIZE]);
-    let found = record_of(book, &state[at..at + 32]).filter(|&r| book[BOOK_PLACES + r] == 0 || book[BOOK_PLACES + r] == number + 1);
+    // a seat held by a session key is found by its name; its record keeps the Smaran key
+    let found = record_of(book, &state[at..at + 32])
+        .or_else(|| record_named(book, &state[at + 32..at + 64]))
+        .filter(|&r| book[BOOK_PLACES + r] == 0 || book[BOOK_PLACES + r] == number + 1);
     let r = if home != 0 {
         // a seat from a book goes back only to its own record there
         if home != book[WORLD_INDEX] as u16 + 1 {
@@ -916,7 +965,12 @@ fn write_back(state: &mut [u8; WORLD_SIZE], at: usize, book: &mut [u8; BOOK_SIZE
         }
     };
     let rec = BOOK_RECORD_AT + r * PLAYER_SIZE;
+    let mut owner = [0u8; 32];
+    owner.copy_from_slice(&book[rec..rec + 32]);
     book[rec..rec + PLAYER_SIZE].copy_from_slice(&state[at..at + PLAYER_SIZE]);
+    if !owner.iter().all(|&b| b == 0) {
+        book[rec..rec + 32].copy_from_slice(&owner);
+    }
     set_home_book(&mut book[rec..rec + PLAYER_SIZE], 0);
     wr32(book, rec + SEEN, 0);
     book[BOOK_PLACES + r] = 0;
@@ -929,7 +983,7 @@ fn write_back(state: &mut [u8; WORLD_SIZE], at: usize, book: &mut [u8; BOOK_SIZE
 /// the seat named by ix[1] if that player has been away 45 s (written back first to the fifth account's book, or to
 /// the home book). Returns the seat's offset and the character to put there.
 #[inline(never)]
-fn seat_from_book(c: &Ctx, state: &mut [u8; WORLD_SIZE], empty: usize, now: u32) -> Result<(usize, [u8; PLAYER_SIZE]), u32> {
+fn seat_from_book(c: &Ctx, state: &mut [u8; WORLD_SIZE], empty: usize, now: u32, name: &[u8]) -> Result<(usize, [u8; PLAYER_SIZE]), u32> {
     let number = state[WORLD_INDEX];
     let signer = c.accs[0].key();
     let at = match empty {
@@ -964,12 +1018,12 @@ fn seat_from_book(c: &Ctx, state: &mut [u8; WORLD_SIZE], empty: usize, now: u32)
         None => {
             let r = free_record(book).ok_or(BOOK_FULL)?;
             let rec = BOOK_RECORD_AT + r * PLAYER_SIZE;
-            fresh_player(&mut book[rec..rec + PLAYER_SIZE], signer, &c.ix[5..]);
+            fresh_player(&mut book[rec..rec + PLAYER_SIZE], signer, name);
             r
         }
     };
     let rec = BOOK_RECORD_AT + r * PLAYER_SIZE;
-    if &book[rec + 32..rec + 32 + c.ix.len() - 5] != &c.ix[5..] || book[rec + 32 + c.ix.len() - 5..rec + 64].iter().any(|&b| b != 0) {
+    if !same_name(&book[rec + 32..rec + 64], name) {
         return Err(NOT_REGISTERED);
     }
     p.copy_from_slice(&book[rec..rec + PLAYER_SIZE]);

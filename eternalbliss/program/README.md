@@ -1,3 +1,13 @@
+## Session keys (two devices)
+
+Same program address, upgraded on Devnet on 16 December 2026 (88,008 bytes; program data extended by 10,240 bytes).
+
+- **Instruction 31, join with a session key.** `[smaran key s, world w, registry, home book w (, book of the seat being freed w)]`, data `[31, seat, 0, 0, 0, session key 32, name]`. Like 18, but the seat is held by a key the page makes for this visit, which then signs every move, duel and leave. Joining again from another device (or tab) gives the seat to that device's new key, and the old one is refused at once (35); the page then says the character was opened on another device.
+- **The book keeps the Smaran key.** A join finds the character's seat by its registered name; writing back to the book finds the record by name and keeps its owner. A session key cannot be one that already holds another seat, the world's own address or the Smaran key itself.
+- **Older pages still work.** Instruction 18 also finds the seat by name, so a page from before this release takes the seat back with the Smaran key, and never makes a second copy of the character.
+
+Verified: `tests/sessions-local.js` 24/24 in LiteSVM (device 1 and 2 take over in turn, the old key is refused, an older page's join takes it back, nobody can borrow another seat's key or another name, leaving writes the record back with the Smaran key, releasing a fresh character). Live on Devnet, `tests/two-devices.js` 7/7: one player in two browsers; the first is refused and told, the second keeps playing and leaves, and the book record is back under the Smaran key.
+
 # EternalBliss multiplayer (R13)
 
 ## Character books (R13, third upgrade)

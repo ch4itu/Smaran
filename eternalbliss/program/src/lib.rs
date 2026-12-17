@@ -849,7 +849,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             Some(2..=7) => play(&c),
             Some(16) => shared::initialize(&c),
             Some(17) => ix_delegate(&c),
-            Some(18..=28) => shared::play_world(&c),
+            Some(18..=28) | Some(31) => shared::play_world(&c),
             Some(29) => shared::save(&c, false),
             Some(30) => shared::save(&c, true),
             Some(40) => shared::initialize_book(&c),

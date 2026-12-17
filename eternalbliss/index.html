@@ -14514,6 +14514,9 @@ function rollupFailure(error) {
     return code ? { InstructionError:[0,{ Custom:parseInt(code,16) }] } : null;
 }
 function setupDuel(getPlayer) {
+    // in a shared world the seat answers to this visit's session key, so duels are signed with it too
+    const identity = getPlayer;
+    getPlayer = () => (window.ebSeatSigner && window.ebSeatSigner()) || identity();
     if (!duelProgramId) return;
 
     const get = id => document.getElementById(id);
@@ -19320,7 +19323,7 @@ const sharedWorld = (() => {
     // seat whose player has been away 45 s can go to someone else (written back to that player's book first).
     const book = { size:9104, places:64, records:144, count:80 };
     const awaySeconds = 45;
-    const seatLost = 'This tab lost its seat in the shared world (away too long, or you left in another tab). Leave and enter again.';
+    const seatLost = 'Your character was opened on another device or tab, or this one was away too long. Leave and enter again to play here.';
     const get = id => document.getElementById(id);
     let accountKey, programKey, getPlayer, signIn, duelObserver;
     let session = null;
@@ -19408,6 +19411,17 @@ const sharedWorld = (() => {
         return null;
     }
 
+    // A seat held by a session key is matched to its record by the character's name (names are unique)
+    function recordNamed(bytes, name) {
+        if (!name) return null;
+        for (let r = 0; r < book.count; r++) {
+            const at = book.records + r * layout.playerSize;
+            if (bytes.subarray(at,at+32).some(b => b) && decoder.decode(bytes.subarray(at+32,at+64)).split('\0')[0] === name)
+                return { index:r,place:bytes[book.places+r] };
+        }
+        return null;
+    }
+
     const freeRecords = bytes => Array.from({ length:book.count },(_,r) => book.records + r * layout.playerSize)
         .filter(at => bytes.subarray(at,at+layout.playerSize).every(b => b === 0)).length;
 
@@ -19416,7 +19430,7 @@ const sharedWorld = (() => {
     // world with a free seat, or with a seat whose player has been away 45 s, which is freed by writing it back to that
     // player's own book (a seat from before books goes into a free record of this player's book). Null when no world
     // has room.
-    async function findWorld(owner) {
+    async function findWorld(owner, name) {
         const books = (await readNumbered(bookKey,256)).found.map(entry => ({ ...entry,bytes:bookBytes(entry.account) }));
         let home = null, place = 0;
         for (const entry of books) {
@@ -19432,19 +19446,21 @@ const sharedWorld = (() => {
         const seats = bytes => Array.from({ length:layout.players },(_,index) => {
             const at = layout.header + index * layout.playerSize;
             const view = new DataView(bytes.buffer,bytes.byteOffset+at,layout.playerSize);
-            return { index,owner:SabhaSol.b58encode(bytes.subarray(at,at+32)),seen:view.getUint32(88,true) };
+            return { index,owner:SabhaSol.b58encode(bytes.subarray(at,at+32)),seen:view.getUint32(88,true),
+                name:decoder.decode(bytes.subarray(at+32,at+64)).split('\0')[0] };
         });
         for (const world of worlds) {
-            if (seats(world.bytes).some(seat => seat.owner === owner)) return { number:world.number,home:home.key };
+            if (seats(world.bytes).some(seat => seat.owner === owner || (seat.owner !== emptyKey && seat.name === name)))
+                return { number:world.number,home:home.key };
         }
         if (place > 0 && worlds.some(world => world.number === place-1)) return { number:place-1,home:home.key };
         for (const world of worlds) {
             const list = seats(world.bytes);
             if (list.some(seat => seat.owner === emptyKey)) return { number:world.number,home:home.key };
-            const away = now === null ? [] : list.filter(seat => seat.owner !== owner && (seat.seen === 0 || now-seat.seen >= awaySeconds))
+            const away = now === null ? [] : list.filter(seat => seat.owner !== owner && seat.name !== name && (seat.seen === 0 || now-seat.seen >= awaySeconds))
                 .sort((a,b) => a.seen-b.seen);
             for (const seat of away) {
-                const theirs = books.find(entry => recordIn(entry.bytes,seat.owner)?.place === world.number+1);
+                const theirs = books.find(entry => (recordIn(entry.bytes,seat.owner) ?? recordNamed(entry.bytes,seat.name))?.place === world.number+1);
                 const target = theirs ?? (freeRecords(home.bytes) > (recordIn(home.bytes,owner) ? 0 : 1) ? home : null);
                 if (target) return { number:world.number,home:home.key,evict:{ seat:seat.index,book:target.key } };
             }
@@ -19555,8 +19571,11 @@ const sharedWorld = (() => {
         } catch { retry(); }
     }
 
+    // duels in a shared world sign with the seat's session key
+    window.ebSeatSigner = () => session?.entered ? session.seat : null;
+
     function me() {
-        return snapshot?.players.find(row => row.owner === session?.player.publicKey);
+        return snapshot?.players.find(row => row.owner === session?.seat.publicKey);
     }
 
     async function observeWrite(sequence,connection = session) {
@@ -19708,7 +19727,7 @@ const sharedWorld = (() => {
         const previous = remote;
         const received = performance.now();
         const occupied = new Map([[here.x+','+here.y,1]]);
-        remote = online.filter(p => p.owner !== session.player.publicKey && p.room === room).map(p => {
+        remote = online.filter(p => p.owner !== session.seat.publicKey && p.room === room).map(p => {
             if (!remoteModels.has(p.owner)) remoteModels.set(p.owner, {});
             const x = p.room ? p.rx : p.x, y = p.room ? p.ry : p.y;
             const key = x+','+y, rank = occupied.get(key) ?? 0;
@@ -19861,7 +19880,8 @@ const sharedWorld = (() => {
 
     async function send(op, sequence, payload = [], registry = null, expected = null, books = []) {
         const connection = session;
-        const actor = connection.player;
+        // only the join is signed by the Smaran key; the seat and every move answer to the session key
+        const actor = op === 31 ? connection.player : connection.seat;
         const data = new Uint8Array(5+payload.length);
         data[0] = op;
         new DataView(data.buffer).setUint32(1,sequence,true);
@@ -19966,7 +19986,8 @@ const sharedWorld = (() => {
             if (owner === emptyKey) return;
             const view = new DataView(bytes.buffer,bytes.byteOffset+at,layout.playerSize);
             const xp = view.getUint32(80,true);
-            rows.set(owner,{ owner,name:decoder.decode(bytes.subarray(at+32,at+64)).split('\0')[0],xp,
+            const name = decoder.decode(bytes.subarray(at+32,at+64)).split('\0')[0];
+            rows.set(name || owner,{ owner,name,xp,
                 level:Math.min(50,1+Math.floor(xp/100)),victories:view.getUint16(100,true),finds:view.getUint16(102,true) });
         };
         for (const entry of books.found) {
@@ -20229,7 +20250,10 @@ const sharedWorld = (() => {
         if (!actor) { signIn(); return false; }
         if (session) return Boolean(session.entered);
         if (gameState.inBattle) { showStatus('Finish the battle before joining.'); return false; }
-        const connection = { player:actor, entered:false, terrainRevision:-1 };
+        // a session key for this visit: made here, kept only in this tab's memory
+        const visit = SabhaChainKey.generateAccount();
+        const seat = { publicKey:visit.addr, sign:message => nacl.sign.detached(message,visit.sk) };
+        const connection = { player:actor, seat, entered:false, terrainRevision:-1 };
         session = connection;
         showStatus('Connecting to the shared world…');
         try {
@@ -20238,7 +20262,7 @@ const sharedWorld = (() => {
                 throw new Error('Your username is unavailable in the shared world.');
             }
             for (let attempt = 1; ; attempt++) {
-                const place = await findWorld(actor.publicKey);
+                const place = await findWorld(actor.publicKey,actor.name);
                 if (session !== connection) return;
                 if (place === null) throw new Error('Every shared world is full.');
                 const number = place.number;
@@ -20253,7 +20277,13 @@ const sharedWorld = (() => {
                 blockhash = null;
                 const books = [place.home,...(place.evict && place.evict.book !== place.home ? [place.evict.book] : [])];
                 try {
-                    await send(18,place.evict?.seat ?? 255,encoder.encode(actor.name),match.shard,null,books);
+                    // join with this visit's session key: it holds the seat and signs every move from now on, and a
+                    // join from another device later gives the seat to that device instead
+                    const name = encoder.encode(actor.name);
+                    const joining = new Uint8Array(32+name.length);
+                    joining.set(SabhaSol.b58decode(connection.seat.publicKey),0);
+                    joining.set(name,32);
+                    await send(31,place.evict?.seat ?? 255,joining,match.shard,null,books);
                 } catch (error) {
                     // someone else took the seat, or the record moved, first: look again
                     if ([30,40,41,42].includes(error.worldCode) && attempt < 3) continue;
