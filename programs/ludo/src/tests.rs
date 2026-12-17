@@ -389,16 +389,17 @@ fn profile_results_win_loss_and_walkover() {
 }
 
 #[test]
-fn the_leaderboard_saves_once_per_hour_and_only_with_news() {
-    let t = 1_766_000_000i64;
+fn the_leaderboard_saves_once_per_six_hours_and_only_with_news() {
+    // 100 seconds into a 6-hour window
+    let t = 1_766_000_000i64 - 1_766_000_000i64 % 21_600 + 100;
     // nothing recorded since the last save
-    assert_eq!(board_save_due(save_hour(t - 7_200), t), Err(ERR_UNCHANGED));
-    // a match was recorded, last save two hours ago: due, stamped with this hour
-    assert_eq!(board_save_due(B_UNSAVED | save_hour(t - 7_200), t), Ok(save_hour(t)));
-    // a match was recorded, but the board was already saved this hour
-    assert_eq!(board_save_due(B_UNSAVED | save_hour(t), t), Err(ERR_TOO_SOON));
-    // the next hour it is due again
-    assert_eq!(board_save_due(B_UNSAVED | save_hour(t), t + 3_600), Ok(save_hour(t + 3_600)));
+    assert_eq!(board_save_due(save_hour(t - 21_600), t), Err(ERR_UNCHANGED));
+    // a match was recorded, last save one window ago: due, stamped with this window
+    assert_eq!(board_save_due(B_UNSAVED | save_hour(t - 21_600), t), Ok(save_hour(t)));
+    // already saved in this window: refused, even five hours later
+    assert_eq!(board_save_due(B_UNSAVED | save_hour(t), t + 5 * 3_600), Err(ERR_TOO_SOON));
+    // the next window it is due again
+    assert_eq!(board_save_due(B_UNSAVED | save_hour(t), t + 21_600), Ok(save_hour(t + 21_600)));
     // the header's save state sits in bytes left free (rows at 8, matches at 12)
     assert!(B_SAVE + 2 <= 12 && B_SAVE >= 10);
 }

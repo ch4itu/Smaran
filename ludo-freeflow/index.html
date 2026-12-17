@@ -1707,7 +1707,7 @@ globalThis.Smaran = (() => {
   const conn = new W.Connection(ER, { commitment: 'confirmed', wsEndpoint: ER_WS });
   const tableKey = i => W.PublicKey.findProgramAddressSync([enc.encode('lf-table'), Uint8Array.of(i)], PROGRAM)[0];
   const IDENTITY = W.PublicKey.findProgramAddressSync([enc.encode('identity')], PROGRAM)[0];
-  // The leaderboard is also saved to Solana (at most once an hour), so it can be read there if the rollup is down.
+  // The leaderboard is also saved to Solana (at most once every 6 hours), so it can be read there if the rollup is down.
   const BASE_URL = (globalThis.SabhaSol && globalThis.SabhaSol.DEFAULT_BASE) || CFG.baseUrl || 'https://api.devnet.solana.com';
   const baseRpc = new W.Connection(BASE_URL, 'confirmed');
   const DLP = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
@@ -1789,16 +1789,16 @@ globalThis.Smaran = (() => {
       const b = await readBoard();
       if (!b) { $('olBoard').innerHTML = ''; if (dlg.open) { $('lfBoardSub').textContent = 'Wins in online matches.'; $('lfBoardBody').innerHTML = '<p class="lfb-empty">The leaderboard could not be read right now. Try again in a moment.</p>'; } return; }
       $('olBoard').innerHTML = '<h2>Leaderboard</h2>' + boardTable(b, 10);
-      const note = b.source === 'solana' ? ' Read from Solana: the game server is not answering, so the latest hour may be missing.' : '';
+      const note = b.source === 'solana' ? ' Read from Solana: the game server is not answering, so the last few hours may be missing.' : '';
       if (dlg.open) { $('lfBoardSub').textContent = played(b.matches) + '. Most wins first.' + note; $('lfBoardBody').innerHTML = boardTable(b, 20); }
       saveBoardIfDue();
     } catch (e) { if (dlg.open) $('lfBoardBody').innerHTML = '<p class="lfb-empty">The leaderboard could not be read right now. Try again in a moment.</p>'; }
   }
-  // Any signed-in page may save the leaderboard to Solana once it has news and was not saved this clock hour. The
+  // Any signed-in page may save the leaderboard to Solana once it has news and was not saved in this 6-hour window. The
   // program checks the same rule; a refusal (nothing new, already saved) is quiet.
   let saveTried = 0;
   function saveBoardIfDue() {
-    const hour = Math.floor(Date.now() / 3600e3) & 0x7fff;
+    const hour = Math.floor(Date.now() / 21600e3) & 0x7fff; // the program's 6-hour windows
     if (!O.session || !(boardState & 0x8000) || (boardState & 0x7fff) === hour || saveTried === hour) return;
     saveTried = hour;
     send([I.saveBoard(O.session.publicKey)]).catch(() => {});
