@@ -1789,19 +1789,27 @@ globalThis.Smaran = (() => {
       const b = await readBoard();
       if (!b) { $('olBoard').innerHTML = ''; if (dlg.open) { $('lfBoardSub').textContent = 'Wins in online matches.'; $('lfBoardBody').innerHTML = '<p class="lfb-empty">The leaderboard could not be read right now. Try again in a moment.</p>'; } return; }
       $('olBoard').innerHTML = '<h2>Leaderboard</h2>' + boardTable(b, 10);
-      const note = b.source === 'solana' ? ' Read from Solana: the game server is not answering, so today's matches may be missing.' : '';
+      const note = b.source === 'solana' ? ' Read from Solana: the game server is not answering, so matches from today may be missing.' : '';
       if (dlg.open) { $('lfBoardSub').textContent = played(b.matches) + '. Most wins first.' + note; $('lfBoardBody').innerHTML = boardTable(b, 20); }
       saveBoardIfDue();
     } catch (e) { if (dlg.open) $('lfBoardBody').innerHTML = '<p class="lfb-empty">The leaderboard could not be read right now. Try again in a moment.</p>'; }
   }
-  // Any signed-in page may save the leaderboard to Solana once it has news and was not saved today (UTC). The
-  // program checks the same rule; a refusal (nothing new, already saved) is quiet.
-  let saveTried = 0;
-  function saveBoardIfDue() {
-    const hour = Math.floor(Date.now() / 86400e3) & 0x7fff; // the program's UTC days
-    if (!O.session || !(boardState & 0x8000) || (boardState & 0x7fff) === hour || saveTried === hour) return;
-    saveTried = hour;
-    send([I.saveBoard(O.session.publicKey)]).catch(() => {});
+  // Any page may save the leaderboard to Solana once it has news and was not saved today (UTC). The save needs no
+  // player: a throwaway key signs it on the rollup, where it costs nothing, and the leaderboard pays MagicBlock's fee
+  // from its own reserve. The program checks the same rule; a refusal (nothing new, already saved) is quiet.
+  let saveTried = -1;
+  async function saveBoardIfDue() {
+    const day = Math.floor(Date.now() / 86400e3) & 0x7fff; // the program's UTC days
+    if (!(boardState & 0x8000) || (boardState & 0x7fff) === day || saveTried === day) return;
+    saveTried = day;
+    try {
+      const kp = W.Keypair.generate();
+      const tx = new W.Transaction().add(I.saveBoard(kp.publicKey));
+      tx.feePayer = kp.publicKey;
+      tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
+      tx.sign(kp);
+      await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+    } catch (e) { /* the next visit tries again */ }
   }
   // the Leaderboard button: the top 20 in a window over the game, for anyone (no sign-in needed)
   function openBoard() {
