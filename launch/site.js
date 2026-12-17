@@ -32,7 +32,11 @@ if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityPro
 const ADS = net.ADS && net.ADS !== 'none';
 if (ADS) cfg.adsProgram = net.ADS;
 for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
-const tag = `<script data-source="network">globalThis.SMARAN_CONFIG = Object.freeze(${JSON.stringify(cfg)});</script>`;
+// The two addresses can be replaced in a browser through network/ (for developers, e.g. a node of their own): a saved
+// choice for the same cluster (same genesis) is applied here, before any app reads the settings. Sign-in still checks
+// the cluster's genesis and the rollup's validator before it sends anything.
+cfg.defaults = { baseUrl: cfg.baseUrl, erUrl: cfg.erUrl };
+const tag = `<script data-source="network">(() => { const c = ${JSON.stringify(cfg)}; try { const o = JSON.parse(localStorage.getItem('smaran.network') || 'null'); if (o && o.genesis === c.genesis) { if (o.baseUrl) c.baseUrl = o.baseUrl; if (o.erUrl) c.erUrl = o.erUrl; c.customNetwork = !!(o.baseUrl || o.erUrl); } } catch (e) {} globalThis.SMARAN_CONFIG = Object.freeze(c); })();</script>`;
 const MAINNET = name === 'mainnet';
 
 // each replacement must match exactly the stated number of times ('all': at least once), so a changed page stops
@@ -68,6 +72,7 @@ const files = [
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
+  page('network/index.html'),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
