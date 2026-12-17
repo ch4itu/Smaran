@@ -24,6 +24,13 @@ const cfg = {
 };
 // Market Ludo, when the network has it. Its price relay watches one board, so it is off until one runs for this network.
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
+// the front page lists only the apps this network has: without Market Ludo its card goes and Ludo Freeflow takes the wide place
+function homePage(html) {
+  if (MARKET) return html;
+  const card = /    <a class="app t-market wide"[\s\S]*?<\/a>\n/;
+  if (!card.test(html)) throw new Error('front page: Market Ludo card not found');
+  return html.replace(card, '').replace('<a class="app t-ludo"', '<a class="app t-ludo wide"');
+}
 if (MARKET) Object.assign(cfg, { vegamProgram: net.VEGAM, vegamRelay: net.vegamRelay || '' });
 // Relics (SMARAN PLAY, on the public rollup on these networks) and SmaranWorld, when the network has them
 const WORLD = net.PLAY && net.PLAY !== 'none' && net.CITY && net.CITY !== 'none';
@@ -78,7 +85,7 @@ const files = [
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
-  ['index.html', fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8')],
+  ['index.html', homePage(fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8'))],
 ];
 // any other address (foreverarcade.ar.io/user/<name> among them) gets the player page: GitHub Pages serves 404.html,
 // and the Arweave manifest names user/index.html as its fallback

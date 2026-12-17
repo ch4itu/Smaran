@@ -183,7 +183,7 @@ async function place(label, account, program, init, delegate) {
   // reserve for saving the owner's changes to Solana (25 changes at the announced 0.001 SOL fee)
   if (ADS) {
     const adsRent = await base.getMinimumBalanceForRentExemption(4096);
-    for (const [app, name] of [[1, 'smaranworld'], [2, 'market ludo'], [3, 'ludo freeflow']]) {
+    for (const [app, name] of [[1, 'smaranworld'], [2, 'market ludo'], [3, 'ludo freeflow']].filter(([, n]) => VEGAM || n !== 'market ludo')) {
       const acct = pda([Buffer.from('smaran-ads2'), Buffer.from([app])], ADS);
       await place(`ads for ${name}`, acct, ADS,
         () => new TransactionInstruction({ programId: ADS, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
