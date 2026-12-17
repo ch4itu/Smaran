@@ -38,7 +38,7 @@
     { title: 'KEEP IT RUNNING', line: 'Anyone can fund the save fund.', sub: 'No owner needed. The apps outlive their maker.', accent: '#d9a23a', site: 'ch4itu.github.io/Smaran' },
   ].map(a => ({ ...a, stripes: !!a.stripes, on: true }))
     // a page built for another network shows only the apps that network has
-    .filter(a => !NET.network || ['SMARAN', 'LUDO FREEFLOW', 'BUILT ON SOLANA', 'SMARANWORLD', 'MARKET LUDO', 'KEEP IT RUNNING'].includes(a.title));
+    .filter(a => !NET.network || (['SMARAN', 'LUDO FREEFLOW', 'BUILT ON SOLANA', 'SMARANWORLD', 'MARKET LUDO', 'KEEP IT RUNNING'].includes(a.title) && (a.title !== 'MARKET LUDO' || NET.vegamProgram)));
 
   // one ad, made safe to draw: plain text within its limits, a #rrggbb colour
   const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
