@@ -74,6 +74,7 @@ const files = [
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
   page('network/index.html'),
   page('user/index.html', [...words, ...explorer]),
+  page('whitepaper/index.html'),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],

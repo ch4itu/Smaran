@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apps That Outlive Their Makers · Forever Arcade</title>
+<meta name="description" content="A model for sunset-proof applications on public blockchains: the paper behind Forever Arcade.">
+<meta name="theme-color" content="#f4ecdd">
+<style>
+  :root { --paper: #f4ecdd; --paper-2: #ebdfc8; --ink: #2a2420; --dim: #6b6052; --red: #c8553d; --saffron: #e0a23a; --green: #5f8f55; --blue: #44709f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.65 Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+  main { max-width: 700px; margin: 0 auto; }
+  a { color: inherit; }
+  .top { display: flex; align-items: center; gap: 10px; margin: 6px 0 26px; font: 800 15px/1 system-ui, sans-serif; letter-spacing: .02em; }
+  .top svg { width: 26px; height: 26px; }
+  .top a { text-decoration: none; }
+  .ludo { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 0 0 18px; }
+  .ludo i { flex: 1; } .ludo i:nth-child(1) { background: var(--red); } .ludo i:nth-child(2) { background: var(--blue); } .ludo i:nth-child(3) { background: var(--saffron); } .ludo i:nth-child(4) { background: var(--green); }
+  .kicker { font: 800 13px/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--red); margin: 0 0 10px; }
+  h1 { font: 900 clamp(34px, 9vw, 54px)/1.04 system-ui, sans-serif; letter-spacing: -.02em; margin: 0 0 10px; }
+  .sub { font: 600 clamp(18px, 4.6vw, 21px)/1.4 system-ui, sans-serif; color: var(--dim); margin: 0 0 8px; }
+  .by { font: 14px/1.4 system-ui, sans-serif; color: var(--dim); margin: 0 0 30px; }
+  h2 { font: 800 clamp(24px, 6vw, 30px)/1.15 system-ui, sans-serif; margin: 44px 0 12px; padding-top: 14px; border-top: 3px solid var(--ink); }
+  h3 { font: 800 20px/1.25 system-ui, sans-serif; margin: 28px 0 8px; }
+  p, li { hyphens: auto; }
+  ul, ol { padding-left: 22px; } li { margin: 6px 0; } li p { margin: 0; }
+  strong { font-weight: 700; }
+  .tw { overflow-x: auto; margin: 14px 0 18px; border: 2px solid var(--ink); border-radius: 12px; background: #fffaf1; }
+  table { border-collapse: collapse; width: 100%; font: 14.5px/1.45 system-ui, sans-serif; min-width: 520px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 11px; border-bottom: 1px solid var(--paper-2); }
+  th { background: var(--ink); color: var(--paper); font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+  .end { margin-top: 40px; padding: 18px; border-radius: 16px; background: var(--ink); color: var(--paper); font: 16px/1.5 system-ui, sans-serif; }
+  .end a { color: var(--saffron); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#2a2420"/><rect x="4" y="4" width="10" height="10" rx="2" fill="#c8553d"/><rect x="16" y="4" width="10" height="10" rx="2" fill="#44709f"/><rect x="4" y="16" width="10" height="10" rx="2" fill="#5f8f55"/><rect x="16" y="16" width="10" height="10" rx="2" fill="#e0a23a"/></svg><a href="../">FOREVER ARCADE</a></div>
+  <div class="ludo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <p class="kicker">The paper behind the arcade</p>
+  <h1>Apps That Outlive Their Makers</h1>
+  <p class="sub">A model for sunset-proof applications on public blockchains</p>
+  <p class="by">Chaitanya Kumar Jagabathula · 16 December 2026</p>
+
+<h2>Abstract</h2>
+<p>Apps and games die. They are shut down, sunset, abandoned or rugged, and everything people built or earned in them dies too. This paper sets out a general model for building applications that outlive their makers, on any public blockchain.</p>
+<p>It names the parts every such application has: the identity people sign in with, the rules, the lasting state, the page people open, the way it reaches the chain, the fees that keep it running, and its links to the outside world. For each part it sets one test. Will this still work if the author, the company and every server behind it disappear tomorrow? The aim is operational survival: not only that the data lasts, but that old and new users can keep using the app.</p>
+<p>The model does not belong to one chain. It began on Algorand, with the EternalBliss role-playing game and a Universal State Machine contract that many apps can share. It now also runs on Solana and MagicBlock as Smaran, where people sign up with only a name and a password. Both appear here as reference implementations, not as the model itself. The paper ends with who pays the running costs, and where the model is still weak.</p>
+<h2>Introduction: shadows and things</h2>
+<p>A blockchain is honest only about what lives on it. That one fact decides what is worth building there.</p>
+<p>A real-world asset on a blockchain, a tokenised house, a gold bar or an invoice, is not the thing itself. It is a reflection, a shadow of something that lives elsewhere. The chain can keep the shadow&#x27;s history perfectly, but whether the house exists, is undamaged, or still belongs to the holder is decided by people, courts and paperwork off the chain. When the two disagree, the real world wins and the shadow is simply wrong.</p>
+<p>A digital thing on a blockchain is not a shadow. A game&#x27;s rules, a player&#x27;s score, a collectible, an identity: the on-chain record  the thing. Its existence and validity are defined by the chain&#x27;s own rules, so the record is the real state, not a picture of something elsewhere. It can still go wrong through a stolen key or a buggy program, but no registry or court elsewhere decides what it is. That is where blockchains are honest, and that is where I build.</p>
+<p>So this paper is about digital things that should never die: identities, records, agreements, approvals, credentials, shared work, and the games, worlds and small treasures people earn inside them. For these, a blockchain gives what no company can promise: shared trust, a record nobody can rewrite, and a life longer than any one operator.</p>
+<p>Games are not the boundary of this model. They are its proving ground. A game is a hard test: it needs identity, rules, fast state, fairness and a reason to come back, all at once. The same model applies to digital identities, social apps, collaborative workflows, governance and voting, agreements between people, and coordination between AI agents. Wherever digital state and rules can live apart from the people who first wrote them, an application can be built to outlive its maker.</p>
+<h2>The problem: apps die, and crypto locks people out</h2>
+<p>I have seen enough apps and games shut down, closed, sunset, abandoned and rugged. Each time, people lose more than an app. They lose their accounts, their records, their work, their progress, the things they earned and the people they met there. Not because anything broke, but because someone stopped paying for a server or changed their mind.</p>
+<p>Blockchains can fix the first half of this. A program deployed on a public chain keeps running as long as the chain runs, and anyone can run a node to keep the chain alive. Data on decentralized storage stays as long as that network does. Permanence, immutability and openness come together, and anyone can join. That is the beauty of blockchain.</p>
+<p>But blockchains bring a second problem. Every transaction that changes something on a chain costs a fee, paid in the chain&#x27;s own token. So who pays?</p>
+<ul><li><p>That means buying crypto first, managing a wallet and guarding a seed phrase. Most people stop right there.</p>
+</li><li><p>There, an app that asks users to buy or hold crypto can be hard or impossible to use, however useful it is.</p>
+</li><li><p>and it turns a simple app into something that feels like a trade.</p>
+</li></ul>
+<p>So the very people who would gain most from a permanent app are the ones locked out of it. The eternal bliss, pun intended, stays out of reach.</p>
+<p>These are two separate problems. The first is permanence: an app that survives its maker. The second is access: an app that people can use without holding crypto. An app can solve the first and still charge its users fees. This paper treats permanence as the core of the model, and free access as a second aim that makes it reach everyone.</p>
+<h2>Principles</h2>
+<p>Three rules apply to any application built on this model. The fourth is a complementary aim, not a condition of permanence.</p>
+<ol><li><p>Once live, an app must keep working with nobody looking after it. If its maker disappears tomorrow, it still runs.</p>
+</li><li><p>Not a server, not a company, not a key held by one person. Every part either lives on the chain or can be replaced by anyone.</p>
+</li><li><p>An identity, a record, an approval, a credential, a collectible: kept on the chain, and never taken away at the maker&#x27;s whim. Any change, transfer, expiry or revocation follows the app&#x27;s public rules on the chain.</p>
+</li><li><p>Using the app should not require holding crypto, a wallet or a seed phrase. Signing up should feel like any website. This is the access aim, separate from permanence but just as important.</p>
+</li></ol>
+<p>So the paper works in three layers. Permanence is the core of the model. Access is a complementary aim. The choices below are my own philosophy, and anyone can adopt the first two without them. My own apps add three design choices on top:</p>
+<ul><li><p>No betting, no payouts, no tokens to flip. This also respects countries, like India, where real-money games are banned.</p>
+</li><li><p>Rewards are things to keep and show, not things to sell.</p>
+</li><li><p>Running costs are paid from outside, as the section  explains.</p>
+</li></ul>
+<p>None of these rules are new. Open-source people have always worked this way: they build for the love of it, often with their own money. Some earn from it; most don&#x27;t. This model applies the same spirit to running costs. I fund them myself, for the love of blockchain and so these apps stay alive for posterity.</p>
+<h2>The model: seven parts of an eternal application</h2>
+<p>An application is eternal only if every part of it passes one test: it keeps working after the author, the company and every server behind it are gone. A single part that fails the test is enough to kill the whole app. So the model looks at each part in turn.</p>
+<p>Surviving comes in three levels, and only the last is enough.</p>
+<ol><li><p>People can still get their records after the app is gone.</p>
+</li><li><p>People can still check their records, what they own, and that past actions followed the rules.</p>
+</li><li><p>Existing and brand-new users can keep using the app, without its maker, its maker&#x27;s servers or any key its maker holds.</p>
+</li></ol>
+<p>This model aims at the third level. Keeping the data, the contracts or the source code is not enough on its own: the app itself must keep running. Outliving its maker does not mean an app never changes. Others can still maintain or improve it through public, visible processes. What it must not need is its original maker.</p>
+<h3>1. Identity</h3>
+<p>People must always be able to prove who they are, without asking anyone. The account cannot live in a company&#x27;s user table.</p>
+<ul><li><p>A key pair on the chain is the account. Wallets and passkeys are common ways to hold it, and they are easy now, but each depends on software or a sync service from some company, which can change or close. A key that comes from a name and password the person remembers needs nothing but the page and the chain, so it is the form that passes the survival test on its own.</p>
+</li><li><p>Whatever the method, creating an account, signing in and any recovery the app offers must not depend on the original operator. Independence is not the same as recovery: a key that is truly lost can stay lost, so the app must say plainly what recovery it offers. If sign-in needs one company&#x27;s server, the identity dies with that company.</p>
+</li><li><p>One identity should work across many apps, so what a person earns follows them.</p>
+</li></ul>
+<h3>2. Rules</h3>
+<p>The rules that decide what counts, who owns what and which actions are valid, run as programs on the chain, or in another way anyone can check and enforce, never as code on a private server. Drawing, physics and other work that decides nothing can stay on the device.</p>
+<ul><li><p>Anyone can check the rules, and nobody can quietly change them.</p>
+</li><li><p>Once an app is mature, its programs are frozen, or the power to change them is handed to a public, visible process. A program that one hidden key can rewrite is not permanent.</p>
+</li><li><p>Programs can be shared. One general contract, such as a universal state machine that stores entities and runs turn-by-turn processes, can serve many apps at once. Fewer programs means less to audit and less to go wrong.</p>
+</li></ul>
+<h3>3. State</h3>
+<p>Everything that must last is kept where anyone can get it and check it without the maker: on the chain, or on decentralized storage with a fingerprint of it on the chain. That covers names, credentials, permissions, agreements, approvals, decisions, shared records, and in games, scores, progress, collectibles and worlds.</p>
+<ul><li><p>Fast or short-lived state, like a live match, may run somewhere quicker, such as a rollup or a peer-to-peer link, as long as the result settles back on the base chain.</p>
+</li><li><p>If the fast layer stops, the last settled state must still be there, readable by anyone. Reading is not enough: people must be able to take their state back to the base chain without the original operator, and carry on using the app there or on another fast layer.</p>
+</li><li><p>Private data does not go on a public chain in plain form. It stays off the public chain, with only its fingerprint on it, so it can stay private and be deleted where the law requires. Encrypting it and putting it on a public chain is not enough, because it could never be removed. A fingerprint proves the data has not changed, not that it is still available, so the data itself needs storage that lasts.</p>
+</li></ul>
+<h3>4. The page</h3>
+<p>The app people open must not need a server either.</p>
+<ul><li><p>It is self-contained, with nothing loaded from anywhere else. One file is the simplest way; a bundle of files that always travels together works just as well.</p>
+</li><li><p>It is kept on permanent storage, such as Arweave or the chain itself, and anyone can save a copy and open it from their own disk.</p>
+</li><li><p>Because it is open and static, anyone can fork it, fix it or build a new one against the same programs.</p>
+</li></ul>
+<h3>5. Access</h3>
+<p>The page talks to the chain through RPC endpoints. No single endpoint may be a point of failure.</p>
+<ul><li><p>The app knows several public endpoints and lets people add their own.</p>
+</li><li><p>Anyone can run a node, so access can never be fully closed.</p>
+</li></ul>
+<h3>6. Fuel</h3>
+<p>Reading a chain is usually free, but every transaction that changes its state costs a fee. An app that nobody pays for stops working, even if its programs and state survive, so steady funding is part of permanence. Who pays is a separate question, about access. But if users must pay, many will never arrive, and some legally cannot. So the app is fuelled from outside.</p>
+<ul><li><p>Running costs are paid in advance into reserves held on the chain, under the app&#x27;s own rules.</p>
+</li><li><p>A public fund lets anyone top up those reserves, so the app does not depend on one person&#x27;s money.</p>
+</li><li><p>The section  covers this in full.</p>
+</li><li><p>No privileged signer. If fees are sponsored, anyone must be able to submit the sponsored transactions, or the program pays from reserves it controls itself. A single sponsor key would be the very dependency the model removes.</p>
+</li><li><p>Limits on spending. The program caps what each account can draw and what all accounts together can draw in a period. Caps per account are not enough on their own, because one person can make many accounts, so the app also needs some resistance to fake accounts.</p>
+</li><li><p>When the fund is empty, users can still pay their own fees. The app becomes less open, but it keeps running.</p>
+</li></ul>
+<h3>7. The outside world</h3>
+<p>Prices, news, randomness and other outside data come from oracles or other services, which can stop.</p>
+<ul><li><p>Only optional features may depend on them. The core of the app works without them.</p>
+</li><li><p>Where a chain offers a built-in or verifiable source, such as verifiable random numbers, the app uses it instead of a private server. Verifiable is not the same as available: a service can prove its results and still go away. So any outside service must be replaceable, or the app must have a fallback that keeps its core working.</p>
+</li></ul>
+<p>An app built this way has no part that dies with its maker. That is what this paper means by eternal.</p>
+<h3>An example outside games</h3>
+<p>Take a shared approval app, where a group raises proposals, approves or rejects them, and keeps the history. I have not built this one; it shows how the seven parts fit any app.</p>
+<div class="tw"><table><tr><th>Part</th><th>How it is built</th></tr><tr><td>Identity</td><td>Accounts each member can recover without any server</td></tr><tr><td>Rules</td><td>Approval procedure as a public program: who can propose, who can approve, how many approvals are needed</td></tr><tr><td>State</td><td>Proposals, votes, decisions and their full history, on the chain</td></tr><tr><td>The page</td><td>One self-contained file anyone can save and open</td></tr><tr><td>Access</td><td>Several public endpoints, or a member&#x27;s own node</td></tr><tr><td>Fuel</td><td>A shared fee reserve on the chain that any member can top up</td></tr><tr><td>Outside world</td><td>None needed</td></tr></table></div>
+<p>If the person who built it disappears, members can still raise proposals, approve them and check the whole history for themselves, as long as the chain itself keeps running.</p>
+<h2>Fitting the model to a chain</h2>
+<p>The seven parts stay the same on every chain. What changes is how each chain lets you build them. I have built the model twice, on two very different chains.</p>
+<div class="tw"><table><tr><th>Part</th><th>On Algorand (EternalBliss)</th><th>On Solana with MagicBlock (Smaran)</th></tr><tr><td>Identity</td><td>Name and password; the password unlocks an encrypted key kept inside an Algorand app, no wallet</td><td>Name and password; the password unlocks an encrypted key kept in a Solana program, no wallet</td></tr><tr><td>Rules</td><td>Smart contracts, including a Universal State Machine shared by many apps</td><td>Solana programs shared by all Smaran apps</td></tr><tr><td>State</td><td>Contract boxes and Algorand assets, on the base chain</td><td>Solana accounts; live play on MagicBlock rollups, saved back to Solana</td></tr><tr><td>The page</td><td>Static file; the client itself can be kept on the chain</td><td>One self-contained file on Arweave, at foreverarcade.ar.io</td></tr><tr><td>Access</td><td>Public algod and indexer endpoints</td><td>Public Solana and MagicBlock endpoints</td></tr><tr><td>Fuel</td><td>Fees and storage deposits pre-paid inside the contract; a logic-signature account can pay players’ fees with no key at all</td><td>On-chain reserves, refilled from a public save fund anyone can send to</td></tr><tr><td>Outside world</td><td>None needed for play</td><td>MagicBlock verifiable randomness; market prices only for one game&#x27;s feature</td></tr></table></div>
+<p>The chain also shapes the kind of app that fits. Algorand settles every action on the base chain in about three seconds, so EternalBliss is a turn-based game: the design follows the chain, not the other way round. MagicBlock&#x27;s rollups answer in milliseconds, so Smaran can run real-time games and save the results to Solana.</p>
+<p>The lesson is general. Pick the chain for what the app needs, then build each of the seven parts with what that chain offers. Nothing in the model is tied to Algorand or Solana, and it would carry over to any public chain with programs, accounts and low fees.</p>
+<h2>Who pays</h2>
+<p>Someone has to pay the fees. The model works whoever pays; in my own apps, I choose not to make the user pay. The cost moves from each person&#x27;s pocket to a shared pool that keeps the app alive.</p>
+<ul><li><p>I fund the running costs of my own apps myself, out of love for blockchain and for these apps, the way open-source people give their time. On fast, cheap chains the cost per user is very small.</p>
+</li><li><p>A love that depends on one person is not permanent either. So the fees come from an open fund on the chain. Anyone, a player, a fan, a company or a foundation, can top it up with a plain transfer, and nobody needs permission.</p>
+</li><li><p>Non-intrusive ads, shown inside the app and managed on the chain, can send their income to the same fund. Users never see a wallet or a fee; the app quietly pays its own way.</p>
+</li></ul>
+<p>The rules for spending the fund should be on the chain too, written so the money can only pay the app&#x27;s running costs and cannot be taken out for anything else.</p>
+<p>This turns the hard question of crypto access around. Users no longer have to buy, hold or manage crypto to use the app, which removes the biggest barrier for people where crypto is banned or hard to get. This is not a legal opinion: whether a given app is allowed is still a separate question in each country. The people who do hold crypto, and choose to, pay for everyone.</p>
+<h2>Reference implementations</h2>
+<p>The model is not only on paper. Two families of apps already run on it, one on each chain. Most of them are games, because games test every part at once. But the two most important pieces are not game parts at all: a shared state machine that any app can use, and a sign-in that works for any app.</p>
+<h3>EternalBliss on Algorand</h3>
+<ul><li><p>A turn-based role-playing game whose heroes, stats, items, maps and progress live on Algorand. The client is a static page that anyone can copy, so players could carry on even if I stepped away.</p>
+</li><li><p>One general contract that stores entities owned by one person and runs processes between two people, such as a match or an approval. The same deployed contract can serve games, workflows and coordination between AI agents.</p>
+</li><li><p>First built here, in mid-2026. The browser stretches the password with Argon2id and unlocks an encrypted key stored in an Algorand app. No wallet, no seed phrase, nothing kept by a company.</p>
+</li></ul>
+<h3>Smaran on Solana and MagicBlock</h3>
+<ul><li><p>The same idea, brought to Solana: a name and a password give a Solana account, with no wallet, seed phrase or SOL. The same login opens every Smaran app.</p>
+</li><li><p>Magic Over, a real-time cricket duel; Market Ludo, a race where pawns move with live token prices and nobody bets money; Ludo Freeflow, Ludo without turns; and EternalBliss&#x27;s own game, now signing players in with Smaran.</p>
+</li><li><p>Wins earn achievements and relics drawn with MagicBlock&#x27;s verifiable randomness. Each player who earns a relic keeps a village in SmaranWorld for good, even if they later lose their password or give the relic away.</p>
+</li><li><p>An open address on the chain that anyone can send SOL to, so the apps keep saving to Solana without me.</p>
+</li><li><p>In EternalBliss each visit gets its own key, which signs every move. Opening the same name on another device hands the character to that device and tells the first one. The character stays recorded under the Smaran key.</p>
+</li><li><p>Making a name takes up to half a minute of work on the person’s own device, tied to the name, the new key and the current ten minutes, so it can’t be done ahead. It grows when many names are being made, and the registry checks it on chain.</p>
+</li><li><p>SMARAN PLAY and the registry can each bring their accounts back from a rollup that has stopped answering, with no key. Both were tested on Solana devnet on 16 December 2026.</p>
+</li></ul>
+<h3>First mainnet launch: Forever Arcade</h3>
+<p>Forever Arcade (foreverarcade.ar.io) is the first mainnet home of these apps, in December 2026: Smaran sign-in, Ludo Freeflow, Market Ludo, relics and SmaranWorld, with player pages at /user/&lt;name&gt;. Its pages talk only to Solana and MagicBlock (and Market Ludo to CoinGecko for prices), and players can point them at their own nodes. On 17 December 2026 the whole launch was rehearsed on devnet with fresh keys. It covered every program, a sign-up in 24 seconds, a full two-player match in which the players held zero SOL, and a Market Ludo win whose relic was drawn with verifiable randomness and gave the winner a village.</p>
+<div class="tw"><table><tr><th>Program</th><th>What it does</th><th>Where it lives</th><th>If MagicBlock stops</th></tr><tr><td>Registry</td><td>Keeps each name and its password-locked key</td><td>On the rollup for free sign-ups. Each new name is also saved to Solana</td><td>Sign-in reads Solana’s saved copy. After about an hour, anyone can bring the registry home with no key</td></tr><tr><td>Ludo Freeflow</td><td>Eight tables and a 160-row leaderboard. Dice come from MagicBlock’s verifiable randomness</td><td>Tables on the rollup. The leaderboard is saved to Solana once a day, paid from its own reserve of about 300 saves</td><td>Play stops. The leaderboard can still be read from Solana. The tables need a way home and another source of dice</td></tr><tr><td>Save fund</td><td>Tops up the money the registry uses to save. Anyone can send it SOL</td><td>On Solana</td><td>Not affected</td></tr></table></div>
+<p>The registry opens with 420 places and grows in steps to 8,820. Each place costs the project about 0.0016 SOL, paid once. Names are never deleted, so a full group of 35 names becomes a finished account on Solana that needs nothing more.</p>
+<p>The registry already meets the way-home level of the model. Ludo Freeflow does not yet. Its next step is the same way home that SMARAN PLAY has.</p>
+<p>The other apps are still on test networks. Together they show that each of the seven parts can be built, on two chains, by one person.</p>
+<h2>Threats and honest limits</h2>
+<p>Eternal is a goal, not a guarantee. Each part of the model has a way to fail, and an app is only as permanent as its weakest part.</p>
+<div class="tw"><table><tr><th>Part</th><th>What can go wrong</th><th>What the model asks for</th></tr><tr><td>The chain</td><td>The chain itself stops or loses its users</td><td>Choose chains with many independent validators; keep the page and data portable so the app can move</td></tr><tr><td>Rules</td><td>Whoever holds the upgrade key changes or breaks the programs</td><td>Freeze mature programs, or say publicly who holds the key</td></tr><tr><td>Identity</td><td>A weak password, or a lost key, gives the account away or locks it</td><td>Slow, memory-hard key stretching, strong passwords, and earnings that stay with the person who earned them</td></tr><tr><td>State on a fast layer</td><td>The rollup or its operator stops</td><td>Settle often to the base chain, and let people take their state back and carry on without the operator</td></tr><tr><td>The page</td><td>The hosting or permanent-storage network disappears</td><td>Keep copies in more than one place; anyone can save and run the file</td></tr><tr><td>Access</td><td>Public endpoints shut or limit access</td><td>Many endpoints, and the option to use your own node</td></tr><tr><td>Fuel</td><td>The fund runs dry</td><td>Open top-ups, low running costs, and optional ads feeding the fund</td></tr><tr><td>Law</td><td>Rules on crypto or online games change</td><td>No money in the game, no tokens to sell, users never hold crypto; each country&#x27;s rules still checked</td></tr><tr><td>Sign-ups</td><td>Bots make names in bulk and take the places</td><td>A sign-up puzzle on the person’s device, tied to the current time and growing when busy, checked on chain; plus a speed limit per shard. No captcha server, no fee, no personal data</td></tr></table></div>
+<p>Two limits are worth saying plainly. First, a password-based identity can be guessed offline by anyone patient enough if the password is weak; stretching makes each guess expensive but cannot save a short password. Second, today&#x27;s implementations still lean on some central pieces, such as particular RPC providers and a code host, while they are moved onto permanent storage.</p>
+<p>Two questions decide whether the reference apps reach operational survival. The first is whether people can take their state back from a rollup if its operator disappears for good. Tests on Solana devnet on 16 December 2026 showed it can be done with no key, for two different programs: an account was handed to a rollup validator that never answered, a stranger&#x27;s key holding only fee money asked for it back, and an hour later the account was home on Solana with every saved byte intact and kept working there. SMARAN PLAY and the registry have this path now; the other programs still need it. The second question is whether sponsored fees can keep flowing on Solana itself with no key held by me. That is still open.</p>
+<h2>Roadmap</h2>
+<p>The next steps take the model from working prototypes to apps that truly outlive their maker.</p>
+<ol><li><p>Move the reference apps from test networks to main networks, and measure the real running cost per user.</p>
+</li><li><p>Freeze the mature programs, and publish who holds any key that remains.</p>
+</li><li><p>Make every app&#x27;s fuel fund public and easy to top up, with its spending rules on the chain.</p>
+</li><li><p>Serve every app from permanent storage, with nothing loaded from anywhere else.</p>
+</li><li><p>Carry the model to other public chains, so it is clearly a pattern and not one chain&#x27;s feature.</p>
+</li><li><p>Publish the shared contracts, the sign-in and this paper, so other builders can make their own eternal apps.</p>
+</li></ol>
+<h2>Closing</h2>
+<p>An application should not stop existing because its maker stops looking after it. People should not lose their identities, records, agreements or things they earned because a company closes its doors.</p>
+<p>Blockchains are at their most honest when the thing on the chain is the thing itself. That lets us build software differently: applications that belong not to their makers, but to the people who use them. Every part must survive its maker, and where possible someone other than the user pays to keep it running.</p>
+<p>Games are one expression of this, not its limit. Forever, conditions apply.</p>
+<h2>Disclaimer</h2>
+<p>This paper is for information only. It is not financial, investment or legal advice.</p>
+<p>It does not endorse crypto as an investment, and nothing in it asks anyone to buy, hold or trade any token. The model does not use privacy coins.</p>
+<p>I value blockchain for what it does well: shared trust, a record nobody can rewrite, and availability that does not depend on one operator. The views here are my own, and not those of my employer or any organisation I am connected with.</p>
+
+  <div class="end">This paper lives with the games, on Arweave, so it outlives its maker too. <a href="../">Back to the arcade</a></div>
+</main>
+</body>
+</html>
