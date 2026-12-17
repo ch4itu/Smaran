@@ -152,12 +152,24 @@ const ENTRY: usize = 288;
 const SLOTS: usize = 35;
 const SHARD_SIZE: usize = HEADER + SLOTS * ENTRY; // 10,144 bytes
 const ENVELOPE: usize = 212;
-const POW_BITS: u32 = 16;
+// Sign-up puzzle: PIECES small puzzles of PIECE_BITS each (about 33 million tries in all: a few seconds on a computer,
+// some tens of seconds on a phone). Many small pieces keep the wait predictable for people; each name costs bots the
+// same work. The seed is sha256(POW_DOMAIN | program | name hash | owner | slot), the slot being the clock in
+// SLOT_SECONDS steps (the current or the previous one is accepted), so work can't be stockpiled ahead of time.
+// Piece i is sha256(seed | nonce_i (4 bytes) | i) with PIECE_BITS (more when busy) leading zero bits.
+const SLOT_SECONDS: i64 = 600;
+const PIECES: usize = 32;
+const PIECE_BITS: u32 = 20;
+// Busy shards ask for more: each name already signed up in the shard's current 10-minute window doubles the work for
+// the next one, up to RUSH_MAX_EXTRA more bits (32 times). A quiet shard asks only PIECE_BITS. This stops scripts and
+// laptops from filling a shard quickly; a graphics card is still held back mainly by the speed limit below.
+const RUSH_MAX_EXTRA: u32 = 5;
+const POW_BITS: u32 = PIECE_BITS; // recorded in new shards' headers
 const MAGIC: &[u8; 8] = b"SABREG01";
 const UNSAVED: usize = 20; // header byte: 1 while the shard has changes that no save has been scheduled for
 const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE; // below this above rent, anyone may take a shard off the rollup to refill it
-const POW_DOMAIN: &[u8] = b"SABHA-SOL-POW-V1";
+const POW_DOMAIN: &[u8] = b"SABHA-SOL-POW-V2";
 // Speed limit on new names, per shard, kept in header bytes nothing else uses (zero in shards made before it):
 // 24..32 start of the short window (unix seconds), 32..34 names in it; 40..48 start of the day window, 48..50 names in it.
 const SHORT_WINDOW: i64 = 600;
@@ -523,6 +535,17 @@ fn window_take(d: &mut [u8], at: usize, now: i64, len: i64, max: u16) -> Result<
 }
 
 
+/// Extra puzzle bits for a sign-up now: the names already taken in the shard's current short window, at most RUSH_MAX_EXTRA.
+fn rush_extra(d: &[u8], now: i64) -> u32 {
+    let mut start = [0u8; 8];
+    start.copy_from_slice(&d[SHORT_AT..SHORT_AT + 8]);
+    let start = i64::from_le_bytes(start);
+    if now < start || now - start >= SHORT_WINDOW {
+        return 0;
+    }
+    (u16::from_le_bytes([d[SHORT_AT + 8], d[SHORT_AT + 9]]) as u32).min(RUSH_MAX_EXTRA)
+}
+
 /// Both windows must have room; checked before either is changed, so a busy shard records nothing.
 fn rate_take(d: &mut [u8], now: i64) -> Result<(), u32> {
     let mut probe = [0u8; HEADER];
@@ -645,7 +668,7 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
     let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
     top_level()?;
     // accounts: [owner, the name's shard in step 0, step 1, ..., target step]
-    if n < 2 || n > MAX_GEN as usize + 2 || ix.len() != 1 + 32 + 8 + ENVELOPE {
+    if n < 2 || n > MAX_GEN as usize + 2 || ix.len() != 1 + 32 + 4 + 4 * PIECES + ENVELOPE {
         return Err(ERR_DATA);
     }
     let owner = &accs[0];
@@ -653,17 +676,30 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SIGNER);
     }
     let name_hash = &ix[1..33];
-    let nonce = &ix[33..41];
-    let envelope = &ix[41..41 + ENVELOPE];
-    // proof of work binds program, name and owner key
-    let mut h = [0u8; 32];
-    sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), nonce], &mut h);
-    if leading_zero_bits(&h) < POW_BITS {
-        return Err(ERR_POW);
-    }
+    let slot = &ix[33..37];
+    let nonces = &ix[37..37 + 4 * PIECES];
+    let envelope = &ix[37 + 4 * PIECES..37 + 4 * PIECES + ENVELOPE];
     let target = n - 2;
     let shard = &accs[1 + target];
     shard_ok(shard, program_id)?;
+    // the sign-up puzzle binds program, name, owner key and a recent time slot; a busy shard asks for more
+    let now = unix_now()?;
+    // the clock is positive here; unsigned division (sBPF has no signed one)
+    let current = ((now.max(0) as u64) / SLOT_SECONDS as u64) as u32;
+    let claimed = u32::from_le_bytes([slot[0], slot[1], slot[2], slot[3]]);
+    if claimed != current && claimed.wrapping_add(1) != current {
+        return Err(ERR_POW);
+    }
+    let bits = PIECE_BITS + rush_extra(shard.data(), now);
+    let mut seed = [0u8; 32];
+    sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), slot], &mut seed);
+    let mut h = [0u8; 32];
+    for i in 0..PIECES {
+        sha256(&[&seed, &nonces[4 * i..4 * i + 4], &[i as u8]], &mut h);
+        if leading_zero_bits(&h) < bits {
+            return Err(ERR_POW);
+        }
+    }
     // each listed shard must be the name's shard in its step, and must not hold the name;
     // every step before the target must be full for this name (names go to the first step with room)
     for gen in 0..=target {
