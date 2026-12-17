@@ -19,11 +19,16 @@ const m = (pubkey, s, w) => ({ pubkey, isSigner: s, isWritable: w });
   const u64 = v => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
   let r = send([], [m(payer.publicKey, true, true), m(shard, false, true), m(SYS, false, false)], Buffer.concat([Buffer.from([0, 1]), u64(80_000_000)]));
   C('shard created', !r.err, r.err || '');
-  const t0 = Date.now(); const proof = await S.solveProof(new Uint8Array(nameHash), owner.publicKey.toBytes()); console.log(`solved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const t0 = Date.now(); const proof = await S.solveProof(new Uint8Array(nameHash), owner.publicKey.toBytes(), () => {}, 0, Math.floor(1_800_000_000 / 600)); console.log(`solved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const env = crypto.randomBytes(212); const reg = (sig, nonce) => send([sig], [m(sig.publicKey, true, false), m(shard, false, true)], Buffer.concat([Buffer.from([1]), nameHash, nonce, env]));
   r = reg(owner, Buffer.concat([Buffer.alloc(8), ])); C('the old one-nonce format is refused', r.code === 4, 'code ' + r.code);
   const bad = Buffer.from(proof.nonce); bad[77] ^= 1; r = reg(owner, bad); C('one wrong piece is refused', r.code === 6, 'code ' + r.code);
   const thief = W.Keypair.generate(); r = reg(thief, Buffer.from(proof.nonce)); C("someone else's solved puzzle is refused (it is bound to the owner key)", r.code === 6, 'code ' + r.code);
+  // a puzzle solved for a slot that has passed (stockpiled ahead) is refused
+  const old = await S.solveProof(new Uint8Array(nameHash), owner.publicKey.toBytes(), () => {}, 0, Math.floor(1_800_000_000 / 600) - 2);
+  r = reg(owner, Buffer.from(old.nonce)); C('a puzzle solved for an old time slot is refused', r.code === 6, 'code ' + r.code);
+  const next = await S.solveProof(new Uint8Array(nameHash), owner.publicKey.toBytes(), () => {}, 0, Math.floor(1_800_000_000 / 600) + 1);
+  r = reg(owner, Buffer.from(next.nonce)); C('a puzzle for a future slot is refused', r.code === 6, 'code ' + r.code);
   r = reg(owner, Buffer.from(proof.nonce)); C('a solved puzzle signs up the name', !r.err, r.err || r.logs?.slice(-3).join(' | '));
   if (!r.err) console.log('compute used by the sign-up:', r.cu);
   const d = Buffer.from(svm.getAccount(A(shard)).data); C('the name is in the shard', d.includes(nameHash) && d.includes(owner.publicKey.toBuffer()));

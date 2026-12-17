@@ -18,7 +18,7 @@ const m = (pubkey, s, w) => ({ pubkey, isSigner: s, isWritable: w });
   send([], [m(payer.publicKey, true, true), m(shard, false, true), m(SYS, false, false)], Buffer.concat([Buffer.from([0, 2]), u64(80_000_000)]));
   const header = () => new Uint8Array(svm.getAccount(A(shard)).data).slice(0, 64);
   const signUp = async (extra) => { const owner = W.Keypair.generate(); let nh; do { nh = crypto.randomBytes(32); } while (nh[0] % 4 !== 2);
-    const t = Date.now(); const p = await S.solveProof(new Uint8Array(nh), owner.publicKey.toBytes(), () => {}, extra);
+    const t = Date.now(); const p = await S.solveProof(new Uint8Array(nh), owner.publicKey.toBytes(), () => {}, extra, Math.floor(Number(svm.getClock().unixTimestamp) / 600));
     const r = send([owner], [m(owner.publicKey, true, false), m(shard, false, true)], Buffer.concat([Buffer.from([1]), nh, Buffer.from(p.nonce), crypto.randomBytes(212)]));
     return { r, secs: ((Date.now() - t) / 1000).toFixed(1), bits: p.bits }; };
   C('a quiet shard asks for no extra', S.rushExtra(header(), T0) === 0);

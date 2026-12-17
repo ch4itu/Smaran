@@ -1324,9 +1324,10 @@ const SabhaSol = (() => {
     return bits;
   }
   // Many small puzzles instead of one big one: the same work on average, but the wait is predictable, so nobody
-  // waits minutes by bad luck. Each piece i needs a nonce with sha256(domain | program | name hash | owner | nonce |
-  // i | padding) starting with PIECE_BITS zero bits. The message is fixed at 117 bytes, so the first 64-byte block is
-  // the same for every try and each try costs one SHA-256 compression. The pieces are shared over the device's cores.
+  // waits minutes by bad luck. The seed is sha256(domain | program | name hash | owner | time slot), the slot being the
+  // rollup's clock in 10-minute steps, so work can't be done ahead of time. Piece i needs a nonce with sha256(seed |
+  // nonce | i) starting with PIECE_BITS (or more, when busy) zero bits: one SHA-256 block, so each try costs one
+  // compression. The pieces are shared over the device's cores.
   const PIECE_SRC = `
 const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
 function compress(st, w, out) {
@@ -1346,7 +1347,7 @@ function solvePiece(mid, block, piece, bits, from, count) {
   const w = new Uint32Array(64), out = new Uint32Array(8), shift = 32 - bits;
   for (let n = from, last = from + count; n < last; n++) {
     for (let i = 0; i < 16; i++) w[i] = block[i];
-    w[12] = n >>> 0; w[13] = (piece << 24) | 0x800000;
+    w[8] = n >>> 0; w[9] = (piece << 24) | 0x800000;
     compress(mid, w, out);
     if ((out[0] >>> shift) === 0) return n >>> 0;
   }
@@ -1354,16 +1355,23 @@ function solvePiece(mid, block, piece, bits, from, count) {
 }`;
   let pieceLib = null;
   const pieceCode = () => pieceLib || (pieceLib = new Function(PIECE_SRC + '\nreturn { compress, solvePiece };')());
-  function proofBlocks(nameHash, ownerKey) {
-    const msg = new Uint8Array(128);
-    msg.set(POW_DOMAIN, 0); msg.set(PROGRAM_PK, 16); msg.set(nameHash, 48); msg.set(ownerKey, 80);
-    msg[117] = 0x80; msg[126] = 0x03; msg[127] = 0xa8; // 117 bytes = 936 bits
-    const words = new Uint32Array(32);
-    for (let i = 0; i < 32; i++) words[i] = (msg[4*i] << 24) | (msg[4*i+1] << 16) | (msg[4*i+2] << 8) | msg[4*i+3];
-    const iv = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
-    const w = new Uint32Array(64); w.set(words.subarray(0, 16));
-    const mid = new Uint32Array(8); pieceCode().compress(iv, w, mid);
-    return { mid, block: words.slice(16, 32) };
+  // The 10-minute time slot of the rollup's clock (the registry accepts the current and the previous one).
+  const SLOT_SECONDS = 600;
+  async function chainSlot(erUrl) {
+    try {
+      const v = await rpc(erUrl, 'getAccountInfo', ['SysvarC1ock11111111111111111111111111111111', { encoding: 'base64' }]);
+      const d = C.base64ToBytes(v.value.data[0]);
+      return Math.floor(Number(new DataView(d.buffer, d.byteOffset, d.byteLength).getBigInt64(32, true)) / SLOT_SECONDS);
+    } catch { return Math.floor(Date.now() / 1000 / SLOT_SECONDS); }
+  }
+  async function proofBlocks(nameHash, ownerKey, slot) {
+    const slotBytes = new Uint8Array(4); new DataView(slotBytes.buffer).setUint32(0, slot >>> 0, true);
+    const seed = await C.sha256(C.concat(POW_DOMAIN, PROGRAM_PK, nameHash, ownerKey, slotBytes));
+    const block = new Uint32Array(16);
+    for (let i = 0; i < 8; i++) block[i] = (seed[4*i] << 24) | (seed[4*i+1] << 16) | (seed[4*i+2] << 8) | seed[4*i+3];
+    block[15] = 37 * 8; // seed 32 + nonce 4 + piece 1 = 37 bytes
+    const mid = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    return { mid, block, slotBytes };
   }
   // Extra bits a shard asks for right now (the same rule as the registry): names in its current 10-minute window.
   function rushExtra(header, now = Math.floor(Date.now() / 1000)) {
@@ -1373,9 +1381,9 @@ function solvePiece(mid, block, piece, bits, from, count) {
     if (now < start || now - start >= SHORT_WINDOW) return 0;
     return Math.min(count, RUSH_MAX_EXTRA);
   }
-  async function solveProof(nameHash, ownerKey, onProgress = () => {}, extra = 0) {
+  async function solveProof(nameHash, ownerKey, onProgress = () => {}, extra = 0, slot = Math.floor(Date.now() / 1000 / SLOT_SECONDS)) {
     const bits = PIECE_BITS + Math.max(0, Math.min(RUSH_MAX_EXTRA, extra | 0));
-    const { mid, block } = proofBlocks(nameHash, ownerKey);
+    const { mid, block, slotBytes } = await proofBlocks(nameHash, ownerKey, slot);
     const nonces = new Uint32Array(PIECES), started = performance.now();
     let done = 0;
     const report = () => onProgress({ done, total: PIECES, attempts: done, elapsedMs: performance.now() - started, rush: bits - PIECE_BITS });
@@ -1411,9 +1419,10 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
         nonces[piece] = n; done++; report();
       }
     }
-    // nonces travel as the 4 bytes hashed (big-endian), piece by piece
-    const nonce = new Uint8Array(PIECES * 4);
-    for (let i = 0; i < PIECES; i++) { nonce[4*i] = nonces[i] >>> 24; nonce[4*i+1] = (nonces[i] >>> 16) & 255; nonce[4*i+2] = (nonces[i] >>> 8) & 255; nonce[4*i+3] = nonces[i] & 255; }
+    // the time slot (4 bytes) then the nonces as the 4 bytes hashed (big-endian), piece by piece
+    const nonce = new Uint8Array(4 + PIECES * 4);
+    nonce.set(slotBytes, 0);
+    for (let i = 0; i < PIECES; i++) { const o = 4 + 4 * i; nonce[o] = nonces[i] >>> 24; nonce[o+1] = (nonces[i] >>> 16) & 255; nonce[o+2] = (nonces[i] >>> 8) & 255; nonce[o+3] = nonces[i] & 255; }
     return { nonce, attempts: done, elapsedMs: performance.now() - started, bits };
   }
 
@@ -1545,7 +1554,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       const envelope = await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
       if (envelope.length !== ENVELOPE) throw new Error('Unexpected ChainKey envelope size.');
       onProgress({ phase: 'proof', attempts: 0, rush: rushExtra(found.header) });
-      let proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), rushExtra(found.header));
+      let proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), rushExtra(found.header), await chainSlot(erUrl));
       onProgress({ phase: 'send' });
       let signature;
       for (let attempt = 0; ; attempt++) {
@@ -1559,7 +1568,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
             if (found.entry) throw new Error('That username is taken. Use Sign in instead.');
             if (found.full) throw new Error(ERRORS[8]);
             const extra = Math.max(rushExtra(found.header), proof.bits - PIECE_BITS + 1);
-            proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), extra);
+            proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), extra, await chainSlot(erUrl));
             onProgress({ phase: 'send' });
             continue;
           }
@@ -1639,7 +1648,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   const devnetAddressUrl = address => `https://explorer.solana.com/address/${address}?cluster=devnet`;
 
   const api = Object.freeze({
-    PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, PIECES, PIECE_BITS, RUSH_MAX_EXTRA, MAX_GEN, rushExtra,
+    PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, PIECES, PIECE_BITS, RUSH_MAX_EXTRA, SLOT_SECONDS, MAX_GEN, rushExtra,
     stepSize, stepIndex, groupAddress,
     b58encode, b58decode, rpc, assertDevnet, assertEr, renewGuards, lookup, registryStatus, solveProof, compileMessage,
     createPlayer, restorePlayer, proveSigning, commitShard, waitForSolana, settleNewPlayer, solanaAddress, erTxUrl, devnetAddressUrl

@@ -154,8 +154,10 @@ const SHARD_SIZE: usize = HEADER + SLOTS * ENTRY; // 10,144 bytes
 const ENVELOPE: usize = 212;
 // Sign-up puzzle: PIECES small puzzles of PIECE_BITS each (about 33 million tries in all: a few seconds on a computer,
 // some tens of seconds on a phone). Many small pieces keep the wait predictable for people; each name costs bots the
-// same work. Piece i is sha256(POW_DOMAIN | program | name hash | owner | nonce_i (4 bytes) | i) with PIECE_BITS
-// leading zero bits.
+// same work. The seed is sha256(POW_DOMAIN | program | name hash | owner | slot), the slot being the clock in
+// SLOT_SECONDS steps (the current or the previous one is accepted), so work can't be stockpiled ahead of time.
+// Piece i is sha256(seed | nonce_i (4 bytes) | i) with PIECE_BITS (more when busy) leading zero bits.
+const SLOT_SECONDS: i64 = 600;
 const PIECES: usize = 32;
 const PIECE_BITS: u32 = 20;
 // Busy shards ask for more: each name already signed up in the shard's current 10-minute window doubles the work for
@@ -666,7 +668,7 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
     let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
     top_level()?;
     // accounts: [owner, the name's shard in step 0, step 1, ..., target step]
-    if n < 2 || n > MAX_GEN as usize + 2 || ix.len() != 1 + 32 + 4 * PIECES + ENVELOPE {
+    if n < 2 || n > MAX_GEN as usize + 2 || ix.len() != 1 + 32 + 4 + 4 * PIECES + ENVELOPE {
         return Err(ERR_DATA);
     }
     let owner = &accs[0];
@@ -674,16 +676,26 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SIGNER);
     }
     let name_hash = &ix[1..33];
-    let nonces = &ix[33..33 + 4 * PIECES];
-    let envelope = &ix[33 + 4 * PIECES..33 + 4 * PIECES + ENVELOPE];
+    let slot = &ix[33..37];
+    let nonces = &ix[37..37 + 4 * PIECES];
+    let envelope = &ix[37 + 4 * PIECES..37 + 4 * PIECES + ENVELOPE];
     let target = n - 2;
     let shard = &accs[1 + target];
     shard_ok(shard, program_id)?;
-    // the sign-up puzzle binds program, name and owner key, piece by piece; a busy shard asks for more
-    let bits = PIECE_BITS + rush_extra(shard.data(), unix_now()?);
+    // the sign-up puzzle binds program, name, owner key and a recent time slot; a busy shard asks for more
+    let now = unix_now()?;
+    // the clock is positive here; unsigned division (sBPF has no signed one)
+    let current = ((now.max(0) as u64) / SLOT_SECONDS as u64) as u32;
+    let claimed = u32::from_le_bytes([slot[0], slot[1], slot[2], slot[3]]);
+    if claimed != current && claimed.wrapping_add(1) != current {
+        return Err(ERR_POW);
+    }
+    let bits = PIECE_BITS + rush_extra(shard.data(), now);
+    let mut seed = [0u8; 32];
+    sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), slot], &mut seed);
     let mut h = [0u8; 32];
     for i in 0..PIECES {
-        sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), &nonces[4 * i..4 * i + 4], &[i as u8]], &mut h);
+        sha256(&[&seed, &nonces[4 * i..4 * i + 4], &[i as u8]], &mut h);
         if leading_zero_bits(&h) < bits {
             return Err(ERR_POW);
         }
