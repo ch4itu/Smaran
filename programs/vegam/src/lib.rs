@@ -61,21 +61,14 @@ const MAGIC_CONTEXT: [u8; 32] = [
     5, 69, 180, 36, 196, 165, 40, 191, 95, 180, 3, 47, 68, 82, 130, 142, 187, 56, 171, 193, 210,
     220, 151, 247, 63, 139, 148, 84, 128, 0, 0, 0,
 ];
-// MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57: MagicBlock's devnet rollup (devnet-as.magicblock.app), where the registry lives
-const VALIDATOR: [u8; 32] = [
-    5, 42, 71, 171, 131, 122, 182, 12, 61, 216, 159, 196, 200, 74, 97, 158, 42, 140, 82, 47, 63, 129,
-    136, 254, 226, 67, 138, 88, 169, 118, 23, 178,
-];
-// HDbeKypeJHXMM5Xs2RHKj8XGQgJeP4jnQ1Jiugf8mXPn: the devnet operator (creates, delegates and returns the groups)
-const OPERATOR: [u8; 32] = [
-    240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 245, 248, 117, 196, 199, 238, 238, 219, 127, 236, 6,
-    3, 251, 190, 108, 86, 112, 232, 229, 213, 0, 49,
-];
-// CW9AQnTKvTnBfsdUChQiYKfCPhWb7FWkUWyVxv1iaN5P: the Smaran registry
-const REGISTRY: [u8; 32] = [
-    170, 231, 160, 244, 115, 185, 145, 46, 33, 18, 198, 117, 183, 167, 8, 38, 234, 143, 9, 10, 45, 116,
-    91, 253, 130, 232, 127, 183, 140, 34, 0, 106,
-];
+// The network's addresses (programs/net: devnet by default, `--features rehearsal` or `--features mainnet`)
+include!("../../net/select.rs");
+// MagicBlock's public rollup validator, where the registry lives
+const VALIDATOR: [u8; 32] = NET_PUBLIC_ROLLUP;
+// the operator (creates, delegates and returns the groups)
+const OPERATOR: [u8; 32] = NET_ADMIN;
+// the Smaran registry
+const REGISTRY: [u8; 32] = NET_REGISTRY;
 const EXTERNAL_UNDELEGATE: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
 
 // ---------------------------------------------------------------- the Smaran registry, as read here
@@ -162,7 +155,12 @@ const VOID_AFTER: i64 = 600; // a round not closed 10 minutes after its end is v
 const CHAMPION_POINTS: u32 = 30;
 
 const NAME_MAX: usize = 32;
-const SAVE_EVERY: i64 = 60; // a player may save their group to Solana once a minute, so relics can follow a race
+// How often an account may be saved to Solana. On Devnet once a minute, so relics can follow a race. On mainnet (and its
+// rehearsal) once a day: each save costs MagicBlock's fee from the account's reserve, and relics are not there yet.
+#[cfg(not(any(feature = "mainnet", feature = "rehearsal")))]
+const SAVE_EVERY: i64 = 60;
+#[cfg(any(feature = "mainnet", feature = "rehearsal"))]
+const SAVE_EVERY: i64 = 86_400;
 const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE;
 const OPEN_COMMIT_MS: u32 = u32::MAX;
