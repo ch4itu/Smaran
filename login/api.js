@@ -107,7 +107,7 @@ globalThis.Smaran = (() => {
       update(e) {
         if (e.phase === 'encrypt') text.textContent = 'Locking your key with your password…';
         if (e.phase === 'proof' && e.total) {
-          text.textContent = 'Making your name: up to half a minute, once. This keeps bots from taking many names.';
+          text.textContent = (e.rush ? `Many sign-ups right now, so this takes longer than usual: up to ${Math.ceil((1 << e.rush) / 2)} minute${(1 << e.rush) > 2 ? 's' : ''}. You can also come back in ten minutes. ` : '') + 'Making your name: ' + (e.done || 0) + ' of ' + e.total + (e.rush ? '.' : '. Up to half a minute, once. This keeps bots from taking many names.');
           fill.style.width = Math.round(100 * (e.done || 0) / e.total) + '%';
         }
         if (e.phase === 'send') { text.textContent = 'Saving your name…'; fill.style.width = '100%'; }

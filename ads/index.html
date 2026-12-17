@@ -343,7 +343,7 @@ const SabhaSol = (() => {
   );
   const DEFAULT_ER = CFG.erUrl || 'https://devnet-as.magicblock.app';
   const DEFAULT_BASE = CFG.baseUrl || 'https://api.devnet.solana.com';
-  const NSHARDS = 4, HEADER = 64, ENTRY = 288, SLOTS = 35, SHARD_SIZE = HEADER + SLOTS * ENTRY, ENVELOPE = 212, PIECES = 32, PIECE_BITS = 20;
+  const NSHARDS = 4, HEADER = 64, ENTRY = 288, SLOTS = 35, SHARD_SIZE = HEADER + SLOTS * ENTRY, ENVELOPE = 212, PIECES = 32, PIECE_BITS = 20, RUSH_MAX_EXTRA = 5, SHORT_WINDOW = 600;
   // Capacity grows in steps and names never move: step 0 is the 4 shards above, step g has 4 << g shards.
   // A name goes to the first step whose shard for it has room, so lookups walk the steps in order.
   const MAX_GEN = 5;
@@ -555,17 +555,19 @@ const SabhaSol = (() => {
     const normalized = C.normalizeName(name);
     const nameHash = await C.nameHash(normalized);
     const path = namePath(nameHash), addresses = path.map(step => step.address);
-    const result = (found, source, erError) => ({
+    const result = (found, source, erError, groups) => ({
       normalized, nameHash, source, entry: found.entry, erError,
       full: !found.entry && !found.step,
       gen: found.step ? found.step.gen : null,
       shard: found.step ? found.step.address : null,
-      path: found.step ? addresses.slice(0, found.step.gen + 1) : []
+      path: found.step ? addresses.slice(0, found.step.gen + 1) : [],
+      // the target shard's header: its short-window count sets how big the sign-up puzzle is right now
+      header: found.step && groups && groups[found.step.gen] ? groups[found.step.gen].data.slice(0, 64) : null
     });
     try {
       const groups = await readGroups(erUrl, addresses);
       if (!groups[0]) throw new Error('Registry shard not found.');
-      return result(walk(groups, path, nameHash, [PROGRAM_ID]), 'MagicBlock ER');
+      return result(walk(groups, path, nameHash, [PROGRAM_ID]), 'MagicBlock ER', undefined, groups);
     } catch (erError) {
       if (requireEr) throw new Error('Could not read the registry on the MagicBlock ER: ' + (erError?.message || erError));
       let groups;
@@ -578,7 +580,7 @@ const SabhaSol = (() => {
         throw error;
       }
       if (!groups[0]) throw new Error('Registry shard not found.');
-      return result(walk(groups, path, nameHash, [PROGRAM_ID, DELEGATION_PROGRAM]), 'Solana devnet (last commit)', erError);
+      return result(walk(groups, path, nameHash, [PROGRAM_ID, DELEGATION_PROGRAM]), 'Solana devnet (last commit)', erError, groups);
     }
   }
   // Totals across the open steps: a step is open once its shards exist on Solana.
@@ -665,11 +667,20 @@ function solvePiece(mid, block, piece, bits, from, count) {
     const mid = new Uint32Array(8); pieceCode().compress(iv, w, mid);
     return { mid, block: words.slice(16, 32) };
   }
-  async function solveProof(nameHash, ownerKey, onProgress = () => {}) {
+  // Extra bits a shard asks for right now (the same rule as the registry): names in its current 10-minute window.
+  function rushExtra(header, now = Math.floor(Date.now() / 1000)) {
+    if (!header) return 0;
+    const v = new DataView(header.buffer, header.byteOffset, header.byteLength);
+    const start = Number(v.getBigInt64(24, true)), count = v.getUint16(32, true);
+    if (now < start || now - start >= SHORT_WINDOW) return 0;
+    return Math.min(count, RUSH_MAX_EXTRA);
+  }
+  async function solveProof(nameHash, ownerKey, onProgress = () => {}, extra = 0) {
+    const bits = PIECE_BITS + Math.max(0, Math.min(RUSH_MAX_EXTRA, extra | 0));
     const { mid, block } = proofBlocks(nameHash, ownerKey);
     const nonces = new Uint32Array(PIECES), started = performance.now();
     let done = 0;
-    const report = () => onProgress({ done, total: PIECES, attempts: done, elapsedMs: performance.now() - started });
+    const report = () => onProgress({ done, total: PIECES, attempts: done, elapsedMs: performance.now() - started, rush: bits - PIECE_BITS });
     report();
     let workers = [];
     try {
@@ -686,7 +697,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
     if (workers.length) {
       await new Promise((resolve, reject) => {
         let next = 0;
-        const give = worker => { if (next < PIECES) worker.postMessage({ mid, block, piece: next++, bits: PIECE_BITS }); };
+        const give = worker => { if (next < PIECES) worker.postMessage({ mid, block, piece: next++, bits }); };
         for (const worker of workers) {
           worker.onmessage = e => { nonces[e.data.piece] = e.data.nonce; done++; report(); if (done === PIECES) resolve(); else give(worker); };
           worker.onerror = e => reject(new Error('The anti-bot check could not run: ' + (e.message || 'worker error')));
@@ -698,14 +709,14 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       const { solvePiece } = pieceCode();
       for (let piece = 0; piece < PIECES; piece++) {
         let n = -1;
-        for (let from = 0; n < 0; from += 50000) { n = solvePiece(mid, block, piece, PIECE_BITS, from, 50000); if (n < 0) await sleep(0); }
+        for (let from = 0; n < 0; from += 50000) { n = solvePiece(mid, block, piece, bits, from, 50000); if (n < 0) await sleep(0); }
         nonces[piece] = n; done++; report();
       }
     }
     // nonces travel as the 4 bytes hashed (big-endian), piece by piece
     const nonce = new Uint8Array(PIECES * 4);
     for (let i = 0; i < PIECES; i++) { nonce[4*i] = nonces[i] >>> 24; nonce[4*i+1] = (nonces[i] >>> 16) & 255; nonce[4*i+2] = (nonces[i] >>> 8) & 255; nonce[4*i+3] = nonces[i] & 255; }
-    return { nonce, attempts: done, elapsedMs: performance.now() - started };
+    return { nonce, attempts: done, elapsedMs: performance.now() - started, bits };
   }
 
   // ------------------------------------------------------------ transactions
@@ -835,8 +846,8 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       onProgress({ phase: 'encrypt' });
       const envelope = await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
       if (envelope.length !== ENVELOPE) throw new Error('Unexpected ChainKey envelope size.');
-      onProgress({ phase: 'proof', attempts: 0 });
-      const proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }));
+      onProgress({ phase: 'proof', attempts: 0, rush: rushExtra(found.header) });
+      let proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), rushExtra(found.header));
       onProgress({ phase: 'send' });
       let signature;
       for (let attempt = 0; ; attempt++) {
@@ -844,6 +855,16 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
           signature = await sendToEr(erUrl, human, [registerIx(owner, found.nameHash, proof.nonce, envelope, found.path)], 'Registration');
           break;
         } catch (error) {
+          // the shard got busier while we solved (6): look again and solve at its new size
+          if (attempt < 2 && error.code === 6) {
+            found = await lookup(normalized, { erUrl, baseUrl, requireEr: true });
+            if (found.entry) throw new Error('That username is taken. Use Sign in instead.');
+            if (found.full) throw new Error(ERRORS[8]);
+            const extra = Math.max(rushExtra(found.header), proof.bits - PIECE_BITS + 1);
+            proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), extra);
+            onProgress({ phase: 'send' });
+            continue;
+          }
           // another sign-up took the last free slot first: look again, the name moves on to the next step
           if (attempt >= 2 || ![8, 14].includes(error.code)) throw error;
           found = await lookup(normalized, { erUrl, baseUrl, requireEr: true });
@@ -920,7 +941,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   const devnetAddressUrl = address => `https://explorer.solana.com/address/${address}?cluster=devnet`;
 
   const api = Object.freeze({
-    PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, PIECES, PIECE_BITS, MAX_GEN,
+    PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, PIECES, PIECE_BITS, RUSH_MAX_EXTRA, MAX_GEN, rushExtra,
     stepSize, stepIndex, groupAddress,
     b58encode, b58decode, rpc, assertDevnet, assertEr, renewGuards, lookup, registryStatus, solveProof, compileMessage,
     createPlayer, restorePlayer, proveSigning, commitShard, waitForSolana, settleNewPlayer, solanaAddress, erTxUrl, devnetAddressUrl
@@ -1038,7 +1059,7 @@ globalThis.Smaran = (() => {
       update(e) {
         if (e.phase === 'encrypt') text.textContent = 'Locking your key with your password…';
         if (e.phase === 'proof' && e.total) {
-          text.textContent = 'Making your name: up to half a minute, once. This keeps bots from taking many names.';
+          text.textContent = (e.rush ? `Many sign-ups right now, so this takes longer than usual: up to ${Math.ceil((1 << e.rush) / 2)} minute${(1 << e.rush) > 2 ? 's' : ''}. You can also come back in ten minutes. ` : '') + 'Making your name: ' + (e.done || 0) + ' of ' + e.total + (e.rush ? '.' : '. Up to half a minute, once. This keeps bots from taking many names.');
           fill.style.width = Math.round(100 * (e.done || 0) / e.total) + '%';
         }
         if (e.phase === 'send') { text.textContent = 'Saving your name…'; fill.style.width = '100%'; }

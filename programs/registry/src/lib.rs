@@ -158,6 +158,10 @@ const ENVELOPE: usize = 212;
 // leading zero bits.
 const PIECES: usize = 32;
 const PIECE_BITS: u32 = 20;
+// Busy shards ask for more: each name already signed up in the shard's current 10-minute window doubles the work for
+// the next one, up to RUSH_MAX_EXTRA more bits (32 times). A quiet shard asks only PIECE_BITS. This stops scripts and
+// laptops from filling a shard quickly; a graphics card is still held back mainly by the speed limit below.
+const RUSH_MAX_EXTRA: u32 = 5;
 const POW_BITS: u32 = PIECE_BITS; // recorded in new shards' headers
 const MAGIC: &[u8; 8] = b"SABREG01";
 const UNSAVED: usize = 20; // header byte: 1 while the shard has changes that no save has been scheduled for
@@ -529,6 +533,17 @@ fn window_take(d: &mut [u8], at: usize, now: i64, len: i64, max: u16) -> Result<
 }
 
 
+/// Extra puzzle bits for a sign-up now: the names already taken in the shard's current short window, at most RUSH_MAX_EXTRA.
+fn rush_extra(d: &[u8], now: i64) -> u32 {
+    let mut start = [0u8; 8];
+    start.copy_from_slice(&d[SHORT_AT..SHORT_AT + 8]);
+    let start = i64::from_le_bytes(start);
+    if now < start || now - start >= SHORT_WINDOW {
+        return 0;
+    }
+    (u16::from_le_bytes([d[SHORT_AT + 8], d[SHORT_AT + 9]]) as u32).min(RUSH_MAX_EXTRA)
+}
+
 /// Both windows must have room; checked before either is changed, so a busy shard records nothing.
 fn rate_take(d: &mut [u8], now: i64) -> Result<(), u32> {
     let mut probe = [0u8; HEADER];
@@ -661,17 +676,18 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
     let name_hash = &ix[1..33];
     let nonces = &ix[33..33 + 4 * PIECES];
     let envelope = &ix[33 + 4 * PIECES..33 + 4 * PIECES + ENVELOPE];
-    // the sign-up puzzle binds program, name and owner key, piece by piece
-    let mut h = [0u8; 32];
-    for i in 0..PIECES {
-        sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), &nonces[4 * i..4 * i + 4], &[i as u8]], &mut h);
-        if leading_zero_bits(&h) < PIECE_BITS {
-            return Err(ERR_POW);
-        }
-    }
     let target = n - 2;
     let shard = &accs[1 + target];
     shard_ok(shard, program_id)?;
+    // the sign-up puzzle binds program, name and owner key, piece by piece; a busy shard asks for more
+    let bits = PIECE_BITS + rush_extra(shard.data(), unix_now()?);
+    let mut h = [0u8; 32];
+    for i in 0..PIECES {
+        sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), &nonces[4 * i..4 * i + 4], &[i as u8]], &mut h);
+        if leading_zero_bits(&h) < bits {
+            return Err(ERR_POW);
+        }
+    }
     // each listed shard must be the name's shard in its step, and must not hold the name;
     // every step before the target must be full for this name (names go to the first step with room)
     for gen in 0..=target {
