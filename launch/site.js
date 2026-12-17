@@ -73,11 +73,16 @@ const files = [
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
   page('network/index.html'),
+  page('user/index.html', [...words, ...explorer]),
+  page('whitepaper/index.html'),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
   ['index.html', fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8')],
 ];
+// any other address (foreverarcade.ar.io/user/<name> among them) gets the player page: GitHub Pages serves 404.html,
+// and the Arweave manifest names user/index.html as its fallback
+files.push(['404.html', files.find(([rel]) => rel === 'user/index.html')[1]]);
 // nothing in the set may still point at Devnet addresses or endpoints
 const devnet = JSON.parse(fs.readFileSync(path.join(__dirname, 'devnet.json'), 'utf8'));
 const leaks = [];

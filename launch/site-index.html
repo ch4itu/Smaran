@@ -3,57 +3,149 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Smaran: play on Solana with a name and a password</title>
-<meta name="description" content="Sign up with a name and a password. No wallet, no seed phrase, no SOL. Play Ludo Freeflow on Solana.">
+<title>Forever Arcade: games that outlive their makers</title>
+<meta name="description" content="Games on Solana you play with a name and a password. No wallet, no money in or out, no server of ours.">
+<meta name="theme-color" content="#f4ecdd">
 <style>
-  :root { --bg: #1e1c19; --panel: #26231f; --line: #4a443a; --text: #efe7da; --dim: #b9ad9b; --amber: #e9a23b; }
+  :root {
+    --paper: #f4ecdd; --paper-2: #ebdfc8; --ink: #2a2420; --dim: #6b6052;
+    --red: #c8553d; --saffron: #e0a23a; --green: #5f8f55; --blue: #44709f; --plum: #7a4a6b;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, sans-serif;
-    padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 32px max(18px, env(safe-area-inset-left)); }
-  main { max-width: 640px; margin: 0 auto; }
-  h1 { font-size: 34px; line-height: 1.15; margin: 18px 0 8px; letter-spacing: .01em; }
-  .lead { color: var(--dim); margin: 0 0 22px; }
-  .card { display: block; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    padding: 18px 18px 16px; margin: 0 0 14px; }
-  .card:hover, .card:focus-visible { border-color: var(--amber); outline: none; }
-  .card b { display: block; font-size: 21px; color: #fff; margin-bottom: 4px; }
-  .card span { color: var(--dim); font-size: 15px; }
-  .card .go { display: inline-block; margin-top: 12px; padding: 10px 16px; border-radius: 10px; background: var(--amber); color: #1b1916; font-weight: 800; }
-  .stripes { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
-  .stripes i { flex: 1; } .stripes i:nth-child(1) { background: #c8553d; } .stripes i:nth-child(2) { background: #4a7fb5; }
-  .stripes i:nth-child(3) { background: #d9a23a; } .stripes i:nth-child(4) { background: #5f9a5b; }
-  ul { color: var(--dim); padding-left: 20px; font-size: 15px; } li { margin: 4px 0; }
-  footer { color: #8f8577; font-size: 13px; margin-top: 26px; } footer a { color: var(--dim); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 36px max(16px, env(safe-area-inset-left)); }
+  main { max-width: 720px; margin: 0 auto; }
+  a { color: inherit; }
+
+  /* the four Ludo colours, the arcade's signature */
+  .ludo { display: flex; height: 8px; border-radius: 4px; overflow: hidden; }
+  .ludo i { flex: 1; } .ludo i:nth-child(1) { background: var(--red); } .ludo i:nth-child(2) { background: var(--blue); }
+  .ludo i:nth-child(3) { background: var(--saffron); } .ludo i:nth-child(4) { background: var(--green); }
+
+  header { display: flex; align-items: center; gap: 10px; margin: 6px 0 22px; font-weight: 800; letter-spacing: .02em; }
+  header svg { width: 30px; height: 30px; flex: none; }
+  header a.me { margin-left: auto; font-weight: 700; font-size: 15px; text-decoration: none; border: 2px solid var(--ink); border-radius: 999px; padding: 5px 13px; }
+
+  .hero { position: relative; padding: 4px 0 8px; }
+  .hero h1 { font-size: clamp(38px, 10vw, 64px); line-height: 1.02; margin: 0 0 14px; letter-spacing: -.02em; font-weight: 900; }
+  .hero h1 em { font-style: normal; color: var(--red); }
+  .hero p { font-size: clamp(18px, 4.6vw, 21px); color: var(--dim); margin: 0 0 18px; max-width: 34ch; }
+  .dice { position: absolute; right: 0; top: -6px; width: 112px; transform: rotate(9deg); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; padding: 0; list-style: none; }
+  .chips li { background: var(--ink); color: var(--paper); border-radius: 999px; padding: 6px 13px; font-size: 14px; font-weight: 700; }
+  .chips li:nth-child(2) { background: var(--red); } .chips li:nth-child(3) { background: var(--green); }
+  @media (max-width: 520px) { .dice { width: 70px; top: 6px; right: 0; } }
+
+  .apps { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 0 0 30px; }
+  @media (min-width: 620px) { .apps { grid-template-columns: 1fr 1fr; } .apps .wide { grid-column: 1 / -1; } }
+  .app { display: block; text-decoration: none; background: #fffaf1; border: 2px solid var(--ink); border-radius: 18px; padding: 18px;
+    box-shadow: 4px 5px 0 var(--ink); transition: transform .12s ease, box-shadow .12s ease; position: relative; overflow: hidden; }
+  .app:active { transform: translate(3px, 4px); box-shadow: 1px 1px 0 var(--ink); }
+  .app:hover { transform: translate(-1px, -1px); box-shadow: 5px 6px 0 var(--ink); }
+  .app .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; border-radius: 6px; padding: 2px 8px; color: #fff; margin-bottom: 8px; }
+  .app b { display: block; font-size: 24px; line-height: 1.15; margin-bottom: 4px; }
+  .app span { color: var(--dim); font-size: 15px; display: block; max-width: 40ch; }
+  .app .go { display: inline-block; margin-top: 14px; font-weight: 800; font-size: 15px; border-bottom: 3px solid currentColor; }
+  .app svg.mark { position: absolute; right: -14px; bottom: -14px; width: 104px; height: 104px; opacity: .9; }
+  .t-market .tag, .t-market .go { background: var(--saffron); } .t-market .go { background: none; color: #a26a12; }
+  .t-ludo .tag { background: var(--red); } .t-ludo .go { color: var(--red); }
+  .t-world .tag { background: var(--green); } .t-world .go { color: var(--green); }
+  .t-people .tag { background: var(--blue); } .t-people .go { color: var(--blue); }
+
+  .why { background: var(--ink); color: var(--paper); border-radius: 22px; padding: 24px 20px 20px; margin: 0 0 26px; }
+  .why h2 { font-size: clamp(26px, 7vw, 36px); line-height: 1.08; margin: 0 0 6px; letter-spacing: -.01em; }
+  .why h2 em { font-style: normal; color: var(--saffron); }
+  .why > p { color: #d8ccb8; margin: 0 0 18px; }
+  .why ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+  .why li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+  .why li i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-style: normal; font-weight: 900; color: var(--ink); }
+  .why li:nth-child(1) i { background: var(--red); color: #fff; } .why li:nth-child(2) i { background: var(--blue); color: #fff; }
+  .why li:nth-child(3) i { background: var(--saffron); } .why li:nth-child(4) i { background: var(--green); color: #fff; }
+  .why li b { display: block; color: #fff; }
+  .why li span { color: #cdbfa8; font-size: 15px; }
+  .why .small { margin: 18px 0 0; font-size: 14px; color: #b8aa93; }
+  .why .paper { display: block; margin: 20px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--saffron); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .why .paper b { font-weight: 900; }
+
+  .fine { color: var(--dim); font-size: 15px; display: grid; gap: 6px; margin: 0 0 24px; }
+  .fine a { font-weight: 700; }
+  footer { color: var(--dim); font-size: 13px; border-top: 2px dashed var(--paper-2); padding-top: 14px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Play on Solana with a name and a password</h1>
-  <p class="lead">No wallet. No seed phrase. No SOL to buy. Your account is yours, kept on Solana, and opens on any device.</p>
+  <header>
+    <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#2a2420"/><rect x="4" y="4" width="10" height="10" rx="2" fill="#c8553d"/><rect x="16" y="4" width="10" height="10" rx="2" fill="#44709f"/><rect x="4" y="16" width="10" height="10" rx="2" fill="#5f8f55"/><rect x="16" y="16" width="10" height="10" rx="2" fill="#e0a23a"/></svg>
+    <span>FOREVER ARCADE</span>
+    <a class="me" href="login/">Your account</a>
+  </header>
 
-  <a class="card" href="ludo-freeflow/">
-    <div class="stripes"><i></i><i></i><i></i><i></i></div>
-    <b>Ludo Freeflow</b>
-    <span>Ludo where nobody waits for a turn. Up to four friends roll at the same time. Every die comes from MagicBlock VRF.</span>
-    <div><span class="go">Play</span></div>
-  </a>
+  <section class="hero">
+    <svg class="dice" viewBox="0 0 120 120" aria-hidden="true">
+      <rect x="8" y="8" width="104" height="104" rx="24" fill="#fffaf1" stroke="#2a2420" stroke-width="5"/>
+      <circle cx="38" cy="38" r="9" fill="#c8553d"/><circle cx="82" cy="38" r="9" fill="#44709f"/><circle cx="60" cy="60" r="9" fill="#2a2420"/>
+      <circle cx="38" cy="82" r="9" fill="#5f8f55"/><circle cx="82" cy="82" r="9" fill="#e0a23a"/>
+    </svg>
+    <h1>Games that<br><em>outlive</em><br>their makers.</h1>
+    <p>Play with a name and a password. Nothing to install, nothing to buy, and nothing we can switch off.</p>
+    <ul class="chips"><li>No wallet</li><li>No money in or out</li><li>Runs without us</li></ul>
+  </section>
 
-  <a class="card" href="login/">
-    <b>Smaran account</b>
-    <span>Create your account or check it. One name and one password for every Smaran app.</span>
-    <div><span class="go">Open</span></div>
-  </a>
+  <div class="ludo" aria-hidden="true" style="margin:0 0 22px"><i></i><i></i><i></i><i></i></div>
 
-  <ul>
-    <li>Every move is free and instant on MagicBlock's rollup, then saved to Solana.</li>
-    <li>Places are limited for now. When they fill, new places open in steps.</li>
-    <li>There is no password reset. Choose one you will remember.</li>
-  </ul>
+  <section class="apps">
+    <a class="app t-market wide" href="market-ludo/">
+      <span class="tag">Live prices</span>
+      <b>Market Ludo</b>
+      <span>Pick a token. Real prices move your pieces. Win a race and draw a relic with provable randomness. No money at stake.</span>
+      <span class="go">Race now</span>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><polyline points="8,78 28,60 42,68 60,36 74,46 92,16" fill="none" stroke="#e0a23a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <a class="app t-ludo" href="ludo-freeflow/">
+      <span class="tag">With friends</span>
+      <b>Ludo Freeflow</b>
+      <span>Ludo where nobody waits for a turn. Four friends roll at once.</span>
+      <span class="go">Play</span>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="34" cy="34" r="16" fill="#c8553d"/><circle cx="70" cy="34" r="16" fill="#44709f"/><circle cx="34" cy="70" r="16" fill="#5f8f55"/><circle cx="70" cy="70" r="16" fill="#e0a23a"/></svg>
+    </a>
+    <a class="app t-world" href="smaranworld/">
+      <span class="tag">Yours for good</span>
+      <b>SmaranWorld</b>
+      <span>144 villages. Your first relic gives you one. Walk, talk and build it.</span>
+      <span class="go">Enter</span>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><polygon points="20,62 50,34 80,62" fill="#5f8f55"/><rect x="28" y="60" width="44" height="30" fill="#5f8f55"/><rect x="44" y="70" width="12" height="20" fill="#fffaf1"/></svg>
+    </a>
+    <a class="app t-people wide" href="user/">
+      <span class="tag">Players</span>
+      <b>Anyone's relics, village and wins</b>
+      <span>Every player has a page, read straight from the chain: foreverarcade.ar.io/user/<i>their-name</i></span>
+      <span class="go">Find a player</span>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="38" r="18" fill="#44709f"/><path d="M18 96c4-22 18-32 32-32s28 10 32 32z" fill="#44709f"/></svg>
+    </a>
+  </section>
+
+  <section class="why">
+    <h2>Built to keep going,<br><em>even without us.</em></h2>
+    <p>Most apps die when their company does. These are made so they don't have to.</p>
+    <ol>
+      <li><i>1</i><div><b>Your account is yours</b><span>Your name and your locked key live on Solana. Your password never leaves your device.</span></div></li>
+      <li><i>2</i><div><b>No server of ours</b><span>The pages talk only to Solana and MagicBlock. Anyone can host them, and they already live on Arweave for good.</span></div></li>
+      <li><i>3</i><div><b>A way home</b><span>Your name lives on Solana as well as MagicBlock. Every app is being built so its accounts can go back to Solana.</span></div></li>
+      <li><i>4</i><div><b>Anyone can keep it running</b><span>A save fund anyone can top up pays for what is kept. Players never pay a thing.</span></div></li>
+    </ol>
+    <a class="paper" href="whitepaper/">Read the paper: <b>Apps That Outlive Their Makers</b></a>
+    <p class="small">Forever, conditions apply: as long as Solana runs and someone cares to keep the save fund going.</p>
+  </section>
+
+  <div class="fine">
+    <span>Online social games: no stakes, no deposits, no cash prizes. Relics are keepsakes, not money.</span>
+    <span>There is no password reset. Choose one you will remember.</span>
+    <span>For developers: <a href="network/">use your own Solana or MagicBlock address</a>, such as a node of your own.</span>
+  </div>
 
   <footer>
-    More Smaran games (Yantram, Magic Over, SmaranWorld and others) run on Solana's test network for now:
-    <a href="https://ch4itu.github.io/Smaran/">ch4itu.github.io/Smaran</a>.
-    <br>Open source: <a href="https://github.com/ch4itu/Smaran">github.com/ch4itu/Smaran</a> · <a href="LICENSE">License</a> · <a href="THIRD_PARTY_NOTICES.md">Notices</a>
+    Open source: <a href="https://github.com/ch4itu/foreverarcade">github.com/ch4itu/foreverarcade</a> · <a href="LICENSE">License</a> · <a href="THIRD_PARTY_NOTICES.md">Notices</a>
   </footer>
 </main>
 </body>

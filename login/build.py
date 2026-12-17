@@ -273,6 +273,12 @@ transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
     ('smaran.js', inline_smaran_js),
 ])
 
+transform_html(ROOT / 'user' / 'index.html', 'user/index.html', [
+    ('arcade.css', inline_arcade_css),
+    ('smaran.js', inline_smaran_js),
+    ('relics.js', inline_relics_js),
+    ('vegam-core.js', inline_vegam_core_js),
+])
 transform_html(ROOT / 'network' / 'index.html', 'network/index.html', [
     ('arcade.css', inline_arcade_css),
 ])
