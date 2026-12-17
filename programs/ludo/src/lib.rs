@@ -46,7 +46,7 @@
 //!   8 CommitUndelegate ER [operator s w, table w, magic program, magic context w]           idx
 //!   9 Rebind      ER   [smaran key s, table w]                              idx, match u32, seat, session 32
 //!  12 SaveBoard  ER   [anyone s, board w, magic program, magic context w (, ER fee vault w)]
-//!                      Saves the leaderboard to Solana: once per 6 hours at most, and only after a new match was
+//!                      Saves the leaderboard to Solana: once per UTC day at most, and only after a new match was
 //!                      recorded. The leaderboard pays from its own save reserve when given the fee vault.
 //!   8 CommitUndelegate is also open to anyone for the leaderboard once its reserve is low, and 1 Delegate to anyone for
 //!     the leaderboard with no timed commits (u32::MAX), so the save fund can refill it with no key of ours.
@@ -273,11 +273,11 @@ const ERR_TOO_EARLY: u32 = 25; // the lobby's 30 seconds are not over
 const ERR_RECORDED: u32 = 26; // this match is already on the leaderboard
 const ERR_BOARD: u32 = 27; // not the leaderboard account
 const ERR_UNCHANGED: u32 = 28; // the leaderboard has nothing new to save
-const ERR_TOO_SOON: u32 = 29; // the leaderboard was already saved in this 6-hour window
+const ERR_TOO_SOON: u32 = 29; // the leaderboard was already saved today (UTC)
 
 // ---------------------------------------------------------------- leaderboard
 // One account, PDA ["lf-table", 255], on the same rollup as the tables. Header: magic, rows used (u16 at 8),
-// save state (u16 at 10: top bit set while there are unsaved changes, low 15 bits the 6-hour window of the last save),
+// save state (u16 at 10: top bit set while there are unsaved changes, low 15 bits the UTC day of the last save),
 // matches recorded (u32 at 12). Row: key 32, name (len + 15), wins, games, captures, tokens home (u16 each).
 const BOARD_IDX: u8 = 255;
 const BOARD_MAGIC: &[u8; 8] = b"LFBOARD1";
@@ -287,7 +287,7 @@ const BOARD_SIZE: usize = 16 + BOARD_ROWS * ROW;
 const F_COUNTED: u8 = 4; // on the winner's seat: this match is on the leaderboard
 const B_SAVE: usize = 10;
 const B_UNSAVED: u16 = 0x8000;
-const SAVE_SECONDS: u64 = 21_600; // the leaderboard is saved to Solana at most once per 6-hour window (00, 06, 12, 18 UTC)
+const SAVE_SECONDS: u64 = 86_400; // the leaderboard is saved to Solana at most once per UTC day
 /// 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today), as the registry and the save fund use.
 const SAVE_FEE: u64 = 1_000_000;
 /// Below rent plus this (fewer than 10 paid saves), anyone may hand the leaderboard back to Solana for a refill.
@@ -1368,12 +1368,12 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
-/// The 6-hour window a save is stamped with (15 bits; only compared for equality).
+/// The UTC day a save is stamped with (15 bits; only compared for equality).
 pub fn save_hour(now: i64) -> u16 {
     ((now.max(0) as u64 / SAVE_SECONDS) & 0x7fff) as u16
 }
 
-/// Whether the leaderboard may be saved now: it has unsaved changes and was not saved in this 6-hour window.
+/// Whether the leaderboard may be saved now: it has unsaved changes and was not saved today (UTC).
 pub fn board_save_due(state: u16, now: i64) -> Result<u16, u32> {
     if state & B_UNSAVED == 0 {
         return Err(ERR_UNCHANGED);
@@ -1386,7 +1386,7 @@ pub fn board_save_due(state: u16, now: i64) -> Result<u16, u32> {
 }
 
 /// Save the leaderboard to Solana, so Solana keeps a copy anyone can read without the rollup. Anyone may send it, at
-/// most once per 6-hour window and only when a match was recorded since the last save. With the rollup's fee vault and a
+/// most once per UTC day and only when a match was recorded since the last save. With the rollup's fee vault and a
 /// save reserve, the leaderboard pays MagicBlock's fee from its own reserve; otherwise the caller signs a sponsored save
 /// (MagicBlock allows 10 per delegation).
 #[inline(never)]

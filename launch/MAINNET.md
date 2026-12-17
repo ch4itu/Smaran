@@ -56,11 +56,11 @@ Check these again on launch day: run `getIdentity` against both endpoints.
 | Item | SOL |
 | --- | --- |
 | Three programs: registry (32,664 bytes), Ludo and the save fund | about 0.245 |
-| `setup.js` first step: 4 registry groups (140 places) with save reserves, 8 Ludo tables, the leaderboard with its save reserve (0.1), delegation deposits and the home payer's 0.01 | about 0.39 |
+| `setup.js` first step: 4 registry groups (140 places) with save reserves, 8 Ludo tables, the leaderboard with its save reserve (0.3), delegation deposits and the home payer's 0.01 | about 0.59 |
 | A start for the save fund | 0.1 to 0.2 |
 | Registry second step, optional: 8 more groups, 420 places in all | about 0.44 |
-| **Total, 140 places** | **about 0.8, buy 0.9** |
-| **Total, 420 places** | **about 1.24, buy 1.3** |
+| **Total, 140 places** | **about 1.0, buy 1.2** |
+| **Total, 420 places** | **about 1.44, buy 1.6** |
 
 The extra in "buy" covers fees and the upload buffer: deploying needs about twice a program's rent for a moment, and
 that SOL comes back when the deploy finishes. Rent is set by the network and can change: `setup.js --dry-run` reads
