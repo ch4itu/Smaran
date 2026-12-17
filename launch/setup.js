@@ -23,6 +23,8 @@ const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh')
 const VALIDATOR = new PublicKey(net.PUBLIC_ROLLUP), REGISTRY = new PublicKey(net.REGISTRY), LUDO = new PublicKey(net.LUDO);
 const SAVE_FUND = net.SAVE_FUND ? new PublicKey(net.SAVE_FUND) : null;
 const VEGAM = net.VEGAM && net.VEGAM !== 'none' ? new PublicKey(net.VEGAM) : null; // Market Ludo
+const PLAY = net.PLAY && net.PLAY !== 'none' ? new PublicKey(net.PLAY) : null; // achievements and relics
+const CITY = net.CITY && net.CITY !== 'none' ? new PublicKey(net.CITY) : null; // SmaranWorld
 const base = new Connection(net.baseUrl, 'confirmed'), er = new Connection(net.erUrl, 'confirmed');
 const NO_TIMED_COMMITS = 0xffffffff;
 const SHARD_SIZE = 64 + 35 * 288, RESERVE = 25 * 1_000_000; // 25 saves at MagicBlock's announced 0.001 SOL
@@ -56,6 +58,7 @@ function delegateKeys(account, program) {
     k(pda([Buffer.from('delegation-metadata'), account.toBuffer()], DELEGATION), false, true),
     k(DELEGATION, false, false), k(SystemProgram.programId, false, false)];
   if (program.equals(REGISTRY)) keys.push(k(pda([Buffer.from('sabha-home-payer')], REGISTRY), false, true));
+  if (PLAY && program.equals(PLAY)) keys.push(k(pda([Buffer.from('play-home-payer')], PLAY), false, true));
   return keys;
 }
 async function onRollup(account, owner) {
@@ -81,7 +84,7 @@ async function place(label, account, program, init, delegate) {
   const tableRent = await base.getMinimumBalanceForRentExemption(TABLE_SIZE);
   const boardRent = await base.getMinimumBalanceForRentExemption(BOARD_SIZE);
   console.log(`operator ${op.publicKey.toBase58()}, balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL${DRY ? ' (dry run)' : ''}`);
-  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND], ['market ludo', VEGAM]]) {
+  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND], ['market ludo', VEGAM], ['play', PLAY], ['smaranworld', CITY]]) {
     if (!id) continue;
     const a = await base.getAccountInfo(id);
     if (!a || !a.executable) throw new Error(`${name} program ${id.toBase58()} is not deployed on ${net.baseUrl}`);
@@ -127,6 +130,52 @@ async function place(label, account, program, init, delegate) {
         () => new TransactionInstruction({ programId: VEGAM, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
           data: Buffer.concat([Buffer.from([0, kind, idx]), u64(lamports)]) }),
         () => new TransactionInstruction({ programId: VEGAM, keys: delegateKeys(acct, VEGAM), data: Buffer.concat([Buffer.from([1, kind, idx]), u32(NO_TIMED_COMMITS)]) }));
+    }
+  }
+  // 5. SMARAN PLAY: the registry (kind 0) and 4 achievement (1) and 4 relic (2) shards, on the public rollup, delegated
+  // with the program's home payer (the way home with no key) and no timed commits: the program saves after each change
+  if (PLAY) {
+    const reg = pda([Buffer.from('play-reg')], PLAY);
+    const accts = [[0, 0, reg, 512], ...[1, 2].flatMap(kind => [0, 1, 2, 3].map(i => [kind, i, pda([Buffer.from(kind === 1 ? 'play-ach' : 'play-rel'), Buffer.from([i])], PLAY), 10240]))];
+    for (const [kind, idx, acct, size] of accts) {
+      const lamports = (await base.getMinimumBalanceForRentExemption(size)) + RESERVE;
+      await place(`play ${['registry', 'achievements', 'relics'][kind]}${kind ? ' ' + idx : ''}`, acct, PLAY,
+        () => new TransactionInstruction({ programId: PLAY, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
+          data: Buffer.concat([Buffer.from([0, kind, idx]), u64(lamports)]) }),
+        () => new TransactionInstruction({ programId: PLAY, keys: delegateKeys(acct, PLAY), data: Buffer.concat([Buffer.from([1, kind, idx, 1]), VALIDATOR.toBuffer(), u32(NO_TIMED_COMMITS)]) }));
+    }
+    // on the rollup: Market Ludo as a game, and the relic odds (frozen, so nobody can change them later)
+    const ers = async (label, ix) => {
+      if (DRY) return console.log(`  would send on the rollup: ${label}`);
+      const tx = new Transaction().add(ix); tx.feePayer = op.publicKey; tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash; tx.sign(op);
+      const sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+      const res = await er.confirmTransaction(sig, 'confirmed');
+      if (res.value.err) throw new Error(`${label} failed: ${JSON.stringify(res.value.err)}`);
+      console.log(`  ${label}: ${sig} (free, on the rollup)`);
+    };
+    const regKeys = [k(op.publicKey, true, false), k(reg, false, true)];
+    const r = DRY ? null : (await er.getAccountInfo(reg)).data;
+    const id = Buffer.alloc(16); id.write('market-ludo');
+    const games = r ? Array.from({ length: r[49] }, (_, i) => Buffer.from(r.subarray(64 + i * 49, 80 + i * 49))) : [];
+    if (VEGAM && !games.some(g => g.equals(id))) await ers('play: Market Ludo registered', new TransactionInstruction({ programId: PLAY, keys: regKeys, data: Buffer.concat([Buffer.from([4]), id, VEGAM.toBuffer(), Buffer.from([1])]) }));
+    if (!r || !r[48]) {
+      // the Devnet odds: Ember 60%, Compass 30%, Bell 9%, Crest 1% (kind, rarity, weight out of 10,000)
+      const odds = Buffer.from('010070170201b80b0302840304036400', 'hex');
+      await ers('play: relic odds set', new TransactionInstruction({ programId: PLAY, keys: regKeys, data: Buffer.concat([Buffer.from([5, 4]), odds]) }));
+      await ers('play: relic odds frozen', new TransactionInstruction({ programId: PLAY, keys: regKeys, data: Buffer.from([6]) }));
+    }
+  }
+  // 6. SmaranWorld: the room (kind 0), the chat (1), 5 sign (2) and 5 plan (3) accounts, 4,112 bytes each. They never
+  // save to Solana, so they need no reserve.
+  if (CITY) {
+    const seeds = ['city-room', 'city-chat', 'city-sign', 'city-plan'];
+    const cityRent = await base.getMinimumBalanceForRentExemption(4112);
+    for (const [kind, n] of [[0, 1], [1, 1], [2, 5], [3, 5]]) for (let idx = 0; idx < n; idx++) {
+      const acct = pda([Buffer.from(seeds[kind]), Buffer.from([idx])], CITY);
+      await place(`smaranworld ${seeds[kind].slice(5)} ${idx}`, acct, CITY,
+        () => new TransactionInstruction({ programId: CITY, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
+          data: Buffer.concat([Buffer.from([0, kind, idx]), u64(cityRent)]) }),
+        () => new TransactionInstruction({ programId: CITY, keys: delegateKeys(acct, CITY), data: Buffer.concat([Buffer.from([1, kind, idx]), u32(NO_TIMED_COMMITS)]) }));
     }
   }
   console.log(`done. spent ${spent.toFixed(4)} SOL, operator balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL`);

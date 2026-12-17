@@ -73,12 +73,14 @@ function accounts() {
       add(`registry ${g}.${i}`, REGISTRY, ['sabha-reg', [g], [i]], AS, 1, g, i, [5], Buffer.concat([Buffer.from([3, i, 1]), mas1, u32(NO_TIMED_COMMITS)]));
     }
   }
-  add('relic register', PLAY, ['play-reg'], TEE, 2, 0, 0, [3, 0, 0], Buffer.concat([Buffer.from([1, 0, 0, 1]), tee, u32(30000)]));
+  // relics: on Devnet on the private rollup with 30 s commits; on mainnet and its rehearsal on the public rollup with none
+  const [playEr, playV, playMs] = NETFILE ? [AS, mas1, NO_TIMED_COMMITS] : [TEE, tee, 30000];
+  add('relic register', PLAY, ['play-reg'], playEr, 2, 0, 0, [3, 0, 0], Buffer.concat([Buffer.from([1, 0, 0, 1]), playV, u32(playMs)]));
   for (let i = 0; i < 4; i++) {
-    add(`achievements ${i}`, PLAY, ['play-ach', [i]], TEE, 3, i, 0, [3, 1, i], Buffer.concat([Buffer.from([1, 1, i, 1]), tee, u32(30000)]));
+    add(`achievements ${i}`, PLAY, ['play-ach', [i]], playEr, 3, i, 0, [3, 1, i], Buffer.concat([Buffer.from([1, 1, i, 1]), playV, u32(playMs)]));
   }
   for (let i = 0; i < 4; i++) {
-    add(`relics ${i}`, PLAY, ['play-rel', [i]], TEE, 4, i, 0, [3, 2, i], Buffer.concat([Buffer.from([1, 2, i, 1]), tee, u32(30000)]));
+    add(`relics ${i}`, PLAY, ['play-rel', [i]], playEr, 4, i, 0, [3, 2, i], Buffer.concat([Buffer.from([1, 2, i, 1]), playV, u32(playMs)]));
   }
   for (let i = 0; i < 8; i++) {
     add(`streaks ${i}`, STREAKS, ['smaran-streaks', [i]], AS, 5, i, 0, [8, i], Buffer.concat([Buffer.from([1, i]), u32(NO_TIMED_COMMITS)]));

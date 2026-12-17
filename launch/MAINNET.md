@@ -51,20 +51,25 @@ Check these again on launch day: run `getIdentity` against both endpoints.
 - **Program format:** sBPF v3 (already the repo's default). Devnet refuses older formats since early December; mainnet
   is expected to follow.
 
-## Cost on mainnet (measured in the 17 December 2026 devnet rehearsal; mainnet rent is the same)
+## Cost on mainnet (measured in the 17 December 2026 devnet rehearsals; mainnet rent is the same)
 
 | Item | SOL |
 | --- | --- |
-| Three programs: registry (32,664 bytes), Ludo and the save fund | about 0.245 |
-| `setup.js` first step: 4 registry groups (140 places) with save reserves, 8 Ludo tables, the leaderboard with its save reserve (0.3), delegation deposits and the home payer's 0.01 | about 0.59 |
-| A start for the save fund | 0.1 to 0.2 |
-| Registry second step, optional: 8 more groups, 420 places in all | about 0.44 |
-| **Total, 140 places** | **about 1.0, buy 1.2** |
-| **Total, 420 places** | **about 1.44, buy 1.6** |
+| Programs: registry, Ludo Freeflow, save fund | about 0.245 |
+| Program: Market Ludo | about 0.131 |
+| Programs: SMARAN PLAY (relics) and SmaranWorld | about 0.331 |
+| `setup.js`, Smaran and Ludo: 4 registry groups (140 places), 8 Ludo tables, the leaderboard with its 0.3 save reserve, the home payer | about 0.59 |
+| `setup.js --steps 2`: 8 more registry groups, 420 places in all | about 0.44 |
+| `setup.js`, Market Ludo: 4 player groups (0.1 save reserve each) and the race board | about 0.56 |
+| `setup.js`, SMARAN PLAY: registry and 8 shards (0.025 reserve each), the home payer, odds frozen | about 0.48 |
+| `setup.js`, SmaranWorld: 12 accounts (no saves, no reserve) | about 0.17 |
+| A start for the save fund | 0.15 |
+| **Total, everything, 420 places** | **about 3.1, buy 3.3** |
 
 The extra in "buy" covers fees and the upload buffer: deploying needs about twice a program's rent for a moment, and
 that SOL comes back when the deploy finishes. Rent is set by the network and can change: `setup.js --dry-run` reads
-today's.
+today's. On mainnet and its rehearsal, SMARAN PLAY runs on the public rollup next to Market Ludo (not the private
+rollup it uses on Devnet), so a claim reads the race result directly and every cost above is known.
 
 ## If MagicBlock stops for good
 
