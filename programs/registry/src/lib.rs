@@ -152,12 +152,18 @@ const ENTRY: usize = 288;
 const SLOTS: usize = 35;
 const SHARD_SIZE: usize = HEADER + SLOTS * ENTRY; // 10,144 bytes
 const ENVELOPE: usize = 212;
-const POW_BITS: u32 = 16;
+// Sign-up puzzle: PIECES small puzzles of PIECE_BITS each (about 33 million tries in all: a few seconds on a computer,
+// some tens of seconds on a phone). Many small pieces keep the wait predictable for people; each name costs bots the
+// same work. Piece i is sha256(POW_DOMAIN | program | name hash | owner | nonce_i (4 bytes) | i) with PIECE_BITS
+// leading zero bits.
+const PIECES: usize = 32;
+const PIECE_BITS: u32 = 20;
+const POW_BITS: u32 = PIECE_BITS; // recorded in new shards' headers
 const MAGIC: &[u8; 8] = b"SABREG01";
 const UNSAVED: usize = 20; // header byte: 1 while the shard has changes that no save has been scheduled for
 const LIVE_COMMIT_FEE: u64 = 1_000_000; // 0.001 SOL: MagicBlock's announced higher charge per save (now 0.0001). Set to the higher one so a fee rise cannot leave an account short; under today's fee it only means refills come sooner.
 const LOW_RESERVE: u64 = 10 * LIVE_COMMIT_FEE; // below this above rent, anyone may take a shard off the rollup to refill it
-const POW_DOMAIN: &[u8] = b"SABHA-SOL-POW-V1";
+const POW_DOMAIN: &[u8] = b"SABHA-SOL-POW-V2";
 // Speed limit on new names, per shard, kept in header bytes nothing else uses (zero in shards made before it):
 // 24..32 start of the short window (unix seconds), 32..34 names in it; 40..48 start of the day window, 48..50 names in it.
 const SHORT_WINDOW: i64 = 600;
@@ -645,7 +651,7 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
     let (accs, n, ix, program_id) = (c.accs, c.n, c.ix, c.program_id);
     top_level()?;
     // accounts: [owner, the name's shard in step 0, step 1, ..., target step]
-    if n < 2 || n > MAX_GEN as usize + 2 || ix.len() != 1 + 32 + 8 + ENVELOPE {
+    if n < 2 || n > MAX_GEN as usize + 2 || ix.len() != 1 + 32 + 4 * PIECES + ENVELOPE {
         return Err(ERR_DATA);
     }
     let owner = &accs[0];
@@ -653,13 +659,15 @@ fn ix_register(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SIGNER);
     }
     let name_hash = &ix[1..33];
-    let nonce = &ix[33..41];
-    let envelope = &ix[41..41 + ENVELOPE];
-    // proof of work binds program, name and owner key
+    let nonces = &ix[33..33 + 4 * PIECES];
+    let envelope = &ix[33 + 4 * PIECES..33 + 4 * PIECES + ENVELOPE];
+    // the sign-up puzzle binds program, name and owner key, piece by piece
     let mut h = [0u8; 32];
-    sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), nonce], &mut h);
-    if leading_zero_bits(&h) < POW_BITS {
-        return Err(ERR_POW);
+    for i in 0..PIECES {
+        sha256(&[POW_DOMAIN, program_id, name_hash, owner.key(), &nonces[4 * i..4 * i + 4], &[i as u8]], &mut h);
+        if leading_zero_bits(&h) < PIECE_BITS {
+            return Err(ERR_POW);
+        }
     }
     let target = n - 2;
     let shard = &accs[1 + target];

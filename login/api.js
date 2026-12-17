@@ -77,12 +77,43 @@ globalThis.Smaran = (() => {
     try { plain = C.normalizeName(name); } catch (e) { /* createPlayer reports a bad name */ }
     const strength = await checkStrength(passphrase, plain);
     if (!strength.ok) throw new Error(strength.text);
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf: kdf || NEW_KDF });
+    // the sign-up puzzle takes a little while, once: an app that shows no progress of its own gets a small bar
+    const bar = typeof onProgress === 'function' ? null : proofBar();
+    const report = typeof onProgress === 'function' ? onProgress : e => bar && bar.update(e);
+    let made;
+    try { made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }); }
+    finally { if (bar) bar.close(); }
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
       throw new Error('Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
     return player(made.account, made.name);
+  }
+
+  // A small bar at the bottom of the page while a new name is made (32 small puzzles, shared over the device's cores).
+  function proofBar() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    const box = document.createElement('div');
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;width:min(92vw,420px);' +
+      'background:#fffaf0;color:#3b2a1a;border:1px solid #d9c3a5;border-radius:12px;padding:12px 14px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.18)';
+    const text = document.createElement('div'), track = document.createElement('div'), fill = document.createElement('div');
+    track.style.cssText = 'height:6px;background:#efe2cf;border-radius:3px;margin-top:8px;overflow:hidden';
+    fill.style.cssText = 'height:100%;width:0;background:#c4622d;transition:width .2s';
+    track.appendChild(fill); box.append(text, track);
+    text.textContent = 'Making your name…';
+    document.body.appendChild(box);
+    return {
+      update(e) {
+        if (e.phase === 'encrypt') text.textContent = 'Locking your key with your password…';
+        if (e.phase === 'proof' && e.total) {
+          text.textContent = 'Making your name: up to half a minute, once. This keeps bots from taking many names.';
+          fill.style.width = Math.round(100 * (e.done || 0) / e.total) + '%';
+        }
+        if (e.phase === 'send') { text.textContent = 'Saving your name…'; fill.style.width = '100%'; }
+      },
+      close() { box.remove(); }
+    };
   }
 
   // Brings the same player back on any device: reads the locked copy and unlocks it in this browser.

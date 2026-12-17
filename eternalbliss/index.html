@@ -13850,12 +13850,12 @@ const SabhaSol = (() => {
   );
   const DEFAULT_ER = CFG.erUrl || 'https://devnet-as.magicblock.app';
   const DEFAULT_BASE = CFG.baseUrl || 'https://api.devnet.solana.com';
-  const NSHARDS = 4, HEADER = 64, ENTRY = 288, SLOTS = 35, SHARD_SIZE = HEADER + SLOTS * ENTRY, ENVELOPE = 212, POW_BITS = 16;
+  const NSHARDS = 4, HEADER = 64, ENTRY = 288, SLOTS = 35, SHARD_SIZE = HEADER + SLOTS * ENTRY, ENVELOPE = 212, PIECES = 32, PIECE_BITS = 20;
   // Capacity grows in steps and names never move: step 0 is the 4 shards above, step g has 4 << g shards.
   // A name goes to the first step whose shard for it has room, so lookups walk the steps in order.
   const MAX_GEN = 5;
   const SHARD_SEED = C.te.encode('sabha-reg');
-  const POW_DOMAIN = C.te.encode('SABHA-SOL-POW-V1');
+  const POW_DOMAIN = C.te.encode('SABHA-SOL-POW-V2');
   const MAGIC = 'SABREG01';
   const ERRORS = {
     1: 'The registry instruction had the wrong accounts.',
@@ -14130,30 +14130,89 @@ const SabhaSol = (() => {
     }
     return bits;
   }
+  // Many small puzzles instead of one big one: the same work on average, but the wait is predictable, so nobody
+  // waits minutes by bad luck. Each piece i needs a nonce with sha256(domain | program | name hash | owner | nonce |
+  // i | padding) starting with PIECE_BITS zero bits. The message is fixed at 117 bytes, so the first 64-byte block is
+  // the same for every try and each try costs one SHA-256 compression. The pieces are shared over the device's cores.
+  const PIECE_SRC = `
+const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function compress(st, w, out) {
+  for (let i = 16; i < 64; i++) { const a = w[i-15], b = w[i-2];
+    w[i] = (((a>>>7|a<<25)^(a>>>18|a<<14)^(a>>>3)) + w[i-7] + ((b>>>17|b<<15)^(b>>>19|b<<13)^(b>>>10)) + w[i-16]) | 0; }
+  let a=st[0],b=st[1],c=st[2],d=st[3],e=st[4],f=st[5],g=st[6],h=st[7];
+  for (let i = 0; i < 64; i++) {
+    const t1 = (h + ((e>>>6|e<<26)^(e>>>11|e<<21)^(e>>>25|e<<7)) + ((e&f)^(~e&g)) + K[i] + w[i]) | 0;
+    const t2 = (((a>>>2|a<<30)^(a>>>13|a<<19)^(a>>>22|a<<10)) + ((a&b)^(a&c)^(b&c))) | 0;
+    h=g; g=f; f=e; e=(d+t1)|0; d=c; c=b; b=a; a=(t1+t2)|0;
+  }
+  out[0]=(st[0]+a)|0; out[1]=(st[1]+b)|0; out[2]=(st[2]+c)|0; out[3]=(st[3]+d)|0;
+  out[4]=(st[4]+e)|0; out[5]=(st[5]+f)|0; out[6]=(st[6]+g)|0; out[7]=(st[7]+h)|0;
+}
+// one piece: the first nonce from 'from' whose hash starts with 'bits' zero bits, trying at most 'count'
+function solvePiece(mid, block, piece, bits, from, count) {
+  const w = new Uint32Array(64), out = new Uint32Array(8), shift = 32 - bits;
+  for (let n = from, last = from + count; n < last; n++) {
+    for (let i = 0; i < 16; i++) w[i] = block[i];
+    w[12] = n >>> 0; w[13] = (piece << 24) | 0x800000;
+    compress(mid, w, out);
+    if ((out[0] >>> shift) === 0) return n >>> 0;
+  }
+  return -1;
+}`;
+  let pieceLib = null;
+  const pieceCode = () => pieceLib || (pieceLib = new Function(PIECE_SRC + '\nreturn { compress, solvePiece };')());
+  function proofBlocks(nameHash, ownerKey) {
+    const msg = new Uint8Array(128);
+    msg.set(POW_DOMAIN, 0); msg.set(PROGRAM_PK, 16); msg.set(nameHash, 48); msg.set(ownerKey, 80);
+    msg[117] = 0x80; msg[126] = 0x03; msg[127] = 0xa8; // 117 bytes = 936 bits
+    const words = new Uint32Array(32);
+    for (let i = 0; i < 32; i++) words[i] = (msg[4*i] << 24) | (msg[4*i+1] << 16) | (msg[4*i+2] << 8) | msg[4*i+3];
+    const iv = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const w = new Uint32Array(64); w.set(words.subarray(0, 16));
+    const mid = new Uint32Array(8); pieceCode().compress(iv, w, mid);
+    return { mid, block: words.slice(16, 32) };
+  }
   async function solveProof(nameHash, ownerKey, onProgress = () => {}) {
-    const prefix = C.concat(POW_DOMAIN, PROGRAM_PK, nameHash, ownerKey);
-    const hasSubtle = !!(globalThis.crypto && globalThis.crypto.subtle);
-    const batch = 256, started = performance.now();
-    for (let base = 0; ; base += batch) {
-      const inputs = [], jobs = [];
-      for (let i = 0; i < batch; i++) {
-        const input = new Uint8Array(prefix.length + 8);
-        input.set(prefix);
-        input.set(u64le(base + i), prefix.length);
-        inputs.push(input);
-        jobs.push(hasSubtle ? globalThis.crypto.subtle.digest('SHA-256', input) : C.sha256(input));
+    const { mid, block } = proofBlocks(nameHash, ownerKey);
+    const nonces = new Uint32Array(PIECES), started = performance.now();
+    let done = 0;
+    const report = () => onProgress({ done, total: PIECES, attempts: done, elapsedMs: performance.now() - started });
+    report();
+    let workers = [];
+    try {
+      if (typeof Worker === 'function' && typeof Blob === 'function' && typeof URL !== 'undefined') {
+        const url = URL.createObjectURL(new Blob([PIECE_SRC + `
+onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
+  for (let from = 0; n < 0; from += 0x1000000) n = solvePiece(mid, block, piece, bits, from, 0x1000000);
+  postMessage({ piece, nonce: n }); };`], { type: 'text/javascript' }));
+        const count = Math.max(1, Math.min(8, (globalThis.navigator && navigator.hardwareConcurrency) || 2));
+        for (let i = 0; i < count; i++) workers.push(new Worker(url));
+        URL.revokeObjectURL(url);
       }
-      const hashes = await Promise.all(jobs);
-      for (let i = 0; i < batch; i++) {
-        if (leadingZeroBits(new Uint8Array(hashes[i])) >= POW_BITS) {
-          return { nonce: inputs[i].slice(prefix.length), attempts: base + i + 1, elapsedMs: performance.now() - started };
+    } catch { workers.forEach(w => w.terminate()); workers = []; }
+    if (workers.length) {
+      await new Promise((resolve, reject) => {
+        let next = 0;
+        const give = worker => { if (next < PIECES) worker.postMessage({ mid, block, piece: next++, bits: PIECE_BITS }); };
+        for (const worker of workers) {
+          worker.onmessage = e => { nonces[e.data.piece] = e.data.nonce; done++; report(); if (done === PIECES) resolve(); else give(worker); };
+          worker.onerror = e => reject(new Error('The anti-bot check could not run: ' + (e.message || 'worker error')));
+          give(worker);
         }
-      }
-      if ((base + batch) % 4096 === 0) {
-        onProgress({ attempts: base + batch });
-        await sleep(0);
+      }).finally(() => workers.forEach(w => w.terminate()));
+    } else {
+      // no workers (an old browser or a script): the same work on this thread, pausing so the page stays responsive
+      const { solvePiece } = pieceCode();
+      for (let piece = 0; piece < PIECES; piece++) {
+        let n = -1;
+        for (let from = 0; n < 0; from += 50000) { n = solvePiece(mid, block, piece, PIECE_BITS, from, 50000); if (n < 0) await sleep(0); }
+        nonces[piece] = n; done++; report();
       }
     }
+    // nonces travel as the 4 bytes hashed (big-endian), piece by piece
+    const nonce = new Uint8Array(PIECES * 4);
+    for (let i = 0; i < PIECES; i++) { nonce[4*i] = nonces[i] >>> 24; nonce[4*i+1] = (nonces[i] >>> 16) & 255; nonce[4*i+2] = (nonces[i] >>> 8) & 255; nonce[4*i+3] = nonces[i] & 255; }
+    return { nonce, attempts: done, elapsedMs: performance.now() - started };
   }
 
   // ------------------------------------------------------------ transactions
@@ -14368,7 +14427,7 @@ const SabhaSol = (() => {
   const devnetAddressUrl = address => `https://explorer.solana.com/address/${address}?cluster=devnet`;
 
   const api = Object.freeze({
-    PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, POW_BITS, MAX_GEN,
+    PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, PIECES, PIECE_BITS, MAX_GEN,
     stepSize, stepIndex, groupAddress,
     b58encode, b58decode, rpc, assertDevnet, assertEr, renewGuards, lookup, registryStatus, solveProof, compileMessage,
     createPlayer, restorePlayer, proveSigning, commitShard, waitForSolana, settleNewPlayer, solanaAddress, erTxUrl, devnetAddressUrl
@@ -14456,12 +14515,43 @@ globalThis.Smaran = (() => {
     try { plain = C.normalizeName(name); } catch (e) { /* createPlayer reports a bad name */ }
     const strength = await checkStrength(passphrase, plain);
     if (!strength.ok) throw new Error(strength.text);
-    const made = await S.createPlayer({ name, password: passphrase, ...where, onProgress, kdf: kdf || NEW_KDF });
+    // the sign-up puzzle takes a little while, once: an app that shows no progress of its own gets a small bar
+    const bar = typeof onProgress === 'function' ? null : proofBar();
+    const report = typeof onProgress === 'function' ? onProgress : e => bar && bar.update(e);
+    let made;
+    try { made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }); }
+    finally { if (bar) bar.close(); }
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
       throw new Error('Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
     return player(made.account, made.name);
+  }
+
+  // A small bar at the bottom of the page while a new name is made (32 small puzzles, shared over the device's cores).
+  function proofBar() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    const box = document.createElement('div');
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;width:min(92vw,420px);' +
+      'background:#fffaf0;color:#3b2a1a;border:1px solid #d9c3a5;border-radius:12px;padding:12px 14px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.18)';
+    const text = document.createElement('div'), track = document.createElement('div'), fill = document.createElement('div');
+    track.style.cssText = 'height:6px;background:#efe2cf;border-radius:3px;margin-top:8px;overflow:hidden';
+    fill.style.cssText = 'height:100%;width:0;background:#c4622d;transition:width .2s';
+    track.appendChild(fill); box.append(text, track);
+    text.textContent = 'Making your name…';
+    document.body.appendChild(box);
+    return {
+      update(e) {
+        if (e.phase === 'encrypt') text.textContent = 'Locking your key with your password…';
+        if (e.phase === 'proof' && e.total) {
+          text.textContent = 'Making your name: up to half a minute, once. This keeps bots from taking many names.';
+          fill.style.width = Math.round(100 * (e.done || 0) / e.total) + '%';
+        }
+        if (e.phase === 'send') { text.textContent = 'Saving your name…'; fill.style.width = '100%'; }
+      },
+      close() { box.remove(); }
+    };
   }
 
   // Brings the same player back on any device: reads the locked copy and unlocks it in this browser.
@@ -20551,10 +20641,10 @@ const sharedWorld = (() => {
                 passInput.value = '';
                 confirmInput.value = '';
                 player = registering
-                    ? await Smaran.signUp({ name, passphrase, onProgress({ phase }) {
+                    ? await Smaran.signUp({ name, passphrase, onProgress({ phase, done, total }) {
                         status.textContent = ({
                             encrypt: 'Locking your account key…',
-                            proof: 'Preparing your registration…',
+                            proof: total ? `Making your name: ${done || 0} of ${total}. Up to half a minute, once. This keeps bots from taking many names.` : 'Making your name…',
                             send: 'Registering your username…'
                         })[phase] || 'Creating your account…';
                     } })
