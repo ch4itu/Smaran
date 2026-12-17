@@ -51,24 +51,20 @@ Check these again on launch day: run `getIdentity` against both endpoints.
 - **Program format:** sBPF v3 (already the repo's default). Devnet refuses older formats since early December; mainnet
   is expected to follow.
 
-## Cost on mainnet (measured rent, 3 December 2026)
+## Cost on mainnet (measured in the 17 December 2026 devnet rehearsal; mainnet rent is the same)
 
 | Item | SOL |
 | --- | --- |
-| Registry program (27,928 bytes) | about 0.143 |
-| Ludo program (45,840 bytes) | about 0.234 |
-| Save fund program (12,584 bytes) | about 0.065 |
-| Registry first step: 4 groups, 140 places (0.052 rent + 0.025 save reserve each) | about 0.31 |
-| Registry second step, optional: 8 more groups, 420 places in all | about 0.62 |
-| Ludo: 8 tables (0.0033 each) and the leaderboard (0.046) | about 0.07 |
-| MagicBlock delegation deposits, 13 accounts at about 0.003 | about 0.04 |
+| Three programs: registry (32,664 bytes), Ludo and the save fund | about 0.245 |
+| `setup.js` first step: 4 registry groups (140 places) with save reserves, 8 Ludo tables, the leaderboard, delegation deposits and the home payer's 0.01 | about 0.29 |
 | A start for the save fund | 0.1 to 0.2 |
-| The registry's home payer (pays delegation rent, so shards can come home with no key) | 0.01 |
-| **Total, 140 places** | **about 1.0 to 1.1** |
-| **Total, 420 places** | **about 1.6 to 1.7** |
+| Registry second step, optional: 8 more groups, 420 places in all | about 0.44 |
+| **Total, 140 places** | **about 0.7, buy 0.9** |
+| **Total, 420 places** | **about 1.1, buy 1.3** |
 
-Plus a little for fees. Deploying needs about twice a program's rent for a moment (the upload buffer); the buffer's SOL
-comes back when the deploy finishes. Rent is set by the network and can change: `setup.js --dry-run` reads today's.
+The extra in "buy" covers fees and the upload buffer: deploying needs about twice a program's rent for a moment, and
+that SOL comes back when the deploy finishes. Rent is set by the network and can change: `setup.js --dry-run` reads
+today's.
 
 ## If MagicBlock stops for good
 
