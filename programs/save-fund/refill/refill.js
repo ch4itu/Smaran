@@ -147,7 +147,10 @@ function refillIx(acct) {
   });
 }
 
-const HOME_SEED = { [REGISTRY.toBase58()]: 'sabha-home-payer', [PLAY.toBase58()]: 'play-home-payer' };
+// Programs with a home payer; a network may lack some of them (mainnet starts with no PLAY).
+const HOME_SEED = {};
+if (REGISTRY) HOME_SEED[REGISTRY.toBase58()] = 'sabha-home-payer';
+if (PLAY) HOME_SEED[PLAY.toBase58()] = 'play-home-payer';
 
 function delegateIx(acct, payer) {
   return new TransactionInstruction({
