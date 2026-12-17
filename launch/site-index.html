@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Smaran: play on Solana with a name and a password</title>
-<meta name="description" content="Sign up with a name and a password. No wallet, no seed phrase, no SOL. Play Ludo Freeflow on Solana.">
+<title>Forever Arcade: games on Solana with a name and a password</title>
+<meta name="description" content="Games on Solana you play with a name and a password. No wallet, no seed phrase, no money in or out.">
 <style>
   :root { --bg: #1e1c19; --panel: #26231f; --line: #4a443a; --text: #efe7da; --dim: #b9ad9b; --amber: #e9a23b; }
   * { box-sizing: border-box; }
@@ -28,32 +28,49 @@
 </head>
 <body>
 <main>
-  <h1>Play on Solana with a name and a password</h1>
-  <p class="lead">No wallet. No seed phrase. No SOL to buy. Your account is yours, kept on Solana, and opens on any device.</p>
+  <h1>Forever Arcade</h1>
+  <p class="lead">Games on Solana you play with a name and a password. No wallet, no seed phrase, no money in or out. Built to keep running after their maker is gone.</p>
 
-  <a class="card" href="ludo-freeflow/">
+  <a class="card" href="market-ludo/">
     <div class="stripes"><i></i><i></i><i></i><i></i></div>
-    <b>Ludo Freeflow</b>
-    <span>Ludo where nobody waits for a turn. Up to four friends roll at the same time. Every die comes from MagicBlock VRF.</span>
+    <b>Market Ludo</b>
+    <span>Pick a token. Live prices move the pieces. Win a race and draw a relic with MagicBlock's provable randomness.</span>
     <div><span class="go">Play</span></div>
   </a>
 
+  <a class="card" href="ludo-freeflow/">
+    <b>Ludo Freeflow</b>
+    <span>Ludo where nobody waits for a turn. Up to four friends roll at the same time. Every die is provably fair.</span>
+    <div><span class="go">Play</span></div>
+  </a>
+
+  <a class="card" href="smaranworld/">
+    <b>SmaranWorld</b>
+    <span>A shared world of 144 villages. Your first relic gives you one, for good. Walk, talk and build it.</span>
+    <div><span class="go">Enter</span></div>
+  </a>
+
+  <a class="card" href="user/">
+    <b>Players</b>
+    <span>Anyone's relics, village and results, read straight from the chain: foreverarcade.ar.io/user/your-name.</span>
+    <div><span class="go">Find a player</span></div>
+  </a>
+
   <a class="card" href="login/">
-    <b>Smaran account</b>
-    <span>Create your account or check it. One name and one password for every Smaran app.</span>
+    <b>Your account</b>
+    <span>Create your account or check it. One name and one password for every game here.</span>
     <div><span class="go">Open</span></div>
   </a>
 
   <ul>
-    <li>Every move is free and instant on MagicBlock's rollup, then saved to Solana.</li>
-    <li>Places are limited for now. When they fill, new places open in steps.</li>
+    <li>Online social games: no stakes, no deposits, no cash prizes. Relics are keepsakes, not money.</li>
+    <li>Every move is free and instant on MagicBlock's rollup, and what lasts is saved to Solana.</li>
     <li>There is no password reset. Choose one you will remember.</li>
+    <li>No server of ours: these pages talk only to Solana and MagicBlock (and Market Ludo to CoinGecko for prices). For developers: <a href="network/">use your own addresses</a>.</li>
   </ul>
 
   <footer>
-    More Smaran games (Yantram, Magic Over, SmaranWorld and others) run on Solana's test network for now:
-    <a href="https://ch4itu.github.io/Smaran/">ch4itu.github.io/Smaran</a>.
-    <br>Open source: <a href="https://github.com/ch4itu/Smaran">github.com/ch4itu/Smaran</a> · <a href="LICENSE">License</a> · <a href="THIRD_PARTY_NOTICES.md">Notices</a>
+    Open source: <a href="https://github.com/ch4itu/foreverarcade">github.com/ch4itu/foreverarcade</a> · <a href="LICENSE">License</a> · <a href="THIRD_PARTY_NOTICES.md">Notices</a>
   </footer>
 </main>
 </body>
