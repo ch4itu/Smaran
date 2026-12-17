@@ -1,6 +1,6 @@
 // Market Ludo's panel under the table: the four tokens, who has each, how far each has moved, and the one thing to do
 // now (start a race, join, or watch). The work is in market.ts; sign-in is the table's own (online.ts).
-import React, {useEffect, useState, useSyncExternalStore} from 'react';
+import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {THEME, type BoardSkinConfig} from './constants';
 import {Market, JOIN_STEPS, RACE_STEPS} from './market';
 import {Online} from './online';
@@ -185,6 +185,26 @@ function RelicShelf({skin, signedIn, onSignIn}: {skin: BoardSkinConfig; signedIn
   );
 }
 
+/** Between races only: Market Ludo's ads (ads/ads.js, the owner's from the rollup or the built-in ones), one every
+ * 8 seconds. Words and colours only; nothing is loaded from anywhere. */
+function AdBanner() {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const A = (globalThis as any).SmaranAds;
+    if (!A) return;
+    let timer: any = 0, i = 0, live = true;
+    A.load('market-ludo').then((list: any[]) => {
+      if (!live || !list.length || !ref.current) return;
+      const show = () => { if (ref.current) A.drawBanner(list[i++ % list.length], ref.current); };
+      show(); setOn(true);
+      if (list.length > 1) timer = setInterval(show, 8000);
+    });
+    return () => { live = false; clearInterval(timer); };
+  }, []);
+  return <canvas id="mkAd" ref={ref} aria-label="Billboard" className="block w-full h-auto" style={{aspectRatio: '8 / 1', display: on ? 'block' : 'none'}} />;
+}
+
 export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: (then: () => void) => void}) {
   useSyncExternalStore(Market.subscribe, Market.version);
   useSyncExternalStore(Online.subscribe, Online.version);
@@ -318,6 +338,7 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
               ))}
             </div>
           )}
+          {(S.stage === 'lobby' || S.stage === 'closed') && <AdBanner />}
           <a href="https://www.coingecko.com/en/api/?utm_source=vegam&utm_medium=referral" target="_blank" rel="noopener" className="text-[10px] text-center underline text-amber-100/60">Prices powered by CoinGecko API</a>
         </div>
       </div>

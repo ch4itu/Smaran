@@ -13,6 +13,8 @@
   "YUGAM": "none",
   "VEGAM": "ZdK8Qu2z9eXBDYVbPnv7HDZgckroKqEGyMJ4TPXZL3u",
   "CITY": "5xJ3mHMNcK65Hc2kikbqAdMzdmwZRRWnngYu3gFJCith",
+  "ADS": "BTeWg6NH4f3z14i1z7XupNdLYJw5CibGJjxN5ZQ5Ph7o",
+  "ADS_AUTHORITY": "none",
   "SAVE_FUND": "EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC",
   "baseUrl": "https://api.mainnet-beta.solana.com",
   "erUrl": "https://as.magicblock.app"

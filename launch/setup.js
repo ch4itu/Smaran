@@ -25,6 +25,7 @@ const SAVE_FUND = net.SAVE_FUND ? new PublicKey(net.SAVE_FUND) : null;
 const VEGAM = net.VEGAM && net.VEGAM !== 'none' ? new PublicKey(net.VEGAM) : null; // Market Ludo
 const PLAY = net.PLAY && net.PLAY !== 'none' ? new PublicKey(net.PLAY) : null; // achievements and relics
 const CITY = net.CITY && net.CITY !== 'none' ? new PublicKey(net.CITY) : null; // SmaranWorld
+const ADS = net.ADS && net.ADS !== 'none' ? new PublicKey(net.ADS) : null; // billboards and banners
 const base = new Connection(net.baseUrl, 'confirmed'), er = new Connection(net.erUrl, 'confirmed');
 const NO_TIMED_COMMITS = 0xffffffff;
 const SHARD_SIZE = 64 + 35 * 288, RESERVE = 25 * 1_000_000; // 25 saves at MagicBlock's announced 0.001 SOL
@@ -84,7 +85,7 @@ async function place(label, account, program, init, delegate) {
   const tableRent = await base.getMinimumBalanceForRentExemption(TABLE_SIZE);
   const boardRent = await base.getMinimumBalanceForRentExemption(BOARD_SIZE);
   console.log(`operator ${op.publicKey.toBase58()}, balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL${DRY ? ' (dry run)' : ''}`);
-  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND], ['market ludo', VEGAM], ['play', PLAY], ['smaranworld', CITY]]) {
+  for (const [name, id] of [['registry', REGISTRY], ['ludo', LUDO], ['save fund', SAVE_FUND], ['market ludo', VEGAM], ['play', PLAY], ['smaranworld', CITY], ['ads', ADS]]) {
     if (!id) continue;
     const a = await base.getAccountInfo(id);
     if (!a || !a.executable) throw new Error(`${name} program ${id.toBase58()} is not deployed on ${net.baseUrl}`);
@@ -176,6 +177,18 @@ async function place(label, account, program, init, delegate) {
         () => new TransactionInstruction({ programId: CITY, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
           data: Buffer.concat([Buffer.from([0, kind, idx]), u64(cityRent)]) }),
         () => new TransactionInstruction({ programId: CITY, keys: delegateKeys(acct, CITY), data: Buffer.concat([Buffer.from([1, kind, idx]), u32(NO_TIMED_COMMITS)]) }));
+    }
+  }
+  // 7. Ads: one account per app that shows them (1 SmaranWorld, 2 Market Ludo, 3 Ludo Freeflow), each with a 0.025 SOL
+  // reserve for saving the owner's changes to Solana (25 changes at the announced 0.001 SOL fee)
+  if (ADS) {
+    const adsRent = await base.getMinimumBalanceForRentExemption(4096);
+    for (const [app, name] of [[1, 'smaranworld'], [2, 'market ludo'], [3, 'ludo freeflow']]) {
+      const acct = pda([Buffer.from('smaran-ads2'), Buffer.from([app])], ADS);
+      await place(`ads for ${name}`, acct, ADS,
+        () => new TransactionInstruction({ programId: ADS, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
+          data: Buffer.concat([Buffer.from([0, app]), u64(adsRent + RESERVE)]) }),
+        () => new TransactionInstruction({ programId: ADS, keys: delegateKeys(acct, ADS), data: Buffer.from([1, app]) }));
     }
   }
   console.log(`done. spent ${spent.toFixed(4)} SOL, operator balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL`);

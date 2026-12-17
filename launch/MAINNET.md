@@ -63,13 +63,20 @@ Check these again on launch day: run `getIdentity` against both endpoints.
 | `setup.js`, Market Ludo: 4 player groups (0.1 save reserve each) and the race board | about 0.56 |
 | `setup.js`, SMARAN PLAY: registry and 8 shards (0.025 reserve each), the home payer, odds frozen | about 0.48 |
 | `setup.js`, SmaranWorld: 12 accounts (no saves, no reserve) | about 0.17 |
+| Ads: program, and an ads account (0.025 save reserve) each for SmaranWorld, Market Ludo and Ludo Freeflow | about 0.17 |
 | A start for the save fund | 0.15 |
-| **Total, everything, 420 places** | **about 3.1, buy 3.3** |
+| **Total, everything, 420 places** | **about 3.3, buy 3.5** |
 
 The extra in "buy" covers fees and the upload buffer: deploying needs about twice a program's rent for a moment, and
 that SOL comes back when the deploy finishes. Rent is set by the network and can change: `setup.js --dry-run` reads
 today's. On mainnet and its rehearsal, SMARAN PLAY runs on the public rollup next to Market Ludo (not the private
 rollup it uses on Devnet), so a claim reads the race result directly and every cost above is known.
+
+## Ads owner (before building for mainnet)
+
+`ADS_AUTHORITY` in `launch/mainnet.json` must be the ads owner's Smaran account on mainnet: sign up there first (the
+login page, after the registry is set up), then put that account's address in, run `netgen.py`, and build the ads
+program. A build with no owner set does not compile.
 
 ## If MagicBlock stops for good
 

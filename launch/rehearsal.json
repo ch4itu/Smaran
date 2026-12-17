@@ -13,6 +13,8 @@
   "YUGAM": "none",
   "VEGAM": "none",
   "CITY": "none",
+  "ADS": "none",
+  "ADS_AUTHORITY": "none",
   "SAVE_FUND": "fwQkYDb1LHRvrva9KuLg468pXtL3xanSdZUcAKfQKWo",
   "baseUrl": "https://api.devnet.solana.com",
   "erUrl": "https://devnet-as.magicblock.app"

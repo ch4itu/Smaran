@@ -28,6 +28,9 @@ if (MARKET) Object.assign(cfg, { vegamProgram: net.VEGAM, vegamRelay: net.vegamR
 // Relics (SMARAN PLAY, on the public rollup on these networks) and SmaranWorld, when the network has them
 const WORLD = net.PLAY && net.PLAY !== 'none' && net.CITY && net.CITY !== 'none';
 if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityProgram: net.CITY, smaranWorldUrl: '../smaranworld/' });
+// Billboards and banners: the ads program, when the network has one (the ads dashboard comes with it)
+const ADS = net.ADS && net.ADS !== 'none';
+if (ADS) cfg.adsProgram = net.ADS;
 for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 const tag = `<script data-source="network">globalThis.SMARAN_CONFIG = Object.freeze(${JSON.stringify(cfg)});</script>`;
 const MAINNET = name === 'mainnet';
@@ -64,6 +67,7 @@ const files = [
   page('ludo-freeflow/index.html', [...words, ...explorer]),
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
+  ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],

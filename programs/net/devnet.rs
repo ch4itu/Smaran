@@ -28,3 +28,7 @@ pub const NET_YUGAM: [u8; 32] = [65, 125, 241, 255, 28, 71, 32, 198, 154, 226, 1
 pub const NET_VEGAM: [u8; 32] = [94, 237, 52, 96, 32, 53, 60, 227, 143, 235, 179, 119, 41, 191, 98, 62, 214, 249, 91, 166, 193, 2, 164, 53, 236, 137, 157, 220, 246, 161, 132, 29];
 // CITY: HPEA1Ht9rBnqEQVdaEQ9QuqwiWAbY6fgCKs2ZPuQvcCW (SmaranWorld city program)
 pub const NET_CITY: [u8; 32] = [243, 108, 164, 176, 158, 116, 200, 49, 135, 77, 20, 59, 229, 164, 18, 105, 125, 238, 60, 104, 103, 46, 127, 66, 41, 172, 229, 211, 23, 191, 72, 63];
+// ADS: E2gPpQwqUQdWuqnZL1EQBAnAgtUaLtWyRqWxQKgZkKD8 (ads program (billboards and banners))
+pub const NET_ADS: [u8; 32] = [193, 150, 13, 153, 5, 98, 57, 44, 40, 123, 1, 254, 125, 188, 84, 3, 171, 106, 154, 130, 37, 255, 178, 170, 30, 14, 72, 194, 242, 18, 140, 95];
+// ADS_AUTHORITY: 9tyzLT4xd8bhxCzEbPsbjy6onW1Psf5o7H6ge82BC9bq (the ads owner's Smaran account)
+pub const NET_ADS_AUTHORITY: [u8; 32] = [132, 46, 141, 199, 63, 210, 155, 93, 97, 142, 46, 98, 144, 245, 234, 214, 205, 102, 167, 84, 203, 121, 67, 125, 5, 100, 245, 208, 54, 52, 210, 60];

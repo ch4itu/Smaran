@@ -22,6 +22,7 @@ const html = `<!DOCTYPE html>
 <body><div id="root"></div>
 <script data-source="smaran.js"></script>
 <script data-source="profile.js"></script>
+<script data-source="ads.js"></script>
 <script>${js}</script></body></html>`;
 fs.writeFileSync(path.join(here, '..', 'index.html'), html);
 execSync('python3 login/build.py', {cwd: path.join(here, '..', '..'), stdio: 'ignore'});
