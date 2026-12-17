@@ -202,7 +202,10 @@ fn only_the_listed_address_and_only_while_on_solana() {
     // the entry and seeds must name this very account
     assert_eq!(refill(&mut w, t, 6, 1, 0), ERR_PDA);
     assert_eq!(refill(&mut w, t, 5, 0, 0), ERR_PDA);
-    assert_eq!(refill(&mut w, t, 11, 0, 0), ERR_ENTRY);
+    assert_eq!(refill(&mut w, t, 12, 0, 0), ERR_ENTRY);
+    // Ludo's entry names only its leaderboard (index 255), never a table, which never saves
+    assert_eq!(refill(&mut w, t, 11, 0, 0), ERR_DATA);
+    assert_eq!(refill(&mut w, t, 11, 255, 1), ERR_DATA);
     assert_eq!(refill(&mut w, t, 255, 0, 0), ERR_ENTRY);
     assert_eq!(refill(&mut w, t, 6, 0, 1), ERR_DATA, "a one-seed entry takes no second index");
     // delegated to a rollup (owned by the delegation program), or never created: refused

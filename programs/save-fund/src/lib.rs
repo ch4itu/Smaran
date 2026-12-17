@@ -41,9 +41,11 @@ const BOARD: [u8; 32] = NET_BOARD;
 const ETERNAL: [u8; 32] = NET_ETERNAL;
 // 6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem: Smaran profiles
 const PROFILE: [u8; 32] = NET_PROFILE;
+// 2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp: Ludo Freeflow (only its leaderboard saves)
+const LUDO: [u8; 32] = NET_LUDO;
 
-/// (program, seed, form). Form 0: the address is [seed]; 1: [seed, a]; 2: [seed, a, b].
-const LIST: [(&[u8; 32], &[u8], u8); 11] = [
+/// (program, seed, form). Form 0: the address is [seed]; 1: [seed, a]; 2: [seed, a, b]; 3: [seed, 255], a = 255.
+const LIST: [(&[u8; 32], &[u8], u8); 12] = [
     (&REGISTRY, b"sabha-reg", 1),      // 0 registry shards of the first step: a = shard
     (&REGISTRY, b"sabha-reg", 2),      // 1 registry shards of later steps: a = step, b = shard
     (&PLAY, b"play-reg", 0),           // 2 the achievement and relic register
@@ -55,6 +57,7 @@ const LIST: [(&[u8; 32], &[u8], u8); 11] = [
     (&ETERNAL, b"eb-book", 1),         // 8 EternalBliss character books: a = book
     (&PROFILE, b"smaran-profile", 1),  // 9 profile groups: a = group
     (&PROFILE, b"smaran-profile-p", 1), // 10 profile game pages: a = page
+    (&LUDO, b"lf-table", 3),           // 11 Ludo Freeflow's leaderboard (a = 255; its tables never save)
 ];
 
 /// MagicBlock's charge per save once a delegation's free saves are used, set to the announced higher fee
@@ -413,6 +416,7 @@ fn listed_address(entry: u8, a: u8, b: u8) -> Result<([u8; 32], &'static [u8; 32
         0 if a == 0 && b == 0 => find_pda(&[seed], program).0,
         1 if b == 0 => find_pda(&[seed, &a_b], program).0,
         2 => find_pda(&[seed, &a_b, &b_b], program).0,
+        3 if a == 255 && b == 0 => find_pda(&[seed, &a_b], program).0,
         _ => return Err(ERR_DATA),
     };
     Ok((key, program))

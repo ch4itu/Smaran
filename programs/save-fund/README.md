@@ -31,6 +31,8 @@ The save fund is the one part that does not run on a rollup: it lives on Solana.
 | EternalBliss | worlds `["eb-land", n]` and character books `["eb-book", n]` of `6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb` |
 | Smaran profiles | groups `["smaran-profile", n]` and game pages `["smaran-profile-p", n]` of `6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem` |
 
+Ludo Freeflow's leaderboard is entry 11 (`["lf-table", 255]` of the Ludo program, nothing else). It saves to Solana at most once an hour, so it carries a reserve too.
+
 The other apps' accounts (Magic Over's tables, Ludo Freeflow's tables, SmaranWorld's rooms and signs) do not pay for saves, so they need no reserve.
 
 ## How a refill happens

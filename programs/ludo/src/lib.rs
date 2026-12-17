@@ -45,6 +45,11 @@
 //!   7 Leave       ER   [player s, table w]                                  idx, match u32, seat
 //!   8 CommitUndelegate ER [operator s w, table w, magic program, magic context w]           idx
 //!   9 Rebind      ER   [smaran key s, table w]                              idx, match u32, seat, session 32
+//!  12 SaveBoard  ER   [anyone s, board w, magic program, magic context w (, ER fee vault w)]
+//!                      Saves the leaderboard to Solana: once per clock hour at most, and only after a new match was
+//!                      recorded. The leaderboard pays from its own save reserve when given the fee vault.
+//!   8 CommitUndelegate is also open to anyone for the leaderboard once its reserve is low, and 1 Delegate to anyone for
+//!     the leaderboard with no timed commits (u32::MAX), so the save fund can refill it with no key of ours.
 //!  11 Profiles   ER   [payer s, table w, profile program, profile writer, profile groups and pages ...]
 //!                      idx, match u32, count, count x (group account, page account, record, seat)
 //!                      Once a match is finished, anyone may send it to the players' Smaran profiles (programs/profile,
@@ -267,9 +272,12 @@ const ERR_OWNER_ONLY: u32 = 24; // only the seat's Smaran key may do this
 const ERR_TOO_EARLY: u32 = 25; // the lobby's 30 seconds are not over
 const ERR_RECORDED: u32 = 26; // this match is already on the leaderboard
 const ERR_BOARD: u32 = 27; // not the leaderboard account
+const ERR_UNCHANGED: u32 = 28; // the leaderboard has nothing new to save
+const ERR_TOO_SOON: u32 = 29; // the leaderboard was already saved this hour
 
 // ---------------------------------------------------------------- leaderboard
 // One account, PDA ["lf-table", 255], on the same rollup as the tables. Header: magic, rows used (u16 at 8),
+// save state (u16 at 10: top bit set while there are unsaved changes, low 15 bits the clock hour of the last save),
 // matches recorded (u32 at 12). Row: key 32, name (len + 15), wins, games, captures, tokens home (u16 each).
 const BOARD_IDX: u8 = 255;
 const BOARD_MAGIC: &[u8; 8] = b"LFBOARD1";
@@ -277,6 +285,13 @@ const BOARD_ROWS: usize = 160;
 const ROW: usize = 56;
 const BOARD_SIZE: usize = 16 + BOARD_ROWS * ROW;
 const F_COUNTED: u8 = 4; // on the winner's seat: this match is on the leaderboard
+const B_SAVE: usize = 10;
+const B_UNSAVED: u16 = 0x8000;
+const SAVE_SECONDS: u64 = 3_600; // the leaderboard is saved to Solana at most once per clock hour
+/// 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today), as the registry and the save fund use.
+const SAVE_FEE: u64 = 1_000_000;
+/// Below rent plus this (fewer than 10 paid saves), anyone may hand the leaderboard back to Solana for a refill.
+const LOW_RESERVE: u64 = 10 * SAVE_FEE;
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -822,7 +837,10 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_ACCOUNTS);
     }
     let (payer, pda, buffer) = (&accs[0], &accs[1], &accs[3]);
-    if !payer.is_signer || !eq32(payer.key(), &OPERATOR) {
+    // The operator delegates any table. Anyone may put the leaderboard back on the rollup after a refill, but only
+    // with no timed commits, the setting the operator uses, so nobody can make it save on a timer.
+    let board_back = ix[1] == BOARD_IDX && rd32(ix, 2) == u32::MAX;
+    if !payer.is_signer || (!eq32(payer.key(), &OPERATOR) && !board_back) {
         return Err(ERR_OPERATOR);
     }
     if !eq32(accs[2].key(), program_id) || !eq32(accs[6].key(), &DELEGATION_PROGRAM) || !eq32(accs[7].key(), &SYSTEM_PROGRAM) {
@@ -1210,7 +1228,7 @@ fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
     if c.n < 4 || c.ix.len() != 2 {
         return Err(ERR_DATA);
     }
-    if !accs[0].is_signer || !eq32(accs[0].key(), &OPERATOR) {
+    if !accs[0].is_signer {
         return Err(ERR_OPERATOR);
     }
     if !eq32(accs[2].key(), &MAGIC_PROGRAM) || !eq32(accs[3].key(), &MAGIC_CONTEXT) {
@@ -1220,6 +1238,14 @@ fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
     let (key, _) = find_pda(&[TABLE_SEED, &idx_b], c.program_id);
     if !eq32(&key, accs[1].key()) {
         return Err(ERR_PDA);
+    }
+    // Anyone may hand the leaderboard back to Solana once its save reserve is low (fewer than 10 paid saves), so it
+    // can be refilled there (by the save fund or anyone) and put back with Delegate, with no key of ours.
+    if !eq32(accs[0].key(), &OPERATOR) {
+        let low = unsafe { *accs[1].lamports } < rent_minimum(BOARD_SIZE) + LOW_RESERVE;
+        if c.ix[1] != BOARD_IDX || !low {
+            return Err(ERR_OPERATOR);
+        }
     }
     invoke(accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(0, accs[0].is_writable, true), (3, true, false), (1, true, false)], data: &[2, 0, 0, 0], seeds: &[] })?;
     log("ludo: commit+undelegate scheduled");
@@ -1336,8 +1362,76 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
         }
     }
     wr32(b, 12, rd32(b, 12).wrapping_add(1));
+    wr16(b, B_SAVE, rd16(b, B_SAVE) | B_UNSAVED);
     t[seat_at(w) + K_FLAGS] |= F_COUNTED;
     log("ludo: recorded");
+    Ok(())
+}
+
+/// The clock hour a save is stamped with (15 bits; only compared for equality).
+pub fn save_hour(now: i64) -> u16 {
+    ((now.max(0) as u64 / SAVE_SECONDS) & 0x7fff) as u16
+}
+
+/// Whether the leaderboard may be saved now: it has unsaved changes and was not saved this clock hour.
+pub fn board_save_due(state: u16, now: i64) -> Result<u16, u32> {
+    if state & B_UNSAVED == 0 {
+        return Err(ERR_UNCHANGED);
+    }
+    let hour = save_hour(now);
+    if state & 0x7fff == hour {
+        return Err(ERR_TOO_SOON);
+    }
+    Ok(hour)
+}
+
+/// Save the leaderboard to Solana, so Solana keeps a copy anyone can read without the rollup. Anyone may send it, at
+/// most once per clock hour and only when a match was recorded since the last save. With the rollup's fee vault and a
+/// save reserve, the leaderboard pays MagicBlock's fee from its own reserve; otherwise the caller signs a sponsored save
+/// (MagicBlock allows 10 per delegation).
+#[inline(never)]
+fn ix_save_board(c: &Ctx) -> Result<(), u32> {
+    // [anyone s, board w, magic program, magic context w (, ER fee vault w)]
+    let accs = c.accs;
+    if c.n < 4 || c.ix.len() != 1 {
+        return Err(ERR_DATA);
+    }
+    if !accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    if !eq32(accs[2].key(), &MAGIC_PROGRAM) || !eq32(accs[3].key(), &MAGIC_CONTEXT) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let (bkey, bump) = find_pda(&[TABLE_SEED, &[BOARD_IDX]], c.program_id);
+    let ba = &accs[1];
+    if !eq32(&bkey, ba.key()) || !eq32(ba.owner(), c.program_id) || !ba.is_writable {
+        return Err(ERR_BOARD);
+    }
+    let b = unsafe { core::slice::from_raw_parts_mut(ba.data, ba.len()) };
+    if b.len() != BOARD_SIZE || &b[0..8] != BOARD_MAGIC {
+        return Err(ERR_BOARD);
+    }
+    let hour = board_save_due(rd16(b, B_SAVE), now_unix())?;
+    wr16(b, B_SAVE, hour);
+    let lamports = unsafe { *ba.lamports };
+    let (vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
+    if c.n >= 5 && eq32(accs[4].key(), &vault) && lamports >= rent_minimum(BOARD_SIZE) + SAVE_FEE {
+        let (idx_b, bump_b) = ([BOARD_IDX], [bump]);
+        let seeds: [&[u8]; 3] = [TABLE_SEED, &idx_b, &bump_b];
+        invoke(
+            accs,
+            &Cpi {
+                program: &MAGIC_PROGRAM,
+                metas: &[(1, true, true), (3, true, false), (4, true, false), (1, true, false)],
+                data: &[1, 0, 0, 0],
+                seeds: &[&seeds],
+            },
+        )?;
+        log("ludo: leaderboard save scheduled, paid by the leaderboard");
+        return Ok(());
+    }
+    invoke(accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(0, accs[0].is_writable, true), (3, true, false), (1, true, false)], data: &[1, 0, 0, 0], seeds: &[] })?;
+    log("ludo: leaderboard save scheduled");
     Ok(())
 }
 
@@ -1449,6 +1543,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             9 => ix_rebind(&c),
             10 => ix_record(&c),
             11 => ix_profiles(&c),
+            12 => ix_save_board(&c),
             _ => Err(ERR_TAG),
         }
     };
