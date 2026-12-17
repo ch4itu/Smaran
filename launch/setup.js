@@ -159,6 +159,9 @@ async function place(label, account, program, init, delegate) {
     const id = Buffer.alloc(16); id.write('market-ludo');
     const games = r ? Array.from({ length: r[49] }, (_, i) => Buffer.from(r.subarray(64 + i * 49, 80 + i * 49))) : [];
     if (VEGAM && !games.some(g => g.equals(id))) await ers('play: Market Ludo registered', new TransactionInstruction({ programId: PLAY, keys: regKeys, data: Buffer.concat([Buffer.from([4]), id, VEGAM.toBuffer(), Buffer.from([1])]) }));
+    // Ludo Freeflow: its wins on the leaderboard can be claimed as Freeflow Winner relics (the program reads the Ludo board)
+    const lid = Buffer.alloc(16); lid.write('ludo-freeflow');
+    if (!games.some(g => g.equals(lid))) await ers('play: Ludo Freeflow registered', new TransactionInstruction({ programId: PLAY, keys: regKeys, data: Buffer.concat([Buffer.from([4]), lid, LUDO.toBuffer(), Buffer.from([1])]) }));
     if (!r || !r[48]) {
       // the Devnet odds: Ember 60%, Compass 30%, Bell 9%, Crest 1% (kind, rarity, weight out of 10,000)
       const odds = Buffer.from('010070170201b80b0302840304036400', 'hex');

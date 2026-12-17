@@ -20,6 +20,7 @@ const GIVEN = !!(process.env.LUDO_P1 && process.env.LUDO_P2 && process.env.LUDO_
 const tag6 = () => crypto.randomBytes(3).toString('hex');
 const [P1, P2, PASS] = GIVEN ? [process.env.LUDO_P1, process.env.LUDO_P2, process.env.LUDO_PASS]
   : ['lt_' + tag6(), 'lt_' + tag6(), crypto.randomBytes(18).toString('base64url') + '#Q7'];
+if (process.env.LUDO_SAVE) fs.writeFileSync(process.env.LUDO_SAVE, JSON.stringify({ P1, P2, PASS }), { mode: 0o600 }); // test players only, for a follow-up check
 const created = new Set();
 const ER = process.env.SMARAN_ER || 'https://devnet-as.magicblock.app';
 const DEVNET = process.env.SOLANA_RPC || 'https://api.devnet.solana.com';
