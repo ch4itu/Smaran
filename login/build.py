@@ -7,6 +7,7 @@ Single sources of truth:
   - arcade.css + fonts/*.woff2 (base64-embedded)                                                  -> arcade.css
   - public-totals.js                                                                              -> public-totals.js
   - login/connect.js                                                                              -> smaran/connect.js
+  - smaran/ply2d.js (vendored ply2d 0.1.1, MIT) + smaran/voxels.js                                 -> ply2d.js, voxels.js
 
 Keeps standalone developer bundles (login/smaran.js, smaran/smaran.js, smaran/connect.js) in sync AND
 inlines arcade.css (+ fonts), smaran.js, relics.js, and public-totals.js into every HTML page so that
@@ -50,8 +51,10 @@ connect_src = (HERE / 'connect.js').read_text(encoding='utf-8')
 relics_src = (ROOT / 'smaran' / 'relics.js').read_text(encoding='utf-8').strip() + '\n'
 totals_src = (ROOT / 'public-totals.js').read_text(encoding='utf-8').strip() + '\n'
 profile_src = (ROOT / 'profile' / 'profile.js').read_text(encoding='utf-8').strip() + '\n'
+ply2d_src = (ROOT / 'smaran' / 'ply2d.js').read_text(encoding='utf-8').strip() + '\n'
+voxels_src = (ROOT / 'smaran' / 'voxels.js').read_text(encoding='utf-8').strip() + '\n'
 
-for name, js in [('connect.js', connect_src), ('smaran.js', smaran_bundle), ('relics.js', relics_src), ('public-totals.js', totals_src), ('profile.js', profile_src)]:
+for name, js in [('connect.js', connect_src), ('smaran.js', smaran_bundle), ('relics.js', relics_src), ('public-totals.js', totals_src), ('profile.js', profile_src), ('ply2d.js', ply2d_src), ('voxels.js', voxels_src)]:
     if '</script>' in js.lower():
         raise SystemExit(f'{name} contains literal </script> which would break HTML inlining')
 
@@ -190,6 +193,25 @@ def inline_public_totals_js(html: str) -> str:
     raise SystemExit('could not find public-totals.js script tag or inline block')
 
 
+def inline_shared_js(name: str, src: str):
+    # ply2d.js and voxels.js: a placeholder <script src="../smaran/NAME"></script> the first time, then the inline block
+    def inline(html: str) -> str:
+        tag = f'<script data-source="{name}">\n{src}</script>'
+        patterns = [
+            re.compile(r'<script data-source="' + re.escape(name) + r'">.*?</script>', flags=re.S),
+            re.compile(r'<script\s+src="\.\./smaran/' + re.escape(name) + r'"\s*></script>'),
+        ]
+        for rx in patterns:
+            if rx.search(html):
+                return rx.sub(lambda _: tag, html, count=1)
+        raise SystemExit(f'could not find {name} script tag or inline block')
+    return inline
+
+
+inline_ply2d_js = inline_shared_js('ply2d.js', ply2d_src)
+inline_voxels_js = inline_shared_js('voxels.js', voxels_src)
+
+
 vegam_core_src = (ROOT / 'vegam' / 'vegam-core.js').read_text(encoding='utf-8')
 
 
@@ -243,6 +265,8 @@ transform_html(ROOT / 'smaranworld' / 'index.html', 'smaranworld/index.html', [
     ('relics.js', inline_relics_js),
     ('smaran.js', inline_smaran_js),
     ('public-totals.js', inline_public_totals_js),
+    ('ply2d.js', inline_ply2d_js),
+    ('voxels.js', inline_voxels_js),
 ])
 transform_html(ROOT / 'ludo-freeflow' / 'index.html', 'ludo-freeflow/index.html', [
     ('arcade.css', inline_arcade_css),
@@ -279,6 +303,8 @@ transform_html(ROOT / 'user' / 'index.html', 'user/index.html', [
     ('smaran.js', inline_smaran_js),
     ('relics.js', inline_relics_js),
     ('vegam-core.js', inline_vegam_core_js),
+    ('ply2d.js', inline_ply2d_js),
+    ('voxels.js', inline_voxels_js),
 ])
 transform_html(ROOT / 'network' / 'index.html', 'network/index.html', [
     ('arcade.css', inline_arcade_css),

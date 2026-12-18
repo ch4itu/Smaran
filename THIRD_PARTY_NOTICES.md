@@ -158,6 +158,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## ply2d 0.1.1
+
+Source: https://github.com/danielwh2/ply2d/blob/d375859b6950fd9b33c91dbf69a991bbf1e4a784/LICENSE
+
+`smaran/ply2d.js` is ply2d 0.1.1 (commit d375859), built unchanged from its `src/index.ts` as one script. `login/build.py` copies it into `smaranworld/index.html` and `user/index.html`, where it draws the village houses and the Freeflow Winner relic.
+
+```text
+MIT License
+
+Copyright (c) 2026 Daniel White
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Bundled dependency notices
 
 The official Solana browser SDK retains its original dependency license banners. The identity bundle also retains the bundled crypto notices. The former Algorand SDK and its unused client/authority code are absent from this runtime. Pinned package integrity values are retained in the separate maintenance archive.
