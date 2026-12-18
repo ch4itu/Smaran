@@ -94,16 +94,18 @@
     return stack;
   }
 
-  // Whether a relic is a Freeflow Winner (Ludo Freeflow's achievement 2): the same rule relics.js uses to tell which
-  // game a relic came from, the earner's last drawn achievement requested before the relic was made.
-  const FREEFLOW_GAME = "ludo-freeflow", FREEFLOW_WINNER = 2;
+  // Whether a relic is a Freeflow Winner: the same rule relics.js uses to tell which game a relic came from, the earner's
+  // last drawn achievement requested before the relic was made. SMARAN PLAY has two Freeflow Winner achievements for
+  // game "ludo-freeflow": 2 (ACH_LUDO_WIN, read from the Smaran profile) and 6 (ACH_LUDO_BOARD, the board claim, read
+  // from the Ludo leaderboard where there is no profile program, as on mainnet and its rehearsal).
+  const FREEFLOW_GAME = "ludo-freeflow", FREEFLOW_WINNER = [2, 6];
   function isFreeflowWinner(relic, achievements) {
     let best = null;
     for (const a of achievements ?? []) {
       if (a.player !== relic.origin || a.state !== "relic-minted" || a.requestedAt > relic.mintedAt) continue;
       if (!best || a.requestedAt > best.requestedAt) best = a;
     }
-    return !!best && best.game === FREEFLOW_GAME && best.achievement === FREEFLOW_WINNER;
+    return !!best && best.game === FREEFLOW_GAME && FREEFLOW_WINNER.includes(best.achievement);
   }
 
   global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, house, drawHouses, turnRelic, isFreeflowWinner });
