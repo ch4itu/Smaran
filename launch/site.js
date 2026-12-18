@@ -80,7 +80,8 @@ const files = [
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
   page('network/index.html'),
-  page('user/index.html', [...words, ...explorer]),
+  // the player page keeps its Market Ludo panel only where the network has Market Ludo
+  page('user/index.html', [...words, ...explorer, ...(MARKET ? [] : [['<section class="px-panel card"><h2>Market Ludo</h2>', '<section class="px-panel card" hidden><h2>Market Ludo</h2>']])]),
   page('whitepaper/index.html'),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
