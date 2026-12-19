@@ -81,7 +81,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   main { max-width: 680px; margin: 0 auto; padding: 18px 16px 40px; }
   .card { margin: 14px 0; }
   .card h2 { margin: 0 0 8px; font-size: 18px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
   .stat b { display: block; font-size: 22px; }
   .stat small { color: var(--px-ink-2); }
   .relics { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
@@ -93,17 +93,26 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   form { display: flex; gap: 8px; margin-top: 10px; }
   form input { flex: 1; }
   code { word-break: break-all; font-size: 12px; }
+  /* phones: the way back and Share on one line, then the player's newest relic, big, then their Ludo results */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
+  .top a { display: inline-block; padding: 10px 0; }
+  .top .px-btn { min-height: 44px; }
+  h1 { margin: 4px 0 2px; overflow-wrap: anywhere; }
+  .relic.big { grid-column: 1 / -1; font-size: 15px; }
+  .relic.big svg, .relic.big canvas { width: 144px; height: 144px; border-radius: 26px; }
+  .relic.big div { margin-top: 6px; font-weight: 700; }
+  form .px-btn { min-height: 44px; }
 </style>
 </head>
 <body>
 <main>
-  <p><a id="home" href="../">All apps</a></p>
+  <div class="top"><a id="home" href="../">All apps</a><button id="share" class="px-btn" type="button" hidden>Share</button></div>
   <h1 id="title">Player</h1>
-  <p id="msg" class="note" role="status" aria-live="polite">Reading the chain…</p>
+  <p id="msg" class="note" role="status" aria-live="polite">Loading this player…</p>
   <div id="out" hidden>
     <section class="px-panel card"><h2>Relics</h2><div id="relics" class="relics"></div><p id="village" class="note"></p></section>
-    <section class="px-panel card"><h2>Market Ludo</h2><div id="market" class="stats"></div></section>
     <section class="px-panel card"><h2>Ludo Freeflow</h2><div id="ludo" class="stats"></div></section>
+    <section class="px-panel card"><h2>Market Ludo</h2><div id="market" class="stats"></div></section>
     <p class="note">Account <code id="key"></code>. Read just now from Solana and MagicBlock's rollup, with no server in between.</p>
   </div>
   <form id="find"><input id="name" class="px-input" placeholder="Find a player by name" autocomplete="off" aria-label="Player name"><button class="px-btn" type="submit">Find</button></form>
@@ -4348,13 +4357,27 @@ globalThis.Smaran = (() => {
     document.title = who.name + ' · Smaran';
     $('title').textContent = who.name;
     $('key').textContent = who.publicKey;
+    const share = $('share');
+    share.hidden = false;
+    share.onclick = async () => {
+      const url = location.href, text = 'See ' + who.name + "'s relics and Ludo wins.";
+      if (navigator.share) {
+        try { await navigator.share({ title: who.name, text, url }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; } catch (e) { /* no permission */ }
+      share.textContent = ok ? 'Link copied' : 'Share';
+      if (!ok) { $('msg').className = 'note'; $('msg').textContent = 'Copy this page\'s address to share it: ' + url; }
+      setTimeout(() => { share.textContent = 'Share'; }, 2500);
+    };
 
     // relics and the village: the shared relic ledger (SMARAN PLAY)
     if (CFG.playProgram && R) {
       try {
         const ledger = await R.readLedger({ rpcUrl: ER, programId: CFG.playProgram });
-        const mine = ledger.relics.filter(r => r.owner === who.publicKey);
-        $('relics').innerHTML = mine.length ? mine.map(r => `<div class="relic">${R.relicSvg(r, 72)}<div>${esc(['Common', 'Uncommon', 'Rare', 'Legendary'][r.rarity] || '')} ${esc({ 1: 'Ember', 2: 'Compass', 3: 'Bell', 4: 'Crest' }[r.kind] || 'Relic')}</div></div>`).join('')
+        const mine = ledger.relics.filter(r => r.owner === who.publicKey).sort((a, b) => Number(b.mintedAt) - Number(a.mintedAt));
+        $('relics').innerHTML = mine.length ? mine.map((r, k) => `<div class="relic${k ? '' : ' big'}">${R.relicSvg(r, k ? 72 : 144)}<div>${esc(['Common', 'Uncommon', 'Rare', 'Legendary'][r.rarity] || '')} ${esc({ 1: 'Ember', 2: 'Compass', 3: 'Bell', 4: 'Crest' }[r.kind] || 'Relic')}</div></div>`).join('')
           : `<p class="note">No relics yet. ${CFG.vegamProgram ? 'Win a race in Market Ludo' : 'Win a game of Ludo Freeflow'} to draw one.</p>`;
         // a Freeflow Winner relic slowly turns as a voxel model (smaran/voxels.js, drawn with ply2d); the others stay as they are
         const X = globalThis.SmaranVoxels;
@@ -4367,7 +4390,7 @@ globalThis.Smaran = (() => {
           c.setAttribute('aria-label', 'Freeflow Winner relic');
           c.style.outlineColor = ['#8a8f98', '#3f9b6e', '#3d6fd1', '#c9962b'][Math.min(Math.max(r.rarity | 0, 0), 3)];
           art.replaceWith(c);
-          X.turnRelic(c, r, 72);
+          X.turnRelic(c, r, k === 0 ? 144 : 72);
         });
         // the n-th player to earn a first relic keeps village n, for good (as SmaranWorld counts it)
         const order = ledger.relics.slice().sort((a, b) => (Number(a.mintedAt) - Number(b.mintedAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
