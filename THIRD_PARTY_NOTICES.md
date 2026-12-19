@@ -188,6 +188,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Svarga (svarga/index.html)
+
+`svarga/index.html` carries its own bundle: three.js (MIT, copyright 2010-2024 three.js authors), earcut (ISC,
+Mapbox) and the Space Grotesk, Orbitron and IBM Plex Mono fonts (SIL Open Font License 1.1, through @fontsource).
+Their full license texts are kept in the page itself, in the `<script type="text/plain" id="licenses">` block, and
+`svarga/patch.py` leaves that block unchanged.
+
 ## Bundled dependency notices
 
 The official Solana browser SDK retains its original dependency license banners. The identity bundle also retains the bundled crypto notices. The former Algorand SDK and its unused client/authority code are absent from this runtime. Pinned package integrity values are retained in the separate maintenance archive.

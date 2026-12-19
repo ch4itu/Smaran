@@ -1,0 +1,132 @@
+// The real Svarga bundle on Smaran, without a real browser: svarga/index.html as built, in jsdom, with stand-ins for
+// WebGL 2 and the 2D canvas that draw nothing (so Svarga's whole city is built, but never seen), and the rollup, the
+// relic records and sign-in faked. It checks that the patched bundle starts and hands svarga-smaran.js its API, that
+// the residences panel is Smaran's (relic keepers, no gifts), that billboards and airships take SmaranWorld's ads,
+// that another player in room 1 becomes one of Svarga's own avatars, and that a relic earner who signs in is welcomed
+// home and taken there. svarga-jsdom.js checks the rest of svarga-smaran.js with a stand-in world.
+// usage: npm install jsdom (anywhere), then NODE_PATH=<that>/node_modules node svarga/tests/svarga-bundle-jsdom.js
+const fs = require('fs'), path = require('path');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const vc = new VirtualConsole(), errs = [];
+vc.on('jsdomError', e => { const s = String((e.detail && e.detail.stack) || e.message || e); if (!/Not implemented/.test(s)) errs.push(s); });
+vc.on('error', (...a) => errs.push('console.error ' + a.map(x => String(x && x.stack || x)).join(' ').slice(0, 600)));
+let failed = 0;
+const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) failed++; };
+function fakeGL(w) {
+  const consts = new Map(); let next = 0x8000;
+  const special = { COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82, FRAMEBUFFER_COMPLETE: 0x8cd5, VERSION: 0x1f02, SHADING_LANGUAGE_VERSION: 0x8b8c, VIEWPORT: 0x0ba2, SCISSOR_BOX: 0x0c10, ACTIVE_UNIFORMS: 0x8b86, ACTIVE_ATTRIBUTES: 0x8b89, MAX_SAMPLES: 0x8d57 };
+  const target = {
+    canvas: null, drawingBufferWidth: 390, drawingBufferHeight: 844,
+    getParameter(p) { if (p === 0x1f02) return 'WebGL 2.0'; if (p === 0x8b8c) return 'WebGL GLSL ES 3.00'; if (p === 0x0ba2 || p === 0x0c10) return new w.Int32Array([0, 0, 390, 844]); return 16; },
+    getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
+    getExtension: () => null, getSupportedExtensions: () => [], getContextAttributes: () => ({ alpha: true, antialias: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'default' }),
+    getShaderParameter: () => true, getProgramParameter: (pr, p) => (p === 0x8b86 || p === 0x8b89 ? 0 : true), getProgramInfoLog: () => '', getShaderInfoLog: () => '', getShaderSource: () => '',
+    checkFramebufferStatus: () => 0x8cd5, isContextLost: () => false, getUniformLocation: () => ({}), getAttribLocation: () => 0, getUniformBlockIndex: () => 0,
+    getActiveUniform: () => null, getActiveAttrib: () => null, fenceSync: () => ({}), clientWaitSync: () => 0x911c, getSyncParameter: () => 0x9119, getError: () => 0,
+  };
+  return new Proxy(target, { get(t, k) {
+    if (k in t) return t[k];
+    if (typeof k === 'string' && /^[A-Z0-9_]+$/.test(k)) { if (special[k]) return special[k]; if (!consts.has(k)) consts.set(k, next++); return consts.get(k); }
+    if (typeof k === 'string' && /^create/.test(k)) return () => ({});
+    return () => undefined;
+  } });
+}
+function fake2d(w, canvas) {
+  const t = { canvas, measureText: (s) => ({ width: String(s).length * 9, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }),
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), createPattern: () => ({}),
+    getImageData: (x, y, ww, hh) => ({ data: new w.Uint8ClampedArray(Math.max(1, ww * hh * 4)), width: ww, height: hh }), createImageData: (ww, hh) => ({ data: new w.Uint8ClampedArray(ww * hh * 4), width: ww, height: hh }),
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }), isPointInPath: () => false, getLineDash: () => [] };
+  const PROPS = new Set(['fillStyle','strokeStyle','font','lineWidth','lineCap','lineJoin','textAlign','textBaseline','globalAlpha','globalCompositeOperation','shadowBlur','shadowColor','shadowOffsetX','shadowOffsetY','imageSmoothingEnabled','imageSmoothingQuality','direction','filter','miterLimit','lineDashOffset','letterSpacing','fontKerning','wordSpacing','textRendering','fontStretch','fontVariantCaps']);
+  return new Proxy(t, { get(o, k) { if (k in o) return o[k]; if (typeof k === 'string' && !PROPS.has(k) && /^[a-z]/.test(k)) return () => undefined; return o[k]; }, set(o, k, v) { o[k] = v; return true; } });
+}
+const dom = new JSDOM(html, {
+  runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, url: 'https://example.invalid/svarga/',
+  beforeParse(w) {
+    w.fetch = () => Promise.reject(new Error('offline test'));
+    w.WebSocket = class { constructor() { this.readyState = 0; } send() {} close() {} addEventListener() {} removeEventListener() {} };
+    w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+    w.TextEncoder = class { encode(s = '') { return new w.Uint8Array(Buffer.from(String(s), 'utf8')); } };
+    w.TextDecoder = class { decode(u) { return u ? Buffer.from(u.buffer ? new Uint8Array(u.buffer, u.byteOffset, u.byteLength) : u).toString('utf8') : ''; } };
+    w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    Object.defineProperty(w.document, 'fonts', { value: { load: () => Promise.resolve([]), ready: Promise.resolve(), check: () => true, add() {} } });
+    w.HTMLCanvasElement.prototype.getContext = function (type) { if (type === 'webgl2' || type === 'webgl') { const g = fakeGL(w); g.canvas = this; return g; } if (type === '2d') return this.__2d || (this.__2d = fake2d(w, this)); return null; };
+    w.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,';
+    w.innerWidth = 390; w.innerHeight = 844;
+    w.HTMLMediaElement.prototype.play = () => Promise.resolve(); w.HTMLMediaElement.prototype.pause = () => {};
+  },
+});
+const w = dom.window, d = w.document, W = w.solanaWeb3, sleep = t => new Promise(r => setTimeout(r, t));
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+
+// fakes, put in before the city finishes building (it starts after this script's first await)
+const me = W.Keypair.generate(), first = W.Keypair.generate(), other = W.Keypair.generate(), sent = [];
+const relic = (k, t, id) => ({ origin: k.publicKey.toBase58(), owner: k.publicKey.toBase58(), mintedAt: t, id });
+w.smaranRelics = { ...w.smaranRelics, createRelicReader: () => async () => ({ relics: [relic(first, 1, 'a'), relic(me, 2, 'b')] }) };
+const player = Object.freeze({ name: 'meera', publicKey: me.publicKey.toBase58(), get secretKey() { return me.secretKey; }, forget() {} });
+w.Smaran = { ...w.Smaran, lookup: async (name) => ({ name, exists: true, publicKey: name === 'ravi' ? other.publicKey.toBase58() : null }), signIn: async () => player };
+const now = Math.floor(Date.now() / 1000), room = new w.Uint8Array(4112), dv = new DataView(room.buffer);
+room.set(new TextEncoder().encode('SMCITY01'), 0);
+room.set(other.publicKey.toBytes(), 16);
+dv.setUint32(16 + 32, (Math.round((0 + 8192) * 32) | (64 << 19) | (3 << 27)) >>> 0, true);
+dv.setUint32(16 + 36, (Math.round((10 + 8192) * 32) | (Math.round((0 + 128) * 8) << 19)) >>> 0, true);
+room[16 + 41] = 1; room[16 + 42] = 4; room.set(new TextEncoder().encode('ravi'), 16 + 43); dv.setUint32(16 + 92, now, true);
+const chat = new w.Uint8Array(4112); chat.set(new TextEncoder().encode('SMCHAT01'), 0);
+const clock = new w.Uint8Array(40); new DataView(clock.buffer).setBigInt64(32, BigInt(now), true);
+const P = W.Connection.prototype;
+P.getMultipleAccountsInfoAndContext = async () => ({ context: { slot: 1 }, value: [{ data: room }, { data: chat }, { data: clock }] });
+P.getLatestBlockhash = async () => ({ blockhash: W.Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 });
+P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
+
+(async () => {
+  for (let i = 0; i < 120 && !w.SVARGA_API; i++) await sleep(500);
+  const A = w.SVARGA_API;
+  ok(!!A, 'the patched bundle builds the city and hands over its API');
+  if (!A) { console.log(errs.join('\n')); process.exit(1); }
+  ok(w.pristineWorld === null, 'the page keeps no copy of itself');
+  ok(A.registry.homes().length === 288, '288 homes');
+  ok(d.getElementById('adOpen').hidden, 'the ad studio button is gone');
+  await sleep(2500);
+  // ads
+  const boards = A.ads.signs.filter(s => s.kind === 0), ships = A.ads.signs.filter(s => s.kind === 3), neon = A.ads.signs.filter(s => s.kind === 2);
+  const titles = w.SmaranAds.BUILT_IN.map(a => a.title);
+  ok(boards.length > 10 && boards.every(s => titles.includes(s.value.text) && typeof s.value.draw === 'function'), boards.length + ' billboards show SmaranWorld ads, drawn as its boards');
+  ok(ships.length > 0 && ships.every(s => titles.includes(s.value.text)), ships.length + ' airships carry ad titles');
+  ok(neon.every(s => !titles.includes(s.value.text)), 'neon signs keep Svarga\'s own words');
+  let drew = 0;
+  try { for (const s of boards) { const c = s.value.draw(); if (c.width === 768 && c.height === 320) drew++; } } catch (e) { errs.push(String(e.stack || e)); }
+  ok(drew === boards.length, 'each board draws at Svarga\'s billboard size');
+  // another player from room 1, as one of Svarga's avatars
+  ok(w.SVARGA_SMARAN.remotes() === 1, 'the player in room 1 is in the city');
+  const root = A.world.scene.children.find(o => Math.abs(o.position.x) < 0.1 && Math.abs(o.position.z - 10) < 0.1 && o !== A.world.player?.root);
+  ok(!!root, 'as an avatar standing where room 1 says');
+  // residences
+  click(d.getElementById('keyShow'));
+  await sleep(100);
+  const keys = d.getElementById('keysPanel');
+  ok(!keys.hidden && /kept\s+\/\s+288/.test(d.getElementById('keysCount').textContent), 'residences open: ' + d.getElementById('keysCount').textContent.trim());
+  ok(!/gift/i.test(d.getElementById('homesBody').textContent) && d.getElementById('keysBook').hidden, 'no gifts in the residences panel');
+  click(d.querySelector('.kZones button'));
+  await sleep(50);
+  ok(/V001,V002/.test([...d.querySelectorAll('.kGrid button')].filter(b => b.querySelector('i')).map(b => b.dataset.unit).join()), 'V001 and V002 are kept');
+  A.close();
+  // sign in: the second relic earner is welcomed home
+  click(d.getElementById('smaranOpen'));
+  const panel = d.getElementById('smaranPanel');
+  ok(!panel.hidden, 'the sign-in panel opens over the city');
+  panel.querySelector('input[name=name]').value = 'meera';
+  panel.querySelector('input[type=password]').value = 'correct horse battery staple';
+  panel.querySelector('form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(500);
+  const note = d.getElementById('welcomeNote');
+  ok(!note.hidden && /Welcome home, meera/.test(note.textContent) && /V002/.test(note.textContent), 'welcome home: ' + d.getElementById('welcomeAddress').textContent);
+  const before = A.camera.position.clone();
+  click(d.getElementById('goOutlook'));
+  await sleep(300);
+  ok(A.camera.position.distanceTo(before) > 5 && /V002/.test(d.getElementById('line').textContent + d.title), 'Go home takes the player to V002: ' + d.getElementById('line').textContent);
+  await sleep(600);
+  ok(sent.length > 0, 'the player\'s position goes to the rollup');
+  ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));
+  console.log(failed ? failed + ' FAILED' : 'all passed');
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
