@@ -62,7 +62,9 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
 // fakes, put in before the city finishes building (it starts after this script's first await)
 const me = W.Keypair.generate(), first = W.Keypair.generate(), other = W.Keypair.generate(), sent = [];
 const relic = (k, t, id) => ({ origin: k.publicKey.toBase58(), owner: k.publicKey.toBase58(), mintedAt: t, id });
-w.smaranRelics = { ...w.smaranRelics, createRelicReader: () => async () => ({ relics: [relic(first, 1, 'a'), relic(me, 2, 'b')] }) };
+// 144 village keepers first (one home each, so they keep none here), then first (V001) and me (V002)
+const villagers = Array.from({ length: 144 }, () => W.Keypair.generate());
+w.smaranRelics = { ...w.smaranRelics, createRelicReader: () => async () => ({ relics: [...villagers.map((k, i) => relic(k, i, 'v' + i)), relic(first, 200, 'a'), relic(me, 201, 'b')] }) };
 const player = Object.freeze({ name: 'meera', publicKey: me.publicKey.toBase58(), get secretKey() { return me.secretKey; }, forget() {} });
 w.Smaran = { ...w.Smaran, lookup: async (name) => ({ name, exists: true, publicKey: name === 'ravi' ? other.publicKey.toBase58() : null }), signIn: async () => player };
 const now = Math.floor(Date.now() / 1000), room = new w.Uint8Array(4112), dv = new DataView(room.buffer);

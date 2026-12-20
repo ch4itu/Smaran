@@ -3,10 +3,12 @@
 // API (globalThis.SVARGA_API) for it.
 //
 //  * Sign-in: Smaran (smaran.js), the same username and password as every Smaran app. No wallet, no seed phrase, no SOL.
-//  * Homes: every player who earns a relic in a Smaran game keeps one home for good, as in SmaranWorld: the n-th player
-//    to earn a first relic keeps home n, V001 to V144 (villas), then A001 to A144 (apartments). The keeper is the
-//    relic's earner (its origin, which never changes), read from the finalized relic records on Solana (relics.js), so
-//    giving a relic away, a lost password or a stolen key never moves a home.
+//  * Homes: every player who earns a relic in a Smaran game keeps one home for good, in SmaranWorld or here, never
+//    both. SmaranWorld's 144 villages go to the first 144 players to earn a first relic (village n to the n-th, as
+//    SmaranWorld already does); Svarga's homes go to the players after them: the 145th keeps V001, on to V144 (villas),
+//    then A001 to A144 (apartments). The keeper is the relic's earner (its origin, which never changes), read from the
+//    finalized relic records on Solana (relics.js), so giving a relic away, a lost password or a stolen key never moves
+//    a home.
 //  * Billboards and airships: SmaranWorld's ads (ads/ads.js), read from the ads account on MagicBlock's rollup, or the
 //    built-in ones. Billboards are drawn as SmaranWorld's boards are; airships carry the ad's title in Svarga's style.
 //  * Other players: signed-in players' positions and chat lines live in room 1 and chat 1 of SmaranWorld's program
@@ -149,13 +151,15 @@
     function renderSignedIn() {
       title.textContent = me.name;
       body.replaceChildren();
-      const home = api.registry.mine();
-      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "." : homesRead
-        ? "You have no home here yet. Earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home, and the next home is yours for good."
+      const home = api.registry.mine(), village = villageOf(me.publicKey);
+      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "."
+        : village ? "Your home, for good, is village " + village + " in SmaranWorld. Each player keeps one home, in SmaranWorld or here, so you keep no home in Svarga."
+        : homesRead ? "You have no home yet. Earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home, and the next home is yours for good: a SmaranWorld village while those last, then a home here."
         : "Reading the relic records\u2026", "kNote");
       el("p", body, roomOpen === false ? "Other players show here once Svarga's room is open on MagicBlock." : "Other players here see you walk and can read what you say.", "kNote");
       const row = el("div", body, null, "kActions");
       if (home) { const g = el("button", row, "Go home", "primary"); g.type = "button"; g.onclick = () => { api.close(); api.registry.enter(home); }; }
+      if (village) { const g = el("a", row, "Open my village", "primary"); g.href = (CFG.smaranWorldUrl || "../smaranworld/") + "?keeper=" + encodeURIComponent(me.publicKey); g.style.cssText = "display:inline-flex;align-items:center;min-height:42px;padding:8px 13px;border-radius:10px;background:var(--aqua);color:#112836;text-decoration:none;font-weight:650;font-size:14px"; }
       const out = el("button", row, "Sign out"); out.type = "button"; out.onclick = () => { signOut(); renderSignedOut(); };
     }
     open.onclick = () => {
@@ -185,11 +189,14 @@
     addEventListener("pagehide", () => { if (me) signOut(); });
 
     // ---------------------------------------------------------------- homes from the relic records
+    // one home per player across SmaranWorld and Svarga: the first VILLAGES earners keep SmaranWorld's villages
+    const VILLAGES = 144;
     let order = [], homesRead = false, welcomed = false;
     const codeOf = (n) => (n < 144 ? "V" : "A") + String(n < 144 ? n + 1 : n - 143).padStart(3, "0");
+    const villageOf = (key) => { const i = order.indexOf(key); return i >= 0 && i < VILLAGES ? i + 1 : 0; };
     function refreshHomes() {
       const keepers = {}; let mine = "";
-      order.forEach((key, n) => {
+      order.slice(VILLAGES).forEach((key, n) => {
         if (n >= 288) return;
         const code = codeOf(n);
         keepers[code] = { key, name: nameOf(key) || short(key), mine: !!me && key === me.publicKey };
@@ -199,7 +206,9 @@
       if (me && homesRead && !welcomed) {
         welcomed = true;
         const home = api.registry.mine();
-        if (home) welcomeHome(home); else api.notify("Earn a relic in a Smaran game to keep a home here for good.");
+        if (home) welcomeHome(home);
+        else if (villageOf(me.publicKey)) api.notify("Your home is village " + villageOf(me.publicKey) + " in SmaranWorld.");
+        else api.notify("Earn a relic in a Smaran game to keep a home for good.");
       }
       if (me && !panel.hidden) renderSignedIn();
     }
@@ -222,7 +231,7 @@
         const seen = new Set(), next = [];
         for (const r of sorted) { const who = r.origin || r.owner; if (who && !seen.has(who)) { seen.add(who); next.push(who); } }
         order = next; homesRead = true;
-        if (R.findHolderNames) R.findHolderNames(next.slice(0, 288), (key, name) => { names.set(key, name); refreshHomes(); }).catch(() => {});
+        if (R.findHolderNames) R.findHolderNames(next.slice(VILLAGES, VILLAGES + 288), (key, name) => { names.set(key, name); refreshHomes(); }).catch(() => {});
         refreshHomes();
       }).catch(() => {});
       tick();

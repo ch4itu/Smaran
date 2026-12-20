@@ -27,8 +27,9 @@ function l2({ show: n, visit: e, notify: t, near: i, allowed: r }) {
     b.onclick = onclick;
     return b;
   }
-  // the n-th relic earner keeps home n: V001 to V144, then A001 to A144
-  const rankOf = (code) => (code[0] === "V" ? 0 : 144) + Number(code.slice(1));
+  // one home per player across SmaranWorld and Svarga: the first 144 relic earners keep SmaranWorld's villages, so the
+  // 145th keeps V001, on to V144, then A001 to A144
+  const rankOf = (code) => 144 + (code[0] === "V" ? 0 : 144) + Number(code.slice(1));
   function head() {
     const kept = Object.keys(keepers).length;
     ei("keysCount").textContent = kept + " kept  /  288";
@@ -107,7 +108,7 @@ function l2({ show: n, visit: e, notify: t, near: i, allowed: r }) {
     const k = keepers[D.code];
     el("p", right, "kNote", k
       ? (k.mine ? "Your home, for good. You earned it with your first relic." : "Kept by " + k.name + ", for good.")
-      : "No keeper yet. This home goes to the " + ordinal(rankOf(D.code)) + " player to earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home.");
+      : "No keeper yet. This home goes to the " + ordinal(rankOf(D.code)) + " player to earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home. The first 144 keep a village in SmaranWorld instead: one home each.");
   }
   function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   function open() {

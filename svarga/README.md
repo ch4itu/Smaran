@@ -4,11 +4,13 @@ Svarga is a 3D city in one page: Solstice Plaza, twelve waterfront neighbourhood
 tours by van, sky and yacht. Here it runs on Smaran.
 
 - **Sign in with Smaran.** The same username and password as every Smaran app. No wallet, no seed phrase, no SOL.
-- **A home for every relic earner.** Every player who earns a relic in a Smaran game keeps one home for good, the same
-  way SmaranWorld gives out villages: the n-th player to earn a first relic keeps home n. Villas come first (V001 to
-  V144), then apartments (A001 to A144). The keeper is the relic's earner (its origin, which never changes), not
-  whoever holds the relic now, so giving the relic away, a lost password or a stolen key never moves a home. Later
-  relics of the same player move nothing. The first 144 earners keep both village n in SmaranWorld and villa n here.
+- **One home for every relic earner, in SmaranWorld or here.** Every player who earns a relic in a Smaran game keeps
+  one home for good, never two. SmaranWorld's 144 villages go to the first 144 players to earn a first relic, as they
+  already do (village n to the n-th). Svarga's 288 homes go to the players after them: the 145th keeps V001, on to V144
+  (villas), then A001 to A144 (apartments), so the 432nd is the last. The keeper is the relic's earner (its origin,
+  which never changes), not whoever holds the relic now, so giving the relic away, a lost password or a stolen key
+  never moves a home. Later relics of the same player move nothing. A village keeper who signs in here is told which
+  village is theirs, with a link to it.
 - **Billboards.** The 25 billboards show SmaranWorld's ads (the owner's ads from the ads account on MagicBlock's rollup,
   or the built-in ones), drawn as SmaranWorld's boards. The 10 airships carry the ad titles in Svarga's own style.
   Scrolling ribbons and neon signs keep Svarga's own words. Only the owner changes ads, in the ads dashboard
@@ -72,5 +74,7 @@ network: the rollup, the relic records and sign-in are faked.
 
 - 42 signed-in players are shown to each other at once (the room's size), across all of Svarga.
 - Chat keeps the last 24 lines. A line is up to 80 characters.
-- 288 homes. Earners past the 288th wait.
+- 288 homes, for the 145th to the 432nd relic earners. Svarga keeps no homes until 145 players have earned a relic.
+- If SmaranWorld grows past 144 villages (its README describes how), this split has to move with it, or a player
+  could keep a village and a home.
 - Not on the mainnet page set yet (`launch/site.js` does not build this page).

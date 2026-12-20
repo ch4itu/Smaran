@@ -49,14 +49,16 @@ const sleep = t => new Promise(r => setTimeout(r, t));
 
 // fakes that must exist before the page's scripts run: the relic records and the rollup
 const sent = [];
-let me, other;
+let me, other, villager, signAs = null;
 function setup(w) {
   const W = w.solanaWeb3;
-  // three relic earners; the second earns a second relic, which moves nothing; minted out of order on purpose
-  const keys = [W.Keypair.generate(), W.Keypair.generate(), W.Keypair.generate()];
-  me = keys[1]; other = W.Keypair.generate();
+  // 147 relic earners: the first 144 keep SmaranWorld's villages, the next three keep Svarga homes. The 146th (me)
+  // earns a second relic, which moves nothing; the last three are minted out of order on purpose
+  const keys = Array.from({ length: 147 }, () => W.Keypair.generate());
+  me = keys[145]; other = W.Keypair.generate(); villager = keys[4];
   const relic = (k, t, id) => ({ origin: k.publicKey.toBase58(), owner: k.publicKey.toBase58(), mintedAt: t, id });
-  const relics = [relic(keys[2], 30, 'c'), relic(keys[0], 10, 'a'), relic(keys[1], 20, 'b'), relic(keys[1], 40, 'd')];
+  const relics = [...keys.slice(0, 144).map((k, i) => relic(k, i + 1, 'v' + String(i).padStart(3, '0'))),
+    relic(keys[146], 330, 'c'), relic(keys[144], 310, 'a'), relic(keys[145], 320, 'b'), relic(keys[145], 340, 'd')];
 
   // the rollup: room 1 holds another player, chat 1 holds a line, plus the clock
   const now = Math.floor(Date.now() / 1000);
@@ -81,7 +83,7 @@ function setup(w) {
   P.sendRawTransaction = async (raw) => { sent.push(W.Transaction.from(raw)); return 'sig'; };
   // Smaran is frozen: a copy with sign-in and name lookups faked
   const player = (k, name) => Object.freeze({ name, publicKey: k.publicKey.toBase58(), get secretKey() { return k.secretKey; }, forget() {} });
-  w.Smaran = { ...w.Smaran, lookup: async (name) => ({ name, exists: true, publicKey: name === 'ravi' ? other.publicKey.toBase58() : null }), signIn: async () => player(me, 'meera') };
+  w.Smaran = { ...w.Smaran, lookup: async (name) => ({ name, exists: true, publicKey: name === 'ravi' ? other.publicKey.toBase58() : null }), signIn: async () => (signAs ? player(signAs, 'vasu') : player(me, 'meera')) };
   w.smaranRelics = { ...w.smaranRelics, createRelicReader: () => async () => ({ relics }) }; // its exports are getters
 }
 const dom = new JSDOM(html, {
@@ -136,7 +138,7 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   ok(open.textContent === 'meera' && panel.hidden, 'signed in: the button shows the name and the panel closes');
   click(d.getElementById('keyShow'));
   ok(/3 kept/.test(d.getElementById('keysCount').textContent), 'residences: ' + d.getElementById('keysCount').textContent.trim());
-  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V002', 'the second relic earner keeps V002: ' + d.getElementById('keysMine').textContent);
+  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V002', 'the 146th relic earner keeps V002 (the first 144 keep villages): ' + d.getElementById('keysMine').textContent);
   ok(d.getElementById('keysBook').hidden, 'no gift ledger');
   const welcome = d.getElementById('welcomeNote');
   ok(!welcome.hidden && /Welcome home, meera/.test(welcome.textContent) && /V002/.test(welcome.textContent), 'welcome home note');
@@ -144,9 +146,9 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   ok(grid.filter(b => b.querySelector('i')).map(b => b.dataset.unit).join() === 'V001,V002,V003', 'V001 to V003 marked kept, nothing else');
   ok(/Your home, for good/.test(d.querySelector('.keyRight').textContent), 'my home says it is mine');
   click(grid[5]);
-  ok(/goes to the 6th player/.test(d.querySelector('.keyRight').textContent), 'V006 waits for the 6th relic earner');
+  ok(/goes to the 150th player/.test(d.querySelector('.keyRight').textContent), 'V006 waits for the 150th relic earner');
   click([...d.querySelectorAll('.kKind button')][1]);
-  ok(/A006/.test(d.querySelector('.kDetail').textContent) && /goes to the 150th player/.test(d.querySelector('.keyRight').textContent), 'A006 waits for the 150th (apartments come after the 144 villas)');
+  ok(/A006/.test(d.querySelector('.kDetail').textContent) && /goes to the 294th player/.test(d.querySelector('.keyRight').textContent), 'A006 waits for the 294th (apartments come after the 144 villas)');
   click(d.getElementById('goOutlook'));
   ok(w.TEST.visits.some(v => v[1] === 1), 'Go home enters the villa');
 
@@ -174,6 +176,20 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   await sleep(300);
   ok(sent.some(t => t.instructions[0].data[0] === 3 && t.instructions[0].data[1] === 1), 'signing out leaves room 1');
   ok(open.textContent === 'Sign in', 'and the button says Sign in again');
+
+  // a village keeper keeps no home here: one home each, in SmaranWorld or Svarga
+  signAs = villager;
+  w.TEST.notes.length = 0;
+  click(open);
+  panel.querySelector('input[name=name]').value = 'vasu';
+  panel.querySelector('input[type=password]').value = 'correct horse battery staple';
+  panel.querySelector('form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(300);
+  ok(d.getElementById('keysMine').hidden, 'the 5th relic earner has no Svarga home');
+  ok(w.TEST.notes.some(t => /village 5 in SmaranWorld/.test(t)), 'and is told their home is village 5 in SmaranWorld');
+  click(open);
+  const link = d.querySelector('#smaranBody a');
+  ok(/village 5 in SmaranWorld/.test(d.getElementById('smaranBody').textContent) && link && link.getAttribute('href') === '../smaranworld/?keeper=' + villager.publicKey.toBase58(), 'the account panel links to that village');
 
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));
   console.log(failed ? failed + ' FAILED' : 'all passed');
