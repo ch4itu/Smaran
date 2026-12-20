@@ -9,7 +9,8 @@
 //! Accounts (kind): 0 room ["city-room", 0] who is where; 1 chat ["city-chat", 0] the last 24 messages;
 //! 2 signs ["city-sign", 0..4] 32 village welcome signs each (village v uses account v % 5); 3 plans
 //! ["city-plan", 0..4] 32 village plans each (village v uses account v % 5). Each 4,112 bytes,
-//! delegated to the devnet rollup.
+//! delegated to the devnet rollup. 4 villas of Svarga ["svarga-villas", 0..11], 12 villa layouts each (villa v uses
+//! account v / 12, slot v % 12), 9,232 bytes each.
 //!   0 Init        base [operator s w, account w, system]                               kind, idx, lamports u64
 //!   1 Delegate    base [operator s w, account w, this program, buffer w, record w, metadata w, delegation, system]
 //!                                                                                       kind, idx, commit_ms u32
@@ -18,6 +19,8 @@
 //!   4 Say         ER   [player s, chat w]                       idx, name_len, name, text_len, text (1-80 bytes)
 //!   5 SetSign     ER   [player s, signs w]            idx, village (0-143), name_len, name, text_len, text (0-56)
 //!   6 SetPlan     ER   [player s, plans w]            idx, village (0-143), count (0-30), count x (x, y, item)
+//!   9 SetVilla    ER   [player s, villas w, relic shards 0-3 of SMARAN PLAY]   villa (0-143), layout (0-2), count (0-180),
+//!                                                        count x (piece, x, z, floor | turn << 2 | colour << 4)
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
 //!  MagicBlock undelegate callback (8-byte discriminator)
 //! A slot is the signer's own, else a free one, else one not updated for STALE seconds.
@@ -126,16 +129,19 @@ const ROOM_SEED: &[u8] = b"city-room";
 const CHAT_SEED: &[u8] = b"city-chat";
 const SIGN_SEED: &[u8] = b"city-sign";
 const PLAN_SEED: &[u8] = b"city-plan";
+const VILLA_SEED: &[u8] = b"svarga-villas";
 const KIND_ROOM: u8 = 0;
 const KIND_CHAT: u8 = 1;
 const KIND_SIGN: u8 = 2;
 const KIND_PLAN: u8 = 3;
+const KIND_VILLA: u8 = 4;
 fn seed_of(kind: u8) -> Option<&'static [u8]> {
     match kind {
         KIND_ROOM => Some(ROOM_SEED),
         KIND_CHAT => Some(CHAT_SEED),
         KIND_SIGN => Some(SIGN_SEED),
         KIND_PLAN => Some(PLAN_SEED),
+        KIND_VILLA => Some(VILLA_SEED),
         _ => None,
     }
 }
@@ -144,6 +150,7 @@ fn magic_of(kind: u8) -> &'static [u8; 8] {
         KIND_CHAT => b"SMCHAT01",
         KIND_SIGN => b"SMSIGN01",
         KIND_PLAN => b"SMPLAN01",
+        KIND_VILLA => b"SVVILLA1",
         _ => MAGIC,
     }
 }
@@ -178,6 +185,30 @@ const _: () = assert!(P_EDITS + PLAN_MAX * 3 <= SIGN);
 const _: () = assert!(HEADER + CHAT_N * MSG <= ROOM_SIZE && M_TEXT + 1 + TEXT_MAX <= MSG);
 const _: () = assert!(HEADER + SIGNS * SIGN <= ROOM_SIZE && G_TEXT + 1 + SIGN_TEXT_MAX <= SIGN);
 const NROOMS: u8 = 5; // account index per kind; the room and chat use 0, the village signs use 0 to 4
+// Svarga's villas: 144 villas (V001 to V144) in 12 accounts of 12. A villa's layout is written only by its keeper, the
+// player who earned the (villa + 1)-th first relic in SMARAN PLAY, which the program checks itself from the four relic
+// shards (the same order the pages use: first relic by minted time then id, one place per player).
+const VILLA_ACCTS: u8 = 12;
+const VILLAS_PER: usize = 12;
+const VILLAS: u8 = 144;
+const VILLA: usize = 768;
+const VILLA_SIZE: usize = HEADER + VILLAS_PER * VILLA; // 9,232
+const V_KEY: usize = 0; // the keeper who wrote it
+const V_TS: usize = 32; // u32 unix seconds
+const V_COUNT: usize = 36; // u32 times written
+const V_MODE: usize = 40; // 0 original, 1 open plan, 2 cleared plot
+const V_N: usize = 41; // pieces
+const V_PIECES: usize = 44; // V_N x 4 bytes: piece, x (half steps + 28, 0-56), z (half steps + 38, 0-64), bits
+const PIECES_MAX: usize = 180;
+const PIECE_KINDS: u8 = 128;
+const _: () = assert!(V_PIECES + PIECES_MAX * 4 <= VILLA && VILLA_SIZE <= MAX_PERMITTED_DATA_INCREASE);
+// SMARAN PLAY's relic shards, read only: ["play-rel", 0..3], 10,240 bytes, 91 relics of 112 bytes after 16
+const REL_SEED: &[u8] = b"play-rel";
+const REL_SHARDS: usize = 4;
+const REL_SIZE: usize = 10_240;
+const REL_PER: usize = 91;
+const REL_SLOT: usize = 112;
+const REL_MAGIC: &[u8; 8] = b"PPLEDGR1";
 const SLOTS: usize = 42;
 const SLOT: usize = 96;
 const HEADER: usize = 16;
@@ -211,6 +242,7 @@ const ERR_TAG: u32 = 11;
 const ERR_RANGE: u32 = 12;
 const ERR_FULL: u32 = 17;
 const ERR_OPERATOR: u32 = 22;
+const ERR_KEEPER: u32 = 23;
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -438,9 +470,16 @@ struct Ctx<'a> {
     program_id: &'a [u8; 32],
 }
 
+fn size_of(kind: u8) -> usize {
+    if kind == KIND_VILLA { VILLA_SIZE } else { ROOM_SIZE }
+}
+fn count_of(kind: u8) -> u8 {
+    if kind == KIND_VILLA { VILLA_ACCTS } else { NROOMS }
+}
+
 /// accs[1] must be this program's account of `kind` for `idx`, writable and initialised.
 fn account(c: &Ctx, kind: u8, idx: u8) -> Result<&'static mut [u8], u32> {
-    if c.n < 2 || idx >= NROOMS {
+    if c.n < 2 || idx >= count_of(kind) {
         return Err(ERR_ACCOUNTS);
     }
     let seed = seed_of(kind).ok_or(ERR_DATA)?;
@@ -454,7 +493,7 @@ fn account(c: &Ctx, kind: u8, idx: u8) -> Result<&'static mut [u8], u32> {
         return Err(ERR_OWNER);
     }
     let t = unsafe { core::slice::from_raw_parts_mut(a.data, a.len()) };
-    if t.len() != ROOM_SIZE || &t[0..8] != magic_of(kind) || t[H_IDX] != idx {
+    if t.len() != size_of(kind) || &t[0..8] != magic_of(kind) || t[H_IDX] != idx {
         return Err(ERR_DATA);
     }
     Ok(t)
@@ -517,7 +556,7 @@ fn ix_init(c: &Ctx) -> Result<(), u32> {
     }
     let (kind, idx) = (ix[1], ix[2]);
     let seed = seed_of(kind).ok_or(ERR_DATA)?;
-    if idx >= NROOMS {
+    if idx >= count_of(kind) {
         return Err(ERR_RANGE);
     }
     let idx_b = [idx];
@@ -528,7 +567,7 @@ fn ix_init(c: &Ctx) -> Result<(), u32> {
     let bump_b = [bump];
     let mut data = [0u8; 52];
     data[4..12].copy_from_slice(&ix[3..11]);
-    data[12..20].copy_from_slice(&(ROOM_SIZE as u64).to_le_bytes());
+    data[12..20].copy_from_slice(&(size_of(kind) as u64).to_le_bytes());
     data[20..52].copy_from_slice(program_id);
     invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(0, true, true), (1, true, true)], data: &data, seeds: &[&[seed, &idx_b, &bump_b]] })?;
     let t = accs[1].data();
@@ -706,6 +745,146 @@ fn ix_set_plan(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+/// Pure check of a villa layout's pieces (tested on the host).
+fn villa_ok(mode: u8, pieces: &[u8]) -> bool {
+    mode <= 2 && pieces.len() % 4 == 0 && pieces.len() / 4 <= PIECES_MAX
+        && pieces.chunks(4).all(|p| p[0] < PIECE_KINDS && p[1] <= 56 && p[2] <= 64 && p[3] < 0x80)
+}
+
+/// A relic shard of SMARAN PLAY, as it stands on Solana or on the rollup.
+fn relic_shard_ok(d: &[u8], i: usize) -> bool {
+    d.len() == REL_SIZE && &d[0..8] == REL_MAGIC && d[8] == 2 && d[9] == 1 && d[10] as usize == i
+}
+
+/// Orders two relics as the pages do: minted time, then id.
+fn relic_before(d: &[u8], o: usize, e: &[u8], p: usize) -> bool {
+    let (a, b) = (rd64(d, o + 104), rd64(e, p + 104));
+    a < b || (a == b && d[o + 8..o + 40] < e[p + 8..p + 40])
+}
+
+/// The relic's earner: its origin, or its owner where an old record has no origin (as the pages read it).
+fn earner(d: &[u8], o: usize) -> &[u8] {
+    if d[o + 72..o + 104].iter().all(|&b| b == 0) { &d[o + 40..o + 72] } else { &d[o + 72..o + 104] }
+}
+
+fn live(d: &[u8], o: usize) -> bool {
+    d[o] == 1 || d[o] == 2 // 1 held in the shard, 2 moved to its owner's vault (the record keeps its origin)
+}
+
+/// Pure (tested on the host): the signer's place among relic earners, counted from 0: how many other players earned a
+/// first relic before the signer's first relic. None if the signer has none.
+#[inline(never)]
+fn earner_rank(shards: &[&[u8]; REL_SHARDS], who: &[u8]) -> Option<usize> {
+    // the signer's first relic
+    let mut first: Option<(usize, usize)> = None;
+    for (s, d) in shards.iter().enumerate() {
+        for i in 0..REL_PER {
+            let o = HEADER + i * REL_SLOT;
+            if live(d, o) && earner(d, o) == who && first.map_or(true, |(fs, fo)| relic_before(d, o, shards[fs], fo)) {
+                first = Some((s, o));
+            }
+        }
+    }
+    let (fs, fo) = first?;
+    // every relic before it, by its earner: sorted by the earner's first 6 bytes (and the relic's place), so a player
+    // with several earlier relics counts once
+    let mut keys = [0u64; REL_SHARDS * REL_PER];
+    let mut n = 0;
+    for (s, d) in shards.iter().enumerate() {
+        for i in 0..REL_PER {
+            let o = HEADER + i * REL_SLOT;
+            if live(d, o) && relic_before(d, o, shards[fs], fo) {
+                let e = earner(d, o);
+                let head = u64::from_be_bytes([e[0], e[1], e[2], e[3], e[4], e[5], 0, 0]);
+                keys[n] = head | (s * REL_PER + i) as u64;
+                n += 1;
+            }
+        }
+    }
+    let keys = &mut keys[..n];
+    keys.sort_unstable();
+    let who_of = |k: u64| {
+        let at = (k & 0xffff) as usize;
+        let (s, i) = (at / REL_PER, at % REL_PER);
+        earner(shards[s], HEADER + i * REL_SLOT)
+    };
+    let mut rank = 0;
+    for j in 0..n {
+        // count an earner at the first of its keys with the same head (heads only repeat for the same player, or by a
+        // 1 in 2^48 chance, which the full compare settles)
+        let (k, e) = (keys[j], who_of(keys[j]));
+        let mut seen = false;
+        let mut m = j;
+        while m > 0 && keys[m - 1] >> 16 == k >> 16 {
+            m -= 1;
+            if who_of(keys[m]) == e {
+                seen = true;
+                break;
+            }
+        }
+        if !seen {
+            rank += 1;
+        }
+    }
+    Some(rank)
+}
+
+#[inline(never)]
+fn ix_set_villa(c: &Ctx) -> Result<(), u32> {
+    // [player s, villas w, relic shards 0-3]; data: tag, villa, layout, count, count x 4 bytes. Replaces the villa.
+    let ix = c.ix;
+    if ix.len() < 4 || c.n < 2 + REL_SHARDS {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (villa, mode, n) = (ix[1], ix[2], ix[3] as usize);
+    if villa >= VILLAS {
+        return Err(ERR_RANGE);
+    }
+    let pieces = &ix[4..];
+    if pieces.len() != n * 4 || !villa_ok(mode, pieces) {
+        return Err(ERR_DATA);
+    }
+    let t = account(c, KIND_VILLA, villa / VILLAS_PER as u8)?;
+    let mut shards: [&[u8]; REL_SHARDS] = [&[]; REL_SHARDS];
+    for i in 0..REL_SHARDS {
+        let a = &c.accs[2 + i];
+        let (key, _) = find_pda(&[REL_SEED, &[i as u8]], &NET_PLAY);
+        if !eq32(&key, a.key()) {
+            return Err(ERR_PDA);
+        }
+        // SMARAN PLAY's own account on the rollup, or its delegated record on Solana
+        if !eq32(a.owner(), &NET_PLAY) && !eq32(a.owner(), &DELEGATION_PROGRAM) {
+            return Err(ERR_OWNER);
+        }
+        let d = a.data();
+        if !relic_shard_ok(d, i) {
+            return Err(ERR_DATA);
+        }
+        shards[i] = d;
+    }
+    let who = c.accs[0].key();
+    if earner_rank(&shards, who) != Some(villa as usize) {
+        return Err(ERR_KEEPER);
+    }
+    let o = HEADER + (villa as usize % VILLAS_PER) * VILLA;
+    let count = rd32(t, o + V_COUNT).wrapping_add(1);
+    for b in t[o..o + VILLA].iter_mut() {
+        *b = 0;
+    }
+    t[o + V_KEY..o + V_KEY + 32].copy_from_slice(who);
+    wr32(t, o + V_TS, now_unix() as u32);
+    wr32(t, o + V_COUNT, count);
+    t[o + V_MODE] = mode;
+    t[o + V_N] = n as u8;
+    t[o + V_PIECES..o + V_PIECES + pieces.len()].copy_from_slice(pieces);
+    let k = rd32(t, H_COUNT).wrapping_add(1);
+    wr32(t, H_COUNT, k);
+    Ok(())
+}
+
 #[inline(never)]
 fn ix_leave(c: &Ctx) -> Result<(), u32> {
     // [player s, room w]; data: tag, idx
@@ -864,7 +1043,7 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 {
         return Err(ERR_DATA);
     }
-    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
+    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
     let idx_b = [a[a.len() - 1]];
     let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
@@ -902,6 +1081,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             5 => ix_set_sign(&c),
             6 => ix_set_plan(&c),
             8 => ix_commit_undelegate(&c),
+            9 => ix_set_villa(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -943,5 +1123,125 @@ mod tests {
         assert_eq!(choose_entry(&t, &a, 4), 0); // another village: the oldest
         put(&mut t, 9, &b, 1, 0);
         assert_eq!(choose_entry(&t, &a, 4), 9); // an empty entry first
+    }
+
+    // ---------------------------------------------------------------- Svarga's villas
+    fn shards() -> Vec<Vec<u8>> {
+        (0..REL_SHARDS).map(|i| {
+            let mut d = vec![0u8; REL_SIZE];
+            d[0..8].copy_from_slice(REL_MAGIC);
+            d[8] = 2;
+            d[9] = 1;
+            d[10] = i as u8;
+            d
+        }).collect()
+    }
+    // a relic in shard s, slot i: state, id byte, owner, origin, minted time
+    fn relic(sh: &mut [Vec<u8>], s: usize, i: usize, state: u8, id: u8, owner: [u8; 32], origin: [u8; 32], at: u64) {
+        let o = HEADER + i * REL_SLOT;
+        let d = &mut sh[s];
+        d[o] = state;
+        d[o + 8] = id;
+        d[o + 40..o + 72].copy_from_slice(&owner);
+        d[o + 72..o + 104].copy_from_slice(&origin);
+        wr64(d, o + 104, at);
+    }
+    fn rank(sh: &[Vec<u8>], who: &[u8; 32]) -> Option<usize> {
+        let r: [&[u8]; REL_SHARDS] = [&sh[0], &sh[1], &sh[2], &sh[3]];
+        earner_rank(&r, who)
+    }
+    fn player(n: u8) -> [u8; 32] {
+        let mut k = [n; 32];
+        k[31] = n.wrapping_mul(7);
+        k
+    }
+    #[test]
+    fn the_nth_player_to_earn_a_first_relic_keeps_villa_n() {
+        let mut sh = shards();
+        let (a, b, c, d) = (player(1), player(2), player(3), player(4));
+        relic(&mut sh, 2, 5, 1, 1, a, a, 100); // a first
+        relic(&mut sh, 0, 0, 1, 2, b, b, 200); // then b
+        relic(&mut sh, 1, 9, 1, 3, a, a, 250); // a's second relic moves nothing
+        relic(&mut sh, 3, 90, 2, 4, [0; 32], c, 300); // c's relic moved to a vault still counts (by origin)
+        relic(&mut sh, 0, 7, 1, 5, b, d, 400); // d earned it, b holds it now: the place is d's
+        assert_eq!(rank(&sh, &a), Some(0));
+        assert_eq!(rank(&sh, &b), Some(1));
+        assert_eq!(rank(&sh, &c), Some(2));
+        assert_eq!(rank(&sh, &d), Some(3));
+        assert_eq!(rank(&sh, &player(9)), None); // no relic, no villa
+    }
+    #[test]
+    fn a_tie_in_time_goes_by_relic_id_and_empty_slots_count_for_nothing() {
+        let mut sh = shards();
+        let (a, b) = (player(1), player(2));
+        relic(&mut sh, 0, 3, 1, 9, a, a, 100);
+        relic(&mut sh, 1, 3, 1, 4, b, b, 100); // same time, lower id: b first
+        relic(&mut sh, 2, 3, 0, 1, player(5), player(5), 1); // empty slot (state 0)
+        relic(&mut sh, 2, 4, 3, 1, player(6), player(6), 1); // unknown state
+        assert_eq!(rank(&sh, &b), Some(0));
+        assert_eq!(rank(&sh, &a), Some(1));
+    }
+    #[test]
+    fn an_old_record_with_no_origin_belongs_to_its_owner() {
+        let mut sh = shards();
+        let (a, b) = (player(1), player(2));
+        relic(&mut sh, 0, 0, 1, 1, a, [0; 32], 100);
+        relic(&mut sh, 0, 1, 1, 2, b, b, 200);
+        assert_eq!(rank(&sh, &a), Some(0));
+        assert_eq!(rank(&sh, &b), Some(1));
+    }
+    #[test]
+    fn players_who_share_a_key_prefix_still_count_twice() {
+        let mut sh = shards();
+        let mut a = [1u8; 32];
+        let mut b = [1u8; 32];
+        a[31] = 1;
+        b[31] = 2; // the same first bytes
+        let c = player(3);
+        relic(&mut sh, 0, 0, 1, 1, a, a, 100);
+        relic(&mut sh, 0, 1, 1, 2, b, b, 110);
+        relic(&mut sh, 0, 2, 1, 3, a, a, 120); // a again
+        relic(&mut sh, 0, 3, 1, 4, c, c, 130);
+        assert_eq!(rank(&sh, &c), Some(2));
+    }
+    #[test]
+    fn full_shards_rank_the_last_player_after_all_the_others() {
+        let mut sh = shards();
+        let mut keys = Vec::new();
+        for n in 0..(REL_SHARDS * REL_PER) {
+            let mut k = [0u8; 32];
+            k[0..2].copy_from_slice(&(n as u16).to_be_bytes());
+            k[31] = 9;
+            // two relics each for the first 100 players, in a mixed order across the shards
+            let who_n = if n < 200 { n / 2 } else { n - 100 };
+            let mut w = [0u8; 32];
+            w[0..2].copy_from_slice(&(who_n as u16).to_be_bytes());
+            w[31] = 9;
+            relic(&mut sh, n % REL_SHARDS, n / REL_SHARDS, 1, (n % 250) as u8, w, w, 1000 + n as u64);
+            keys.push(k);
+        }
+        let mut last = [0u8; 32];
+        last[0..2].copy_from_slice(&((REL_SHARDS * REL_PER - 101) as u16).to_be_bytes());
+        last[31] = 9;
+        assert_eq!(rank(&sh, &last), Some(REL_SHARDS * REL_PER - 101));
+        let mut p50 = [0u8; 32];
+        p50[0..2].copy_from_slice(&50u16.to_be_bytes());
+        p50[31] = 9;
+        assert_eq!(rank(&sh, &p50), Some(50));
+    }
+    #[test]
+    fn a_villa_layout_has_at_most_180_pieces_inside_the_plot() {
+        assert!(villa_ok(0, &[]));
+        assert!(villa_ok(2, &[127, 56, 64, 0x7f]));
+        assert!(!villa_ok(3, &[]));
+        assert!(!villa_ok(0, &[128, 0, 0, 0]));
+        assert!(!villa_ok(0, &[0, 57, 0, 0]));
+        assert!(!villa_ok(0, &[0, 0, 65, 0]));
+        assert!(!villa_ok(0, &[0, 0, 0, 0x80]));
+        assert!(!villa_ok(0, &[0, 0, 0]));
+        assert!(villa_ok(1, &[1u8; 720]));
+        assert!(!villa_ok(1, &[1u8; 724]));
+        assert_eq!(VILLA_SIZE, 9_232);
+        assert!(relic_shard_ok(&shards()[2], 2) && !relic_shard_ok(&shards()[2], 1));
     }
 }
