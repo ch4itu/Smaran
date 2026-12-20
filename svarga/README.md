@@ -23,7 +23,8 @@ tours by van, sky and yacht. Here it runs on Smaran.
   Positions and chat lines live in room 1 and chat 1 of SmaranWorld's program (`programs/city`) on MagicBlock's public
   rollup, written with each player's own Smaran key at no cost. SmaranWorld uses room 0, so the two worlds stay apart.
   A name shows only once the Smaran registry confirms it belongs to the key that wrote it; anything else shows as
-  "Visitor".
+  "Visitor". Inside a building or another place with its own scene, a player leaves the room and comes back on
+  return, so nobody shows in the wrong spot. Cacao Moonworks is part of the city, so players see each other there.
 
 ## How the page is made
 
@@ -34,8 +35,8 @@ python3 svarga/patch.py <Svarga.html>
 python3 login/build.py
 ```
 
-`patch.py` was written for the export of 20 Dec 2026 (its sha256 is in a comment at the top of `index.html`). The
-bundle is minified, so a new export renames things: update `NAMES` and the anchors in `patch.py` to match.
+The bundle is minified and each export renames things, so `patch.py` finds the names it needs from the code around
+them (each pattern must match once). The export used is named by its sha256 in a comment at the top of `index.html`.
 
 `patch.py` keeps Svarga's graphics and code and changes only what Smaran replaces: the residences panel
 (`residences.js` in place of the offline gift ledger), the villa editor (keeper only, no HTML download), the billboards (Smaran's ads, no local ad studio), the page no
@@ -84,5 +85,5 @@ network: the rollup, the relic records and sign-in are faked.
 - 288 homes, for the first 288 relic earners. Players after that keep no home here until Svarga grows.
 - Villa layouts stay in the browser they were saved in. SmaranWorld's plan accounts can't hold them (30 small edits
   per village against up to 180 pieces per villa, and the same plan slots as the villages), so sharing them with
-  every player needs new accounts in `programs/city` or a new program.
+  every player needs new accounts in `programs/city`: see `SHARED-LAYOUTS-PLAN.md`.
 - Not on the mainnet page set yet (`launch/site.js` does not build this page).

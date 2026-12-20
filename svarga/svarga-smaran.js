@@ -390,8 +390,19 @@
       d[10] = hb >> 5; d[11] = 1 | (moving ? 2 : 0); d[12] = name.length; d.set(name, 13);
       return d;
     }
+    // inside a building or on a trip to another place the camera is in that place's own scene, so its position means
+    // nothing in the city: the player leaves the room there and comes back on return
+    const inCity = () => { const c = api.current?.(); return !c || c === api.world; };
+    let away = false;
     setInterval(async () => {
       if (!me || sending || !roomOpen || doc.hidden) return;
+      if (!inCity()) {
+        if (away) return;
+        sending = true;
+        try { await send(me, ROOM, Uint8Array.of(3, ROOM_IDX)); away = true; last = null; } catch (_e) { hash = null; } finally { sending = false; }
+        return;
+      }
+      away = false;
       const s = here(), turned = last ? Math.abs(Math.atan2(Math.sin(s.h - last.h), Math.cos(s.h - last.h))) : 9;
       const moved = last ? Math.hypot(s.x - last.x, s.z - last.z, s.y - last.y) : 9;
       if (last && moved < 0.05 && turned < 0.06 && Date.now() - lastAt < 15000) return;
@@ -427,6 +438,8 @@
       requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - then) / 1000); then = now;
       if (!remotes.size) return;
+      tags.hidden = !inCity(); // the others walk in the city scene; their names would float over another place
+      if (tags.hidden) return;
       const cam = api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 6);
       const W2 = innerWidth, H2 = innerHeight;
       for (const a of remotes.values()) {

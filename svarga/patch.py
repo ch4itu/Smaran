@@ -49,10 +49,57 @@ def between(start: str, end: str, new: str, what: str) -> None:
     html = html[:a] + new + html[b:]
 
 
-# The export's bundle is minified, so its names change from one export to the next. These are the names this script
-# was written for (the export of 20 Dec 2026); residences.js gets them passed in, never by name.
-NAMES = dict(villas='_n', towers='$r', hoods='Hn', byId='ui', pad='op', icon='Wi', camera='ye', eye='Pe',
-             towerAt='hi', floorAt='Ti')
+# ---------------------------------------------------------------- the bundle's names
+# The bundle is minified and every export renames things, so the names are found from patterns around them, each of
+# which must match exactly once.
+import re
+I = r'[\w$]+'
+
+
+def find(pattern: str, what: str, src: str = None) -> re.Match:
+    ms = list(re.finditer(pattern, html if src is None else src))
+    if len(ms) != 1:
+        raise SystemExit(f'{what}: expected 1 match, found {len(ms)}')
+    return ms[0]
+
+
+m = find(rf'({I})\.registry\.welcome\(\)\|\|({I})\(({I})\.enter\),({I})=setTimeout\(({I}),12e3\)', 'world')
+WORLD, VISIT, PLACES, WELCOME_AT = m.group(1), m.group(2), m.group(3), m.group(0)
+m = find(rf'{re.escape(WORLD)}\.plots=({I})\({re.escape(WORLD)},({I}),{re.escape(VISIT)},({I}),n\),{re.escape(WORLD)}\.registry=({I})\(\{{', 'plots and registry')
+SHOW, NOTIFY, RESIDENCES = m.group(2), m.group(3), m.group(4)
+m = find(rf'\(\(\)=>\[{re.escape(WORLD)},({I})\],{re.escape(SHOW)},({I}),{re.escape(NOTIFY)}\)', 'close')
+CURRENT, CLOSE = m.group(1), m.group(2)
+m = find(rf'function {re.escape(SHOW)}\(n\)\{{[^{{}}]*?({I})=n,we\("veil"\)', 'open panel')
+PANEL = m.group(1)
+ms = list(re.finditer(rf'n\.player=({I})\(({I})\[({I})\],n\.city\?1\.84/({I}):1\.84', html))
+if not ms or len({x.groups() for x in ms}) != 1:
+    raise SystemExit('player avatar: not found')
+MAKE, LOOKS, LOOK, SCALE = ms[0].groups()
+AVATARS = find(rf'({I})={re.escape(LOOKS)}\.map\(n=>n\.label\)', 'avatar labels').group(1)
+EYE = find(rf'var {re.escape(SCALE)}=1\.5,({I})=1\.75/{re.escape(SCALE)}', 'eye height').group(1)
+
+# the residences panel (to be replaced), and the names it uses
+rs = find(rf'function {re.escape(RESIDENCES)}\(\{{show:n,visit:e,notify:t,near:i,allowed:r,ads:\w,plots:\w\}}\)\{{let a="auralis\.gifts\.1"', 'residences').start()
+re_end = find(r'welcome:L\}\}', 'residences end', html[rs:rs + 20000]).end() + rs
+res = html[rs:re_end]
+def name(pattern: str, what: str, src: str) -> str:
+    """the one name a pattern's first group finds, wherever it matches"""
+    names = {m.group(1) for m in re.finditer(pattern, src)}
+    if len(names) != 1:
+        raise SystemExit(f'{what}: expected 1 name, found {sorted(names)}')
+    return names.pop()
+
+
+m = find(rf'=({I})\.position,\w+=({I})\(\w+\.x,\w+\.z,\w+\.y-{re.escape(EYE)}\),\w+=\w+\?\.code\|\|\w+&&!\w+\.office&&({I})\(', 'camera and towers', res)
+CAMERA, TOWER_AT, FLOOR_AT = m.groups()
+NAMES = dict(
+    villas=name(rf'\[\.\.\.({I})\.map\(', 'villas', res),
+    towers=name(rf'\.\.\.({I})\.flatMap\(', 'towers', res),
+    hoods=name(rf'let \w+=({I})\[\w+\],\w+=\w+\(\),\w+=\w+\(\w+,"keyLayout"\)', 'neighbourhoods', res),
+    byId=name(rf'({I})\("homesBody"\)', 'getElementById', res),
+    pad=name(rf'\(\w\?"A":"V"\)\+({I})\(', 'pad', res),
+    icon=name(rf'insertAdjacentHTML\("afterbegin",({I})\(', 'icon', res),
+    camera=CAMERA, eye=EYE, towerAt=TOWER_AT, floorAt=FLOOR_AT)
 
 # ---------------------------------------------------------------- the page keeps no copy of itself (gifts and ad copies)
 once('window.pristineWorld="<!DOCTYPE html>\\n"+document.documentElement.outerHTML;', 'window.pristineWorld=null;', 'pristine copy')
@@ -62,16 +109,19 @@ residences = (HERE / 'residences.js').read_text(encoding='utf-8')
 fn = residences[residences.index('function svargaResidences('):].strip() + '\n'
 if '</script' in fn.lower():
     raise SystemExit('residences.js contains </script')
-wrap = 'function C3(o){return svargaResidences(o,{' + ','.join(f'{k}:{v}' for k, v in NAMES.items()) + '})}\n'
-between('function C3({show:n,visit:e,notify:t,near:i,allowed:r,ads:s,plots:o}){', 'var Pa=8.3', wrap + fn, 'residences')
+wrap = f'function {RESIDENCES}(o){{return svargaResidences(o,{{' + ','.join(f'{k}:{v}' for k, v in NAMES.items()) + '})}\n'
+at = html.index(res)  # found again: the edits above moved it
+html = html[:at] + wrap + fn + html[at + len(res):]
 once('Explore 144 villas and 144 apartments. Edit a villa, save an address or prepare a personal gift.',
      'Explore 144 villas and 144 apartments. Win a relic in a Smaran game and one of them is yours for good.', 'city desk line')
 
 # ---------------------------------------------------------------- villa editing: only the signed-in keeper
 # as a SmaranWorld village is built only by its keeper; svarga-smaran.js says who that is (SVARGA_CAN_EDIT)
-once('function N(G){!s.allowed(G)||!r()||', 'function N(G){!s.allowed(G)||!r()||!globalThis.SVARGA_CAN_EDIT?.(G.code)||', 'editor: keeper only')
-once('ht.plots.allowed(n)?ht.plots.open(n):ht.registry.open()',
-     'ht.plots.allowed(n)&&globalThis.SVARGA_CAN_EDIT?.(n.code)?ht.plots.open(n):ht.registry.open()', 'cleared plot: keeper only')
+m = find(r'function (\w)\((\w)\)\{!(\w)\.allowed\(\2\)\|\|!(\w)\(\)\|\|', 'editor open')
+once(m.group(0), m.group(0) + f'!globalThis.SVARGA_CAN_EDIT?.({m.group(2)}.code)||', 'editor: keeper only')
+w = re.escape(WORLD)
+m = find(rf'{w}\.plots\.allowed\(n\)\?{w}\.plots\.open\(n\):{w}\.registry\.open\(\)', 'cleared plot')
+once(m.group(0), f'{WORLD}.plots.allowed(n)&&globalThis.SVARGA_CAN_EDIT?.(n.code)?{WORLD}.plots.open(n):{WORLD}.registry.open()', 'cleared plot: keeper only')
 # a layout is kept in this browser (the page keeps no copy of itself to download)
 once('<button id="buildFile">Save HTML</button>', '<button id="buildFile" hidden>Save HTML</button>', 'no Save HTML')
 once('<small>Only placed items are saved. Save HTML to keep a portable copy.</small>',
@@ -80,17 +130,24 @@ once('"Session only. Use Save HTML to keep this layout."', '"Session only. This 
 
 # ---------------------------------------------------------------- billboards: Smaran's ads, no local studio
 # the studio and tap-to-edit are off (as in a gift copy), nothing is read from or saved to this browser
-once('function B3(n,e){let t=document.documentElement.dataset.gift!=="empty",', 'function B3(n,e){let t=!0,', 'ad studio off')
+m = find(rf'function ({I})\(n,e\)\{{let t=document\.documentElement\.dataset\.gift!=="empty",', 'ad studio')
+once(m.group(0), f'function {m.group(1)}(n,e){{let t=!0,', 'ad studio off')
 # a sign can carry its own drawing (an ad board); the others keep Svarga's own look
-once('new kn(Fu(E.kind,E.value))', 'new kn(E.value.draw?E.value.draw():Fu(E.kind,E.value))', 'sign drawing')
-once('return{signs:o,guest:t,save:_,html:F,pick:R}', 'return{signs:o,guest:t,save:_,html:F,pick:R,refresh:d}', 'sign refresh')
+m = find(rf'new ({I})\(({I})\((\w)\.kind,\3\.value\)\)', 'sign texture')
+T = m.group(3)
+once(m.group(0), f'new {m.group(1)}({T}.value.draw?{T}.value.draw():{m.group(2)}({T}.kind,{T}.value))', 'sign drawing')
+REFRESH = find(r'function (\w)\((\w)\)\{if\(\2\.map\)\{\2\.map\.dispose\(\),\2\.map=null', 'sign refresh').group(1)
+m = find(r'return\{signs:\w,guest:\w,save:\w,html:\w,pick:\w\}', 'ads return')
+once(m.group(0), m.group(0)[:-1] + f',refresh:{REFRESH}}}', 'sign refresh')
 
 # ---------------------------------------------------------------- the API for svarga-smaran.js
-api = ('globalThis.SVARGA_API=Object.freeze({world:ht,camera:ye,eye:Pe,scale:jt,avatars:pn,avatar:()=>ar,'
-       'makeAvatar:i=>{let a=wf(Ci[(i%Ci.length+Ci.length)%Ci.length],ht.city?1.84/jt:1.84,ht.dark);ht.scene.add(a.root);return a},'
-       'registry:ht.registry,ads:ht.ads,visit:vi,notify:dn,show:Mi,close:Ii,panel:()=>Lt}),'
+api = (f'globalThis.SVARGA_API=Object.freeze({{world:{WORLD},camera:{CAMERA},eye:{EYE},scale:{SCALE},avatars:{AVATARS},avatar:()=>{LOOK},'
+       f'makeAvatar:i=>{{let a={MAKE}({LOOKS}[(i%{LOOKS}.length+{LOOKS}.length)%{LOOKS}.length],{WORLD}.city?1.84/{SCALE}:1.84,{WORLD}.dark);{WORLD}.scene.add(a.root);return a}},'
+       f'current:()=>{CURRENT},places:{PLACES},registry:{WORLD}.registry,ads:{WORLD}.ads,visit:{VISIT},notify:{NOTIFY},show:{SHOW},close:{CLOSE},panel:()=>{PANEL}}}),'
        'dispatchEvent(new Event("svarga-ready")),')
-once('ht.registry.welcome()||vi(Ue.enter),$_=setTimeout(yc,12e3)', api + 'ht.registry.welcome()||vi(Ue.enter),$_=setTimeout(yc,12e3)', 'api')
+once(WELCOME_AT, api + WELCOME_AT, 'api')
+if CHECK:
+    print('names:', dict(world=WORLD, visit=VISIT, show=SHOW, close=CLOSE, notify=NOTIFY, panel=PANEL, scale=SCALE, **NAMES))
 
 # ---------------------------------------------------------------- words on the page
 once('title="Residences and gifts (G)"', 'title="Residences (G)"', 'residences button')

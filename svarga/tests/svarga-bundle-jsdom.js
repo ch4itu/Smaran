@@ -86,6 +86,7 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   if (!A) { console.log(errs.join('\n')); process.exit(1); }
   ok(w.pristineWorld === null, 'the page keeps no copy of itself');
   ok(A.registry.homes().length === 288, '288 homes');
+  ok(A.current() === A.world, 'the player starts in the city');
   ok(d.getElementById('adOpen').hidden, 'the ad studio button is gone');
   await sleep(2500);
   // ads
@@ -144,6 +145,14 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   A.close();
   A.world.plots.open(villa('V001'));
   ok(plotPanel.hidden, 'V001, kept by another player, stays closed to me');
+  // Cacao Moonworks: the chocolate world is part of the city, so the player stays in room 1 there
+  ok(!!A.places.cacao, 'Cacao Moonworks is on the map');
+  const sentBefore = sent.length;
+  A.visit(A.places.cacao);
+  await sleep(900);
+  ok(A.current() === A.world && A.camera.position.x > 900, 'the player reaches Cacao Moonworks (x ' + A.camera.position.x.toFixed(0) + ')');
+  const lastMove = sent.slice(sentBefore).map(r => W.Transaction.from(r).instructions[0]).filter(i => i.data[0] === 2).pop();
+  ok(lastMove && ((new DataView(lastMove.data.buffer, lastMove.data.byteOffset).getUint32(2, true) & 0x7ffff) / 32 - 8192) > 900, 'and their position there goes to room 1');
   await sleep(600);
   ok(sent.length > 0, 'the player\'s position goes to the rollup');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));

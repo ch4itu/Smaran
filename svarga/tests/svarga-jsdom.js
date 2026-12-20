@@ -37,7 +37,8 @@ const world = `<script>
   const signs = [{ kind: 0, value: { text: "Sail Solara", tone: 0 } }, { kind: 1, value: { text: "Ribbon", tone: 1 } }, { kind: 2, value: { text: "NEON", tone: 2 } }, { kind: 3, value: { text: "SKY", tone: 3 } }, { kind: 0, value: { text: "Two", tone: 0 } }];
   TEST.signs = signs;
   const makeAvatar = (i) => { const a = { i, root: { position: new V3(), rotation: { y: 0 } }, poses: 0, pose() { a.poses++; }, cycle: () => 1, remove() { a.removed = true; } }; TEST.avatars.push(a); return a; };
-  globalThis.SVARGA_API = Object.freeze({ world: {}, camera: ve, eye: Le, scale: 1.5, avatars: ["a", "b", "c"], avatar: () => 2, makeAvatar, registry,
+  const city = {}, inside = {};
+  globalThis.SVARGA_API = Object.freeze({ world: city, current: () => (TEST.inside ? inside : city), camera: ve, eye: Le, scale: 1.5, avatars: ["a", "b", "c"], avatar: () => 2, makeAvatar, registry,
     ads: { signs, refresh: (s) => TEST.refreshed.push(s) }, visit: (...a) => TEST.visits.push(a), notify: (t) => TEST.notes.push(t), show, close: () => { for (const p of document.querySelectorAll("#veil > section")) p.hidden = true; ei("veil").hidden = true; }, panel: () => "" });
   dispatchEvent(new Event("svarga-ready"));
 })();
@@ -182,6 +183,16 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   await sleep(300);
   const said = sent.find(t => t.instructions[0].data[0] === 4);
   ok(said && said.instructions[0].data[1] === 1 && new TextDecoder().decode(said.instructions[0].data).includes('namaste'), 'a chat line goes to chat 1');
+  // inside a building (another scene) the player leaves room 1, and comes back on return
+  w.TEST.inside = true;
+  const before = sent.length;
+  await sleep(500);
+  ok(sent.slice(before).some(t => t.instructions[0].data[0] === 3) && !sent.slice(before).some(t => t.instructions[0].data[0] === 2), 'inside another place: leaves room 1 and writes no position');
+  ok(d.getElementById('smaranTags').hidden, 'and the other players\' names are hidden');
+  w.TEST.inside = false;
+  const back = sent.length;
+  await sleep(500);
+  ok(sent.slice(back).some(t => t.instructions[0].data[0] === 2) && !d.getElementById('smaranTags').hidden, 'back in the city: position written again, names shown');
   click(open);
   click([...d.querySelectorAll('#smaranBody button')].find(b => b.textContent === 'Sign out'));
   await sleep(300);
