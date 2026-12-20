@@ -13,6 +13,8 @@ What the billboards and base-wall banners in Yantram show, changed by the owner 
   a game never shows half of it.
 - **Words and colours only:** no pictures, no links. `ads/ads.js` checks and trims everything read from the account,
   and draws the billboards and banners for both the game and the dashboard preview.
+- **Where they show:** the dashboard says it under the app picker. SmaranWorld's ads also show in Svarga, on its 25
+  billboards and 10 airships.
 - **In the game:** `yantram/billboards.js` reads the account when the page opens and before each new battle (if a
   minute has passed). Empty or unreadable means the built-in ads.
 - **Setup (once per app, by the operator):** `node programs/ads/setup.js <program> <operator keypair> <app id>`.
