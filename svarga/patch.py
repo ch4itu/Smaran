@@ -145,6 +145,27 @@ REFRESH = find(r'function (\w)\((\w)\)\{if\(\2\.map\)\{\2\.map\.dispose\(\),\2\.
 m = find(r'return\{signs:\w,guest:\w,save:\w,html:\w,pick:\w\}', 'ads return')
 once(m.group(0), m.group(0)[:-1] + f',refresh:{REFRESH}}}', 'sign refresh')
 
+# ---------------------------------------------------------------- one clock for every player
+# Svarga times its residents, boats, airships and water from the page's own clock, which starts at 0 when the page
+# opens, so two players saw them in different places. They now run on the time of day in UTC (seconds, 0 to 86,400),
+# corrected by the rollup's clock where svarga-smaran.js has read it, so every player sees the same resident or boat
+# in the same place. Rides (the van, the sky tour, boats you board, the glider) stay each player's own.
+CLOCK = 'globalThis.__svargaTime=()=>((Date.now()/1e3+(globalThis.SVARGA_CLOCK_OFFSET||0))%86400+86400)%86400;'
+once('window.pristineWorld=null;', 'window.pristineWorld=null;' + CLOCK, 'shared clock')
+# what is drawn each frame (water, boats, birds, signs, fountains): the shared time in place of the page's
+draws = list(re.finditer(r'\.draw\([^;]{0,120}?\?0:n\*\.001\)', html))
+if len(draws) != 2:
+    raise SystemExit(f'frame time: expected 2 matches, found {len(draws)}')
+for d in reversed(draws):
+    html = html[:d.start()] + d.group(0).replace('?0:n*.001)', '?0:__svargaTime())') + html[d.end():]
+# residents walk their paths by the shared time (their paths repeat, so the same time is the same place)
+m = find(rf'let o=({I})\.position,s=n\.player;({I})\+=e,r&&\(', 'residents time')
+once(m.group(0), m.group(0).replace(f'{m.group(2)}+=e,', f'{m.group(2)}=__svargaTime(),'), 'residents: shared time')
+# airships fly their loops by the shared time, not by time added up frame by frame
+m = find(r'n\.airships=\[\];let (\w)=0,(\w)=0;n\.flights\.push\((\w)=>\{\1\+=Math\.max\(0,Math\.min\(\3-\2,\.12\)\),\2=\3\}\)', 'airships time')
+z, P, x = m.groups()
+once(m.group(0), f'n.airships=[];let {z}=0,{P}=0;n.flights.push({x}=>{{{z}={x},{P}={x}}})', 'airships: shared time')
+
 # ---------------------------------------------------------------- the API for svarga-smaran.js
 api = (f'globalThis.SVARGA_API=Object.freeze({{world:{WORLD},camera:{CAMERA},eye:{EYE},scale:{SCALE},avatars:{AVATARS},avatar:()=>{LOOK},'
        f'makeAvatar:i=>{{let a={MAKE}({LOOKS}[(i%{LOOKS}.length+{LOOKS}.length)%{LOOKS}.length],{WORLD}.city?1.84/{SCALE}:1.84,{WORLD}.dark);{WORLD}.scene.add(a.root);return a}},'

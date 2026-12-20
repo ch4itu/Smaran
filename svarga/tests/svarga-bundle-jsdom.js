@@ -119,6 +119,20 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   await sleep(50);
   ok(/V001,V002/.test([...d.querySelectorAll('.kGrid button')].filter(b => b.querySelector('i')).map(b => b.dataset.unit).join()), 'V001 and V002 are kept');
   A.close();
+  // one clock: residents and airships stand where the time of day puts them, the same in every browser
+  const realNow = w.Date.now.bind(w.Date);
+  const at = async (ms) => { w.Date.now = () => ms; await sleep(250); };
+  const snap = () => ({ ship: A.ads.signs.find(s => s.kind === 3).ship.position.clone(),
+    people: (A.world.citizens || []).filter(c => c.root.visible).map(c => c.root.position.clone()) });
+  const T0 = Date.UTC(2026, 11, 20, 9, 30, 0);
+  await at(T0); const first = snap();
+  await at(T0 + 7000); const later = snap();
+  await at(T0); const again = snap();
+  w.Date.now = realNow;
+  ok(first.ship.distanceTo(again.ship) < 1e-6 && first.ship.distanceTo(later.ship) > 0.5, 'an airship is where the shared clock puts it (moved ' + first.ship.distanceTo(later.ship).toFixed(1) + ' in 7 s, back at the same time)');
+  ok(first.people.length > 0 && first.people.length === again.people.length && first.people.every((p, i) => p.distanceTo(again.people[i]) < 1e-6)
+    && first.people.some((p, i) => later.people[i] && p.distanceTo(later.people[i]) > 0.5), first.people.length + ' residents in view are where the shared clock puts them');
+  ok(typeof w.SVARGA_CLOCK_OFFSET === 'number', 'the clock follows the rollup\'s time');
   // V001 as its keeper built it, from the rollup
   for (let i = 0; i < 20 && !w.SVARGA_SMARAN.villas(); i++) await sleep(250);
   const v1 = A.world.plots.get(A.registry.find('V001').h);

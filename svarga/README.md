@@ -17,6 +17,10 @@ tours by van, sky and yacht. Here it runs on Smaran.
   save to Solana at most every 10 minutes, from their own reserve. The SmaranWorld
   program accepts a villa's layout only from its keeper, checked against the relic records (`SHARED-LAYOUTS-PLAN.md`
   has the layout and the checks). Apartments have no editor in Svarga.
+- **One clock for every player.** Residents, boats, airships, birds and water move by the time of day in UTC
+  (corrected by the rollup's clock), not by when each page opened, so every player sees a resident or a boat in the
+  same place. Rides (the van, the sky tour, boats you board, the glider) are each player's own. At 00:00 UTC the clock
+  starts the day again, and everything moves once to its morning place.
 - **Billboards.** The 25 billboards show SmaranWorld's ads (the owner's ads from the ads account on MagicBlock's rollup,
   or the built-in ones), drawn as SmaranWorld's boards. The 10 airships carry the ad titles in Svarga's own style.
   Scrolling ribbons and neon signs keep Svarga's own words. Only the owner changes ads, in the ads dashboard

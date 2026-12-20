@@ -280,7 +280,7 @@
       if (!acc || !acc.data || acc.data.length < 40 || slot < clockSlot) return;
       const d = acc.data instanceof Uint8Array ? acc.data : new Uint8Array(acc.data);
       const ts = Number(new DataView(d.buffer, d.byteOffset, 40).getBigInt64(32, true));
-      if (Number.isSafeInteger(ts) && ts > 0) { clockSlot = slot; clockOffset = ts - Date.now() / 1000; }
+      if (Number.isSafeInteger(ts) && ts > 0) { clockSlot = slot; clockOffset = ts - Date.now() / 1000; globalThis.SVARGA_CLOCK_OFFSET = clockOffset; } // Svarga's shared clock
     }
     const chainNow = () => Date.now() / 1000 + clockOffset;
     const remotes = new Map();
