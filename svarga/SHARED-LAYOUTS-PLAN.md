@@ -24,7 +24,7 @@ Twelve new accounts in the SmaranWorld program (`programs/city`), one per Svarga
 | Size | 16-byte header ("SVVILLA1", index) and 12 villa slots of 768 bytes: 9,232 bytes |
 | One villa slot | the keeper's key (32 bytes), written-at u32, times written u32, starting layout u8 (original, open plan, cleared plot), piece count u8, 2 spare bytes, then up to 180 pieces of 4 bytes |
 | One piece | catalog piece (1 byte, its place in `PIECES`), x (1 byte, (x + 14) x 2), z (1 byte, (z + 19) x 2), then floor, turn and colour as floor + turn x 4 + colour x 16 |
-| Rent | (9,232 + 128) bytes x 6,960 lamports = about 0.065 SOL each, about 0.78 SOL for all 12 |
+| Rent | (9,232 + 128) bytes x 3,480 lamports = about 0.033 SOL each, about 0.39 SOL for all 12 (today's rate, as the launch plan's measured costs show; `setup.js --dry-run` reads the day's) |
 
 Created and delegated once by the operator, as `launch/setup.js` does for SmaranWorld's accounts (`--dry-run` reads the
 day's rent). Like SmaranWorld's rooms and plans, they never save to Solana, so they need no save reserve. A player's
