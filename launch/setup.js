@@ -197,10 +197,12 @@ async function place(label, account, program, init, delegate) {
         () => new TransactionInstruction({ programId: ADS, keys: delegateKeys(acct, ADS), data: Buffer.from([1, app]) }));
     }
   }
-  // 8. Svarga (only with --svarga): room 1 and chat 1 of the SmaranWorld program (4,112 bytes each), and its 12 villa
-  // accounts (9,232 bytes each, 12 villas in each). Like SmaranWorld's, they never save to Solana and need no reserve.
+  // 8. Svarga (only with --svarga): room 1 and chat 1 of the SmaranWorld program (4,112 bytes each; who is walking and
+  // the last chat lines, which never save to Solana, so no reserve), and its 12 villa accounts (9,248 bytes, 12 villas
+  // each), which save to Solana at most every 10 minutes from their own 0.025 SOL reserve (250 saves at today's
+  // 0.0001 SOL, 25 at MagicBlock's announced 0.001).
   if (SVARGA && CITY) {
-    const roomRent = await base.getMinimumBalanceForRentExemption(4112), villaRent = await base.getMinimumBalanceForRentExemption(9232);
+    const roomRent = await base.getMinimumBalanceForRentExemption(4112), villaRent = await base.getMinimumBalanceForRentExemption(9248) + RESERVE;
     const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas'];
     for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent]]) for (let idx = from; idx < to; idx++) {
       const acct = pda([Buffer.from(seeds[kind]), Buffer.from([idx])], CITY);

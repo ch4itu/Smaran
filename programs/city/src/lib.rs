@@ -9,8 +9,8 @@
 //! Accounts (kind): 0 room ["city-room", 0] who is where; 1 chat ["city-chat", 0] the last 24 messages;
 //! 2 signs ["city-sign", 0..4] 32 village welcome signs each (village v uses account v % 5); 3 plans
 //! ["city-plan", 0..4] 32 village plans each (village v uses account v % 5). Each 4,112 bytes,
-//! delegated to the devnet rollup. 4 villas of Svarga ["svarga-villas", 0..11], 12 villa layouts each (villa v uses
-//! account v / 12, slot v % 12), 9,232 bytes each.
+//! delegated to the devnet rollup. Kind 4, Svarga's villas: ["svarga-villas", 0..11], 12 villa layouts each (villa v uses
+//! account v / 12, slot v % 12), 9,248 bytes each, saved to Solana from their own reserve (rent plus 0.025 SOL).
 //!   0 Init        base [operator s w, account w, system]                               kind, idx, lamports u64
 //!   1 Delegate    base [operator s w, account w, this program, buffer w, record w, metadata w, delegation, system]
 //!                                                                                       kind, idx, commit_ms u32
@@ -21,6 +21,9 @@
 //!   6 SetPlan     ER   [player s, plans w]            idx, village (0-143), count (0-30), count x (x, y, item)
 //!   9 SetVilla    ER   [player s, villas w, relic shards 0-3 of SMARAN PLAY]   villa (0-143), layout (0-2), count (0-180),
 //!                                                        count x (piece, x, z, floor | turn << 2 | colour << 4)
+//!  10 SaveVillas  ER   [anyone s, villas w, magic program, magic context w, fee vault w]                       idx
+//!                      saves a villa account to Solana from its own reserve, when it has unsaved changes and its last
+//!                      save is SAVE_GAP seconds old
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
 //!  MagicBlock undelegate callback (8-byte discriminator)
 //! A slot is the signer's own, else a free one, else one not updated for STALE seconds.
@@ -192,7 +195,16 @@ const VILLA_ACCTS: u8 = 12;
 const VILLAS_PER: usize = 12;
 const VILLAS: u8 = 144;
 const VILLA: usize = 768;
-const VILLA_SIZE: usize = HEADER + VILLAS_PER * VILLA; // 9,232
+const VILLA_HEAD: usize = 32; // the header, then: saved at u32 (16), unsaved changes u8 (20)
+const VH_SAVED: usize = 16;
+const VH_DIRTY: usize = 20;
+const VILLA_SIZE: usize = VILLA_HEAD + VILLAS_PER * VILLA; // 9,248
+/// A villa account saves to Solana at most once in this many seconds, so its reserve lasts (a later save, or anyone's
+/// SaveVillas once the time is up, takes the changes made meanwhile). Each save costs MagicBlock's fee from the reserve.
+const SAVE_GAP: u32 = 600;
+/// MagicBlock's announced higher fee per save (0.001 SOL; 0.0001 today): saves stop, and changes stay on the rollup,
+/// once the reserve is below rent plus this.
+const SAVE_FEE: u64 = 1_000_000;
 const V_KEY: usize = 0; // the keeper who wrote it
 const V_TS: usize = 32; // u32 unix seconds
 const V_COUNT: usize = 36; // u32 times written
@@ -243,6 +255,9 @@ const ERR_RANGE: u32 = 12;
 const ERR_FULL: u32 = 17;
 const ERR_OPERATOR: u32 = 22;
 const ERR_KEEPER: u32 = 23;
+const ERR_NOTHING_TO_SAVE: u32 = 24;
+const ERR_TOO_SOON: u32 = 25;
+const ERR_RESERVE_LOW: u32 = 26;
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -869,7 +884,7 @@ fn ix_set_villa(c: &Ctx) -> Result<(), u32> {
     if earner_rank(&shards, who) != Some(villa as usize) {
         return Err(ERR_KEEPER);
     }
-    let o = HEADER + (villa as usize % VILLAS_PER) * VILLA;
+    let o = VILLA_HEAD + (villa as usize % VILLAS_PER) * VILLA;
     let count = rd32(t, o + V_COUNT).wrapping_add(1);
     for b in t[o..o + VILLA].iter_mut() {
         *b = 0;
@@ -880,8 +895,53 @@ fn ix_set_villa(c: &Ctx) -> Result<(), u32> {
     t[o + V_MODE] = mode;
     t[o + V_N] = n as u8;
     t[o + V_PIECES..o + V_PIECES + pieces.len()].copy_from_slice(pieces);
+    t[VH_DIRTY] = 1; // saved to Solana by SaveVillas
     let k = rd32(t, H_COUNT).wrapping_add(1);
     wr32(t, H_COUNT, k);
+    Ok(())
+}
+
+/// Pure (tested on the host): whether a villa account may be saved now.
+fn villa_save_due(t: &[u8], now: u32) -> Result<(), u32> {
+    if t[VH_DIRTY] != 1 {
+        return Err(ERR_NOTHING_TO_SAVE);
+    }
+    let last = rd32(t, VH_SAVED);
+    if last != 0 && now < last.saturating_add(SAVE_GAP) {
+        return Err(ERR_TOO_SOON);
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_save_villas(c: &Ctx) -> Result<(), u32> {
+    // [anyone s, villas w, magic program, magic context w, fee vault w]; data: tag, idx. Anyone may call it: it saves
+    // only unsaved changes, at most once per SAVE_GAP, and is paid from the account's own reserve.
+    if c.ix.len() != 2 || c.n < 5 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let idx = c.ix[1];
+    let t = account(c, KIND_VILLA, idx)?;
+    let (fee_vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
+    if !eq32(c.accs[2].key(), &MAGIC_PROGRAM) || !eq32(c.accs[3].key(), &MAGIC_CONTEXT) || !eq32(c.accs[4].key(), &fee_vault) {
+        return Err(ERR_ACCOUNTS);
+    }
+    let now = now_unix() as u32;
+    villa_save_due(t, now)?;
+    if unsafe { *c.accs[1].lamports } < rent_minimum(VILLA_SIZE) + SAVE_FEE {
+        log("city: villa reserve low, saved on the rollup only");
+        return Err(ERR_RESERVE_LOW);
+    }
+    t[VH_DIRTY] = 0;
+    wr32(t, VH_SAVED, now);
+    let idx_b = [idx];
+    let (_, bump) = find_pda(&[VILLA_SEED, &idx_b], c.program_id);
+    let bump_b = [bump];
+    invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(1, true, true), (3, true, false), (4, true, false), (1, true, false)], data: &[1, 0, 0, 0], seeds: &[&[VILLA_SEED, &idx_b, &bump_b]] })?;
+    log("city: villas saved to Solana");
     Ok(())
 }
 
@@ -1082,6 +1142,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             6 => ix_set_plan(&c),
             8 => ix_commit_undelegate(&c),
             9 => ix_set_villa(&c),
+            10 => ix_save_villas(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -1230,6 +1291,18 @@ mod tests {
         assert_eq!(rank(&sh, &p50), Some(50));
     }
     #[test]
+    fn a_villa_account_saves_only_unsaved_changes_and_at_most_every_ten_minutes() {
+        let mut t = vec![0u8; VILLA_SIZE];
+        assert_eq!(villa_save_due(&t, 1_000), Err(ERR_NOTHING_TO_SAVE));
+        t[VH_DIRTY] = 1;
+        assert_eq!(villa_save_due(&t, 1_000), Ok(())); // never saved: now
+        wr32(&mut t, VH_SAVED, 1_000);
+        assert_eq!(villa_save_due(&t, 1_599), Err(ERR_TOO_SOON));
+        assert_eq!(villa_save_due(&t, 1_600), Ok(()));
+        t[VH_DIRTY] = 0;
+        assert_eq!(villa_save_due(&t, 9_000), Err(ERR_NOTHING_TO_SAVE));
+    }
+    #[test]
     fn a_villa_layout_has_at_most_180_pieces_inside_the_plot() {
         assert!(villa_ok(0, &[]));
         assert!(villa_ok(2, &[127, 56, 64, 0x7f]));
@@ -1241,7 +1314,7 @@ mod tests {
         assert!(!villa_ok(0, &[0, 0, 0]));
         assert!(villa_ok(1, &[1u8; 720]));
         assert!(!villa_ok(1, &[1u8; 724]));
-        assert_eq!(VILLA_SIZE, 9_232);
+        assert_eq!(VILLA_SIZE, 9_248);
         assert!(relic_shard_ok(&shards()[2], 2) && !relic_shard_ok(&shards()[2], 1));
     }
 }
