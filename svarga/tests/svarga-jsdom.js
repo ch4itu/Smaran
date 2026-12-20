@@ -87,9 +87,10 @@ function setup(w) {
   const clock = new Uint8Array(40); new DataView(clock.buffer).setBigInt64(32, BigInt(now), true);
   // the villa accounts: V001 kept by keys[0] (shown), V003 written by a stranger (not shown)
   const villas = Array.from({ length: 12 }, () => null);
-  const va = new Uint8Array(16 + 12 * 768); va.set(new TextEncoder().encode('SVVILLA1'), 0); va[8] = 0;
+  const va = new Uint8Array(32 + 12 * 768); va.set(new TextEncoder().encode('SVVILLA1'), 0); va[8] = 0;
+  va[20] = 1; // unsaved changes, never saved: due now
   const vslot = (i, who, mode, pieces) => {
-    const o = 16 + i * 768, v = new DataView(va.buffer);
+    const o = 32 + i * 768, v = new DataView(va.buffer);
     va.set(who.publicKey.toBytes(), o); v.setUint32(o + 32, now, true); v.setUint32(o + 36, 1, true);
     va[o + 40] = mode; va[o + 41] = pieces.length / 4; va.set(pieces, o + 44);
   };
@@ -195,6 +196,15 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
     && [0, 1, 2, 3].every(i => vi.keys[2 + i].pubkey.equals(W.PublicKey.findProgramAddressSync([Buffer.from('play-rel'), Buffer.from([i])], play)[0]) && !vi.keys[2 + i].isWritable),
     'signed by me, to villa account 0, with the four relic shards read only');
   ok(vt && vt.instructions[0].programId.equals(W.ComputeBudgetProgram.programId), 'with room to count the relics (compute limit)');
+  // the villa account has unsaved changes: a signed-in page saves it to Solana
+  const flushFrom = sent.length;
+  w.SVARGA_SMARAN.readVillas();
+  await sleep(300);
+  const st = sent.slice(flushFrom).map(t => t.instructions[0]).find(i => i.data[0] === 10);
+  const vault = W.PublicKey.findProgramAddressSync([Buffer.from('magic-fee-vault'), new W.PublicKey('MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57').toBuffer()], new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'))[0];
+  ok(st && st.data.length === 2 && st.data[1] === 0 && st.keys[1].pubkey.equals(villa0) && st.keys[2].pubkey.toBase58() === 'Magic11111111111111111111111111111111111111'
+    && st.keys[3].pubkey.toBase58() === 'MagicContext1111111111111111111111111111111' && st.keys[3].isWritable && st.keys[4].pubkey.equals(vault) && st.keys[4].isWritable,
+    'unsaved villa changes go to Solana (instruction 10, villa account 0)');
 
   // what the player writes
   await sleep(600);

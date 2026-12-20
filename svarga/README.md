@@ -13,7 +13,8 @@ tours by van, sky and yacht. Here it runs on Smaran.
 - **Villa editing.** Svarga's own villa editor (start from the original, an open plan or a cleared plot, then place
   pieces from its catalog) opens only for the signed-in keeper of that villa, from Edit villa in Residences, as only a
   village's keeper builds in SmaranWorld. Save & visit writes the layout to the villa accounts on MagicBlock's rollup,
-  signed with the keeper's Smaran key, so every player sees it, and keeps a copy in that browser. The SmaranWorld
+  signed with the keeper's Smaran key, so every player sees it, and keeps a copy in that browser. The villa accounts
+  save to Solana at most every 10 minutes, from their own reserve. The SmaranWorld
   program accepts a villa's layout only from its keeper, checked against the relic records (`SHARED-LAYOUTS-PLAN.md`
   has the layout and the checks). Apartments have no editor in Svarga.
 - **Billboards.** The 25 billboards show SmaranWorld's ads (the owner's ads from the ads account on MagicBlock's rollup,

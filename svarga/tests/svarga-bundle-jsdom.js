@@ -75,10 +75,11 @@ room[16 + 41] = 1; room[16 + 42] = 4; room.set(new TextEncoder().encode('ravi'),
 const chat = new w.Uint8Array(4112); chat.set(new TextEncoder().encode('SMCHAT01'), 0);
 const clock = new w.Uint8Array(40); new DataView(clock.buffer).setBigInt64(32, BigInt(now), true);
 // V001's keeper (first) has an open plan with two pieces on the rollup
-const va = new w.Uint8Array(16 + 12 * 768), vv = new DataView(va.buffer);
+const va = new w.Uint8Array(32 + 12 * 768), vv = new DataView(va.buffer);
 va.set(new TextEncoder().encode('SVVILLA1'), 0);
-va.set(first.publicKey.toBytes(), 16); vv.setUint32(16 + 32, now, true); vv.setUint32(16 + 36, 1, true);
-va[16 + 40] = 1; va[16 + 41] = 2; va.set([47, 36, 34, 0, 47, 20, 34, 0], 16 + 44); // two plants
+vv.setUint32(16, now, true); // saved to Solana just now, nothing unsaved
+va.set(first.publicKey.toBytes(), 32); vv.setUint32(32 + 32, now, true); vv.setUint32(32 + 36, 1, true);
+va[32 + 40] = 1; va[32 + 41] = 2; va.set([47, 36, 34, 0, 47, 20, 34, 0], 32 + 44); // two plants
 const P = W.Connection.prototype;
 P.getMultipleAccountsInfo = async (list) => list.map((_, i) => (i === 0 && list.length === 12 ? { data: va } : null));
 P.getMultipleAccountsInfoAndContext = async () => ({ context: { slot: 1 }, value: [{ data: room }, { data: chat }, { data: clock }] });

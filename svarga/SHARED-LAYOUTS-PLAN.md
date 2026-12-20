@@ -21,14 +21,32 @@ Twelve new accounts in the SmaranWorld program (`programs/city`), one per Svarga
 | | |
 | --- | --- |
 | Address | PDA `["svarga-villas", n]`, n = 0 to 11 (villas V001 to V012 in account 0, and so on) |
-| Size | 16-byte header ("SVVILLA1", index) and 12 villa slots of 768 bytes: 9,232 bytes |
+| Size | 32-byte header ("SVVILLA1", index, last saved to Solana, unsaved changes) and 12 villa slots of 768 bytes: 9,248 bytes |
 | One villa slot | the keeper's key (32 bytes), written-at u32, times written u32, starting layout u8 (original, open plan, cleared plot), piece count u8, 2 spare bytes, then up to 180 pieces of 4 bytes |
 | One piece | catalog piece (1 byte, its place in `PIECES`), x (1 byte, (x + 14) x 2), z (1 byte, (z + 19) x 2), then floor, turn and colour as floor + turn x 4 + colour x 16 |
-| Rent | (9,232 + 128) bytes x 3,480 lamports = about 0.033 SOL each, about 0.39 SOL for all 12 (today's rate, as the launch plan's measured costs show; `setup.js --dry-run` reads the day's) |
+| Rent | (9,248 + 128) bytes x 6,960 lamports = about 0.065 SOL each, about 0.78 SOL for all 12 (the launch plan's measured costs suggest half that today; `setup.js --dry-run` reads the day's) |
+| Save reserve | 0.025 SOL each, 0.3 SOL for all 12 |
 
-Created and delegated once by the operator, as `launch/setup.js` does for SmaranWorld's accounts (`--dry-run` reads the
-day's rent). Like SmaranWorld's rooms and plans, they never save to Solana, so they need no save reserve. A player's
-write on the rollup costs the player nothing.
+Created and delegated once by the operator with `launch/setup.js --svarga`. A player's write on the rollup costs the
+player nothing.
+
+## Saving to Solana
+
+So that layouts survive anything happening to the rollup, each villa account saves to Solana from its own 0.025 SOL
+reserve, as SMARAN PLAY's shards and the ads accounts do:
+
+- A keeper's write marks the account as having unsaved changes. Instruction 10, SaveVillas, `[anyone (signer), villas
+  account n (writable), magic program, magic context (writable), fee vault (writable)]`, data `[10, n]`, asks
+  MagicBlock to save it, paid from the account's reserve.
+- Anyone may send it, but it saves only unsaved changes and at most every 10 minutes per account, so nobody can burn
+  the reserve. Each signed-in Svarga page sends it for any account that's due (free on the rollup), so a keeper's
+  change reaches Solana even after they leave.
+- A save costs about 0.0001 SOL today (MagicBlock has announced 0.001), so 0.025 SOL is about 250 saves per account
+  (25 at the announced fee). Once the reserve is below rent plus 0.001 SOL, saves stop and changes stay on the rollup
+  until the operator tops it up.
+
+Room 1 and chat 1 don't save to Solana, like SmaranWorld's room and chat: positions change several times a second and
+chat keeps 24 lines, so a saved copy would be out of date at once and would use up a reserve fast.
 
 ## Who may write: checked by the program
 

@@ -374,7 +374,7 @@
         if (units) tx.add(W.ComputeBudgetProgram.setComputeUnitLimit({ units }));
         tx.add(new W.TransactionInstruction({ programId: PROGRAM, data,
           keys: [{ pubkey: kp.publicKey, isSigner: true, isWritable: false }, { pubkey: account, isSigner: false, isWritable: true },
-            ...more.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }))] }));
+            ...more.map((m) => (m instanceof W.PublicKey ? { pubkey: m, isSigner: false, isWritable: false } : { isSigner: false, ...m }))] }));
         tx.sign(kp);
         return conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
       }).finally(() => sk.fill(0));
@@ -440,7 +440,12 @@
     // 12 accounts ["svarga-villas", n] of the SmaranWorld program, 12 villas each (V001-V012 in account 0, and so on).
     // A villa's slot is written only by its keeper: the program checks the relic records itself (instruction 9). A
     // piece is 4 bytes: its place in PIECES, x and z in half steps from the plot's corner, floor | turn << 2 | colour << 4.
-    const VILLA = 768, VILLA_SIZE = HEADER + 12 * VILLA, V_PIECES = 44, MODES = ["original", "shell", "empty"];
+    // An account saves to Solana from its own reserve (instruction 10), at most every SAVE_GAP seconds: any signed-in
+    // page sends that save once it's due, so a keeper's change reaches Solana even if they leave.
+    const VILLA_HEAD = 32, VILLA = 768, VILLA_SIZE = VILLA_HEAD + 12 * VILLA, V_PIECES = 44, MODES = ["original", "shell", "empty"], SAVE_GAP = 600;
+    const MAGIC = new W.PublicKey("Magic11111111111111111111111111111111111111"), MAGIC_CONTEXT = new W.PublicKey("MagicContext1111111111111111111111111111111");
+    const FEE_VAULT = W.PublicKey.findProgramAddressSync([enc.encode("magic-fee-vault"), new W.PublicKey(CFG.validator || "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57").toBytes()],
+      new W.PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"))[0];
     // Svarga's catalog, in a fixed order: new pieces go at the end, so a saved villa keeps its pieces in a new export
     const PIECES = ["cabin", "loft", "dome", "lodge", "studio", "pergola", "pavilion", "gazebo", "solar", "wall1", "wall2", "wall4",
       "wall6", "frame", "window", "slats", "deck", "stone", "grass", "tile", "sofa", "corner", "chair", "stool", "shelf", "lamp", "screen",
@@ -452,7 +457,8 @@
     const SHARDS = Array.from({ length: 4 }, (_, i) => W.PublicKey.findProgramAddressSync([enc.encode("play-rel"), Uint8Array.of(i)], PLAY_KEY)[0]);
     const villaCode = (n) => "V" + String(n + 1).padStart(3, "0");
     const plots = () => api.world && api.world.plots;
-    let villasOpen = null, villaSaving = false;
+    let villasOpen = null, villaSaving = false, flushing = false;
+    const unsaved = new Map(); // account index -> unix time it may be saved
     const onChain = new Map(), shown = new Map(); // code -> { key, count, layout }; code -> count shown
     function encodeVilla(layout) {
       const mode = MODES.indexOf(layout && layout.mode), items = (layout && layout.items) || [];
@@ -484,15 +490,28 @@
           if (!acc) return;
           const t = bytesOf(acc);
           if (t.length !== VILLA_SIZE || dec.decode(t.slice(0, 8)) !== "SVVILLA1" || t[8] !== n) return;
+          const dv = new DataView(t.buffer, t.byteOffset);
+          if (t[20] === 1) unsaved.set(n, dv.getUint32(16, true) + SAVE_GAP); else unsaved.delete(n);
           for (let i = 0; i < 12; i++) {
-            const o = HEADER + i * VILLA, count = new DataView(t.buffer, t.byteOffset).getUint32(o + 36, true);
+            const o = VILLA_HEAD + i * VILLA, count = dv.getUint32(o + 36, true);
             if (!count) continue;
             const layout = decodeVilla(t, o);
             if (layout) onChain.set(villaCode(n * 12 + i), { key: new W.PublicKey(t.slice(o, o + 32)).toBase58(), count, layout });
           }
         });
         showVillas();
+        saveDue();
       }).catch(() => {});
+    }
+    // save to Solana what is due: one account at a time, by any signed-in player (nothing to pay on the rollup)
+    function saveDue() {
+      if (!me || flushing || doc.hidden) return;
+      const now = chainNow(), n = [...unsaved].find(([, at]) => at <= now)?.[0];
+      if (n === undefined) return;
+      flushing = true;
+      send(me, VILLA_ACCTS[n], Uint8Array.of(10, n), [MAGIC, { pubkey: MAGIC_CONTEXT, isWritable: true }, { pubkey: FEE_VAULT, isWritable: true }])
+        .then(() => unsaved.delete(n)).catch(() => { hash = null; unsaved.set(n, now + SAVE_GAP); })
+        .finally(() => { flushing = false; });
     }
     // a villa shows its keeper's layout: the program only lets the keeper write it, and the page checks the keeper again
     function showVillas() {
