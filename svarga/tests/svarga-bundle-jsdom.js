@@ -43,6 +43,8 @@ function fake2d(w, canvas) {
 const dom = new JSDOM(html, {
   runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, url: 'https://example.invalid/svarga/',
   beforeParse(w) {
+    // jsdom has no Path2D (the festival panel draws with it): a stand-in that records nothing, as the 2D stand-in does
+    w.Path2D = class { constructor() {} addPath() {} closePath() {} moveTo() {} lineTo() {} bezierCurveTo() {} quadraticCurveTo() {} arc() {} arcTo() {} ellipse() {} rect() {} roundRect() {} };
     w.fetch = () => Promise.reject(new Error('offline test'));
     w.WebSocket = class { constructor() { this.readyState = 0; } send() {} close() {} addEventListener() {} removeEventListener() {} };
     w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
@@ -180,6 +182,16 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   ok(A.current() === A.world && A.camera.position.x > 900, 'the player reaches Cacao Moonworks (x ' + A.camera.position.x.toFixed(0) + ')');
   const lastMove = sent.slice(sentBefore).map(r => W.Transaction.from(r).instructions[0]).filter(i => i.data[0] === 2).pop();
   ok(lastMove && ((new DataView(lastMove.data.buffer, lastMove.data.byteOffset).getUint32(2, true) & 0x7ffff) / 32 - 8192) > 900, 'and their position there goes to room 1');
+  // the newer parts of Svarga still start with Smaran around them: festivals and the garden guide
+  A.close();
+  A.world.fest && A.world.fest.open();
+  await sleep(100);
+  ok(!d.getElementById('festPanel').hidden && d.getElementById('festList').childElementCount > 0, 'the festival panel opens with ' + d.getElementById('festList').childElementCount + ' entries');
+  A.close();
+  click(d.getElementById('peaceGuide'));
+  await sleep(100);
+  ok(!d.getElementById('peacePanel').hidden, 'the garden guide opens');
+  A.close();
   await sleep(600);
   ok(sent.length > 0, 'the player\'s position goes to the rollup');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));

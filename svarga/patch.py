@@ -69,7 +69,7 @@ m = find(rf'{re.escape(WORLD)}\.plots=({I})\({re.escape(WORLD)},({I}),{re.escape
 SHOW, NOTIFY, RESIDENCES = m.group(2), m.group(3), m.group(4)
 m = find(rf'\(\(\)=>\[{re.escape(WORLD)},({I})\],{re.escape(SHOW)},({I}),{re.escape(NOTIFY)}\)', 'close')
 CURRENT, CLOSE = m.group(1), m.group(2)
-m = find(rf'function {re.escape(SHOW)}\(n\)\{{[^{{}}]*?({I})=n,we\("veil"\)', 'open panel')
+m = find(rf'function {re.escape(SHOW)}\(n\)\{{[^{{}}]*?({I})=n,{I}\("veil"\)', 'open panel')
 PANEL = m.group(1)
 ms = list(re.finditer(rf'n\.player=({I})\(({I})\[({I})\],n\.city\?1\.84/({I}):1\.84', html))
 if not ms or len({x.groups() for x in ms}) != 1:
@@ -80,7 +80,7 @@ EYE = find(rf'var {re.escape(SCALE)}=1\.5,({I})=1\.75/{re.escape(SCALE)}', 'eye 
 
 # the residences panel (to be replaced), and the names it uses
 rs = find(rf'function {re.escape(RESIDENCES)}\(\{{show:n,visit:e,notify:t,near:i,allowed:r,ads:\w,plots:\w\}}\)\{{let a="auralis\.gifts\.1"', 'residences').start()
-re_end = find(r'welcome:L\}\}', 'residences end', html[rs:rs + 20000]).end() + rs
+re_end = find(r'welcome:\w\}\}', 'residences end', html[rs:rs + 20000]).end() + rs
 res = html[rs:re_end]
 def name(pattern: str, what: str, src: str) -> str:
     """the one name a pattern's first group finds, wherever it matches"""
