@@ -1,11 +1,13 @@
-// Svarga residences on Smaran. patch.py puts this function in place of Svarga's own l2 (the residences panel), inside
-// the page's bundle, so it uses the bundle's own names: Vn (villas), Ur (towers), An (neighbourhoods), ei (getById),
-// qp (pad to 3), Ei (icon), ve (camera), Le (eye height), Qn and hi (which tower and floor the camera is in).
+// Svarga residences on Smaran. patch.py puts this function in place of Svarga's own residences panel, inside the
+// page's bundle, and passes it the bundle's own parts in K (their minified names are in patch.py's NAMES): the villas,
+// the towers, the neighbourhoods, getElementById, a 3-digit pad, the icon maker, the camera, the eye height, and which
+// tower and floor the camera is in.
 //
 // Homes are no longer gifted as offline copies. Each one is kept by a relic earner, as SmaranWorld's villages are:
 // svarga-smaran.js reads the finalized relic records and calls setKeepers(). Nothing here writes to the browser's
 // storage, and nothing is downloaded.
-function l2({ show: n, visit: e, notify: t, near: i, allowed: r }) {
+function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, plots }, K) {
+  const { villas: Vn, towers: Ur, hoods: An, byId: ei, pad: qp, icon: Ei, camera: ve, eye: Le, towerAt: Qn, floorAt: hi } = K;
   const panel = ei("homesBody");
   const homes = [
     ...Vn.map((C) => ({ code: C.code, d: C.d, h: C, label: C.address, plan: C.name.split(" \xB7 ")[1] })),
@@ -27,9 +29,9 @@ function l2({ show: n, visit: e, notify: t, near: i, allowed: r }) {
     b.onclick = onclick;
     return b;
   }
-  // one home per player across SmaranWorld and Svarga: the first 144 relic earners keep SmaranWorld's villages, so the
-  // 145th keeps V001, on to V144, then A001 to A144
-  const rankOf = (code) => 144 + (code[0] === "V" ? 0 : 144) + Number(code.slice(1));
+  // the n-th relic earner keeps home n: V001 to V144, then A001 to A144 (and, if n is 144 or less, village n in
+  // SmaranWorld too: the first players have the advantage)
+  const rankOf = (code) => (code[0] === "V" ? 0 : 144) + Number(code.slice(1));
   function head() {
     const kept = Object.keys(keepers).length;
     ei("keysCount").textContent = kept + " kept  /  288";
@@ -99,16 +101,18 @@ function l2({ show: n, visit: e, notify: t, near: i, allowed: r }) {
     }
     const detail = div(right, "kDetail");
     el("h3", detail, "", D.code + "   \xB7   " + D.label);
-    el("p", detail, "", D.h ? D.plan + "   /   " + D.h.storeys + " floors   /   " + D.h.suite : D.plan + "   /   " + D.f.beds + " bedrooms   /   " + D.f.area.toLocaleString("en-US") + " m\xB2");
+    el("p", detail, "", D.h?.buildMode === "empty" ? "Custom plot   /   39 \xD7 45 m" : D.h?.buildMode === "shell" ? "Open plan   /   " + D.h.storeys + " floors" : D.h ? D.plan + "   /   " + D.h.storeys + " floors   /   " + D.h.suite : D.plan + "   /   " + D.f.beds + " bedrooms   /   " + D.f.area.toLocaleString("en-US") + " m\xB2");
     const actions = div(right, "kActions");
-    button(actions, "Enter", () => enter(D), "primary", "home");
+    button(actions, D.h?.buildMode === "empty" ? "Visit plot" : "Enter", () => enter(D), "primary", "home");
+    // only the villa's keeper, signed in, may change it (as only a village's keeper may build in SmaranWorld)
+    if (D.h && keepers[D.code]?.mine && plots?.allowed(D.h)) button(actions, "Edit villa", () => plots.open(D.h), "buildKey");
     if (D.h || D.f.outlook) button(actions, D.h ? "Water view" : "Window view", () => enter(D, true), "", "eye");
     if (!D.h) button(actions, "Lobby", () => e(D.b, 3));
     button(actions, "Square", () => e(C.square), "", "pin");
     const k = keepers[D.code];
     el("p", right, "kNote", k
       ? (k.mine ? "Your home, for good. You earned it with your first relic." : "Kept by " + k.name + ", for good.")
-      : "No keeper yet. This home goes to the " + ordinal(rankOf(D.code)) + " player to earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home. The first 144 keep a village in SmaranWorld instead: one home each.");
+      : "No keeper yet. This home goes to the " + ordinal(rankOf(D.code)) + " player to earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home.");
   }
   function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   function open() {

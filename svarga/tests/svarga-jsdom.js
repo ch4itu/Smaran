@@ -2,7 +2,8 @@
 // bundle is swapped for a stand-in world (the real residences panel from residences.js, 144 villas and 12 towers,
 // a camera and avatars that only hold numbers) and the rollup, the relic records and sign-in are faked. What runs for
 // real: svarga-smaran.js as built into svarga/index.html, Solana web3.js and Smaran from the same page, and ads.js.
-// Checks: the sign-in panel, homes from relic earners (one each, in order, villas first), the welcome home, the
+// Checks: the sign-in panel, homes from relic earners (in order, villas first, the first 144 also keep a SmaranWorld village), villa
+// editing for the keeper only, the welcome home, the
 // billboards, other players read from room 1, and what the player writes to room 1 and chat 1.
 // usage: npm install jsdom (anywhere), then NODE_PATH=<that>/node_modules node svarga/tests/svarga-jsdom.js
 const fs = require('fs'), path = require('path');
@@ -23,13 +24,16 @@ const world = `<script>
     set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } clone() { return new V3(this.x, this.y, this.z); }
     distanceTo(o) { return Math.hypot(this.x - o.x, this.y - o.y, this.z - o.z); } project() { this.x = 0; this.y = 0; this.z = 0.5; return this; } }
   const An = Array.from({ length: 12 }, (_, i) => ({ index: i, name: "Hood " + (i + 1), color: "#335577", water: "Bay", lane: "Lane", kind: i === 3 ? "coast" : "", square: { id: "sq" + i } }));
-  const Vn = Array.from({ length: 144 }, (_, i) => ({ code: "V" + qp(i + 1), d: An[Math.floor(i / 12)], address: (i + 1) + " Shore Road", name: "Villa \\u00B7 Garden plan", storeys: 2, suite: "Suite" }));
+  const Vn = Array.from({ length: 144 }, (_, i) => ({ code: "V" + qp(i + 1), d: An[Math.floor(i / 12)], address: (i + 1) + " Shore Road", name: "Villa \\u00B7 Garden plan", storeys: 2, suite: "Suite", buildMode: "original" }));
   const Ur = An.map((d, t) => ({ d, name: "Tower " + (t + 1), floors: Array.from({ length: 14 }, (_, f) => ({ i: f, code: "A" + qp(t * 12 + f), name: "Plan " + f, beds: 3, area: 180, outlook: f % 2 === 0 })) }));
   const ve = { position: new V3(10, 1.1667, -20), rotation: { y: 0.5 } }, Le = 1.1667;
   const Qn = () => null, hi = () => ({});
-  globalThis.TEST = { visits: [], notes: [], avatars: [], refreshed: [] };
+  globalThis.TEST = { visits: [], notes: [], avatars: [], refreshed: [], edits: [] };
   const show = (id) => { ei(id).hidden = false; ei("veil").hidden = false; };
-  const registry = l2({ show, visit: (...a) => TEST.visits.push(a), notify: (t) => TEST.notes.push(t), near: () => null, allowed: () => true });
+  // Svarga's villa editor, as the patched bundle has it: it opens only when svarga-smaran.js says this is the keeper
+  const plots = { allowed: (h) => Vn.includes(h), open: (h) => { if (globalThis.SVARGA_CAN_EDIT?.(h.code)) TEST.edits.push(h.code); } };
+  const registry = svargaResidences({ show, visit: (...a) => TEST.visits.push(a), notify: (t) => TEST.notes.push(t), near: () => null, allowed: () => true, plots },
+    { villas: Vn, towers: Ur, hoods: An, byId: ei, pad: qp, icon: Ei, camera: ve, eye: Le, towerAt: Qn, floorAt: hi });
   const signs = [{ kind: 0, value: { text: "Sail Solara", tone: 0 } }, { kind: 1, value: { text: "Ribbon", tone: 1 } }, { kind: 2, value: { text: "NEON", tone: 2 } }, { kind: 3, value: { text: "SKY", tone: 3 } }, { kind: 0, value: { text: "Two", tone: 0 } }];
   TEST.signs = signs;
   const makeAvatar = (i) => { const a = { i, root: { position: new V3(), rotation: { y: 0 } }, poses: 0, pose() { a.poses++; }, cycle: () => 1, remove() { a.removed = true; } }; TEST.avatars.push(a); return a; };
@@ -52,13 +56,13 @@ const sent = [];
 let me, other, villager, signAs = null;
 function setup(w) {
   const W = w.solanaWeb3;
-  // 147 relic earners: the first 144 keep SmaranWorld's villages, the next three keep Svarga homes. The 146th (me)
-  // earns a second relic, which moves nothing; the last three are minted out of order on purpose
-  const keys = Array.from({ length: 147 }, () => W.Keypair.generate());
-  me = keys[145]; other = W.Keypair.generate(); villager = keys[4];
+  // 6 relic earners: the n-th keeps village n in SmaranWorld and home n here. The 2nd (me) earns a second relic later,
+  // which moves nothing; the records are listed out of order on purpose
+  const keys = Array.from({ length: 6 }, () => W.Keypair.generate());
+  me = keys[1]; other = W.Keypair.generate(); villager = keys[4];
   const relic = (k, t, id) => ({ origin: k.publicKey.toBase58(), owner: k.publicKey.toBase58(), mintedAt: t, id });
-  const relics = [...keys.slice(0, 144).map((k, i) => relic(k, i + 1, 'v' + String(i).padStart(3, '0'))),
-    relic(keys[146], 330, 'c'), relic(keys[144], 310, 'a'), relic(keys[145], 320, 'b'), relic(keys[145], 340, 'd')];
+  const relics = [relic(keys[5], 60, 'f'), relic(keys[1], 340, 'z'), relic(keys[3], 40, 'd'), relic(keys[0], 10, 'a'),
+    relic(keys[2], 30, 'c'), relic(keys[1], 20, 'b'), relic(keys[4], 50, 'e')];
 
   // the rollup: room 1 holds another player, chat 1 holds a line, plus the clock
   const now = Math.floor(Date.now() / 1000);
@@ -137,18 +141,25 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   await sleep(300);
   ok(open.textContent === 'meera' && panel.hidden, 'signed in: the button shows the name and the panel closes');
   click(d.getElementById('keyShow'));
-  ok(/3 kept/.test(d.getElementById('keysCount').textContent), 'residences: ' + d.getElementById('keysCount').textContent.trim());
-  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V002', 'the 146th relic earner keeps V002 (the first 144 keep villages): ' + d.getElementById('keysMine').textContent);
+  ok(/6 kept/.test(d.getElementById('keysCount').textContent), 'residences: ' + d.getElementById('keysCount').textContent.trim());
+  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V002', 'the 2nd relic earner keeps V002: ' + d.getElementById('keysMine').textContent);
   ok(d.getElementById('keysBook').hidden, 'no gift ledger');
   const welcome = d.getElementById('welcomeNote');
   ok(!welcome.hidden && /Welcome home, meera/.test(welcome.textContent) && /V002/.test(welcome.textContent), 'welcome home note');
   const grid = [...d.querySelectorAll('.kGrid button')];
-  ok(grid.filter(b => b.querySelector('i')).map(b => b.dataset.unit).join() === 'V001,V002,V003', 'V001 to V003 marked kept, nothing else');
+  ok(grid.filter(b => b.querySelector('i')).map(b => b.dataset.unit).join() === 'V001,V002,V003,V004,V005,V006', 'V001 to V006 marked kept, nothing else');
   ok(/Your home, for good/.test(d.querySelector('.keyRight').textContent), 'my home says it is mine');
-  click(grid[5]);
-  ok(/goes to the 150th player/.test(d.querySelector('.keyRight').textContent), 'V006 waits for the 150th relic earner');
+  const editBtn = () => [...d.querySelectorAll('.kActions button')].find(b => b.textContent.trim() === 'Edit villa');
+  ok(editBtn(), 'the keeper sees Edit villa on their villa');
+  click(editBtn());
+  ok(w.TEST.edits.join() === 'V002', 'and it opens the villa editor');
+  ok(w.SVARGA_CAN_EDIT('V002') && !w.SVARGA_CAN_EDIT('V001'), 'the editor allows my villa and no other');
+  click(grid[0]);
+  ok(!editBtn() && /Kept by/.test(d.querySelector('.keyRight').textContent), 'no Edit villa on a villa another player keeps');
+  click(grid[9]);
+  ok(/goes to the 10th player/.test(d.querySelector('.keyRight').textContent) && !editBtn(), 'V010 waits for the 10th relic earner');
   click([...d.querySelectorAll('.kKind button')][1]);
-  ok(/A006/.test(d.querySelector('.kDetail').textContent) && /goes to the 294th player/.test(d.querySelector('.keyRight').textContent), 'A006 waits for the 294th (apartments come after the 144 villas)');
+  const rt = d.querySelector('.keyRight').textContent; ok(/^A010/.test(d.querySelector('.kDetail h3').textContent) && /goes to the 154th player/.test(rt), 'A010 waits for the 154th (apartments come after the 144 villas)');
   click(d.getElementById('goOutlook'));
   ok(w.TEST.visits.some(v => v[1] === 1), 'Go home enters the villa');
 
@@ -176,8 +187,9 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   await sleep(300);
   ok(sent.some(t => t.instructions[0].data[0] === 3 && t.instructions[0].data[1] === 1), 'signing out leaves room 1');
   ok(open.textContent === 'Sign in', 'and the button says Sign in again');
+  ok(!w.SVARGA_CAN_EDIT('V002'), 'signed out, the editor stays closed');
 
-  // a village keeper keeps no home here: one home each, in SmaranWorld or Svarga
+  // the first players keep both: village 5 in SmaranWorld and V005 here
   signAs = villager;
   w.TEST.notes.length = 0;
   click(open);
@@ -185,11 +197,11 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   panel.querySelector('input[type=password]').value = 'correct horse battery staple';
   panel.querySelector('form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await sleep(300);
-  ok(d.getElementById('keysMine').hidden, 'the 5th relic earner has no Svarga home');
-  ok(w.TEST.notes.some(t => /village 5 in SmaranWorld/.test(t)), 'and is told their home is village 5 in SmaranWorld');
+  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V005', 'the 5th relic earner keeps V005 here');
   click(open);
   const link = d.querySelector('#smaranBody a');
-  ok(/village 5 in SmaranWorld/.test(d.getElementById('smaranBody').textContent) && link && link.getAttribute('href') === '../smaranworld/?keeper=' + villager.publicKey.toBase58(), 'the account panel links to that village');
+  ok(/V005/.test(d.getElementById('smaranBody').textContent) && /village 5 in SmaranWorld/.test(d.getElementById('smaranBody').textContent) && link && link.getAttribute('href') === '../smaranworld/?keeper=' + villager.publicKey.toBase58(), 'and the account panel names village 5 too, with a link to it');
+  ok(w.SVARGA_CAN_EDIT('V005') && !w.SVARGA_CAN_EDIT('V002'), 'the editor now allows V005 only');
 
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));
   console.log(failed ? failed + ' FAILED' : 'all passed');

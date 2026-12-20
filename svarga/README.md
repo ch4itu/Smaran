@@ -4,13 +4,17 @@ Svarga is a 3D city in one page: Solstice Plaza, twelve waterfront neighbourhood
 tours by van, sky and yacht. Here it runs on Smaran.
 
 - **Sign in with Smaran.** The same username and password as every Smaran app. No wallet, no seed phrase, no SOL.
-- **One home for every relic earner, in SmaranWorld or here.** Every player who earns a relic in a Smaran game keeps
-  one home for good, never two. SmaranWorld's 144 villages go to the first 144 players to earn a first relic, as they
-  already do (village n to the n-th). Svarga's 288 homes go to the players after them: the 145th keeps V001, on to V144
-  (villas), then A001 to A144 (apartments), so the 432nd is the last. The keeper is the relic's earner (its origin,
-  which never changes), not whoever holds the relic now, so giving the relic away, a lost password or a stolen key
-  never moves a home. Later relics of the same player move nothing. A village keeper who signs in here is told which
-  village is theirs, with a link to it.
+- **A home here for every relic earner, while they last.** The n-th player to earn a first relic in a Smaran game
+  keeps Svarga home n for good: V001 to V144 (villas), then A001 to A144 (apartments), so the 288th is the last. The
+  first 144 also keep SmaranWorld's village n, as they already do, so the first players have the advantage. The keeper
+  is the relic's earner (its origin, which never changes), not whoever holds the relic now, so giving the relic away,
+  a lost password or a stolen key never moves a home. Later relics of the same player move nothing. Players who
+  already earned a relic need to do nothing: their home is read from the relic records when they sign in.
+- **Villa editing.** Svarga's own villa editor (start from the original, an open plan or a cleared plot, then place
+  pieces from its catalog) opens only for the signed-in keeper of that villa, from Edit villa in Residences, as only a
+  village's keeper builds in SmaranWorld. Save & visit keeps the layout in that browser: other players, and the
+  keeper's other devices, still see the villa as it was built. Sharing layouts on chain needs its own accounts (see
+  Limits). Apartments have no editor in Svarga.
 - **Billboards.** The 25 billboards show SmaranWorld's ads (the owner's ads from the ads account on MagicBlock's rollup,
   or the built-in ones), drawn as SmaranWorld's boards. The 10 airships carry the ad titles in Svarga's own style.
   Scrolling ribbons and neon signs keep Svarga's own words. Only the owner changes ads, in the ads dashboard
@@ -30,8 +34,11 @@ python3 svarga/patch.py <Svarga.html>
 python3 login/build.py
 ```
 
+`patch.py` was written for the export of 20 Dec 2026 (its sha256 is in a comment at the top of `index.html`). The
+bundle is minified, so a new export renames things: update `NAMES` and the anchors in `patch.py` to match.
+
 `patch.py` keeps Svarga's graphics and code and changes only what Smaran replaces: the residences panel
-(`residences.js` in place of the offline gift ledger), the billboards (Smaran's ads, no local ad studio), the page no
+(`residences.js` in place of the offline gift ledger), the villa editor (keeper only, no HTML download), the billboards (Smaran's ads, no local ad studio), the page no
 longer keeping a copy of itself for gift downloads, a few lines of help text, and a small API for `svarga-smaran.js`.
 Every change must match exactly once, so a different export stops the script rather than being half changed.
 `login/build.py` then inlines `smaran.js`, `relics.js`, `ads.js` and `svarga-smaran.js`, so the page loads nothing
@@ -74,7 +81,8 @@ network: the rollup, the relic records and sign-in are faked.
 
 - 42 signed-in players are shown to each other at once (the room's size), across all of Svarga.
 - Chat keeps the last 24 lines. A line is up to 80 characters.
-- 288 homes, for the 145th to the 432nd relic earners. Svarga keeps no homes until 145 players have earned a relic.
-- If SmaranWorld grows past 144 villages (its README describes how), this split has to move with it, or a player
-  could keep a village and a home.
+- 288 homes, for the first 288 relic earners. Players after that keep no home here until Svarga grows.
+- Villa layouts stay in the browser they were saved in. SmaranWorld's plan accounts can't hold them (30 small edits
+  per village against up to 180 pieces per villa, and the same plan slots as the villages), so sharing them with
+  every player needs new accounts in `programs/city` or a new program.
 - Not on the mainnet page set yet (`launch/site.js` does not build this page).

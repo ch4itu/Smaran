@@ -152,9 +152,8 @@
       title.textContent = me.name;
       body.replaceChildren();
       const home = api.registry.mine(), village = villageOf(me.publicKey);
-      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "."
-        : village ? "Your home, for good, is village " + village + " in SmaranWorld. Each player keeps one home, in SmaranWorld or here, so you keep no home in Svarga."
-        : homesRead ? "You have no home yet. Earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home, and the next home is yours for good: a SmaranWorld village while those last, then a home here."
+      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "." + (village ? " You also keep village " + village + " in SmaranWorld." : "") + (home.h ? " Choose Edit villa in Residences to rebuild it." : "")
+        : homesRead ? "You have no home yet. Earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home, and the next home here is yours for good."
         : "Reading the relic records\u2026", "kNote");
       el("p", body, roomOpen === false ? "Other players show here once Svarga's room is open on MagicBlock." : "Other players here see you walk and can read what you say.", "kNote");
       const row = el("div", body, null, "kActions");
@@ -189,15 +188,16 @@
     addEventListener("pagehide", () => { if (me) signOut(); });
 
     // ---------------------------------------------------------------- homes from the relic records
-    // one home per player across SmaranWorld and Svarga: the first VILLAGES earners keep SmaranWorld's villages
-    const VILLAGES = 144;
+    // the n-th relic earner keeps Svarga home n (V001 to V144, then A001 to A144) and, while they last, SmaranWorld's
+    // village n too: the first players have the advantage
+    const VILLAGES = 144, HOMES = 288;
     let order = [], homesRead = false, welcomed = false;
     const codeOf = (n) => (n < 144 ? "V" : "A") + String(n < 144 ? n + 1 : n - 143).padStart(3, "0");
     const villageOf = (key) => { const i = order.indexOf(key); return i >= 0 && i < VILLAGES ? i + 1 : 0; };
     function refreshHomes() {
       const keepers = {}; let mine = "";
-      order.slice(VILLAGES).forEach((key, n) => {
-        if (n >= 288) return;
+      order.forEach((key, n) => {
+        if (n >= HOMES) return;
         const code = codeOf(n);
         keepers[code] = { key, name: nameOf(key) || short(key), mine: !!me && key === me.publicKey };
         if (keepers[code].mine) mine = code;
@@ -207,7 +207,6 @@
         welcomed = true;
         const home = api.registry.mine();
         if (home) welcomeHome(home);
-        else if (villageOf(me.publicKey)) api.notify("Your home is village " + villageOf(me.publicKey) + " in SmaranWorld.");
         else api.notify("Earn a relic in a Smaran game to keep a home for good.");
       }
       if (me && !panel.hidden) renderSignedIn();
@@ -217,7 +216,7 @@
       if (!note) return;
       doc.getElementById("welcomeName").textContent = "Welcome home, " + me.name;
       doc.getElementById("welcomeAddress").textContent = home.code + "  \u00B7  " + home.label + "  \u00B7  " + home.d.name;
-      doc.getElementById("welcomeMessage").textContent = "This home is yours for good, from your first relic.";
+      doc.getElementById("welcomeMessage").textContent = "This home is yours for good, from your first relic." + (home.h ? " Choose Edit villa in Residences to rebuild it." : "");
       const go = doc.getElementById("goOutlook");
       go.textContent = "Go home";
       go.onclick = () => { note.hidden = true; api.registry.enter(home); };
@@ -231,7 +230,7 @@
         const seen = new Set(), next = [];
         for (const r of sorted) { const who = r.origin || r.owner; if (who && !seen.has(who)) { seen.add(who); next.push(who); } }
         order = next; homesRead = true;
-        if (R.findHolderNames) R.findHolderNames(next.slice(VILLAGES, VILLAGES + 288), (key, name) => { names.set(key, name); refreshHomes(); }).catch(() => {});
+        if (R.findHolderNames) R.findHolderNames(next.slice(0, HOMES), (key, name) => { names.set(key, name); refreshHomes(); }).catch(() => {});
         refreshHomes();
       }).catch(() => {});
       tick();
@@ -462,6 +461,8 @@
       }
     }
     requestAnimationFrame(frame);
+    // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
+    Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
     globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me });
   }
 

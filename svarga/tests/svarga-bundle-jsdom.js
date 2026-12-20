@@ -3,7 +3,7 @@
 // relic records and sign-in faked. It checks that the patched bundle starts and hands svarga-smaran.js its API, that
 // the residences panel is Smaran's (relic keepers, no gifts), that billboards and airships take SmaranWorld's ads,
 // that another player in room 1 becomes one of Svarga's own avatars, and that a relic earner who signs in is welcomed
-// home and taken there. svarga-jsdom.js checks the rest of svarga-smaran.js with a stand-in world.
+// home and taken there, and that Svarga's villa editor opens for that keeper's villa and no other. svarga-jsdom.js checks the rest of svarga-smaran.js with a stand-in world.
 // usage: npm install jsdom (anywhere), then NODE_PATH=<that>/node_modules node svarga/tests/svarga-bundle-jsdom.js
 const fs = require('fs'), path = require('path');
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -62,9 +62,8 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
 // fakes, put in before the city finishes building (it starts after this script's first await)
 const me = W.Keypair.generate(), first = W.Keypair.generate(), other = W.Keypair.generate(), sent = [];
 const relic = (k, t, id) => ({ origin: k.publicKey.toBase58(), owner: k.publicKey.toBase58(), mintedAt: t, id });
-// 144 village keepers first (one home each, so they keep none here), then first (V001) and me (V002)
-const villagers = Array.from({ length: 144 }, () => W.Keypair.generate());
-w.smaranRelics = { ...w.smaranRelics, createRelicReader: () => async () => ({ relics: [...villagers.map((k, i) => relic(k, i, 'v' + i)), relic(first, 200, 'a'), relic(me, 201, 'b')] }) };
+// the first relic earner keeps V001 (and village 1 in SmaranWorld), me, the second, V002 (and village 2)
+w.smaranRelics = { ...w.smaranRelics, createRelicReader: () => async () => ({ relics: [relic(me, 201, 'b'), relic(first, 200, 'a')] }) };
 const player = Object.freeze({ name: 'meera', publicKey: me.publicKey.toBase58(), get secretKey() { return me.secretKey; }, forget() {} });
 w.Smaran = { ...w.Smaran, lookup: async (name) => ({ name, exists: true, publicKey: name === 'ravi' ? other.publicKey.toBase58() : null }), signIn: async () => player };
 const now = Math.floor(Date.now() / 1000), room = new w.Uint8Array(4112), dv = new DataView(room.buffer);
@@ -112,6 +111,11 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   await sleep(50);
   ok(/V001,V002/.test([...d.querySelectorAll('.kGrid button')].filter(b => b.querySelector('i')).map(b => b.dataset.unit).join()), 'V001 and V002 are kept');
   A.close();
+  // the villa editor: nobody signed in, so it stays closed
+  const villa = (code) => A.registry.find(code).h, plotPanel = d.getElementById('plotPanel');
+  A.world.plots.open(villa('V002'));
+  ok(plotPanel.hidden, 'signed out, the villa editor stays closed');
+  ok(d.getElementById('buildFile').hidden, 'no Save HTML in the editor');
   // sign in: the second relic earner is welcomed home
   click(d.getElementById('smaranOpen'));
   const panel = d.getElementById('smaranPanel');
@@ -126,6 +130,20 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   click(d.getElementById('goOutlook'));
   await sleep(300);
   ok(A.camera.position.distanceTo(before) > 5 && /V002/.test(d.getElementById('line').textContent + d.title), 'Go home takes the player to V002: ' + d.getElementById('line').textContent);
+  // the keeper's villa editor
+  click(d.getElementById('keyShow'));
+  await sleep(100);
+  const edit = [...d.querySelectorAll('#homesBody .kActions button')].find(b => /Edit villa/.test(b.textContent));
+  ok(!!edit, 'Residences offers Edit villa on V002');
+  if (edit) click(edit);
+  await sleep(100);
+  ok(!plotPanel.hidden && /V002/.test(d.getElementById('plotTitle').textContent), 'it opens Svarga\'s villa editor: ' + d.getElementById('plotTitle').textContent);
+  click(d.getElementById('buildSave'));
+  await sleep(100);
+  ok(Object.keys(w.localStorage).some(k => k.startsWith('svarga.plots.1.') && /V002/.test(w.localStorage.getItem(k))), 'Save & visit keeps the V002 layout in this browser');
+  A.close();
+  A.world.plots.open(villa('V001'));
+  ok(plotPanel.hidden, 'V001, kept by another player, stays closed to me');
   await sleep(600);
   ok(sent.length > 0, 'the player\'s position goes to the rollup');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));
