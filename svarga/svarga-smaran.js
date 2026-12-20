@@ -203,6 +203,7 @@
         if (keepers[code].mine) mine = code;
       });
       api.registry.setKeepers(keepers, mine);
+      queueMicrotask(showVillas); // after start() has set up the villas
       if (me && homesRead && !welcomed) {
         welcomed = true;
         const home = api.registry.mine();
@@ -366,11 +367,14 @@
       return hash;
     }
     // the key pair is a copy taken before any await: signing out wipes the player's key right after
-    function send(who, account, data) {
+    function send(who, account, data, more = [], units = 0) {
       const sk = Uint8Array.from(who.secretKey), kp = W.Keypair.fromSecretKey(sk);
       return blockhash().then((recentBlockhash) => {
-        const tx = new W.Transaction({ feePayer: kp.publicKey, recentBlockhash }).add(new W.TransactionInstruction({ programId: PROGRAM, data,
-          keys: [{ pubkey: kp.publicKey, isSigner: true, isWritable: false }, { pubkey: account, isSigner: false, isWritable: true }] }));
+        const tx = new W.Transaction({ feePayer: kp.publicKey, recentBlockhash });
+        if (units) tx.add(W.ComputeBudgetProgram.setComputeUnitLimit({ units }));
+        tx.add(new W.TransactionInstruction({ programId: PROGRAM, data,
+          keys: [{ pubkey: kp.publicKey, isSigner: true, isWritable: false }, { pubkey: account, isSigner: false, isWritable: true },
+            ...more.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }))] }));
         tx.sign(kp);
         return conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
       }).finally(() => sk.fill(0));
@@ -432,6 +436,95 @@
       try { await send(me, CHAT, d); } catch (_e) { hash = null; api.notify("That line did not go through. Try again."); }
     };
 
+    // ---------------------------------------------------------------- villas: each keeper's layout, for everyone
+    // 12 accounts ["svarga-villas", n] of the SmaranWorld program, 12 villas each (V001-V012 in account 0, and so on).
+    // A villa's slot is written only by its keeper: the program checks the relic records itself (instruction 9). A
+    // piece is 4 bytes: its place in PIECES, x and z in half steps from the plot's corner, floor | turn << 2 | colour << 4.
+    const VILLA = 768, VILLA_SIZE = HEADER + 12 * VILLA, V_PIECES = 44, MODES = ["original", "shell", "empty"];
+    // Svarga's catalog, in a fixed order: new pieces go at the end, so a saved villa keeps its pieces in a new export
+    const PIECES = ["cabin", "loft", "dome", "lodge", "studio", "pergola", "pavilion", "gazebo", "solar", "wall1", "wall2", "wall4",
+      "wall6", "frame", "window", "slats", "deck", "stone", "grass", "tile", "sofa", "corner", "chair", "stool", "shelf", "lamp", "screen",
+      "coffee", "side", "work", "deskLamp", "piano", "aquarium", "king", "single", "robe", "chest", "mirror", "bath", "wash", "dining",
+      "family", "prep", "sink", "hob", "bar", "cool", "plant", "flowers", "bench", "hedge", "palm", "pine", "tree", "cherry", "pool",
+      "pond", "spa", "fountain", "parasol", "fire", "rug", "globe", "lantern", "crystal", "orbit", "art"];
+    const VILLA_ACCTS = Array.from({ length: 12 }, (_, n) => W.PublicKey.findProgramAddressSync([enc.encode("svarga-villas"), Uint8Array.of(n)], PROGRAM)[0]);
+    const PLAY_KEY = new W.PublicKey(PLAY);
+    const SHARDS = Array.from({ length: 4 }, (_, i) => W.PublicKey.findProgramAddressSync([enc.encode("play-rel"), Uint8Array.of(i)], PLAY_KEY)[0]);
+    const villaCode = (n) => "V" + String(n + 1).padStart(3, "0");
+    const plots = () => api.world && api.world.plots;
+    let villasOpen = null, villaSaving = false;
+    const onChain = new Map(), shown = new Map(); // code -> { key, count, layout }; code -> count shown
+    function encodeVilla(layout) {
+      const mode = MODES.indexOf(layout && layout.mode), items = (layout && layout.items) || [];
+      if (mode < 0 || items.length > 180) return null;
+      const d = new Uint8Array(4 + items.length * 4);
+      d[2] = mode; d[3] = items.length;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i], p = PIECES.indexOf(it.id), x = Math.round((it.x + 14) * 2), z = Math.round((it.z + 19) * 2);
+        const f = it.f | 0, r = it.r | 0, c = it.c | 0;
+        if (p < 0 || x < 0 || x > 56 || z < 0 || z > 64 || f < 0 || f > 3 || r < 0 || r > 3 || c < 0 || c > 7) return null;
+        d.set([p, x, z, f | (r << 2) | (c << 4)], 4 + i * 4);
+      }
+      return d;
+    }
+    function decodeVilla(t, o) {
+      const mode = MODES[t[o + 40]], n = t[o + 41], items = [];
+      if (!mode || n > 180) return null;
+      for (let i = 0; i < n; i++) {
+        const q = o + V_PIECES + i * 4, id = PIECES[t[q]];
+        if (!id) return null; // a piece this page doesn't know: leave the villa as it is
+        items.push({ id, x: t[q + 1] / 2 - 14, z: t[q + 2] / 2 - 19, f: t[q + 3] & 3, r: (t[q + 3] >> 2) & 3, c: (t[q + 3] >> 4) & 7 });
+      }
+      return { mode, items };
+    }
+    function readVillas() {
+      return conn.getMultipleAccountsInfo(VILLA_ACCTS).then((list) => {
+        villasOpen = list.some(Boolean);
+        list.forEach((acc, n) => {
+          if (!acc) return;
+          const t = bytesOf(acc);
+          if (t.length !== VILLA_SIZE || dec.decode(t.slice(0, 8)) !== "SVVILLA1" || t[8] !== n) return;
+          for (let i = 0; i < 12; i++) {
+            const o = HEADER + i * VILLA, count = new DataView(t.buffer, t.byteOffset).getUint32(o + 36, true);
+            if (!count) continue;
+            const layout = decodeVilla(t, o);
+            if (layout) onChain.set(villaCode(n * 12 + i), { key: new W.PublicKey(t.slice(o, o + 32)).toBase58(), count, layout });
+          }
+        });
+        showVillas();
+      }).catch(() => {});
+    }
+    // a villa shows its keeper's layout: the program only lets the keeper write it, and the page checks the keeper again
+    function showVillas() {
+      const P = plots();
+      if (!P || !P.apply) return;
+      for (const [code, v] of onChain) {
+        const n = Number(code.slice(1)) - 1;
+        if (order[n] !== v.key || shown.get(code) === v.count) continue;
+        const home = api.registry.find(code);
+        if (home && home.h && P.apply(home.h, JSON.parse(JSON.stringify(v.layout)))) shown.set(code, v.count);
+      }
+    }
+    const saveButton = doc.getElementById("buildSave");
+    if (saveButton) saveButton.addEventListener("click", () => {
+      // Svarga's own handler has just saved the layout in this browser; the keeper's copy goes to the rollup too
+      const home = api.registry.mine(), P = plots();
+      if (!me || !home || !home.h || !P || villaSaving) return;
+      const data = encodeVilla(P.get(home.h));
+      if (!data) { api.notify("Saved in this browser. This layout can't be shared yet."); return; }
+      if (villasOpen === false) { api.notify("Saved in this browser. Other players see villas once Svarga's villa accounts are open."); return; }
+      const n = Number(home.code.slice(1)) - 1;
+      data[0] = 9; data[1] = n;
+      villaSaving = true;
+      const who = me;
+      send(who, VILLA_ACCTS[Math.floor(n / 12)], data, SHARDS, 600000)
+        .then(() => { api.notify("Your villa is saved for every player to see."); setTimeout(readVillas, 2000); })
+        .catch(() => { hash = null; if (who === me) api.notify("Saved in this browser. Sharing it didn't go through, so press Save again."); })
+        .finally(() => { villaSaving = false; });
+    });
+    readVillas();
+    setInterval(() => { if (!doc.hidden) readVillas(); }, 60000);
+
     // ---------------------------------------------------------------- every frame: others walk, their names follow them
     let then = performance.now();
     function frame(now) {
@@ -476,7 +569,8 @@
     requestAnimationFrame(frame);
     // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
-    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me });
+    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
+      villas: () => onChain.size, readVillas });
   }
 
   if (globalThis.SVARGA_API) start(globalThis.SVARGA_API);

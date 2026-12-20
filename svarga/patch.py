@@ -122,10 +122,15 @@ once(m.group(0), m.group(0) + f'!globalThis.SVARGA_CAN_EDIT?.({m.group(2)}.code)
 w = re.escape(WORLD)
 m = find(rf'{w}\.plots\.allowed\(n\)\?{w}\.plots\.open\(n\):{w}\.registry\.open\(\)', 'cleared plot')
 once(m.group(0), f'{WORLD}.plots.allowed(n)&&globalThis.SVARGA_CAN_EDIT?.(n.code)?{WORLD}.plots.open(n):{WORLD}.registry.open()', 'cleared plot: keeper only')
-# a layout is kept in this browser (the page keeps no copy of itself to download)
+# the editor's "show this layout" function, so svarga-smaran.js can show each keeper's villa from the rollup
+m = find(r'function (\w)\((\w),(\w)\)\{if\(!(\w)\(\2\)\|\|!([\w$]+)\(\2,\3\)\)return!1;', 'apply layout')
+APPLY = m.group(1)
+m = find(r'return\{allowed:\w,save:\w,encode:\w,get:\w=>[^}]*\)\),active:\w\}', 'layouts return')
+once(m.group(0), m.group(0)[:-1] + f',apply:{APPLY}}}', 'layouts apply')
+# a layout is shared through the rollup (svarga-smaran.js) and kept in this browser; the page keeps no copy of itself
 once('<button id="buildFile">Save HTML</button>', '<button id="buildFile" hidden>Save HTML</button>', 'no Save HTML')
 once('<small>Only placed items are saved. Save HTML to keep a portable copy.</small>',
-     '<small>Only placed items are saved, in this browser. Other players see the villa as it was built.</small>', 'editor note')
+     '<small>Only placed items are saved. Every player sees your villa as you save it.</small>', 'editor note')
 once('"Session only. Use Save HTML to keep this layout."', '"Session only. This browser could not store the layout."', 'save message')
 
 # ---------------------------------------------------------------- billboards: Smaran's ads, no local studio
@@ -159,7 +164,7 @@ once('<p>Svarga is a connected offline world. Each exported gift contains a pers
      '<p>Sign in with Smaran (one username and password for every Smaran app) to be seen by other players and to talk. Each player who earns a relic in a Smaran game keeps a home here for good, in the order they earned it, villas first, then apartments; the first 144 also keep a village in SmaranWorld. Positions and chat lines of signed-in players go to MagicBlock&#8217;s rollup; homes come from the relic records on Solana. The residents use scripted dialogue.</p>',
      'help: about')
 once('<p>Save &amp; visit stores your layout in this browser when available. Save HTML downloads a complete copy for backup or another device. Gifts include only the assigned home’s edits. Changes made in different offline files stay separate.</p>',
-     '<p>The keeper of a villa can rebuild it: sign in, open Residences and choose Edit villa. Save &amp; visit stores the layout in this browser, so other players and your other devices still see the villa as it was built.</p>',
+     '<p>The keeper of a villa can rebuild it: sign in, open Residences and choose Edit villa. Save &amp; visit shows the new layout to every player, through MagicBlock&#8217;s rollup, and keeps a copy in this browser.</p>',
      'help: villa editing')
 once('Walk or fly freely,', 'Walk or fly anywhere,', 'help: surreal')
 once('Tap Fly for free movement, then use the arrows to change height.', 'Tap Fly to move in any direction, then use the arrows to change height.', 'help: fly')

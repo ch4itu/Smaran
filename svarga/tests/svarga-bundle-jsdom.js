@@ -74,7 +74,13 @@ dv.setUint32(16 + 36, (Math.round((10 + 8192) * 32) | (Math.round((0 + 128) * 8)
 room[16 + 41] = 1; room[16 + 42] = 4; room.set(new TextEncoder().encode('ravi'), 16 + 43); dv.setUint32(16 + 92, now, true);
 const chat = new w.Uint8Array(4112); chat.set(new TextEncoder().encode('SMCHAT01'), 0);
 const clock = new w.Uint8Array(40); new DataView(clock.buffer).setBigInt64(32, BigInt(now), true);
+// V001's keeper (first) has an open plan with two pieces on the rollup
+const va = new w.Uint8Array(16 + 12 * 768), vv = new DataView(va.buffer);
+va.set(new TextEncoder().encode('SVVILLA1'), 0);
+va.set(first.publicKey.toBytes(), 16); vv.setUint32(16 + 32, now, true); vv.setUint32(16 + 36, 1, true);
+va[16 + 40] = 1; va[16 + 41] = 2; va.set([47, 36, 34, 0, 47, 20, 34, 0], 16 + 44); // two plants
 const P = W.Connection.prototype;
+P.getMultipleAccountsInfo = async (list) => list.map((_, i) => (i === 0 && list.length === 12 ? { data: va } : null));
 P.getMultipleAccountsInfoAndContext = async () => ({ context: { slot: 1 }, value: [{ data: room }, { data: chat }, { data: clock }] });
 P.getLatestBlockhash = async () => ({ blockhash: W.Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 });
 P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
@@ -112,6 +118,10 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   await sleep(50);
   ok(/V001,V002/.test([...d.querySelectorAll('.kGrid button')].filter(b => b.querySelector('i')).map(b => b.dataset.unit).join()), 'V001 and V002 are kept');
   A.close();
+  // V001 as its keeper built it, from the rollup
+  for (let i = 0; i < 20 && !w.SVARGA_SMARAN.villas(); i++) await sleep(250);
+  const v1 = A.world.plots.get(A.registry.find('V001').h);
+  ok(v1.mode === 'shell' && v1.items.map(x => x.id + ' ' + x.x).join() === 'plant 4,plant -4' && A.world.plots.active.has(A.registry.find('V001').h), 'V001 shows its keeper\'s layout from the rollup');
   // the villa editor: nobody signed in, so it stays closed
   const villa = (code) => A.registry.find(code).h, plotPanel = d.getElementById('plotPanel');
   A.world.plots.open(villa('V002'));
@@ -142,6 +152,8 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   click(d.getElementById('buildSave'));
   await sleep(100);
   ok(Object.keys(w.localStorage).some(k => k.startsWith('svarga.plots.1.') && /V002/.test(w.localStorage.getItem(k))), 'Save & visit keeps the V002 layout in this browser');
+  await sleep(300);
+  ok(sent.some(r => W.Transaction.from(r).instructions.some(i => i.data[0] === 9 && i.data[1] === 1)), 'and writes it to the rollup for every player');
   A.close();
   A.world.plots.open(villa('V001'));
   ok(plotPanel.hidden, 'V001, kept by another player, stays closed to me');

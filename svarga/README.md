@@ -12,9 +12,10 @@ tours by van, sky and yacht. Here it runs on Smaran.
   already earned a relic need to do nothing: their home is read from the relic records when they sign in.
 - **Villa editing.** Svarga's own villa editor (start from the original, an open plan or a cleared plot, then place
   pieces from its catalog) opens only for the signed-in keeper of that villa, from Edit villa in Residences, as only a
-  village's keeper builds in SmaranWorld. Save & visit keeps the layout in that browser: other players, and the
-  keeper's other devices, still see the villa as it was built. Sharing layouts on chain needs its own accounts (see
-  Limits). Apartments have no editor in Svarga.
+  village's keeper builds in SmaranWorld. Save & visit writes the layout to the villa accounts on MagicBlock's rollup,
+  signed with the keeper's Smaran key, so every player sees it, and keeps a copy in that browser. The SmaranWorld
+  program accepts a villa's layout only from its keeper, checked against the relic records (`SHARED-LAYOUTS-PLAN.md`
+  has the layout and the checks). Apartments have no editor in Svarga.
 - **Billboards.** The 25 billboards show SmaranWorld's ads (the owner's ads from the ads account on MagicBlock's rollup,
   or the built-in ones), drawn as SmaranWorld's boards. The 10 airships carry the ad titles in Svarga's own style.
   Scrolling ribbons and neon signs keep Svarga's own words. Only the owner changes ads, in the ads dashboard
@@ -83,7 +84,9 @@ network: the rollup, the relic records and sign-in are faked.
 - 42 signed-in players are shown to each other at once (the room's size), across all of Svarga.
 - Chat keeps the last 24 lines. A line is up to 80 characters.
 - 288 homes, for the first 288 relic earners. Players after that keep no home here until Svarga grows.
-- Villa layouts stay in the browser they were saved in. SmaranWorld's plan accounts can't hold them (30 small edits
-  per village against up to 180 pieces per villa, and the same plan slots as the villages), so sharing them with
-  every player needs new accounts in `programs/city`: see `SHARED-LAYOUTS-PLAN.md`.
+- Shared villa layouts need the SmaranWorld program upgrade (instruction 9) and the 12 villa accounts
+  (`node launch/setup.js <network.json> <operator key> --svarga`). Until then, a layout stays in the browser that
+  saved it, and the page says so.
+- A layout holds up to 180 pieces from the 67 in Svarga's catalog. The page keeps the catalog in a fixed order
+  (`PIECES` in `svarga-smaran.js`): a new export's new pieces go at the end of that list.
 - Not on the mainnet page set yet (`launch/site.js` does not build this page).

@@ -28,7 +28,7 @@ const world = `<script>
   const Ur = An.map((d, t) => ({ d, name: "Tower " + (t + 1), floors: Array.from({ length: 14 }, (_, f) => ({ i: f, code: "A" + qp(t * 12 + f), name: "Plan " + f, beds: 3, area: 180, outlook: f % 2 === 0 })) }));
   const ve = { position: new V3(10, 1.1667, -20), rotation: { y: 0.5 } }, Le = 1.1667;
   const Qn = () => null, hi = () => ({});
-  globalThis.TEST = { visits: [], notes: [], avatars: [], refreshed: [], edits: [] };
+  globalThis.TEST = { visits: [], notes: [], avatars: [], refreshed: [], edits: [], applied: [] };
   const show = (id) => { ei(id).hidden = false; ei("veil").hidden = false; };
   // Svarga's villa editor, as the patched bundle has it: it opens only when svarga-smaran.js says this is the keeper
   const plots = { allowed: (h) => Vn.includes(h), open: (h) => { if (globalThis.SVARGA_CAN_EDIT?.(h.code)) TEST.edits.push(h.code); } };
@@ -37,7 +37,10 @@ const world = `<script>
   const signs = [{ kind: 0, value: { text: "Sail Solara", tone: 0 } }, { kind: 1, value: { text: "Ribbon", tone: 1 } }, { kind: 2, value: { text: "NEON", tone: 2 } }, { kind: 3, value: { text: "SKY", tone: 3 } }, { kind: 0, value: { text: "Two", tone: 0 } }];
   TEST.signs = signs;
   const makeAvatar = (i) => { const a = { i, root: { position: new V3(), rotation: { y: 0 } }, poses: 0, pose() { a.poses++; }, cycle: () => 1, remove() { a.removed = true; } }; TEST.avatars.push(a); return a; };
-  const city = {}, inside = {};
+  // Svarga's layouts, as the patched bundle has them: get (the saved layout) and apply (show a layout)
+  const layouts = {};
+  const city = { plots: { get: (h) => JSON.parse(JSON.stringify(layouts[h.code] || { mode: "original", items: [] })), apply: (h, l) => { TEST.applied.push([h.code, l]); layouts[h.code] = l; return true; } } }, inside = {};
+  TEST.layouts = layouts;
   globalThis.SVARGA_API = Object.freeze({ world: city, current: () => (TEST.inside ? inside : city), camera: ve, eye: Le, scale: 1.5, avatars: ["a", "b", "c"], avatar: () => 2, makeAvatar, registry,
     ads: { signs, refresh: (s) => TEST.refreshed.push(s) }, visit: (...a) => TEST.visits.push(a), notify: (t) => TEST.notes.push(t), show, close: () => { for (const p of document.querySelectorAll("#veil > section")) p.hidden = true; ei("veil").hidden = true; }, panel: () => "" });
   dispatchEvent(new Event("svarga-ready"));
@@ -82,7 +85,19 @@ function setup(w) {
   chat.set(other.publicKey.toBytes(), 16); cv.setUint32(16 + 32, now, true); chat[16 + 36] = nm.length; chat.set(nm, 16 + 37);
   const line = new TextEncoder().encode('hello plaza'); chat[16 + 69] = line.length; chat.set(line, 16 + 70);
   const clock = new Uint8Array(40); new DataView(clock.buffer).setBigInt64(32, BigInt(now), true);
+  // the villa accounts: V001 kept by keys[0] (shown), V003 written by a stranger (not shown)
+  const villas = Array.from({ length: 12 }, () => null);
+  const va = new Uint8Array(16 + 12 * 768); va.set(new TextEncoder().encode('SVVILLA1'), 0); va[8] = 0;
+  const vslot = (i, who, mode, pieces) => {
+    const o = 16 + i * 768, v = new DataView(va.buffer);
+    va.set(who.publicKey.toBytes(), o); v.setUint32(o + 32, now, true); v.setUint32(o + 36, 1, true);
+    va[o + 40] = mode; va[o + 41] = pieces.length / 4; va.set(pieces, o + 44);
+  };
+  vslot(0, keys[0], 1, [20, 31, 34, 1 | (2 << 2) | (5 << 4), 47, 0, 64, 0]); // a sofa (x 1.5, z -2, floor 1, turn 2, colour 5), a plant
+  vslot(2, other, 2, [0, 28, 38, 0]);
+  villas[0] = { data: va };
   const P = W.Connection.prototype;
+  P.getMultipleAccountsInfo = async (list) => list.map((_, i) => villas[i] || null);
   P.getMultipleAccountsInfoAndContext = async (list) => ({ context: { slot: 100 }, value: [{ data: room }, { data: chat }, { data: clock }] });
   P.getLatestBlockhash = async () => ({ blockhash: W.Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 });
   P.sendRawTransaction = async (raw) => { sent.push(W.Transaction.from(raw)); return 'sig'; };
@@ -164,9 +179,26 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   click(d.getElementById('goOutlook'));
   ok(w.TEST.visits.some(v => v[1] === 1), 'Go home enters the villa');
 
+  // villas on the rollup
+  const shownV = w.TEST.applied.filter(a => a[0] === 'V001');
+  ok(shownV.length === 1 && shownV[0][1].mode === 'shell' && JSON.stringify(shownV[0][1].items) === JSON.stringify([{ id: 'sofa', x: 1.5, z: -2, f: 1, r: 2, c: 5 }, { id: 'plant', x: -14, z: 13, f: 0, r: 0, c: 0 }]), 'V001 shows its keeper\'s layout from the rollup');
+  ok(!w.TEST.applied.some(a => a[0] === 'V003'), 'a layout written by someone who doesn\'t keep V003 is not shown');
+  w.TEST.layouts.V002 = { mode: 'empty', items: [{ id: 'cabin', x: 0, z: -2, f: 0, r: 1, c: 3 }, { id: 'art', x: 14, z: -19, f: 0, r: 3, c: 7 }] };
+  const savedFrom = sent.length;
+  click(d.getElementById('buildSave'));
+  await sleep(300);
+  const vt = sent.slice(savedFrom).find(t => t.instructions.some(i => i.data[0] === 9));
+  const vi = vt && vt.instructions.find(i => i.data[0] === 9);
+  ok(vi && vi.data[1] === 1 && vi.data[2] === 2 && vi.data[3] === 2 && [...vi.data.slice(4)].join() === [0, 28, 34, 1 << 2 | 3 << 4, 66, 56, 0, 3 << 2 | 7 << 4].join(), 'Save & visit writes V002 to the rollup: ' + (vi && [...vi.data].join()));
+  const play = new W.PublicKey('HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B'), villa0 = W.PublicKey.findProgramAddressSync([Buffer.from('svarga-villas'), Buffer.from([0])], new W.PublicKey('HPEA1Ht9rBnqEQVdaEQ9QuqwiWAbY6fgCKs2ZPuQvcCW'))[0];
+  ok(vi && vi.keys.length === 6 && vi.keys[0].pubkey.equals(me.publicKey) && vi.keys[0].isSigner && vi.keys[1].pubkey.equals(villa0) && vi.keys[1].isWritable
+    && [0, 1, 2, 3].every(i => vi.keys[2 + i].pubkey.equals(W.PublicKey.findProgramAddressSync([Buffer.from('play-rel'), Buffer.from([i])], play)[0]) && !vi.keys[2 + i].isWritable),
+    'signed by me, to villa account 0, with the four relic shards read only');
+  ok(vt && vt.instructions[0].programId.equals(W.ComputeBudgetProgram.programId), 'with room to count the relics (compute limit)');
+
   // what the player writes
   await sleep(600);
-  const moves = sent.filter(t => t.instructions[0].data[0] === 2);
+  const moves = sent.filter(t => t.instructions.length === 1 && t.instructions[0].data[0] === 2);
   ok(moves.length >= 1, 'position written to the rollup');
   if (moves.length) {
     const m = moves[moves.length - 1].instructions[0], md = new DataView(m.data.buffer, m.data.byteOffset, m.data.byteLength);
