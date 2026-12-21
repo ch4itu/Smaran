@@ -69,7 +69,7 @@ function noTotals(text, rel) {
 // the site's own pages share the front page's look (launch/site-theme.css); games keep their own art
 const NET_LABEL = MAINNET ? 'Live on Solana mainnet' : `Test network: ${name}`;
 const THEME = fs.readFileSync(path.join(__dirname, 'site-theme.css'), 'utf8').replace('NET_LABEL', NET_LABEL);
-const THEMED = new Set(['status/index.html', 'user/index.html', 'blog/index.html', 'network/index.html', 'ads/index.html', 'login/index.html', 'login/signin.html']);
+const THEMED = new Set(['status/index.html', 'user/index.html', 'blog/index.html', 'privacy/index.html', 'network/index.html', 'ads/index.html', 'login/index.html', 'login/signin.html']);
 function themed(rel, s) {
   if (!THEMED.has(rel)) return s;
   const end = s.lastIndexOf('</head>');
@@ -102,6 +102,7 @@ const files = [
     const [rel, html] = page('blog/index.html', [...words, ...explorer]);
     return [rel, html.replace('<head>', '<head>\n<script data-source="blog">globalThis.FA_BLOG = ' + JSON.stringify({ program: net.CITY, author: net.ADS_AUTHORITY }) + ';</script>')];
   })()] : []),
+  page('privacy/index.html'),
   page('whitepaper/index.html'),
   // the fuel page: every account the network keeps, read live (launch/<network>-accounts.json, written at setup)
   ...(fs.existsSync(path.join(__dirname, `${name}-accounts.json`)) ? [(() => {

@@ -8340,7 +8340,7 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
       const name = field("Username", "name", "text", "username", "Letters, digits, _ or -");
       const pass = field("Password", "passphrase", "password", creating ? "new-password" : "current-password", "At least 16 characters");
       const again = creating ? field("Confirm password", "confirm", "password", "new-password") : null;
-      if (creating) el("p", form, "There is no password change and no password reset, so choose one you will remember. This account is for Smaran app sign-in only: never use it to keep or move funds, tokens or NFTs.", "kNote");
+      if (creating) el("p", form, "There is no password change and no password reset, so choose one you will remember. This account is for Smaran app sign-in only: never use it to keep or move funds, tokens or NFTs. Your name is public and stays for good: don't use your real name.", "kNote");
       const go = el("button", form, creating ? "Create account" : "Sign in", "primary");
       go.type = "submit";
       const status = el("p", form, message, "kNote");
