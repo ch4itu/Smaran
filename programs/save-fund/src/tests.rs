@@ -202,7 +202,8 @@ fn only_the_listed_address_and_only_while_on_solana() {
     // the entry and seeds must name this very account
     assert_eq!(refill(&mut w, t, 6, 1, 0), ERR_PDA);
     assert_eq!(refill(&mut w, t, 5, 0, 0), ERR_PDA);
-    assert_eq!(refill(&mut w, t, 14, 0, 0), ERR_ENTRY);
+    assert_eq!(refill(&mut w, t, 14, 0, 0), ERR_PDA);
+    assert_eq!(refill(&mut w, t, 17, 0, 0), ERR_ENTRY);
     // Ludo's entry names only its leaderboard (index 255), never a table, which never saves
     assert_eq!(refill(&mut w, t, 11, 0, 0), ERR_DATA);
     assert_eq!(refill(&mut w, t, 11, 255, 1), ERR_DATA);
@@ -308,4 +309,15 @@ fn there_is_no_other_way_out() {
     assert_eq!(refill(&mut w, t, 2, 0, 0), 0);
     assert_eq!(w[PAYER].lamports, payer_before);
     assert!(host::cpis().is_empty(), "a refill makes no cross-program call");
+}
+
+#[test]
+fn svarga_villas_characters_and_the_blog_are_listed() {
+    let mut w = world(1_000_000_000);
+    for (entry, a, len) in [(14u8, 11u8, 9_248usize), (15, 3, 10_208), (16, 63, 10_208)] {
+        let t = add_target(&mut w, entry, a, 0, CITY, len, LOW - 1);
+        assert_eq!(refill(&mut w, t, entry, a, 0), 0);
+        assert_eq!(w[t].lamports, rent_minimum(len) + TOP_UP);
+        assert_eq!(refill(&mut w, t, entry, a, 0), ERR_NOT_LOW);
+    }
 }

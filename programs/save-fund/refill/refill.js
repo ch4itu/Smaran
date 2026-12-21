@@ -46,6 +46,7 @@ const ETERNAL = id('ETERNAL', '6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb');
 const PROFILE = id('PROFILE', '6NZWXqDkxTDEAjyqvYxkYJSbXbrMQxjFiWB9X1rjBjem');
 const LUDO = id('LUDO', '2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp');
 const VEGAM = id('VEGAM', '7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN');
+const CITY = id('CITY', null); // Svarga's villas, characters and blog (only the operator may hand them back and delegate them)
 
 // 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today). Must match SAVE_FEE in the program.
 const SAVE_FEE = 1000000;
@@ -108,6 +109,12 @@ function accounts() {
     add(`market ludo group ${i}`, VEGAM, ['smaran-vegam', [i]], AS, 12, i, 0, [8, 0, i], Buffer.concat([Buffer.from([1, 0, i]), u32(NO_TIMED_COMMITS)]));
   }
   add('market ludo board', VEGAM, ['smaran-vegam-board'], AS, 13, 0, 0, [8, 1, 0], Buffer.concat([Buffer.from([1, 1, 0]), u32(NO_TIMED_COMMITS)]));
+  for (const [name, seed, entry, kind, count] of [['svarga villas', 'svarga-villas', 14, 4, 12], ['svarga characters', 'svarga-avatars', 15, 5, 4], ['blog', 'svarga-blog', 16, 6, 64]]) {
+    for (let i = 0; i < count; i++) {
+      add(`${name} ${i}`, CITY, [seed, [i]], AS, entry, i, 0, [8, kind, i], Buffer.concat([Buffer.from([1, kind, i]), u32(NO_TIMED_COMMITS)]));
+      if (list.length && list[list.length - 1].name === `${name} ${i}`) list[list.length - 1].operatorOnly = true;
+    }
+  }
   return list;
 }
 
@@ -231,7 +238,8 @@ async function main() {
 
   const rents = {};
   const only = arg('--only');
-  const list = accounts().filter((a) => !only || a.name.includes(only));
+  const isOperator = NET.ADMIN && signer.publicKey.toBase58() === NET.ADMIN;
+  const list = accounts().filter((a) => (!only || a.name.includes(only)) && (isOperator || !a.operatorOnly || !apply));
   const infos = [];
   // 10 at a time: public RPC nodes (publicnode, mainnet's default) refuse more in one call
   for (let i = 0; i < list.length; i += 10) infos.push(...(await base.getMultipleAccountsInfo(list.slice(i, i + 10).map((a) => a.address))));
