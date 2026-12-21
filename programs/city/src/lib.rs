@@ -24,6 +24,11 @@
 //!  10 SaveVillas  ER   [anyone s, villas w, magic program, magic context w, fee vault w]                       idx
 //!                      saves a villa account to Solana from its own reserve, when it has unsaved changes and its last
 //!                      save is SAVE_GAP seconds old
+//!  11 SetAvatar   ER   [player s, avatars w]                                               idx, avatar (0-31)
+//!                      kind 5, ["svarga-avatars", 0..3]: each player's chosen character, 212 players per account; a
+//!                      player's account is the first byte of their key mod 4, and their entry is their own, else an empty one
+//!  12 SaveAvatars ER   [anyone s, avatars w, magic program, magic context w, fee vault w]                     idx
+//!                      as SaveVillas, for an avatar account
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
 //!  MagicBlock undelegate callback (8-byte discriminator)
 //! A slot is the signer's own, else a free one, else one not updated for STALE seconds.
@@ -133,11 +138,13 @@ const CHAT_SEED: &[u8] = b"city-chat";
 const SIGN_SEED: &[u8] = b"city-sign";
 const PLAN_SEED: &[u8] = b"city-plan";
 const VILLA_SEED: &[u8] = b"svarga-villas";
+const AVATAR_SEED: &[u8] = b"svarga-avatars";
 const KIND_ROOM: u8 = 0;
 const KIND_CHAT: u8 = 1;
 const KIND_SIGN: u8 = 2;
 const KIND_PLAN: u8 = 3;
 const KIND_VILLA: u8 = 4;
+const KIND_AVATAR: u8 = 5;
 fn seed_of(kind: u8) -> Option<&'static [u8]> {
     match kind {
         KIND_ROOM => Some(ROOM_SEED),
@@ -145,6 +152,7 @@ fn seed_of(kind: u8) -> Option<&'static [u8]> {
         KIND_SIGN => Some(SIGN_SEED),
         KIND_PLAN => Some(PLAN_SEED),
         KIND_VILLA => Some(VILLA_SEED),
+        KIND_AVATAR => Some(AVATAR_SEED),
         _ => None,
     }
 }
@@ -154,6 +162,7 @@ fn magic_of(kind: u8) -> &'static [u8; 8] {
         KIND_SIGN => b"SMSIGN01",
         KIND_PLAN => b"SMPLAN01",
         KIND_VILLA => b"SVVILLA1",
+        KIND_AVATAR => b"SVAVATR1",
         _ => MAGIC,
     }
 }
@@ -214,6 +223,17 @@ const V_PIECES: usize = 44; // V_N x 4 bytes: piece, x (half steps + 28, 0-56), 
 const PIECES_MAX: usize = 180;
 const PIECE_KINDS: u8 = 128;
 const _: () = assert!(V_PIECES + PIECES_MAX * 4 <= VILLA && VILLA_SIZE <= MAX_PERMITTED_DATA_INCREASE);
+// Svarga's avatars: each player's chosen character, kept so it follows them to any device. 4 accounts; a player uses
+// account key[0] % 4 and keeps one entry there (their own, else an empty one). The header is a villa account's (saved at
+// 16, unsaved changes at 20), and the accounts save to Solana from their own reserve the same way.
+const AVATAR_ACCTS: u8 = 4;
+const AVATAR: usize = 48; // key 32, then: unix seconds u32 (32), avatar u8 (36), 11 bytes kept for later
+const A_TS: usize = 32;
+const A_AVATAR: usize = 36;
+const AVATARS_PER: usize = 212;
+const AVATAR_KINDS: u8 = 32; // the room slot keeps the avatar in 5 bits
+const AVATAR_SIZE: usize = VILLA_HEAD + AVATARS_PER * AVATAR; // 10,208
+const _: () = assert!(AVATAR_SIZE <= MAX_PERMITTED_DATA_INCREASE);
 // SMARAN PLAY's relic shards, read only: ["play-rel", 0..3], 10,240 bytes, 91 relics of 112 bytes after 16
 const REL_SEED: &[u8] = b"play-rel";
 const REL_SHARDS: usize = 4;
@@ -486,10 +506,10 @@ struct Ctx<'a> {
 }
 
 fn size_of(kind: u8) -> usize {
-    if kind == KIND_VILLA { VILLA_SIZE } else { ROOM_SIZE }
+    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, _ => ROOM_SIZE }
 }
 fn count_of(kind: u8) -> u8 {
-    if kind == KIND_VILLA { VILLA_ACCTS } else { NROOMS }
+    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, _ => NROOMS }
 }
 
 /// accs[1] must be this program's account of `kind` for `idx`, writable and initialised.
@@ -923,26 +943,88 @@ fn ix_save_villas(c: &Ctx) -> Result<(), u32> {
     if !c.accs[0].is_signer {
         return Err(ERR_SIGNER);
     }
+    save_account(c, KIND_VILLA)
+}
+
+#[inline(never)]
+fn save_account(c: &Ctx, kind: u8) -> Result<(), u32> {
     let idx = c.ix[1];
-    let t = account(c, KIND_VILLA, idx)?;
+    let t = account(c, kind, idx)?;
     let (fee_vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
     if !eq32(c.accs[2].key(), &MAGIC_PROGRAM) || !eq32(c.accs[3].key(), &MAGIC_CONTEXT) || !eq32(c.accs[4].key(), &fee_vault) {
         return Err(ERR_ACCOUNTS);
     }
     let now = now_unix() as u32;
     villa_save_due(t, now)?;
-    if unsafe { *c.accs[1].lamports } < rent_minimum(VILLA_SIZE) + SAVE_FEE {
-        log("city: villa reserve low, saved on the rollup only");
+    if unsafe { *c.accs[1].lamports } < rent_minimum(size_of(kind)) + SAVE_FEE {
+        log("city: reserve low, saved on the rollup only");
         return Err(ERR_RESERVE_LOW);
     }
     t[VH_DIRTY] = 0;
     wr32(t, VH_SAVED, now);
     let idx_b = [idx];
-    let (_, bump) = find_pda(&[VILLA_SEED, &idx_b], c.program_id);
+    let seed = seed_of(kind).ok_or(ERR_DATA)?;
+    let (_, bump) = find_pda(&[seed, &idx_b], c.program_id);
     let bump_b = [bump];
-    invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(1, true, true), (3, true, false), (4, true, false), (1, true, false)], data: &[1, 0, 0, 0], seeds: &[&[VILLA_SEED, &idx_b, &bump_b]] })?;
-    log("city: villas saved to Solana");
+    invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(1, true, true), (3, true, false), (4, true, false), (1, true, false)], data: &[1, 0, 0, 0], seeds: &[&[seed, &idx_b, &bump_b]] })?;
+    log("city: saved to Solana");
     Ok(())
+}
+
+/// Pure (tested on the host): the player's entry in an avatar account: their own, else the first empty one.
+fn choose_avatar_entry(t: &[u8], who: &[u8]) -> Option<usize> {
+    let mut empty = None;
+    for i in 0..AVATARS_PER {
+        let o = VILLA_HEAD + i * AVATAR;
+        let k = &t[o..o + 32];
+        if eq32(k, who) {
+            return Some(i);
+        }
+        if empty.is_none() && k.iter().all(|&b| b == 0) {
+            empty = Some(i);
+        }
+    }
+    empty
+}
+
+#[inline(never)]
+fn ix_set_avatar(c: &Ctx) -> Result<(), u32> {
+    // [player s, avatars w]; data: tag, idx, avatar. Players pay nothing: a zero-fee rollup transaction.
+    if c.ix.len() != 3 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (idx, avatar) = (c.ix[1], c.ix[2]);
+    let who = c.accs[0].key();
+    if avatar >= AVATAR_KINDS || idx != who[0] % AVATAR_ACCTS {
+        return Err(ERR_RANGE);
+    }
+    let t = account(c, KIND_AVATAR, idx)?;
+    let i = choose_avatar_entry(t, who).ok_or(ERR_FULL)?;
+    let o = VILLA_HEAD + i * AVATAR;
+    if eq32(&t[o..o + 32], who) && t[o + A_AVATAR] == avatar {
+        return Ok(()); // nothing changed
+    }
+    t[o..o + 32].copy_from_slice(who);
+    wr32(t, o + A_TS, now_unix() as u32);
+    t[o + A_AVATAR] = avatar;
+    t[VH_DIRTY] = 1;
+    let k = rd32(t, H_COUNT).wrapping_add(1);
+    wr32(t, H_COUNT, k);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_save_avatars(c: &Ctx) -> Result<(), u32> {
+    if c.ix.len() != 2 || c.n < 5 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    save_account(c, KIND_AVATAR)
 }
 
 #[inline(never)]
@@ -1103,7 +1185,7 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 {
         return Err(ERR_DATA);
     }
-    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
+    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
     let idx_b = [a[a.len() - 1]];
     let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
@@ -1143,6 +1225,8 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             8 => ix_commit_undelegate(&c),
             9 => ix_set_villa(&c),
             10 => ix_save_villas(&c),
+            11 => ix_set_avatar(&c),
+            12 => ix_save_avatars(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -1316,5 +1400,22 @@ mod tests {
         assert!(!villa_ok(1, &[1u8; 724]));
         assert_eq!(VILLA_SIZE, 9_248);
         assert!(relic_shard_ok(&shards()[2], 2) && !relic_shard_ok(&shards()[2], 1));
+    }
+    #[test]
+    fn a_player_keeps_one_avatar_entry_and_new_players_take_empty_ones() {
+        let mut t = vec![0u8; AVATAR_SIZE];
+        let (a, b) = (player(1), player(2));
+        assert_eq!(AVATAR_SIZE, 10_208);
+        assert_eq!(choose_avatar_entry(&t, &a), Some(0));
+        t[VILLA_HEAD..VILLA_HEAD + 32].copy_from_slice(&a);
+        assert_eq!(choose_avatar_entry(&t, &a), Some(0)); // own
+        assert_eq!(choose_avatar_entry(&t, &b), Some(1)); // the next empty one
+        for i in 1..AVATARS_PER {
+            let o = VILLA_HEAD + i * AVATAR;
+            t[o..o + 32].copy_from_slice(&player(3 + (i % 200) as u8));
+            t[o + 31] = i as u8;
+        }
+        assert_eq!(choose_avatar_entry(&t, &b), None); // full
+        assert_eq!(choose_avatar_entry(&t, &a), Some(0));
     }
 }

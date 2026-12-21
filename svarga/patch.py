@@ -176,7 +176,10 @@ for pat, rep, n in [(r'function ([\w$]+)\(([\w$]+)=new Date,', r'function \1(\2=
     html = re.sub(pat, rep, html)
 
 # ---------------------------------------------------------------- the API for svarga-smaran.js
-api = (f'globalThis.SVARGA_API=Object.freeze({{world:{WORLD},camera:{CAMERA},eye:{EYE},scale:{SCALE},avatars:{AVATARS},avatar:()=>{LOOK},'
+# wearing a character (as the Wear button does), for the avatar a player keeps on the chain
+mw = find(r'"wear"\)\.onclick=\(\)=>\{(' + I + r')\((' + I + r'),(' + I + r')\),\2\.selected=\3', 'wear')
+WEAR = mw.group(1)
+api = (f'globalThis.SVARGA_API=Object.freeze({{world:{WORLD},camera:{CAMERA},eye:{EYE},scale:{SCALE},avatars:{AVATARS},avatar:()=>{LOOK},setAvatar:i=>{{if(i>=0&&i<{LOOKS}.length&&i!=={LOOK}){{{WEAR}({CURRENT},i);{CURRENT}.selected=i}}}},'
        f'makeAvatar:i=>{{let a={MAKE}({LOOKS}[(i%{LOOKS}.length+{LOOKS}.length)%{LOOKS}.length],{WORLD}.city?1.84/{SCALE}:1.84,{WORLD}.dark);{WORLD}.scene.add(a.root);return a}},'
        f'current:()=>{CURRENT},places:{PLACES},registry:{WORLD}.registry,ads:{WORLD}.ads,visit:{VISIT},notify:{NOTIFY},show:{SHOW},close:{CLOSE},panel:()=>{PANEL}}}),'
        'dispatchEvent(new Event("svarga-ready")),')
