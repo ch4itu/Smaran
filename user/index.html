@@ -4504,19 +4504,95 @@ globalThis.Smaran = (() => {
       const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of a) { o.set(x, at); at += x.length; } return o; };
       const k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable });
       async function many(keys) { const out = []; for (let i = 0; i < keys.length; i += 10) out.push(...await conn.getMultipleAccountsInfo(keys.slice(i, i + 10))); return out; }
-      async function send(ixs) {
+      const send = (ixs) => sendOn(conn, ixs);
+      async function sendOn(on, ixs) {
         const tx = new W.Transaction().add(...ixs);
         tx.feePayer = op.publicKey;
-        tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
+        tx.recentBlockhash = (await on.getLatestBlockhash('confirmed')).blockhash;
         tx.sign(op);
-        const sig = await conn.sendRawTransaction(tx.serialize(), { preflightCommitment: 'confirmed' });
+        const sig = await on.sendRawTransaction(tx.serialize(), { preflightCommitment: 'confirmed' });
         for (let i = 0; i < 60; i++) {
-          const st = (await conn.getSignatureStatuses([sig])).value[0];
+          const st = (await on.getSignatureStatuses([sig])).value[0];
           if (st && st.err) throw new Error('refused on the chain: ' + JSON.stringify(st.err));
           if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) return sig;
           await new Promise(r => setTimeout(r, 1000));
         }
         throw new Error('not confirmed in 60 s: ' + sig);
+      }
+      // ---- refill: what programs/save-fund/refill/refill.js does, with the operator as the fee payer. Every account the
+      // save fund may pay for; one whose save reserve is under 10 saves (at MagicBlock's announced 0.001 SOL) comes back
+      // from the rollup, the fund tops it up, and it goes back on the rollup with the same settings. The fund program
+      // decides how much: nothing here can send its SOL anywhere else.
+      const SAVE_FEE = 1000000, LOW = 10 * SAVE_FEE, NO_COMMITS = new Uint8Array(4).fill(255);
+      const MAGIC = PK('Magic11111111111111111111111111111111111111'), MAGIC_CONTEXT = PK('MagicContext1111111111111111111111111111111');
+      const er = new W.Connection(N.erUrl || ER, 'confirmed');
+      function fundAccounts() {
+        const list = [], mas1 = PK(N.PUBLIC_ROLLUP).toBytes();
+        const add = (name, program, seeds, entry, a, b, handBack, delegate) => program && list.push({ name, program: PK(program),
+          address: W.PublicKey.findProgramAddressSync(seeds.map(x => typeof x === 'string' ? enc(x) : Uint8Array.from(x)), PK(program))[0],
+          entry, a, b, handBack: Uint8Array.from(handBack), delegate: cat(...delegate) });
+        const of = (...b) => Uint8Array.from(b);
+        for (let i = 0; i < 4; i++) add('names ' + i, N.REGISTRY, ['sabha-reg', [i]], 0, i, 0, [5], [of(3, i, 1), mas1, NO_COMMITS]);
+        for (let g = 1; g <= 5; g++) for (let i = 0; i < 4 << g; i++) add('names ' + g + '.' + i, N.REGISTRY, ['sabha-reg', [g], [i]], 1, g, i, [5], [of(3, i, 1), mas1, NO_COMMITS]);
+        add('relic register', N.PLAY, ['play-reg'], 2, 0, 0, [3, 0, 0], [of(1, 0, 0, 1), mas1, NO_COMMITS]);
+        for (let i = 0; i < 4; i++) add('achievements ' + i, N.PLAY, ['play-ach', [i]], 3, i, 0, [3, 1, i], [of(1, 1, i, 1), mas1, NO_COMMITS]);
+        for (let i = 0; i < 4; i++) add('relics ' + i, N.PLAY, ['play-rel', [i]], 4, i, 0, [3, 2, i], [of(1, 2, i, 1), mas1, NO_COMMITS]);
+        add('Ludo leaderboard', N.LUDO, ['lf-table', [255]], 11, 255, 0, [8, 255], [of(1, 255), NO_COMMITS]);
+        for (let i = 0; i < 4; i++) add('Market Ludo group ' + i, N.VEGAM, ['smaran-vegam', [i]], 12, i, 0, [8, 0, i], [of(1, 0, i), NO_COMMITS]);
+        add('Market Ludo board', N.VEGAM, ['smaran-vegam-board'], 13, 0, 0, [8, 1, 0], [of(1, 1, 0), NO_COMMITS]);
+        return list;
+      }
+      const HOME_SEED = {};
+      if (N.REGISTRY) HOME_SEED[N.REGISTRY] = 'sabha-home-payer';
+      if (N.PLAY) HOME_SEED[N.PLAY] = 'play-home-payer';
+      const refillIx = (x) => new W.TransactionInstruction({ programId: PK(N.SAVE_FUND), keys: [k(fund, false, true), k(x.address, false, true)], data: Uint8Array.of(1, x.entry, x.a, x.b) });
+      const delegateIx = (x) => new W.TransactionInstruction({ programId: x.program, data: x.delegate, keys: [
+        k(op.publicKey, true, true), k(x.address, false, true), k(x.program, false, false),
+        k(W.PublicKey.findProgramAddressSync([enc('buffer'), x.address.toBytes()], x.program)[0], false, true),
+        k(W.PublicKey.findProgramAddressSync([enc('delegation'), x.address.toBytes()], DELEGATION)[0], false, true),
+        k(W.PublicKey.findProgramAddressSync([enc('delegation-metadata'), x.address.toBytes()], DELEGATION)[0], false, true),
+        k(DELEGATION, false, false), k(W.SystemProgram.programId, false, false),
+        ...(HOME_SEED[x.program.toBase58()] ? [k(W.PublicKey.findProgramAddressSync([enc(HOME_SEED[x.program.toBase58()])], x.program)[0], false, true)] : [])] });
+      const handBackIx = (x) => new W.TransactionInstruction({ programId: x.program, data: x.handBack, keys: [
+        k(op.publicKey, true, true), k(x.address, false, true), k(MAGIC, false, false), k(MAGIC_CONTEXT, false, true)] });
+      async function refillLow(progress) {
+        const list = fundAccounts(), infos = await many(list.map(x => x.address)), rents = {};
+        const rentOf = async (len) => rents[len] ?? (rents[len] = await conn.getMinimumBalanceForRentExemption(len));
+        let checked = 0, done = 0, lowest = Infinity, waiting = [];
+        for (let n = 0; n < list.length; n++) {
+          const x = list[n];
+          let info = infos[n];
+          if (!info) continue; // not opened yet
+          checked++;
+          const rent = await rentOf(info.data.length);
+          progress(`Checking ${x.name} (${checked})…`);
+          if (info.owner.equals(DELEGATION)) {
+            const onEr = await er.getAccountInfo(x.address);
+            if (!onEr) continue;
+            const left = Math.floor((onEr.lamports - rent) / SAVE_FEE);
+            lowest = Math.min(lowest, left);
+            if (onEr.lamports >= rent + LOW) continue;
+            progress(`${x.name}: ${left} saves left. Bringing it back to Solana…`);
+            await sendOn(er, [handBackIx(x)]);
+            for (let t = 0; t < 60; t++) {
+              await new Promise(r => setTimeout(r, 3000));
+              info = await conn.getAccountInfo(x.address);
+              if (info && info.owner.equals(x.program)) break;
+            }
+            if (!info || !info.owner.equals(x.program)) { waiting.push(x.name); continue; }
+          }
+          if (info.owner.equals(x.program)) {
+            const low = info.lamports < rent + LOW;
+            progress(`${x.name}: ${low ? 'refilling and ' : ''}putting it back on the rollup…`);
+            if (low) {
+              // if the fund cannot pay (empty, or today's 0.1 SOL limit), the account still goes back on the rollup
+              try { await send([refillIx(x), delegateIx(x)]); done++; }
+              catch (e) { await send([delegateIx(x)]); waiting.push(x.name + ' (the fund could not pay: ' + ((e && e.message) || e).slice(0, 60) + ')'); }
+            } else await send([delegateIx(x)]);
+          }
+        }
+        if (waiting.length) return `Refilled ${done}. Not done: ${waiting.join('; ')}. Tap again later.`;
+        return done ? `Refilled ${done} of ${checked} accounts from the save fund.` : `All ${checked} accounts have enough: the lowest has ${lowest === Infinity ? 'plenty of' : lowest} saves left.`;
       }
       // the next registry group that does not exist yet (step 0 has 4, step g has 4 << g; 35 names each)
       async function nextShard() {
@@ -4543,6 +4619,7 @@ globalThis.Smaran = (() => {
           <p>Operator <code>${esc(op.publicKey.toBase58())}</code> holds <b>${sol(s.op)}</b>. Fees and new rooms are paid from it. <a href="${root}status/">Fuel page</a></p>
           ${fund ? `<p>Save fund holds <b>${sol(s.fund)}</b>.</p><div class="row"><input id="fundAmt" class="px-input" inputmode="decimal" placeholder="SOL to add, e.g. 0.1" style="flex:1;min-width:140px"><button id="fundGo" type="button">Add to the save fund</button></div>` : ''}
           ${s.shard ? `<p>Players: room ${esc(String(((4 << s.shard.g) - 4 + s.shard.i) * 35))} names so far. Step ${s.shard.g}: ${s.shard.i} of ${4 << s.shard.g} groups open. Each name belongs to one group of each step, so a step serves everyone once all its groups are open. One group costs <b>${sol(s.shardCost)}</b>; the rest of this step, <b>${sol(s.shardCost * ((4 << s.shard.g) - s.shard.i))}</b>.</p><div class="row"><button id="shardGo" type="button">Open the next group (35 names)</button></div>` : ''}
+          ${fund ? `<p>Refill: tops up any account with fewer than 10 saves left, from the save fund. The operator pays only the small fees.</p><div class="row"><button id="refillGo" type="button">Refill low accounts</button></div>` : ''}
           <p>Upgrade keys: the operator holds ${mineAuth} of ${s.auth.length}. ${s.auth.some(a => a && a !== op.publicKey.toBase58()) ? 'Others: ' + s.auth.map((a, i) => a && a !== op.publicKey.toBase58() ? esc(programs[i][0]) + ' to ' + esc(a.slice(0, 6)) + '…' : '').filter(Boolean).join(', ') + '.' : ''}</p>
           ${mineAuth ? `<p>To hand them to someone else, paste their address twice. This cannot be undone from here.</p>
           <input id="newAuth" class="px-input" placeholder="New holder's address" autocomplete="off"><input id="newAuth2" class="px-input" placeholder="The same address again" autocomplete="off">
@@ -4579,6 +4656,7 @@ globalThis.Smaran = (() => {
             return `Room for 35 more players is open (group ${g}.${i}, ${sig.slice(0, 8)}…). It reaches the rollup in a few seconds.`;
           });
         };
+        if ($('refillGo')) $('refillGo').onclick = () => busy('Checking every account…', () => refillLow(t => say($('admMsg'), t)));
         if ($('authGo')) $('authGo').onclick = () => {
           const a = $('newAuth').value.trim(), b = $('newAuth2').value.trim();
           let to;
