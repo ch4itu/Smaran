@@ -4483,7 +4483,7 @@ globalThis.Smaran = (() => {
             $('villageName').textContent = 'Village ' + (n + 1); $('villageNote').textContent = who.name + "'s, for good. Visit it.";
             chips.push(['Village ' + (n + 1), 'g']);
           } else { $('villageNote').textContent = 'All 144 villages are kept.'; }
-          $('homeCard').classList.remove('locked'); $('homeCard').href = root + 'svarga/';
+          $('homeCard').classList.remove('locked'); $('homeCard').href = root + 'svarga/?home=' + code;
           $('homeName').textContent = 'Home ' + code; $('homeNote').textContent = who.name + "'s, for good, in the city above the clouds.";
           chips.push(['Home ' + code, 'p']);
         }
