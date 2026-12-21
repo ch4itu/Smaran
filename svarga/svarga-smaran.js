@@ -183,6 +183,7 @@
       talk.hidden = false;
       last = null; welcomed = false;
       refreshHomes();
+      setTimeout(() => { loadAvatar().catch(() => {}); }, 0);
       api.notify("Signed in as " + me.name);
     }
     function signOut() {
@@ -571,6 +572,57 @@
     });
     readVillas();
     setInterval(() => { if (!doc.hidden) readVillas(); }, 60000);
+
+    // ---------------------------------------------------------------- the character each player keeps
+    // A signed-in player's chosen character is kept on the chain (the program's kind 5, "svarga-avatars"): account
+    // key[0] % 4, one entry per player that only they can write. After sign-in the page wears the saved one, so it
+    // follows the player to any device; when they choose another, it is saved (a zero-fee rollup transaction). Any
+    // signed-in page saves an account with unsaved changes to Solana from its own reserve, as for villas.
+    const AV_ACCTS = Array.from({ length: 4 }, (_, n) => W.PublicKey.findProgramAddressSync([enc.encode("svarga-avatars"), Uint8Array.of(n)], PROGRAM)[0]);
+    const AV_HEAD = 32, AV = 48, AV_PER = 212, AV_SIZE = AV_HEAD + AV_PER * AV;
+    let avatarFor = "", avatarAcct = -1, savedAvatar = -1, avatarBusy = false, avatarSaving = false;
+    const avatarUnsaved = new Map(); // account -> when its save is due
+    async function loadAvatar() {
+      if (!me) return;
+      const key = me.publicKey, kb = new W.PublicKey(key).toBytes(), n = kb[0] % 4;
+      avatarFor = ""; avatarAcct = -1; savedAvatar = -1;
+      let a = null;
+      try { a = await conn.getAccountInfo(AV_ACCTS[n]); } catch (_e) { return; }
+      if (!me || me.publicKey !== key) return;
+      avatarFor = key;
+      const t = a && a.data;
+      if (!t || t.length !== AV_SIZE || dec.decode(t.slice(0, 8)) !== "SVAVATR1" || t[8] !== n) return; // not on this network: the browser keeps it
+      avatarAcct = n;
+      const dv = new DataView(t.buffer, t.byteOffset);
+      if (t[20] === 1) avatarUnsaved.set(n, dv.getUint32(16, true) + SAVE_GAP);
+      for (let i = 0; i < AV_PER; i++) {
+        const o = AV_HEAD + i * AV;
+        let same = true;
+        for (let b = 0; b < 32 && same; b++) same = t[o + b] === kb[b];
+        if (same) { savedAvatar = t[o + 36]; break; }
+      }
+      if (savedAvatar >= 0 && api.setAvatar && api.avatar() !== savedAvatar) api.setAvatar(savedAvatar);
+    }
+    setInterval(() => {
+      if (!me || avatarFor !== me.publicKey || avatarAcct < 0 || avatarBusy || doc.hidden) return;
+      const av = api.avatar();
+      if (!(av >= 0 && av < 32) || av === savedAvatar) return;
+      avatarBusy = true;
+      const n = avatarAcct;
+      send(me, AV_ACCTS[n], Uint8Array.of(11, n, av))
+        .then(() => { savedAvatar = av; if (!avatarUnsaved.has(n)) avatarUnsaved.set(n, chainNow()); })
+        .catch(() => { hash = null; })
+        .finally(() => { setTimeout(() => { avatarBusy = false; }, 3000); });
+    }, 2000);
+    setInterval(() => {
+      if (!me || avatarSaving || doc.hidden) return;
+      const now = chainNow(), n = [...avatarUnsaved].find(([, at]) => at <= now)?.[0];
+      if (n === undefined) return;
+      avatarSaving = true;
+      send(me, AV_ACCTS[n], Uint8Array.of(12, n), [MAGIC, { pubkey: MAGIC_CONTEXT, isWritable: true }, { pubkey: FEE_VAULT, isWritable: true }])
+        .then(() => avatarUnsaved.delete(n)).catch(() => { hash = null; avatarUnsaved.set(n, now + SAVE_GAP); })
+        .finally(() => { avatarSaving = false; });
+    }, 30000);
 
     // ---------------------------------------------------------------- every frame: others walk, their names follow them
     let then = performance.now();
