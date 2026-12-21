@@ -166,6 +166,15 @@ m = find(r'n\.airships=\[\];let (\w)=0,(\w)=0;n\.flights\.push\((\w)=>\{\1\+=Mat
 z, P, x = m.groups()
 once(m.group(0), f'n.airships=[];let {z}=0,{P}=0;n.flights.push({x}=>{{{z}={x},{P}={x}}})', 'airships: shared time')
 
+# festivals and the season clock: the day comes from the same corrected clock, not the device's own date
+html = html.replace(CLOCK, 'globalThis.__svargaNow=()=>new Date(Date.now()+(globalThis.SVARGA_CLOCK_OFFSET||0)*1e3);' + CLOCK, 1)
+for pat, rep, n in [(r'function ([\w$]+)\(([\w$]+)=new Date,', r'function \1(\2=__svargaNow(),', 1),
+                    (r'([\w$]+)\(new Date,!0\)', r'\1(__svargaNow(),!0)', 3),
+                    (r'let ([\w$]+)=new Date,([\w$]+)=\1\.toISOString\(\)', r'let \1=__svargaNow(),\2=\1.toISOString()', 1)]:
+    if len(re.findall(pat, html)) != n:
+        raise SystemExit(f'festival clock: expected {n} of {pat}')
+    html = re.sub(pat, rep, html)
+
 # ---------------------------------------------------------------- the API for svarga-smaran.js
 api = (f'globalThis.SVARGA_API=Object.freeze({{world:{WORLD},camera:{CAMERA},eye:{EYE},scale:{SCALE},avatars:{AVATARS},avatar:()=>{LOOK},'
        f'makeAvatar:i=>{{let a={MAKE}({LOOKS}[(i%{LOOKS}.length+{LOOKS}.length)%{LOOKS}.length],{WORLD}.city?1.84/{SCALE}:1.84,{WORLD}.dark);{WORLD}.scene.add(a.root);return a}},'
