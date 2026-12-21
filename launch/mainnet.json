@@ -16,6 +16,6 @@
   "ADS": "BTeWg6NH4f3z14i1z7XupNdLYJw5CibGJjxN5ZQ5Ph7o",
   "ADS_AUTHORITY": "none",
   "SAVE_FUND": "EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC",
-  "baseUrl": "https://api.mainnet-beta.solana.com",
+  "baseUrl": "https://solana-rpc.publicnode.com",
   "erUrl": "https://as.magicblock.app"
 }
