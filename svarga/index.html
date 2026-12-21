@@ -8375,6 +8375,15 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
       el("p", body, roomOpen === false ? "Other players show here once Svarga's room is open on MagicBlock." : "Other players here see you walk and can read what you say.", "kNote");
       const row = el("div", body, null, "kActions");
       if (home) { const g = el("button", row, "Go home", "primary"); g.type = "button"; g.onclick = () => { api.close(); api.registry.enter(home); }; }
+      if (home) {
+        const s = el("button", row, "Share my home"); s.type = "button";
+        s.onclick = async () => {
+          const url = location.origin + location.pathname + "?home=" + home.code, text = "Come and see my home in Svarga, a city above the clouds.";
+          if (navigator.share) { try { await navigator.share({ title: "My home in Svarga", text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+          try { await navigator.clipboard.writeText(url); s.textContent = "Link copied"; } catch (e) { s.textContent = url; }
+          setTimeout(() => { s.textContent = "Share my home"; }, 3000);
+        };
+      }
       if (village) { const g = el("a", row, "Open my village", "primary"); g.href = (CFG.smaranWorldUrl || "../smaranworld/") + "?keeper=" + encodeURIComponent(me.publicKey); g.style.cssText = "display:inline-flex;align-items:center;min-height:42px;padding:8px 13px;border-radius:10px;background:var(--aqua);color:#112836;text-decoration:none;font-weight:650;font-size:14px"; }
       const out = el("button", row, "Sign out"); out.type = "button"; out.onclick = () => { signOut(); renderSignedOut(); };
     }
@@ -8825,6 +8834,33 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
       villas: () => onChain.size, readVillas });
   }
 
+  // ---------------------------------------------------------------- a link to a home, and a first-visit welcome
+  // svarga/?home=V004 walks the visitor to that home's door (profile pages and "Share my home" link here)
+  function arrive(api) {
+    const code = (new URLSearchParams(location.search).get("home") || "").trim().toUpperCase();
+    if (/^[VA]\d{3}$/.test(code) && api.registry && api.registry.find) {
+      const h = api.registry.find(code);
+      if (h) { setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); return; }
+    }
+    welcome();
+  }
+  function welcome() {
+    let seen = false;
+    try { seen = localStorage.getItem("svarga.fa.welcomed") === "1"; } catch (e) { seen = true; }
+    if (seen) return;
+    const doc = document, box = doc.createElement("div");
+    box.id = "faWelcome"; box.className = "glass"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Welcome to Svarga");
+    box.style.cssText = "position:fixed;z-index:70;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 120px);max-width:420px;margin:0 auto;padding:16px 16px 14px;border-radius:20px";
+    box.innerHTML = '<b style="display:block;font-size:18px;margin-bottom:6px">Welcome to Svarga</b>' +
+      '<span style="display:block;font-size:14px;line-height:1.45;opacity:.92">A city above the clouds. Every player who wins a relic keeps a home here, for good, with their name on it. ' +
+      'Walk with the stick, look around by dragging, and find tours in the Menu. Win an online Ludo Freeflow match with all four tokens home to earn yours.</span>' +
+      '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" class="primary" id="faLook">Look around</button><a href="../ludo-freeflow/" class="glass" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:999px;text-decoration:none;color:inherit;font-weight:700">Play Ludo Freeflow</a></div>';
+    (doc.getElementById("hud") || doc.body).append(box);
+    const done = () => { box.remove(); try { localStorage.setItem("svarga.fa.welcomed", "1"); } catch (e) { /* private browsing */ } };
+    box.querySelector("#faLook").onclick = done;
+    box.querySelector("a").onclick = done;
+  }
+
   // ---------------------------------------------------------------- one Menu, and the way back to the arcade
   // On a phone the screen keeps only what a walker needs (the brand, the world map, sign-in, the place card, the stick,
   // walk or fly). Everything else moves, as it is, into one Menu: avatar, camera, people, sound, help, fullscreen,
@@ -8866,8 +8902,8 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
     doc.getElementById("scene")?.addEventListener("pointerdown", close);
   }
 
-  if (globalThis.SVARGA_API) start(globalThis.SVARGA_API);
-  else addEventListener("svarga-ready", () => start(globalThis.SVARGA_API), { once: true });
+  if (globalThis.SVARGA_API) { start(globalThis.SVARGA_API); arrive(globalThis.SVARGA_API); }
+  else addEventListener("svarga-ready", () => { start(globalThis.SVARGA_API); arrive(globalThis.SVARGA_API); }, { once: true });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", menu, { once: true }); else menu();
 })();
 </script>
