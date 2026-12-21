@@ -76,12 +76,37 @@ function themed(rel, s) {
   if (end < 0) { console.error(`${rel}: no </head> for the theme`); process.exit(1); }
   return s.slice(0, end) + '<style data-source="site-theme.css">\n' + THEME + '</style>\n' + s.slice(end);
 }
+// the front page's menu, fixed at the top of every page of the site (games keep their own screens)
+const MENU_PAGES = new Set(['status/index.html', 'user/index.html', 'blog/index.html', 'privacy/index.html', 'network/index.html', 'ads/index.html', 'whitepaper/index.html']);
+function menu(rel, s) {
+  if (!MENU_PAGES.has(rel)) return s;
+  const here = rel.split('/')[0] + '/';
+  const links = [['../#play', 'Play'], ['../whitepaper/', 'Paper'], ...(WORLD ? [['../blog/', 'Blog']] : []), ['../status/', 'Fuel'], ['../user/', 'Find a player'], ['../privacy/', 'Privacy']];
+  const css = `<style data-source="site-menu">
+.fa-bar{position:sticky;top:0;z-index:50;background:#f4ecdd;border-bottom:2px solid #ebdfc8;padding:6px max(14px,env(safe-area-inset-left)) 0;margin:0 0 12px;font:700 15px/1.2 ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',sans-serif;color:#2a2420}
+.fa-bar .fa-in{max-width:720px;margin:0 auto}
+.fa-bar a{color:#2a2420;text-decoration:none}
+.fa-bar .fa-brand{display:inline-flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.02em;font-size:15px}
+.fa-bar .fa-brand svg{width:24px;height:24px}
+.fa-bar nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0;-webkit-overflow-scrolling:touch}
+.fa-bar nav::-webkit-scrollbar{display:none}
+.fa-bar nav a{flex:none;font-size:14px;padding:6px 12px;border-radius:999px;background:#ebdfc8;min-height:34px;display:inline-flex;align-items:center}
+.fa-bar nav a.on{background:#2a2420;color:#f4ecdd}
+</style>`;
+  const bar = `<div class="fa-bar"><div class="fa-in"><a class="fa-brand" href="../" aria-label="Forever Arcade, all apps"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#2a2420"/><rect x="4" y="4" width="10" height="10" rx="2" fill="#c8553d"/><rect x="16" y="4" width="10" height="10" rx="2" fill="#44709f"/><rect x="4" y="16" width="10" height="10" rx="2" fill="#5f8f55"/><rect x="16" y="16" width="10" height="10" rx="2" fill="#e0a23a"/></svg>FOREVER ARCADE</a>
+<nav aria-label="Forever Arcade">${links.map(([h, t]) => `<a href="${h}"${h === '../' + here ? ' class="on"' : ''}>${t}</a>`).join('')}</nav></div></div>`;
+  const end = s.lastIndexOf('</head>');
+  s = s.slice(0, end) + css + '\n' + s.slice(end);
+  const m = s.match(/<body[^>]*>/);
+  if (!m) { console.error(`${rel}: no <body> for the menu`); process.exit(1); }
+  return s.replace(m[0], m[0] + '\n' + bar);
+}
 function page(rel, pairs = []) {
   let s = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const head = s.indexOf('<head>');
   if (head < 0 || s.includes('data-source="network"')) { console.error(`${rel}: no <head> or settings already there`); process.exit(1); }
   s = s.slice(0, head + 6) + '\n' + tag + s.slice(head + 6);
-  return [rel, themed(rel, noTotals(edit(s, rel, pairs), rel))];
+  return [rel, menu(rel, themed(rel, noTotals(edit(s, rel, pairs), rel)))];
 }
 const words = MAINNET ? [['Solana Devnet', 'Solana', 'all']] : [];
 const explorer = MAINNET ? [['?cluster=devnet', '', 'all']] : [];
