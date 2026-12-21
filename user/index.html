@@ -86,6 +86,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .stat small { color: var(--px-ink-2); }
   .relics { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
   .relic { text-align: center; font-size: 12px; }
+  .relic .mean { display: block; max-width: 220px; margin: 4px auto 0; font-size: 13px; color: #6b6052; font-weight: 600; }
   .relic svg { width: 72px; height: 72px; }
   .relic canvas { display: block; margin: 0 auto; width: 72px; height: 72px; image-rendering: pixelated; background: #14161c; border-radius: 13px; outline: 2px solid; outline-offset: -2px; }
   .note { color: var(--px-ink-2); font-size: 14px; line-height: 1.5; }
@@ -4350,85 +4351,68 @@ globalThis.Smaran = (() => {
     return v.build({ normals: true, name: "freeflow-winner", pivot: [6, 6, 0] });
   }
 
-  // ---------------------------------------------------------------- relics by kind: 16 by 16 by 18 voxels
-  // Each relic stands on a round dark plinth whose rim shows its rarity (grey, green, blue, gold), so the four kinds
-  // read at a glance: Ember a flame, Compass a standing compass, Bell a bell, Crest a shield in Ludo's four colours.
-  const N = 16, C0 = 7.5;
-  function plinth(v, rare) {
-    v.fillCylinder(C0, C0, 0, 1, 6.6, shadeOf(INK, 1.6));
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
-      const d = Math.hypot(x - C0, y - C0);
-      if (d <= 6.6 && d > 5.2) v.set(x, y, 2, rare);
-    }
-  }
-  // a shape in the upright x-z plane, four voxels thick (y 6 to 9): paint(x, z) gives a colour or null
-  function upright(v, paint) {
-    for (let x = 0; x < N; x++) for (let z = 0; z < 18; z++) { const c = paint(x, z); if (c) for (let y = 6; y <= 9; y++) v.set(x, y, z, c); }
-  }
-  function ember(v, rare) {
-    plinth(v, rare);
-    for (let z = 3; z < 17; z++) {
-      const t = (z - 3) / 13; // 0 at the foot, 1 at the tip
-      const r = t < 0.3 ? 2.6 + t * 4.6 : 4 * (1 - (t - 0.3) / 0.7) + 0.4;
-      const sway = Math.sin(t * 3.2) * 0.9 * t;
-      const c = t < 0.35 ? RED : t < 0.7 ? GOLD : [250, 226, 150];
-      for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
-        const d = Math.hypot(x - C0 - sway, y - C0);
-        if (d <= r) v.set(x, y, z, d > r - 1.1 && t < 0.7 ? shadeOf(c, 0.85) : c);
-      }
-    }
-  }
-  function compass(v, rare) {
-    plinth(v, rare);
-    v.fillBox(6, 6, 3, 9, 9, 4, WOOD_DARK); // the post
-    const cz = 10.5;
-    upright(v, (x, z) => {
-      const dx = x - C0, dz = z - cz, d = Math.hypot(dx, dz);
-      if (d > 5.9) return null;
-      if (d > 4.7) return rare; // the rim
-      if (Math.abs(dx) < 0.6 && Math.abs(dz) < 0.6) return GOLD; // the pin
-      if (Math.abs(dx) <= 1 && dz > 0 && Math.abs(dx) <= 1.6 - dz / 3) return RED; // north half of the needle
-      if (Math.abs(dx) <= 1 && dz < 0 && Math.abs(dx) <= 1.6 + dz / 3) return INK;
-      if ((Math.abs(dx) < 0.6 || Math.abs(dz) < 0.6) && d > 3.6) return shadeOf(PAPER, 0.8); // the four marks
-      return PAPER;
-    });
-  }
-  function bell(v, rare) {
-    plinth(v, rare);
-    const body = GOLD, dark = shadeOf(GOLD, 0.78);
-    for (let z = 3; z < 15; z++) {
-      const r = z <= 4 ? 5.4 : z <= 6 ? 4.4 : z <= 11 ? 3.7 : z === 12 ? 3.2 : 2.2;
+  // ---------------------------------------------------------------- relics: winner's trophies, 16 by 16 by 20 voxels
+  // A relic is a trophy for a Ludo Freeflow win, so it is drawn as one: bronze for Common (Ember), silver for Uncommon
+  // (Compass), gold for Rare (Bell) and gold with a ruby for Legendary (Crest). The kind's emblem is on the cup's face
+  // and the plinth's rim carries the rarity colour the pages use.
+  const N = 16, C0 = 7.5, TALL = 20;
+  const METAL = [[176, 108, 52], [196, 200, 208], [232, 170, 40], [232, 170, 40]];
+  const EMBLEM = {
+    1: ["..r..", ".rrr.", ".ryr.", "ryyyr", "ryyyr", ".rrr."], // a flame
+    2: ["..r..", "..r..", "kkwkk", "..k..", "..k..", "....."], // a compass rose, north in red
+    3: ["..r..", ".rrr.", ".rrr.", ".rrr.", "rrrrr", "..r.."], // a bell
+    4: ["rr.gg", "rr.gg", ".....", "bb.yy", "bb.yy", "....."] // Ludo's four colours
+  };
+  const INKS = { r: RED, y: GOLD, k: INK, w: PAPER, g: GREEN, b: BLUE };
+  function trophy(kind, rarity) {
+    const metal = METAL[rarity], dark = shadeOf(metal, 0.72), rare = RARITY[rarity];
+    const v = P.createVolume(N, N, TALL);
+    v.fillCylinder(C0, C0, 0, 1, 6.2, shadeOf(INK, 1.6)); // the plinth
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) { const d = Math.hypot(x - C0, y - C0); if (d <= 6.2 && d > 4.9) v.set(x, y, 1, rare); }
+    v.fillCylinder(C0, C0, 2, 2, 4.2, dark); // foot
+    v.fillCylinder(C0, C0, 3, 5, 1.5, metal); // stem
+    v.fillCylinder(C0, C0, 6, 6, 2.4, dark); // knot
+    const bowl = (z) => 2.8 + (z - 7) * 0.32; // the cup widens to the rim
+    for (let z = 7; z <= 16; z++) {
+      const r = bowl(z);
       for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
         const d = Math.hypot(x - C0, y - C0);
-        if (d <= r) v.set(x, y, z, z === 4 || z === 10 ? dark : body);
+        if (d > r) continue;
+        if (z === 16 && d < r - 1.2) continue; // open at the top
+        v.set(x, y, z, z === 16 ? dark : metal);
       }
     }
-    for (let x = 6; x <= 9; x++) for (const z of [15, 16]) v.set(x, 7, z, rare), v.set(x, 8, z, rare); // the hanger
-    v.set(6, 7, 17, rare); v.set(9, 7, 17, rare); v.set(6, 8, 17, rare); v.set(9, 8, 17, rare);
+    for (const side of [-1, 1]) { // the handles
+      const x = Math.round(C0 + side * 6.4);
+      for (let z = 10; z <= 14; z++) { v.set(x, 7, z, metal); v.set(x, 8, z, metal); }
+      for (const z of [10, 14]) { const xi = Math.round(C0 + side * 5.4); v.set(xi, 7, z, metal); v.set(xi, 8, z, metal); }
+    }
+    if (rarity === 3) v.fillBox(7, 7, 17, 8, 8, 18, RED); // the Legendary ruby on top
+    const art = EMBLEM[kind];
+    if (art) for (let row = 0; row < art.length; row++) for (let col = 0; col < 5; col++) {
+      const c = INKS[art[row][col]];
+      if (!c) continue;
+      const x = 6 + col - 0, z = 14 - row;
+      if (z < 7) continue;
+      for (const dir of [1, -1]) { // paint the cup's surface front and back
+        for (let y = dir > 0 ? N - 1 : 0; y >= 0 && y < N; y -= dir) if (v.get(x, y, z)) { v.set(x, y, z, c); break; }
+      }
+    }
+    return v.build({ normals: true, name: "relic-" + kind + "-" + rarity, pivot: [8, 8, 0] });
   }
-  function crest(v, rare) {
-    plinth(v, rare);
-    v.fillBox(6, 6, 3, 9, 9, 3, WOOD_DARK);
-    upright(v, (x, z) => {
-      const dx = x - C0, top = 16, foot = 4;
-      if (z < foot || z > top) return null;
-      const half = z >= 9 ? 6 : 6 - (9 - z) * 1.25; // straight sides, then a point
-      if (Math.abs(dx) > half) return null;
-      if (Math.abs(dx) > half - 1 || z === top) return rare;
-      const left = dx < 0, high = z >= 11;
-      return high ? (left ? RED : GREEN) : (left ? BLUE : GOLD);
-    });
-  }
-  const KIND_ART = { 1: ember, 2: compass, 3: bell, 4: crest };
   const KIND_NAMES = { Ember: 1, Compass: 2, Bell: 3, Crest: 4 };
   function relicModel(relic) {
     const rarity = Math.min(Math.max((relic && relic.rarity) | 0, 0), 3);
     let kind = relic && Number(relic.kind);
-    if (!KIND_ART[kind] && relic) for (const [word, k] of Object.entries(KIND_NAMES)) if (String(relic.name || relic.kindName || '').includes(word)) kind = k;
-    if (!KIND_ART[kind]) return freeflowRelic(rarity);
-    const v = P.createVolume(N, N, 18);
-    KIND_ART[kind](v, RARITY[rarity]);
-    return v.build({ normals: true, name: "relic-" + kind + "-" + rarity, pivot: [8, 8, 0] });
+    if (!EMBLEM[kind] && relic) for (const [word, k] of Object.entries(KIND_NAMES)) if (String(relic.name || relic.kindName || "").includes(word)) kind = k;
+    return trophy(EMBLEM[kind] ? kind : rarity + 1, rarity);
+  }
+  // what a relic is, in words anyone understands: the trophy and how often a win brings it
+  const ODDS = ["6 in 10 wins", "3 in 10 wins", "about 1 in 11 wins", "1 in 100 wins"];
+  const MEDAL = ["Bronze", "Silver", "Gold", "Gold and ruby"];
+  function relicMeaning(relic) {
+    const r = Math.min(Math.max((relic && relic.rarity) | 0, 0), 3);
+    return MEDAL[r] + " winner's trophy from Ludo Freeflow. Comes with " + ODDS[r] + ".";
   }
 
   // ---------------------------------------------------------------- drawing
@@ -4465,8 +4449,8 @@ globalThis.Smaran = (() => {
   // shows flat relics edge on). Returns ply2d's controller; destroy() stops it. It rests while the page is hidden or off
   // screen, and stands still for anyone who asks their device for reduced motion.
   function turnRelic(canvas, relic, size = 72) {
-    const art = 28, scale = Math.max(1, Math.round(size / art));
-    const stack = P.createSpriteStack(canvas, { volume: relicModel(relic), size: art, scale, yaw: 0.3, autoSpin: 0, interactive: false, shadow: false });
+    const art = 30, scale = Math.max(1, Math.round(size / art));
+    const stack = P.createSpriteStack(canvas, { volume: relicModel(relic), size: art, scale, yaw: 0.3, pitch: 0.45, autoSpin: 0, interactive: false, shadow: false });
     canvas.style.width = canvas.style.height = size + "px";
     const still = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0, seen = true, t0 = performance.now();
@@ -4474,7 +4458,7 @@ globalThis.Smaran = (() => {
     if (io) io.observe(canvas);
     const tick = (now) => {
       if (!canvas.isConnected) { stop(); return; }
-      if (seen && !document.hidden) stack.setPose({ yaw: 0.7 * Math.sin((now - t0) / 1400) });
+      if (seen && !document.hidden) stack.setPose({ yaw: 0.4 * Math.sin((now - t0) / 1400), pitch: 0.45 });
       raf = requestAnimationFrame(tick);
     };
     function stop() { cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); }
@@ -4497,7 +4481,7 @@ globalThis.Smaran = (() => {
     return !!best && best.game === FREEFLOW_GAME && FREEFLOW_WINNER.includes(best.achievement);
   }
 
-  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, relicModel, house, drawHouses, turnRelic, isFreeflowWinner });
+  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, relicModel, relicMeaning, house, drawHouses, turnRelic, isFreeflowWinner });
 })(globalThis);
 </script>
 <script>
@@ -4585,15 +4569,30 @@ globalThis.Smaran = (() => {
     // ---- admin: only where this site carries keys sealed to this player ----
     function admin() {
       const A = globalThis.FA_ADMIN;
-      if (!A || !A.sealed || A.sealed.for !== who.publicKey || !globalThis.nacl) return;
-      const nacl = globalThis.nacl, b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+      if (!A || A.player !== who.publicKey || !globalThis.nacl) return;
+      $('adm').innerHTML = `<div class="adm"><h2>Admin</h2><p>Pick your admin key file from this device. It opens only here, with your sign-in, and is never uploaded.</p>
+        <div class="row"><label class="go" style="display:inline-flex;align-items:center;min-height:42px;font-weight:800;border:2px solid #2a2420;border-radius:999px;padding:8px 14px;background:#e0a23a;cursor:pointer">Open admin key file<input id="keyFile" type="file" accept=".json,application/json" hidden></label></div><p id="admMsg"></p></div>`;
+      $('keyFile').onchange = async () => {
+        const f = $('keyFile').files[0];
+        if (!f) return;
+        let sealed;
+        try { sealed = JSON.parse(await f.text()); } catch (e) { say($('admMsg'), 'That is not an admin key file.', 'err'); return; }
+        $('keyFile').value = '';
+        if (!sealed || !Array.isArray(sealed.items)) { say($('admMsg'), 'That is not an admin key file.', 'err'); return; }
+        if (sealed.for !== who.publicKey) { say($('admMsg'), 'That file was sealed for another account.', 'err'); return; }
+        openKey(sealed);
+      };
+    }
+    function openKey(sealed) {
+      const A = globalThis.FA_ADMIN, nacl = globalThis.nacl, b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
       const xs = nacl.hash(player.secretKey.slice(0, 32)).slice(0, 32);
-      const item = A.sealed.items.find(x => x.label === 'operator');
-      const opened = item && nacl.box.open(b64(item.box), b64(item.nonce), b64(item.eph), xs);
+      const item = sealed.items.find(x => x.label === 'operator');
+      let opened = null;
+      try { opened = item && nacl.box.open(b64(item.box), b64(item.nonce), b64(item.eph), xs); } catch (e) { opened = null; }
       xs.fill(0);
-      if (!opened) { $('adm').innerHTML = '<div class="adm"><p class="err">The admin key on this site was sealed for another key. Seal it again with launch/seal.js.</p></div>'; return; }
+      if (!opened) { say($('admMsg'), 'This file does not open with your account.', 'err'); return; }
       op = W.Keypair.fromSecretKey(opened); // the keypair keeps this array: sign out wipes it
-      if (op.publicKey.toBase58() !== item.address || (A.net.ADMIN && A.net.ADMIN !== item.address)) { op = null; $('adm').innerHTML = '<div class="adm"><p class="err">The sealed key is not this network\'s operator.</p></div>'; return; }
+      if (op.publicKey.toBase58() !== item.address || (A.net.ADMIN && A.net.ADMIN !== item.address)) { op = null; say($('admMsg'), 'This key is not this network\'s operator.', 'err'); return; }
       const N = A.net, conn = new W.Connection(N.baseUrl || BASE, 'confirmed');
       const PK = s => new W.PublicKey(s);
       const LOADER = PK('BPFLoaderUpgradeab1e11111111111111111111111');
@@ -4737,7 +4736,7 @@ globalThis.Smaran = (() => {
       try {
         const ledger = await R.readLedger({ rpcUrl: ER, programId: CFG.playProgram });
         const mine = ledger.relics.filter(r => r.owner === who.publicKey).sort((a, b) => Number(b.mintedAt) - Number(a.mintedAt));
-        $('relics').innerHTML = mine.length ? mine.map((r, k) => `<div class="relic${k ? '' : ' big'}">${R.relicSvg(r, k ? 72 : 144)}<div>${esc(['Common', 'Uncommon', 'Rare', 'Legendary'][r.rarity] || '')} ${esc({ 1: 'Ember', 2: 'Compass', 3: 'Bell', 4: 'Crest' }[r.kind] || 'Relic')}</div></div>`).join('')
+        $('relics').innerHTML = mine.length ? mine.map((r, k) => `<div class="relic${k ? '' : ' big'}">${R.relicSvg(r, k ? 72 : 144)}<div>${esc(['Common', 'Uncommon', 'Rare', 'Legendary'][r.rarity] || '')} ${esc({ 1: 'Ember', 2: 'Compass', 3: 'Bell', 4: 'Crest' }[r.kind] || 'Relic')}</div>${k === 0 && globalThis.SmaranVoxels && SmaranVoxels.relicMeaning ? `<small class="mean">${esc(SmaranVoxels.relicMeaning(r))}</small>` : ''}</div>`).join('')
           : `<div class="empty"><div class="ghost">?</div><div><p>${esc(who.name)} has no relic yet. A relic comes from ${CFG.vegamProgram ? 'a Market Ludo race win, or ' : ''}an online Ludo Freeflow win with all four tokens home, and it brings a village in SmaranWorld and a home in Svarga, for good.</p><a class="cta" href="${root}ludo-freeflow/">Play Ludo Freeflow</a></div></div>`;
         facts.relics = mine.length;
         if (mine.length) chips.push([mine.length + (mine.length === 1 ? ' relic' : ' relics'), 'r']);
