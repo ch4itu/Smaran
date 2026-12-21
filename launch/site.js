@@ -25,6 +25,17 @@ const cfg = {
 // Market Ludo, when the network has it. Its price relay watches one board, so it is off until one runs for this network.
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
 // the front page lists only the apps this network has: without Market Ludo its card goes and Ludo Freeflow takes the wide place
+// the arcade's own icon (the four Ludo squares) in every page's tab, instead of the gateway's: inline, so each page
+// still stands alone; favicon.ico and apple-touch-icon.png beside them for browsers that ask for the files
+const ICON_PNG = fs.readFileSync(path.join(__dirname, 'favicon-32.png')).toString('base64');
+const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'><rect x='1' y='1' width='28' height='28' rx='7' fill='%232a2420'/><rect x='4' y='4' width='10' height='10' rx='2' fill='%23c8553d'/><rect x='16' y='4' width='10' height='10' rx='2' fill='%2344709f'/><rect x='4' y='16' width='10' height='10' rx='2' fill='%235f8f55'/><rect x='16' y='16' width='10' height='10' rx='2' fill='%23e0a23a'/></svg>";
+const ICON = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${ICON_SVG}">\n<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,${ICON_PNG}">\n<link rel="apple-touch-icon" href="UP/apple-touch-icon.png">`;
+function withIcon(rel, s) {
+  if (/<link rel="(shortcut )?icon"/.test(s)) return s;
+  const end = s.indexOf('</head>');
+  if (end < 0) { console.error(`${rel}: no </head> for the icon`); process.exit(1); }
+  return s.slice(0, end) + ICON.replace('UP/', '../'.repeat(rel.split('/').length - 1)) + '\n' + s.slice(end);
+}
 function homePage(html) {
   html = html.replace('NET_LABEL', MAINNET ? 'Solana mainnet' : `Test network: ${name}`);
   // Svarga's card only where Svarga is built (networks with relics and SmaranWorld)
@@ -106,7 +117,7 @@ function page(rel, pairs = []) {
   const head = s.indexOf('<head>');
   if (head < 0 || s.includes('data-source="network"')) { console.error(`${rel}: no <head> or settings already there`); process.exit(1); }
   s = s.slice(0, head + 6) + '\n' + tag + s.slice(head + 6);
-  return [rel, menu(rel, themed(rel, noTotals(edit(s, rel, pairs), rel)))];
+  return [rel, withIcon(rel, menu(rel, themed(rel, noTotals(edit(s, rel, pairs), rel))))];
 }
 const words = MAINNET ? [['Solana Devnet', 'Solana', 'all']] : [];
 const explorer = MAINNET ? [['?cluster=devnet', '', 'all']] : [];
@@ -140,7 +151,7 @@ const files = [
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
-  ['index.html', homePage(fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8'))],
+  ['index.html', withIcon('index.html', homePage(fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8')))],
 ];
 // any other address (foreverarcade.ar.io/user/<name> among them) gets the player page: GitHub Pages serves 404.html,
 // the operator's admin box on the player page: shown only to ADMIN_PLAYER once signed in. The key itself is never on the
@@ -179,5 +190,6 @@ for (const [rel, text] of files) {
   fs.writeFileSync(dest, text);
   console.log('wrote', path.relative(ROOT, dest));
 }
+if (!CHECK) for (const f of ['favicon.ico', 'apple-touch-icon.png']) { fs.copyFileSync(path.join(__dirname, f), path.join(outDir, f)); console.log('wrote', f); }
 if (CHECK) { if (stale) process.exit(1); console.log(`ok ${outDir}`); }
 else console.log(`settings: ${JSON.stringify(cfg)}`);
