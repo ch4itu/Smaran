@@ -1,4 +1,4 @@
-/*! Smaran voxels: the village house and the Freeflow Winner relic as sprite-stacked voxel models, drawn with ply2d.
+/*! Smaran voxels: the village house as a sprite-stacked voxel model (relics keep their own art, relics.js), drawn with ply2d.
  * Project code: MIT (https://github.com/ch4itu/Smaran). Needs ply2d (window.ply2d), inlined before this file by
  * login/build.py, so a page that uses it loads nothing from outside. Defines the global SmaranVoxels. */
 (function (global) {
@@ -36,89 +36,6 @@
     return v.build({ normals: true, name: kept ? "village-house-kept" : "village-house", pivot: [5, 5, 0] });
   }
 
-  // ---------------------------------------------------------------- Freeflow Winner relic: 12 by 12 by 13 voxels
-  // A pawn on a four-colour Ludo board: the board in Ludo's red, green, gold and blue, the pawn in the relic's rarity.
-  function freeflowRelic(rarity) {
-    const pawn = RARITY[Math.min(Math.max(rarity | 0, 0), 3)], rim = shadeOf(pawn, 0.72);
-    const v = P.createVolume(12, 12, 13);
-    v.fillBox(0, 0, 0, 11, 11, 1, shadeOf(INK, 1.5)); // the plinth
-    v.fillBox(0, 0, 2, 5, 5, 2, RED);
-    v.fillBox(6, 0, 2, 11, 5, 2, GREEN);
-    v.fillBox(6, 6, 2, 11, 11, 2, GOLD);
-    v.fillBox(0, 6, 2, 5, 11, 2, BLUE);
-    v.fillBox(5, 0, 2, 6, 11, 2, PAPER); // the paths home cross in the middle
-    v.fillBox(0, 5, 2, 11, 6, 2, PAPER);
-    v.fillCylinder(5.5, 5.5, 3, 3, 3.6, rim); // the pawn: foot, body, collar, head
-    v.fillCylinder(5.5, 5.5, 4, 6, 2.6, pawn);
-    v.fillCylinder(5.5, 5.5, 7, 7, 3.1, rim);
-    v.fillSphere(5.5, 5.5, 9.6, 2.6, pawn);
-    return v.build({ normals: true, name: "freeflow-winner", pivot: [6, 6, 0] });
-  }
-
-  // ---------------------------------------------------------------- relics: winner's trophies, 16 by 16 by 20 voxels
-  // A relic is a trophy for a Ludo Freeflow win, so it is drawn as one: bronze for Common (Ember), silver for Uncommon
-  // (Compass), gold for Rare (Bell) and gold with a ruby for Legendary (Crest). The kind's emblem is on the cup's face
-  // and the plinth's rim carries the rarity colour the pages use.
-  const N = 16, C0 = 7.5, TALL = 20;
-  const METAL = [[176, 108, 52], [196, 200, 208], [232, 170, 40], [232, 170, 40]];
-  const EMBLEM = {
-    1: ["..r..", ".rrr.", ".ryr.", "ryyyr", "ryyyr", ".rrr."], // a flame
-    2: ["..r..", "..r..", "kkwkk", "..k..", "..k..", "....."], // a compass rose, north in red
-    3: ["..r..", ".rrr.", ".rrr.", ".rrr.", "rrrrr", "..r.."], // a bell
-    4: ["rr.gg", "rr.gg", ".....", "bb.yy", "bb.yy", "....."] // Ludo's four colours
-  };
-  const INKS = { r: RED, y: GOLD, k: INK, w: PAPER, g: GREEN, b: BLUE };
-  function trophy(kind, rarity) {
-    const metal = METAL[rarity], dark = shadeOf(metal, 0.72), rare = RARITY[rarity];
-    const v = P.createVolume(N, N, TALL);
-    v.fillCylinder(C0, C0, 0, 1, 6.2, shadeOf(INK, 1.6)); // the plinth
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) { const d = Math.hypot(x - C0, y - C0); if (d <= 6.2 && d > 4.9) v.set(x, y, 1, rare); }
-    v.fillCylinder(C0, C0, 2, 2, 4.2, dark); // foot
-    v.fillCylinder(C0, C0, 3, 5, 1.5, metal); // stem
-    v.fillCylinder(C0, C0, 6, 6, 2.4, dark); // knot
-    const bowl = (z) => 2.8 + (z - 7) * 0.32; // the cup widens to the rim
-    for (let z = 7; z <= 16; z++) {
-      const r = bowl(z);
-      for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
-        const d = Math.hypot(x - C0, y - C0);
-        if (d > r) continue;
-        if (z === 16 && d < r - 1.2) continue; // open at the top
-        v.set(x, y, z, z === 16 ? dark : metal);
-      }
-    }
-    for (const side of [-1, 1]) { // the handles
-      const x = Math.round(C0 + side * 6.4);
-      for (let z = 10; z <= 14; z++) { v.set(x, 7, z, metal); v.set(x, 8, z, metal); }
-      for (const z of [10, 14]) { const xi = Math.round(C0 + side * 5.4); v.set(xi, 7, z, metal); v.set(xi, 8, z, metal); }
-    }
-    if (rarity === 3) v.fillBox(7, 7, 17, 8, 8, 18, RED); // the Legendary ruby on top
-    const art = EMBLEM[kind];
-    if (art) for (let row = 0; row < art.length; row++) for (let col = 0; col < 5; col++) {
-      const c = INKS[art[row][col]];
-      if (!c) continue;
-      const x = 6 + col - 0, z = 14 - row;
-      if (z < 7) continue;
-      for (const dir of [1, -1]) { // paint the cup's surface front and back
-        for (let y = dir > 0 ? N - 1 : 0; y >= 0 && y < N; y -= dir) if (v.get(x, y, z)) { v.set(x, y, z, c); break; }
-      }
-    }
-    return v.build({ normals: true, name: "relic-" + kind + "-" + rarity, pivot: [8, 8, 0] });
-  }
-  const KIND_NAMES = { Ember: 1, Compass: 2, Bell: 3, Crest: 4 };
-  function relicModel(relic) {
-    const rarity = Math.min(Math.max((relic && relic.rarity) | 0, 0), 3);
-    let kind = relic && Number(relic.kind);
-    if (!EMBLEM[kind] && relic) for (const [word, k] of Object.entries(KIND_NAMES)) if (String(relic.name || relic.kindName || "").includes(word)) kind = k;
-    return trophy(EMBLEM[kind] ? kind : rarity + 1, rarity);
-  }
-  // what a relic is, in words anyone understands: the trophy and how often a win brings it
-  const ODDS = ["6 in 10 wins", "3 in 10 wins", "about 1 in 11 wins", "1 in 100 wins"];
-  const MEDAL = ["Bronze", "Silver", "Gold", "Gold and ruby"];
-  function relicMeaning(relic) {
-    const r = Math.min(Math.max((relic && relic.rarity) | 0, 0), 3);
-    return MEDAL[r] + " winner's trophy from Ludo Freeflow. Comes with " + ODDS[r] + ".";
-  }
-
   // ---------------------------------------------------------------- drawing
   // One still frame of a model, cropped to what it covers. ax, ay: where the model's ground centre falls in it.
   const baked = new Map();
@@ -149,28 +66,6 @@
     }
   }
 
-  // A relic that gently rocks on a canvas of size by size CSS pixels, its face always toward the viewer (a full turn
-  // shows flat relics edge on). Returns ply2d's controller; destroy() stops it. It rests while the page is hidden or off
-  // screen, and stands still for anyone who asks their device for reduced motion.
-  function turnRelic(canvas, relic, size = 72) {
-    const art = 30, scale = Math.max(1, Math.round(size / art));
-    const stack = P.createSpriteStack(canvas, { volume: relicModel(relic), size: art, scale, yaw: 0.3, pitch: 0.45, autoSpin: 0, interactive: false, shadow: false });
-    canvas.style.width = canvas.style.height = size + "px";
-    const still = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let raf = 0, seen = true, t0 = performance.now();
-    const io = global.IntersectionObserver ? new IntersectionObserver((e) => { seen = e[0].isIntersecting; }) : null;
-    if (io) io.observe(canvas);
-    const tick = (now) => {
-      if (!canvas.isConnected) { stop(); return; }
-      if (seen && !document.hidden) stack.setPose({ yaw: 0.4 * Math.sin((now - t0) / 1400), pitch: 0.45 });
-      raf = requestAnimationFrame(tick);
-    };
-    function stop() { cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); }
-    if (!still) raf = requestAnimationFrame(tick);
-    const destroy = stack.destroy.bind(stack);
-    return Object.assign(Object.create(stack), { destroy() { stop(); destroy(); } });
-  }
-
   // Whether a relic is a Freeflow Winner: the same rule relics.js uses to tell which game a relic came from, the earner's
   // last drawn achievement requested before the relic was made. SMARAN PLAY has two Freeflow Winner achievements for
   // game "ludo-freeflow": 2 (ACH_LUDO_WIN, read from the Smaran profile) and 6 (ACH_LUDO_BOARD, the board claim, read
@@ -185,5 +80,5 @@
     return !!best && best.game === FREEFLOW_GAME && FREEFLOW_WINNER.includes(best.achievement);
   }
 
-  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, relicModel, relicMeaning, house, drawHouses, turnRelic, isFreeflowWinner });
+  global.SmaranVoxels = Object.freeze({ villageHouse, house, drawHouses, isFreeflowWinner });
 })(globalThis);
