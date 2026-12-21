@@ -1016,11 +1016,40 @@ globalThis.Smaran = (() => {
 })(globalThis);
 </script>
 <script>
-// Refill with a visitor's own wallet: the wallet the browser already has (no library loaded), smaran/refill.js for the work
+// Refill with a visitor's own wallet: the wallet the browser already has (no library loaded), smaran/refill.js for the work.
+// Wallet Standard first (the common interface wallets announce themselves through), then the older window.solana style,
+// so the button keeps working on wallets on either side of that change.
 (() => {
   const N = globalThis.FA_NET, W = globalThis.solanaWeb3, R = globalThis.SmaranRefill;
   const $ = (id) => document.getElementById(id);
-  const wallet = () => (globalThis.phantom && globalThis.phantom.solana) || globalThis.solflare || (globalThis.backpack && globalThis.backpack.solana) || globalThis.solana || null;
+  const standard = [];
+  const api = { register: (...ws) => { standard.push(...ws); return () => {}; } };
+  addEventListener('wallet-standard:register-wallet', (e) => { try { e.detail(api); } catch (_e) { /* a broken wallet */ } });
+  try { dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: api })); } catch (_e) { /* old browser */ }
+  const CHAIN = /devnet/.test((N && N.baseUrl) || '') ? 'solana:devnet' : 'solana:mainnet';
+  const legacy = () => (globalThis.phantom && globalThis.phantom.solana) || globalThis.solflare || (globalThis.backpack && globalThis.backpack.solana) || globalThis.solana || null;
+  // one shape for both: connect() gives the payer's address, sign(tx) gives the signed transaction
+  function wallet() {
+    const s = standard.find((w) => w && w.features && w.features['standard:connect'] && w.features['solana:signTransaction'] && (w.chains || []).some((c) => String(c).startsWith('solana:')));
+    if (s) {
+      let account = null;
+      return {
+        name: s.name,
+        connect: async () => { const r = await s.features['standard:connect'].connect(); account = (r && r.accounts && r.accounts[0]) || (s.accounts || [])[0]; if (!account) throw new Error('The wallet shared no account.'); return new W.PublicKey(account.address); },
+        sign: async (tx) => {
+          const [out] = await s.features['solana:signTransaction'].signTransaction({ account, chain: CHAIN, transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }) });
+          return W.Transaction.from(out.signedTransaction);
+        }
+      };
+    }
+    const w = legacy();
+    if (!w) return null;
+    return {
+      name: 'wallet',
+      connect: async () => { const r = await w.connect(); return new W.PublicKey(((r && r.publicKey) || w.publicKey).toString()); },
+      sign: (tx) => w.signTransaction(tx)
+    };
+  }
   if (!N || !N.SAVE_FUND || !W || !R) return;
   $('refillBox').hidden = false;
   const say = (t, bad) => { $('refillMsg').textContent = t; $('refillMsg').style.color = bad ? '#b2432c' : ''; };
@@ -1030,10 +1059,9 @@ globalThis.Smaran = (() => {
     $('refillGo').disabled = true;
     try {
       say('Connecting your wallet…');
-      const res = await w.connect();
-      const payer = new W.PublicKey(((res && res.publicKey) || w.publicKey).toString());
+      const payer = await w.connect();
       const conn = new W.Connection(N.baseUrl, 'confirmed'), er = new W.Connection(N.erUrl, 'confirmed');
-      const msg = await R.run({ W, net: N, conn, er, payer, sign: (tx) => w.signTransaction(tx), progress: (t) => say(t) });
+      const msg = await R.run({ W, net: N, conn, er, payer, sign: (tx) => w.sign(tx), progress: (t) => say(t) });
       say(msg);
     } catch (e) { say((e && e.message) || String(e), true); }
     $('refillGo').disabled = false;
