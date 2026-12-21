@@ -23,7 +23,14 @@
   .ludo i { flex: 1; } .ludo i:nth-child(1) { background: var(--red); } .ludo i:nth-child(2) { background: var(--blue); }
   .ludo i:nth-child(3) { background: var(--saffron); } .ludo i:nth-child(4) { background: var(--green); }
 
-  header { display: flex; align-items: center; gap: 10px; margin: 6px 0 22px; font-weight: 800; letter-spacing: .02em; }
+  .top { position: sticky; top: 0; z-index: 20; background: var(--paper); margin: 0 calc(-1 * max(16px, env(safe-area-inset-left))) 22px; padding: 6px max(16px, env(safe-area-inset-left)) 0; border-bottom: 2px solid var(--paper-2); }
+  html { scroll-padding-top: 118px; scroll-behavior: smooth; }
+  header { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 800; letter-spacing: .02em; }
+  header a.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .top nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 10px 0; -webkit-overflow-scrolling: touch; }
+  .top nav::-webkit-scrollbar { display: none; }
+  .top nav a { flex: none; font-size: 15px; font-weight: 700; text-decoration: none; padding: 7px 13px; border-radius: 999px; background: var(--paper-2); min-height: 36px; display: inline-flex; align-items: center; }
+  .top nav a:first-child { background: var(--ink); color: var(--paper); }
   header svg { width: 30px; height: 30px; flex: none; }
   header .net { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--paper); background: var(--green); border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
   header a.me { margin-left: auto; font-weight: 700; font-size: 15px; text-decoration: none; border: 2px solid var(--ink); border-radius: 999px; padding: 5px 13px; }
@@ -80,11 +87,16 @@
 </head>
 <body>
 <main>
+  <div class="top">
   <header>
-    <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#2a2420"/><rect x="4" y="4" width="10" height="10" rx="2" fill="#c8553d"/><rect x="16" y="4" width="10" height="10" rx="2" fill="#44709f"/><rect x="4" y="16" width="10" height="10" rx="2" fill="#5f8f55"/><rect x="16" y="16" width="10" height="10" rx="2" fill="#e0a23a"/></svg>
-    <span>FOREVER ARCADE</span>
+    <a class="brand" href="#" aria-label="Forever Arcade, back to the top"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#2a2420"/><rect x="4" y="4" width="10" height="10" rx="2" fill="#c8553d"/><rect x="16" y="4" width="10" height="10" rx="2" fill="#44709f"/><rect x="4" y="16" width="10" height="10" rx="2" fill="#5f8f55"/><rect x="16" y="16" width="10" height="10" rx="2" fill="#e0a23a"/></svg>
+    <span>FOREVER ARCADE</span></a>
     <span class="net">NET_LABEL</span>
   </header>
+  <nav aria-label="Sections">
+    <a href="#play">Play</a><a href="#why">Why it lasts</a><a href="whitepaper/">Paper</a><a href="status/">Fuel</a><a href="user/">Find a player</a>
+  </nav>
+  </div>
 
   <section class="hero">
     <svg class="dice" viewBox="0 0 120 120" aria-hidden="true">
@@ -99,7 +111,7 @@
 
   <div class="ludo" aria-hidden="true" style="margin:0 0 22px"><i></i><i></i><i></i><i></i></div>
 
-  <section class="apps">
+  <section class="apps" id="play">
     <a class="app t-market wide" href="market-ludo/">
       <span class="tag">Live prices</span>
       <b>Market Ludo</b>
@@ -137,7 +149,7 @@
     </a>
   </section>
 
-  <section class="why">
+  <section class="why" id="why">
     <h2>Built to keep going,<br><em>even without us.</em></h2>
     <p>Most apps die when their company does. These are made so they don't have to.</p>
     <ol>

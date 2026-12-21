@@ -15,6 +15,7 @@
   "CITY": "5xJ3mHMNcK65Hc2kikbqAdMzdmwZRRWnngYu3gFJCith",
   "ADS": "BTeWg6NH4f3z14i1z7XupNdLYJw5CibGJjxN5ZQ5Ph7o",
   "ADS_AUTHORITY": "4nPz8KHveaqz3msa7UuKQMSXSV1dEtHmx4GGtiaM9VPN",
+  "ADMIN_PLAYER": "4nPz8KHveaqz3msa7UuKQMSXSV1dEtHmx4GGtiaM9VPN",
   "SAVE_FUND": "EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC",
   "baseUrl": "https://solana-rpc.publicnode.com",
   "erUrl": "https://as.magicblock.app"
