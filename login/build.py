@@ -275,6 +275,9 @@ transform_html(ROOT / 'ludo-freeflow' / 'index.html', 'ludo-freeflow/index.html'
     ('profile.js', inline_profile_js),
     ('relics.js', inline_relics_js),
     ('public-totals.js', inline_public_totals_js),
+    # the turning Freeflow Winner relic, the same model the player page shows
+    ('ply2d.js', inline_ply2d_js),
+    ('voxels.js', inline_voxels_js),
 ])
 # Ludo Freeflow 3D is built by ludo-freeflow-3d/app/build.mjs (the 3D table); it carries only sign-in and profiles
 transform_html(ROOT / 'ludo-freeflow-3d' / 'index.html', 'ludo-freeflow-3d/index.html', [

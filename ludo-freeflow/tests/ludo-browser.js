@@ -68,7 +68,8 @@ async function signIn(c, name) {
   await c.page.click('#smaranSignIn');
   await c.page.waitForSelector('#lfSignin[open]', { timeout: 15000 });
   const create = !GIVEN && !created.has(name);
-  if (create) await c.page.click('#lfTabNew');
+  // a new device opens on Sign up; an existing player switches to Sign in
+  await c.page.click(create ? '#lfTabNew' : '#lfTabIn');
   await c.page.fill('#lfName', name);
   await c.page.fill('#lfPass', PASS);
   if (create) await c.page.fill('#lfConfirm', PASS);
@@ -142,7 +143,7 @@ async function shot(c, name) { await c.page.screenshot({ path: path.join(SHOTS, 
     C('Create online match: opens a lobby with an invite code', !!code, s.phase);
     const sessionA = await A.page.evaluate(() => JSON.parse(sessionStorage.getItem('ludo-freeflow-session') || 'null'));
     const [ti, tm] = code.split('-').map(Number);
-    C('The page keeps only a session key for this table and match (sessionStorage), never the Smaran key', !!sessionA && sessionA.sk.length === 64 && sessionA.idx === ti && sessionA.match === tm && (await A.page.evaluate(() => Object.keys(localStorage).filter(k => /ludo|session|smaran/i.test(k)).length)) === 0, JSON.stringify({ idx: sessionA?.idx, match: sessionA?.match }));
+    C('The page keeps only a session key for this table and match (sessionStorage), never the Smaran key', !!sessionA && sessionA.sk.length === 64 && sessionA.idx === ti && sessionA.match === tm && (await A.page.evaluate(() => Object.keys(localStorage).filter(k => /ludo|session|smaran/i.test(k) && !(k === 'smaran.ludo.known' && localStorage.getItem(k) === '1')).length)) === 0, JSON.stringify({ idx: sessionA?.idx, match: sessionA?.match }));
 
     // B joins by code
     await B.page.fill('#olCode', code);
