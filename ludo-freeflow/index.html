@@ -4689,6 +4689,87 @@ globalThis.Smaran = (() => {
     return v.build({ normals: true, name: "freeflow-winner", pivot: [6, 6, 0] });
   }
 
+  // ---------------------------------------------------------------- relics by kind: 16 by 16 by 18 voxels
+  // Each relic stands on a round dark plinth whose rim shows its rarity (grey, green, blue, gold), so the four kinds
+  // read at a glance: Ember a flame, Compass a standing compass, Bell a bell, Crest a shield in Ludo's four colours.
+  const N = 16, C0 = 7.5;
+  function plinth(v, rare) {
+    v.fillCylinder(C0, C0, 0, 1, 6.6, shadeOf(INK, 1.6));
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+      const d = Math.hypot(x - C0, y - C0);
+      if (d <= 6.6 && d > 5.2) v.set(x, y, 2, rare);
+    }
+  }
+  // a shape in the upright x-z plane, four voxels thick (y 6 to 9): paint(x, z) gives a colour or null
+  function upright(v, paint) {
+    for (let x = 0; x < N; x++) for (let z = 0; z < 18; z++) { const c = paint(x, z); if (c) for (let y = 6; y <= 9; y++) v.set(x, y, z, c); }
+  }
+  function ember(v, rare) {
+    plinth(v, rare);
+    for (let z = 3; z < 17; z++) {
+      const t = (z - 3) / 13; // 0 at the foot, 1 at the tip
+      const r = t < 0.3 ? 2.6 + t * 4.6 : 4 * (1 - (t - 0.3) / 0.7) + 0.4;
+      const sway = Math.sin(t * 3.2) * 0.9 * t;
+      const c = t < 0.35 ? RED : t < 0.7 ? GOLD : [250, 226, 150];
+      for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+        const d = Math.hypot(x - C0 - sway, y - C0);
+        if (d <= r) v.set(x, y, z, d > r - 1.1 && t < 0.7 ? shadeOf(c, 0.85) : c);
+      }
+    }
+  }
+  function compass(v, rare) {
+    plinth(v, rare);
+    v.fillBox(6, 6, 3, 9, 9, 4, WOOD_DARK); // the post
+    const cz = 10.5;
+    upright(v, (x, z) => {
+      const dx = x - C0, dz = z - cz, d = Math.hypot(dx, dz);
+      if (d > 5.9) return null;
+      if (d > 4.7) return rare; // the rim
+      if (Math.abs(dx) < 0.6 && Math.abs(dz) < 0.6) return GOLD; // the pin
+      if (Math.abs(dx) <= 1 && dz > 0 && Math.abs(dx) <= 1.6 - dz / 3) return RED; // north half of the needle
+      if (Math.abs(dx) <= 1 && dz < 0 && Math.abs(dx) <= 1.6 + dz / 3) return INK;
+      if ((Math.abs(dx) < 0.6 || Math.abs(dz) < 0.6) && d > 3.6) return shadeOf(PAPER, 0.8); // the four marks
+      return PAPER;
+    });
+  }
+  function bell(v, rare) {
+    plinth(v, rare);
+    const body = GOLD, dark = shadeOf(GOLD, 0.78);
+    for (let z = 3; z < 15; z++) {
+      const r = z <= 4 ? 5.4 : z <= 6 ? 4.4 : z <= 11 ? 3.7 : z === 12 ? 3.2 : 2.2;
+      for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+        const d = Math.hypot(x - C0, y - C0);
+        if (d <= r) v.set(x, y, z, z === 4 || z === 10 ? dark : body);
+      }
+    }
+    for (let x = 6; x <= 9; x++) for (const z of [15, 16]) v.set(x, 7, z, rare), v.set(x, 8, z, rare); // the hanger
+    v.set(6, 7, 17, rare); v.set(9, 7, 17, rare); v.set(6, 8, 17, rare); v.set(9, 8, 17, rare);
+  }
+  function crest(v, rare) {
+    plinth(v, rare);
+    v.fillBox(6, 6, 3, 9, 9, 3, WOOD_DARK);
+    upright(v, (x, z) => {
+      const dx = x - C0, top = 16, foot = 4;
+      if (z < foot || z > top) return null;
+      const half = z >= 9 ? 6 : 6 - (9 - z) * 1.25; // straight sides, then a point
+      if (Math.abs(dx) > half) return null;
+      if (Math.abs(dx) > half - 1 || z === top) return rare;
+      const left = dx < 0, high = z >= 11;
+      return high ? (left ? RED : GREEN) : (left ? BLUE : GOLD);
+    });
+  }
+  const KIND_ART = { 1: ember, 2: compass, 3: bell, 4: crest };
+  const KIND_NAMES = { Ember: 1, Compass: 2, Bell: 3, Crest: 4 };
+  function relicModel(relic) {
+    const rarity = Math.min(Math.max((relic && relic.rarity) | 0, 0), 3);
+    let kind = relic && Number(relic.kind);
+    if (!KIND_ART[kind] && relic) for (const [word, k] of Object.entries(KIND_NAMES)) if (String(relic.name || relic.kindName || '').includes(word)) kind = k;
+    if (!KIND_ART[kind]) return freeflowRelic(rarity);
+    const v = P.createVolume(N, N, 18);
+    KIND_ART[kind](v, RARITY[rarity]);
+    return v.build({ normals: true, name: "relic-" + kind + "-" + rarity, pivot: [8, 8, 0] });
+  }
+
   // ---------------------------------------------------------------- drawing
   // One still frame of a model, cropped to what it covers. ax, ay: where the model's ground centre falls in it.
   const baked = new Map();
@@ -4719,13 +4800,26 @@ globalThis.Smaran = (() => {
     }
   }
 
-  // A relic that slowly turns on a canvas of size by size CSS pixels; returns ply2d's controller (destroy() stops it).
-  // It pauses while off screen and stands still for anyone who asks their device for reduced motion.
+  // A relic that gently rocks on a canvas of size by size CSS pixels, its face always toward the viewer (a full turn
+  // shows flat relics edge on). Returns ply2d's controller; destroy() stops it. It rests while the page is hidden or off
+  // screen, and stands still for anyone who asks their device for reduced motion.
   function turnRelic(canvas, relic, size = 72) {
-    const art = 24, scale = Math.max(1, Math.round(size / art));
-    const stack = P.createSpriteStack(canvas, { volume: freeflowRelic(relic.rarity), size: art, scale, yaw: ISO_YAW, autoSpin: 0.45, interactive: false, shadow: false });
+    const art = 28, scale = Math.max(1, Math.round(size / art));
+    const stack = P.createSpriteStack(canvas, { volume: relicModel(relic), size: art, scale, yaw: 0.3, autoSpin: 0, interactive: false, shadow: false });
     canvas.style.width = canvas.style.height = size + "px";
-    return stack;
+    const still = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0, seen = true, t0 = performance.now();
+    const io = global.IntersectionObserver ? new IntersectionObserver((e) => { seen = e[0].isIntersecting; }) : null;
+    if (io) io.observe(canvas);
+    const tick = (now) => {
+      if (!canvas.isConnected) { stop(); return; }
+      if (seen && !document.hidden) stack.setPose({ yaw: 0.7 * Math.sin((now - t0) / 1400) });
+      raf = requestAnimationFrame(tick);
+    };
+    function stop() { cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); }
+    if (!still) raf = requestAnimationFrame(tick);
+    const destroy = stack.destroy.bind(stack);
+    return Object.assign(Object.create(stack), { destroy() { stop(); destroy(); } });
   }
 
   // Whether a relic is a Freeflow Winner: the same rule relics.js uses to tell which game a relic came from, the earner's
@@ -4742,7 +4836,7 @@ globalThis.Smaran = (() => {
     return !!best && best.game === FREEFLOW_GAME && FREEFLOW_WINNER.includes(best.achievement);
   }
 
-  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, house, drawHouses, turnRelic, isFreeflowWinner });
+  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, relicModel, house, drawHouses, turnRelic, isFreeflowWinner });
 })(globalThis);
 </script>
 <script data-source="profile.js">

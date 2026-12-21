@@ -110,6 +110,15 @@ const files = [
   ['index.html', homePage(fs.readFileSync(path.join(__dirname, 'site-index.html'), 'utf8'))],
 ];
 // any other address (foreverarcade.ar.io/user/<name> among them) gets the player page: GitHub Pages serves 404.html,
+// the operator's admin box on the player page: keys sealed to one Smaran player (launch/seal.js), opened only in that
+// player's browser after they sign in. Only public data goes in: the sealed boxes and the network's program addresses.
+if (fs.existsSync(path.join(__dirname, `${name}-sealed.json`))) {
+  const sealed = JSON.parse(fs.readFileSync(path.join(__dirname, `${name}-sealed.json`), 'utf8'));
+  const pick = {};
+  for (const key of ['ADMIN', 'REGISTRY', 'LUDO', 'PLAY', 'CITY', 'ADS', 'VEGAM', 'SAVE_FUND', 'PUBLIC_ROLLUP', 'baseUrl', 'erUrl']) if (net[key] && net[key] !== 'none') pick[key] = net[key];
+  const at = files.findIndex(([rel]) => rel === 'user/index.html');
+  files[at] = [files[at][0], files[at][1].replace('<head>', '<head>\n<script data-source="admin">globalThis.FA_ADMIN = ' + JSON.stringify({ sealed, net: pick }) + ';</script>')];
+}
 // and the Arweave manifest names user/index.html as its fallback
 files.push(['404.html', files.find(([rel]) => rel === 'user/index.html')[1]]);
 // nothing in the set may still point at Devnet addresses or endpoints

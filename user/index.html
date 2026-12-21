@@ -102,6 +102,18 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .relic.big svg, .relic.big canvas { width: 144px; height: 144px; border-radius: 26px; }
   .relic.big div { margin-top: 6px; font-weight: 700; }
   form .px-btn { min-height: 44px; }
+  .topBtns { display: flex; gap: 8px; }
+  .me { border-left: 8px solid #e0a23a !important; }
+  .me p { margin: 6px 0; }
+  .me .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .me .row a, .me .row button { display: inline-flex; align-items: center; min-height: 42px; text-decoration: none; font-weight: 800; color: #2a2420 !important; background: #fffaf1 !important; border: 2px solid #2a2420 !important; border-radius: 999px !important; padding: 8px 14px !important; box-shadow: none !important; font-size: 15px !important; }
+  .me .row .go { background: #e0a23a !important; }
+  .me .row button:disabled { opacity: .5; }
+  .me input { width: 100%; margin: 6px 0; }
+  .me .next { background: #ebdfc8; border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; font-weight: 600; }
+  .me .adm { border-top: 2px dashed #ebdfc8; margin-top: 14px; padding-top: 10px; }
+  .me .adm a { color: #c8553d; }
+  .me .ok { color: #3f7a36; font-weight: 700; } .me .err { color: #b2432c; font-weight: 700; }
   /* the profile: the player's mark, name and what they hold, then the places that are theirs */
   .hero { display: flex; gap: 16px; align-items: center; margin: 8px 0 14px; }
   .avatar { flex: none; width: 84px; height: 84px; border-radius: 24px; border: 3px solid #2a2420; box-shadow: 0 5px 0 #2a2420; display: grid; place-items: center;
@@ -129,10 +141,11 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
 </head>
 <body>
 <main>
-  <div class="top"><a id="home" href="../">All apps</a><button id="share" class="px-btn" type="button" hidden>Share</button></div>
+  <div class="top"><a id="home" href="../">All apps</a><span class="topBtns"><button id="meBtn" class="px-btn" type="button" hidden>This is me</button><button id="share" class="px-btn" type="button" hidden>Share</button></span></div>
   <section class="hero"><div class="avatar" id="avatar" aria-hidden="true">?</div><div class="who"><h1 id="title">Player</h1><p class="since" id="since">A Smaran player. Everything on this page is theirs, kept on the chain.</p><div class="chips" id="chips"></div></div></section>
   <p id="msg" class="note" role="status" aria-live="polite">Loading this player…</p>
   <div id="out" hidden>
+    <section id="meBox" class="px-panel card me" hidden></section>
     <section class="px-panel card"><h2>Relics</h2><div id="relics" class="relics"></div></section>
     <section class="places" aria-label="Places that are theirs"><a class="place p-village locked" id="villageCard" href="../smaranworld/"><span class="ptag">SmaranWorld</span><b id="villageName">Village</b><span id="villageNote">Comes with their first relic.</span></a><a class="place p-home locked" id="homeCard" href="../svarga/"><span class="ptag">Svarga</span><b id="homeName">Home</b><span id="homeNote">Comes with their first relic.</span></a></section>
     <section class="px-panel card"><h2>Ludo Freeflow</h2><div id="ludo" class="stats"></div></section>
@@ -4337,6 +4350,87 @@ globalThis.Smaran = (() => {
     return v.build({ normals: true, name: "freeflow-winner", pivot: [6, 6, 0] });
   }
 
+  // ---------------------------------------------------------------- relics by kind: 16 by 16 by 18 voxels
+  // Each relic stands on a round dark plinth whose rim shows its rarity (grey, green, blue, gold), so the four kinds
+  // read at a glance: Ember a flame, Compass a standing compass, Bell a bell, Crest a shield in Ludo's four colours.
+  const N = 16, C0 = 7.5;
+  function plinth(v, rare) {
+    v.fillCylinder(C0, C0, 0, 1, 6.6, shadeOf(INK, 1.6));
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+      const d = Math.hypot(x - C0, y - C0);
+      if (d <= 6.6 && d > 5.2) v.set(x, y, 2, rare);
+    }
+  }
+  // a shape in the upright x-z plane, four voxels thick (y 6 to 9): paint(x, z) gives a colour or null
+  function upright(v, paint) {
+    for (let x = 0; x < N; x++) for (let z = 0; z < 18; z++) { const c = paint(x, z); if (c) for (let y = 6; y <= 9; y++) v.set(x, y, z, c); }
+  }
+  function ember(v, rare) {
+    plinth(v, rare);
+    for (let z = 3; z < 17; z++) {
+      const t = (z - 3) / 13; // 0 at the foot, 1 at the tip
+      const r = t < 0.3 ? 2.6 + t * 4.6 : 4 * (1 - (t - 0.3) / 0.7) + 0.4;
+      const sway = Math.sin(t * 3.2) * 0.9 * t;
+      const c = t < 0.35 ? RED : t < 0.7 ? GOLD : [250, 226, 150];
+      for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+        const d = Math.hypot(x - C0 - sway, y - C0);
+        if (d <= r) v.set(x, y, z, d > r - 1.1 && t < 0.7 ? shadeOf(c, 0.85) : c);
+      }
+    }
+  }
+  function compass(v, rare) {
+    plinth(v, rare);
+    v.fillBox(6, 6, 3, 9, 9, 4, WOOD_DARK); // the post
+    const cz = 10.5;
+    upright(v, (x, z) => {
+      const dx = x - C0, dz = z - cz, d = Math.hypot(dx, dz);
+      if (d > 5.9) return null;
+      if (d > 4.7) return rare; // the rim
+      if (Math.abs(dx) < 0.6 && Math.abs(dz) < 0.6) return GOLD; // the pin
+      if (Math.abs(dx) <= 1 && dz > 0 && Math.abs(dx) <= 1.6 - dz / 3) return RED; // north half of the needle
+      if (Math.abs(dx) <= 1 && dz < 0 && Math.abs(dx) <= 1.6 + dz / 3) return INK;
+      if ((Math.abs(dx) < 0.6 || Math.abs(dz) < 0.6) && d > 3.6) return shadeOf(PAPER, 0.8); // the four marks
+      return PAPER;
+    });
+  }
+  function bell(v, rare) {
+    plinth(v, rare);
+    const body = GOLD, dark = shadeOf(GOLD, 0.78);
+    for (let z = 3; z < 15; z++) {
+      const r = z <= 4 ? 5.4 : z <= 6 ? 4.4 : z <= 11 ? 3.7 : z === 12 ? 3.2 : 2.2;
+      for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+        const d = Math.hypot(x - C0, y - C0);
+        if (d <= r) v.set(x, y, z, z === 4 || z === 10 ? dark : body);
+      }
+    }
+    for (let x = 6; x <= 9; x++) for (const z of [15, 16]) v.set(x, 7, z, rare), v.set(x, 8, z, rare); // the hanger
+    v.set(6, 7, 17, rare); v.set(9, 7, 17, rare); v.set(6, 8, 17, rare); v.set(9, 8, 17, rare);
+  }
+  function crest(v, rare) {
+    plinth(v, rare);
+    v.fillBox(6, 6, 3, 9, 9, 3, WOOD_DARK);
+    upright(v, (x, z) => {
+      const dx = x - C0, top = 16, foot = 4;
+      if (z < foot || z > top) return null;
+      const half = z >= 9 ? 6 : 6 - (9 - z) * 1.25; // straight sides, then a point
+      if (Math.abs(dx) > half) return null;
+      if (Math.abs(dx) > half - 1 || z === top) return rare;
+      const left = dx < 0, high = z >= 11;
+      return high ? (left ? RED : GREEN) : (left ? BLUE : GOLD);
+    });
+  }
+  const KIND_ART = { 1: ember, 2: compass, 3: bell, 4: crest };
+  const KIND_NAMES = { Ember: 1, Compass: 2, Bell: 3, Crest: 4 };
+  function relicModel(relic) {
+    const rarity = Math.min(Math.max((relic && relic.rarity) | 0, 0), 3);
+    let kind = relic && Number(relic.kind);
+    if (!KIND_ART[kind] && relic) for (const [word, k] of Object.entries(KIND_NAMES)) if (String(relic.name || relic.kindName || '').includes(word)) kind = k;
+    if (!KIND_ART[kind]) return freeflowRelic(rarity);
+    const v = P.createVolume(N, N, 18);
+    KIND_ART[kind](v, RARITY[rarity]);
+    return v.build({ normals: true, name: "relic-" + kind + "-" + rarity, pivot: [8, 8, 0] });
+  }
+
   // ---------------------------------------------------------------- drawing
   // One still frame of a model, cropped to what it covers. ax, ay: where the model's ground centre falls in it.
   const baked = new Map();
@@ -4367,13 +4461,26 @@ globalThis.Smaran = (() => {
     }
   }
 
-  // A relic that slowly turns on a canvas of size by size CSS pixels; returns ply2d's controller (destroy() stops it).
-  // It pauses while off screen and stands still for anyone who asks their device for reduced motion.
+  // A relic that gently rocks on a canvas of size by size CSS pixels, its face always toward the viewer (a full turn
+  // shows flat relics edge on). Returns ply2d's controller; destroy() stops it. It rests while the page is hidden or off
+  // screen, and stands still for anyone who asks their device for reduced motion.
   function turnRelic(canvas, relic, size = 72) {
-    const art = 24, scale = Math.max(1, Math.round(size / art));
-    const stack = P.createSpriteStack(canvas, { volume: freeflowRelic(relic.rarity), size: art, scale, yaw: ISO_YAW, autoSpin: 0.45, interactive: false, shadow: false });
+    const art = 28, scale = Math.max(1, Math.round(size / art));
+    const stack = P.createSpriteStack(canvas, { volume: relicModel(relic), size: art, scale, yaw: 0.3, autoSpin: 0, interactive: false, shadow: false });
     canvas.style.width = canvas.style.height = size + "px";
-    return stack;
+    const still = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0, seen = true, t0 = performance.now();
+    const io = global.IntersectionObserver ? new IntersectionObserver((e) => { seen = e[0].isIntersecting; }) : null;
+    if (io) io.observe(canvas);
+    const tick = (now) => {
+      if (!canvas.isConnected) { stop(); return; }
+      if (seen && !document.hidden) stack.setPose({ yaw: 0.7 * Math.sin((now - t0) / 1400) });
+      raf = requestAnimationFrame(tick);
+    };
+    function stop() { cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); }
+    if (!still) raf = requestAnimationFrame(tick);
+    const destroy = stack.destroy.bind(stack);
+    return Object.assign(Object.create(stack), { destroy() { stop(); destroy(); } });
   }
 
   // Whether a relic is a Freeflow Winner: the same rule relics.js uses to tell which game a relic came from, the earner's
@@ -4390,7 +4497,7 @@ globalThis.Smaran = (() => {
     return !!best && best.game === FREEFLOW_GAME && FREEFLOW_WINNER.includes(best.achievement);
   }
 
-  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, house, drawHouses, turnRelic, isFreeflowWinner });
+  global.SmaranVoxels = Object.freeze({ villageHouse, freeflowRelic, relicModel, house, drawHouses, turnRelic, isFreeflowWinner });
 })(globalThis);
 </script>
 <script>
@@ -4418,6 +4525,181 @@ globalThis.Smaran = (() => {
     try { return await conn.getMultipleAccountsInfo(keys); } catch (e) { return base.getMultipleAccountsInfo(keys); }
   }
 
+
+  // ---- your own page: sign in on it to see your next step, and (for the operator's player) the admin box ----
+  function me(who, facts) {
+    const btn = $('meBtn'), box = $('meBox');
+    if (!globalThis.Smaran || !Smaran.signIn) return;
+    btn.hidden = false;
+    let player = null, op = null;
+    const say = (el, text, cls) => { el.className = cls || ''; el.textContent = text; };
+    const sol = l => (l / 1e9).toFixed(4) + ' SOL';
+    function close() { box.hidden = true; box.innerHTML = ''; btn.textContent = 'This is me'; }
+    btn.onclick = () => {
+      if (player) { box.hidden = !box.hidden; box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (!box.hidden) { close(); return; }
+      box.hidden = false; btn.textContent = 'Close';
+      box.innerHTML = `<h2>Is this you?</h2><p>Sign in as <b>${esc(who.name)}</b> to see your own view of this page. Your password stays in this browser.</p>
+        <form id="meForm"><input id="mePass" class="px-input" type="password" autocomplete="current-password" placeholder="Your Smaran password" aria-label="Password">
+        <div class="row"><button class="go" type="submit">Sign in</button></div></form><p id="meMsg"></p>`;
+      $('mePass').focus();
+      $('meForm').onsubmit = async e => {
+        e.preventDefault();
+        const pass = $('mePass').value;
+        if (!pass) return;
+        say($('meMsg'), 'Unlocking your key in this browser. This takes a few seconds.');
+        try {
+          const p = await Smaran.signIn({ name: who.name, passphrase: pass });
+          if (p.publicKey !== who.publicKey) { p.forget(); throw new Error('That account does not match this page.'); }
+          player = p; $('mePass').value = '';
+          mine();
+        } catch (err) { say($('meMsg'), (err && err.message) || 'Sign in did not work.', 'err'); }
+      };
+    };
+    function signOut() {
+      if (op) { try { op._keypair.secretKey.fill(0); } catch (e) { /* older web3 */ } op = null; }
+      if (player) { player.forget(); player = null; }
+      close();
+    }
+    function mine() {
+      btn.textContent = 'You';
+      const won = facts.row && facts.row.wins, played = facts.row && facts.row.games;
+      const next = facts.relics ? `Your village and your home in Svarga are yours for good. Go and see them, or play again for more relics.`
+        : won ? `You have a win. Win again and claim the relic when all four tokens are home: it brings your village and your Svarga home.`
+        : played ? `Win a Ludo Freeflow game. Your first relic brings a village and a home in Svarga.`
+        : `Play your first Ludo Freeflow game. Win it and a relic, a village and a home in Svarga are yours.`;
+      const links = [`<a class="go" href="${root}ludo-freeflow/">Play Ludo Freeflow</a>`];
+      if (facts.n >= 0) links.push(`<a href="${root}smaranworld/?keeper=${encodeURIComponent(who.publicKey)}">My village</a>`);
+      if (facts.code) links.push(`<a href="${root}svarga/?home=${facts.code}">My home in Svarga</a>`);
+      box.innerHTML = `<h2>This is you, ${esc(who.name)}</h2><p class="next">${esc(next)}</p>
+        <div class="row">${links.join('')}<button id="meCopy" type="button">Copy my address</button><button id="meOut" type="button">Sign out</button></div>
+        <p id="meMsg"></p><div id="adm"></div>`;
+      $('meOut').onclick = signOut;
+      $('meCopy').onclick = async () => {
+        try { await navigator.clipboard.writeText(who.publicKey); say($('meMsg'), 'Address copied.', 'ok'); }
+        catch (e) { say($('meMsg'), who.publicKey); }
+      };
+      admin();
+    }
+
+    // ---- admin: only where this site carries keys sealed to this player ----
+    function admin() {
+      const A = globalThis.FA_ADMIN;
+      if (!A || !A.sealed || A.sealed.for !== who.publicKey || !globalThis.nacl) return;
+      const nacl = globalThis.nacl, b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+      const xs = nacl.hash(player.secretKey.slice(0, 32)).slice(0, 32);
+      const item = A.sealed.items.find(x => x.label === 'operator');
+      const opened = item && nacl.box.open(b64(item.box), b64(item.nonce), b64(item.eph), xs);
+      xs.fill(0);
+      if (!opened) { $('adm').innerHTML = '<div class="adm"><p class="err">The admin key on this site was sealed for another key. Seal it again with launch/seal.js.</p></div>'; return; }
+      op = W.Keypair.fromSecretKey(opened); // the keypair keeps this array: sign out wipes it
+      if (op.publicKey.toBase58() !== item.address || (A.net.ADMIN && A.net.ADMIN !== item.address)) { op = null; $('adm').innerHTML = '<div class="adm"><p class="err">The sealed key is not this network\'s operator.</p></div>'; return; }
+      const N = A.net, conn = new W.Connection(N.baseUrl || BASE, 'confirmed');
+      const PK = s => new W.PublicKey(s);
+      const LOADER = PK('BPFLoaderUpgradeab1e11111111111111111111111');
+      const DELEGATION = PK('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+      const programs = [['Registry', N.REGISTRY], ['Ludo Freeflow', N.LUDO], ['Relics (PLAY)', N.PLAY], ['SmaranWorld and Svarga', N.CITY], ['Ads', N.ADS], ['Market Ludo', N.VEGAM], ['Save fund', N.SAVE_FUND]].filter(p => p[1]);
+      const fund = N.SAVE_FUND ? pda([enc('smaran-save-fund')], N.SAVE_FUND) : null;
+      const SHARD = 64 + 35 * 288, RESERVE = 25000000;
+      const shardSeeds = (g, i) => g === 0 ? [enc('sabha-reg'), Uint8Array.of(i)] : [enc('sabha-reg'), Uint8Array.of(g), Uint8Array.of(i)];
+      const u64 = v => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(v), true); return b; };
+      const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of a) { o.set(x, at); at += x.length; } return o; };
+      const k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable });
+      async function many(keys) { const out = []; for (let i = 0; i < keys.length; i += 10) out.push(...await conn.getMultipleAccountsInfo(keys.slice(i, i + 10))); return out; }
+      async function send(ixs) {
+        const tx = new W.Transaction().add(...ixs);
+        tx.feePayer = op.publicKey;
+        tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
+        tx.sign(op);
+        const sig = await conn.sendRawTransaction(tx.serialize(), { preflightCommitment: 'confirmed' });
+        for (let i = 0; i < 60; i++) {
+          const st = (await conn.getSignatureStatuses([sig])).value[0];
+          if (st && st.err) throw new Error('refused on the chain: ' + JSON.stringify(st.err));
+          if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) return sig;
+          await new Promise(r => setTimeout(r, 1000));
+        }
+        throw new Error('not confirmed in 60 s: ' + sig);
+      }
+      // the next registry group that does not exist yet (step 0 has 4, step g has 4 << g; 35 names each)
+      async function nextShard() {
+        for (let g = 0; g < 6; g++) {
+          const keys = []; for (let i = 0; i < (4 << g); i++) keys.push(pda(shardSeeds(g, i), N.REGISTRY));
+          const infos = await many(keys);
+          const i = infos.findIndex(x => !x);
+          if (i >= 0) return { g, i, key: keys[i], open: infos.filter(Boolean).length };
+        }
+        return null;
+      }
+      let state = null;
+      async function read() {
+        const pd = programs.map(([, id]) => W.PublicKey.findProgramAddressSync([PK(id).toBytes()], LOADER)[0]);
+        const [opInfo, fundInfo, ...pdInfos] = await many([op.publicKey, ...(fund ? [fund] : []), ...pd]);
+        const auth = pdInfos.slice(fund ? 0 : 0).map(a => a && a.data[12] === 1 ? new W.PublicKey(a.data.slice(13, 45)).toBase58() : null);
+        const shard = N.REGISTRY ? await nextShard() : null;
+        const shardCost = await conn.getMinimumBalanceForRentExemption(SHARD) + RESERVE;
+        state = { op: opInfo ? opInfo.lamports : 0, fund: fundInfo ? fundInfo.lamports : 0, auth, pd, shard, shardCost };
+      }
+      function draw(note, cls) {
+        const s = state, mineAuth = s.auth.filter(a => a === op.publicKey.toBase58()).length;
+        $('adm').innerHTML = `<div class="adm"><h2>Admin</h2>
+          <p>Operator <code>${esc(op.publicKey.toBase58())}</code> holds <b>${sol(s.op)}</b>. Fees and new rooms are paid from it. <a href="${root}status/">Fuel page</a></p>
+          ${fund ? `<p>Save fund holds <b>${sol(s.fund)}</b>.</p><div class="row"><input id="fundAmt" class="px-input" inputmode="decimal" placeholder="SOL to add, e.g. 0.1" style="flex:1;min-width:140px"><button id="fundGo" type="button">Add to the save fund</button></div>` : ''}
+          ${s.shard ? `<p>Players: room ${esc(String(((4 << s.shard.g) - 4 + s.shard.i) * 35))} names so far. Step ${s.shard.g}: ${s.shard.i} of ${4 << s.shard.g} groups open. Each name belongs to one group of each step, so a step serves everyone once all its groups are open. One group costs <b>${sol(s.shardCost)}</b>; the rest of this step, <b>${sol(s.shardCost * ((4 << s.shard.g) - s.shard.i))}</b>.</p><div class="row"><button id="shardGo" type="button">Open the next group (35 names)</button></div>` : ''}
+          <p>Upgrade keys: the operator holds ${mineAuth} of ${s.auth.length}. ${s.auth.some(a => a && a !== op.publicKey.toBase58()) ? 'Others: ' + s.auth.map((a, i) => a && a !== op.publicKey.toBase58() ? esc(programs[i][0]) + ' to ' + esc(a.slice(0, 6)) + '…' : '').filter(Boolean).join(', ') + '.' : ''}</p>
+          ${mineAuth ? `<p>To hand them to someone else, paste their address twice. This cannot be undone from here.</p>
+          <input id="newAuth" class="px-input" placeholder="New holder's address" autocomplete="off"><input id="newAuth2" class="px-input" placeholder="The same address again" autocomplete="off">
+          <div class="row"><button id="authGo" type="button">Move the upgrade keys</button></div>` : ''}
+          <p id="admMsg"></p></div>`;
+        if (note) say($('admMsg'), note, cls);
+        const busy = async (label, fn) => {
+          for (const b of $('adm').querySelectorAll('button')) b.disabled = true;
+          say($('admMsg'), label);
+          try { const msg = await fn(); await read(); draw(msg, 'ok'); }
+          catch (e) { say($('admMsg'), (e && e.message) || String(e), 'err'); for (const b of $('adm').querySelectorAll('button')) b.disabled = false; }
+        };
+        if ($('fundGo')) $('fundGo').onclick = () => {
+          const amt = Number(String($('fundAmt').value).replace(',', '.'));
+          if (!(amt > 0) || amt * 1e9 > s.op - 5000000) { say($('admMsg'), 'Enter an amount the operator can spare (it keeps 0.005 SOL for fees).', 'err'); return; }
+          busy('Sending to the save fund…', async () => {
+            const sig = await send([W.SystemProgram.transfer({ fromPubkey: op.publicKey, toPubkey: fund, lamports: Math.round(amt * 1e9) })]);
+            return `Added ${amt} SOL to the save fund (${sig.slice(0, 8)}…).`;
+          });
+        };
+        if ($('shardGo')) $('shardGo').onclick = () => {
+          if (s.op < s.shardCost + 10000000) { say($('admMsg'), 'The operator needs ' + sol(s.shardCost + 10000000) + ' for this.', 'err'); return; }
+          busy('Opening a new registry group…', async () => {
+            const { g, i, key } = s.shard, REG = PK(N.REGISTRY);
+            await send([new W.TransactionInstruction({ programId: REG, keys: [k(op.publicKey, true, true), k(key, false, true), k(W.SystemProgram.programId, false, false)],
+              data: cat(Uint8Array.of(0, i), u64(s.shardCost), g ? Uint8Array.of(g) : new Uint8Array(0)) })]);
+            const keys = [k(op.publicKey, true, true), k(key, false, true), k(REG, false, false),
+              k(pda([enc('buffer'), key.toBytes()], N.REGISTRY), false, true),
+              k(W.PublicKey.findProgramAddressSync([enc('delegation'), key.toBytes()], DELEGATION)[0], false, true),
+              k(W.PublicKey.findProgramAddressSync([enc('delegation-metadata'), key.toBytes()], DELEGATION)[0], false, true),
+              k(DELEGATION, false, false), k(W.SystemProgram.programId, false, false), k(pda([enc('sabha-home-payer')], N.REGISTRY), false, true)];
+            const no = new Uint8Array(4).fill(255);
+            const sig = await send([new W.TransactionInstruction({ programId: REG, keys, data: cat(Uint8Array.of(3, i, 1), PK(N.PUBLIC_ROLLUP).toBytes(), no) })]);
+            return `Room for 35 more players is open (group ${g}.${i}, ${sig.slice(0, 8)}…). It reaches the rollup in a few seconds.`;
+          });
+        };
+        if ($('authGo')) $('authGo').onclick = () => {
+          const a = $('newAuth').value.trim(), b = $('newAuth2').value.trim();
+          let to;
+          try { to = new W.PublicKey(a); } catch (e) { say($('admMsg'), 'That is not a Solana address.', 'err'); return; }
+          if (a !== b) { say($('admMsg'), 'The two addresses differ.', 'err'); return; }
+          if (a === op.publicKey.toBase58()) { say($('admMsg'), 'The operator already holds them.', 'err'); return; }
+          busy('Moving the upgrade keys…', async () => {
+            const ixs = s.pd.map((pdKey, i) => s.auth[i] === op.publicKey.toBase58() ? new W.TransactionInstruction({ programId: LOADER,
+              keys: [k(pdKey, false, true), k(op.publicKey, true, false), k(to, false, false)], data: Uint8Array.of(4, 0, 0, 0) }) : null).filter(Boolean);
+            const sig = await send(ixs);
+            return `${ixs.length} upgrade keys now belong to ${a} (${sig.slice(0, 8)}…).`;
+          });
+        };
+      }
+      $('adm').innerHTML = '<div class="adm"><h2>Admin</h2><p>Reading the operator\'s accounts…</p></div>';
+      read().then(() => draw()).catch(e => { $('adm').innerHTML = '<div class="adm"><h2>Admin</h2><p class="err">Could not read the chain just now. ' + esc((e && e.message) || '') + '</p></div>'; });
+    }
+  }
+
   (async () => {
     const who = await Smaran.lookup(asked);
     if (!who.exists) { $('msg').textContent = `No player called "${asked}" yet.`; return; }
@@ -4430,6 +4712,7 @@ globalThis.Smaran = (() => {
     $('avatar').textContent = (who.name[0] || '?').toUpperCase();
     $('avatar').style.background = tones[h % tones.length];
     const chips = [];
+    const facts = { relics: 0, n: -1, code: '', row: null };
     const showChips = () => { $('chips').innerHTML = chips.map(([t, c]) => `<span class="${c || ''}">${esc(t)}</span>`).join(''); };
     $('key').textContent = who.publicKey;
     const share = $('share');
@@ -4456,6 +4739,7 @@ globalThis.Smaran = (() => {
         const mine = ledger.relics.filter(r => r.owner === who.publicKey).sort((a, b) => Number(b.mintedAt) - Number(a.mintedAt));
         $('relics').innerHTML = mine.length ? mine.map((r, k) => `<div class="relic${k ? '' : ' big'}">${R.relicSvg(r, k ? 72 : 144)}<div>${esc(['Common', 'Uncommon', 'Rare', 'Legendary'][r.rarity] || '')} ${esc({ 1: 'Ember', 2: 'Compass', 3: 'Bell', 4: 'Crest' }[r.kind] || 'Relic')}</div></div>`).join('')
           : `<div class="empty"><div class="ghost">?</div><div><p>${esc(who.name)} has no relic yet. A relic comes from ${CFG.vegamProgram ? 'a Market Ludo race win, or ' : ''}an online Ludo Freeflow win with all four tokens home, and it brings a village in SmaranWorld and a home in Svarga, for good.</p><a class="cta" href="${root}ludo-freeflow/">Play Ludo Freeflow</a></div></div>`;
+        facts.relics = mine.length;
         if (mine.length) chips.push([mine.length + (mine.length === 1 ? ' relic' : ' relics'), 'r']);
         // a Freeflow Winner relic slowly turns as a voxel model (smaran/voxels.js, drawn with ply2d); the others stay as they are
         const X = globalThis.SmaranVoxels;
@@ -4465,7 +4749,7 @@ globalThis.Smaran = (() => {
           if (!art) return;
           const c = document.createElement('canvas');
           c.setAttribute('role', 'img');
-          c.setAttribute('aria-label', 'Freeflow Winner relic');
+          c.setAttribute('aria-label', (['Common', 'Uncommon', 'Rare', 'Legendary'][r.rarity] || '') + ' ' + ({ 1: 'Ember', 2: 'Compass', 3: 'Bell', 4: 'Crest' }[r.kind] || 'relic'));
           c.style.outlineColor = ['#8a8f98', '#3f9b6e', '#3d6fd1', '#c9962b'][Math.min(Math.max(r.rarity | 0, 0), 3)];
           art.replaceWith(c);
           X.turnRelic(c, r, k === 0 ? 144 : 72);
@@ -4476,6 +4760,7 @@ globalThis.Smaran = (() => {
         for (const r of order) { const k = r.origin || r.owner; if (k && !earners.includes(k)) earners.push(k); }
         const n = earners.indexOf(who.publicKey);
         // ... and Svarga home n: V001-V144, then A001-A144
+        facts.n = n;
         if (n >= 0) {
           const code = n < 144 ? 'V' + String(n + 1).padStart(3, '0') : 'A' + String(n - 143).padStart(3, '0');
           if (n < 144) {
@@ -4483,6 +4768,7 @@ globalThis.Smaran = (() => {
             $('villageName').textContent = 'Village ' + (n + 1); $('villageNote').textContent = who.name + "'s, for good. Visit it.";
             chips.push(['Village ' + (n + 1), 'g']);
           } else { $('villageNote').textContent = 'All 144 villages are kept.'; }
+          facts.code = code;
           $('homeCard').classList.remove('locked'); $('homeCard').href = root + 'svarga/?home=' + code;
           $('homeName').textContent = 'Home ' + code; $('homeNote').textContent = who.name + "'s, for good, in the city above the clouds.";
           chips.push(['Home ' + code, 'p']);
@@ -4515,10 +4801,12 @@ globalThis.Smaran = (() => {
           }
         }
         $('ludo').innerHTML = row ? stat(row.wins, 'wins') + stat(row.games, 'games') + stat(row.games ? Math.round(100 * row.wins / row.games) + '%' : '0%', 'won') + stat(row.captures, 'captures') : `<p class="note">${esc(who.name)} has not played an online game yet.</p>`;
+        facts.row = row;
         if (row && row.wins) { chips.unshift([row.wins + (row.wins === 1 ? ' win' : ' wins'), '']); showChips(); }
       } catch (e) { $('ludo').innerHTML = '<p class="note bad">Ludo Freeflow could not be read just now.</p>'; }
     }
     $('msg').textContent = ''; $('out').hidden = false;
+    me(who, facts);
   })().catch(e => { $('msg').textContent = 'The chain could not be read just now. ' + (e.message || ''); $('msg').className = 'note bad'; });
 })();
 </script>
