@@ -401,7 +401,7 @@
     <label for="ytPass">Password</label>
     <input id="ytPass" type="password" autocomplete="current-password" required placeholder="16+ characters">
     <div id="ytConfirmRow" hidden><label for="ytConfirm">Confirm password</label><input id="ytConfirm" type="password" autocomplete="new-password"></div>
-    <p id="ytNote" class="yt-note" hidden>${say('No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs.', 'There is no password reset, so choose a password you will remember.')}</p>
+    <p id="ytNote" class="yt-note" hidden>${say('No password change and no password reset are available. Choose one you will remember. This account is for Smaran app sign-in only: never use it to store or transact funds, tokens, or NFTs. Your name is public and stays for good: don't use your real name.', 'There is no password reset, so choose a password you will remember.')}</p>
     <div class="yt-stack"><button type="submit" id="ytGo" class="go">Sign in</button><button type="button" id="ytCancel">Not now</button></div>
     <p id="ytAlert" class="yt-alert" role="alert"></p>
   </form>`;

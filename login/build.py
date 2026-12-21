@@ -302,6 +302,9 @@ transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
     ('smaran.js', inline_smaran_js),
 ])
 
+transform_html(ROOT / 'privacy' / 'index.html', 'privacy/index.html', [
+    ('arcade.css', inline_arcade_css),
+])
 transform_html(ROOT / 'blog' / 'index.html', 'blog/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
