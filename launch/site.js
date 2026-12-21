@@ -26,6 +26,8 @@ const cfg = {
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
 // the front page lists only the apps this network has: without Market Ludo its card goes and Ludo Freeflow takes the wide place
 function homePage(html) {
+  // Svarga's card only where Svarga is built (networks with relics and SmaranWorld)
+  if (!WORLD) html = html.replace(/    <a class="app t-svarga"[\s\S]*?<\/a>\n/, '');
   if (MARKET) return html;
   const card = /    <a class="app t-market wide"[\s\S]*?<\/a>\n/;
   if (!card.test(html)) throw new Error('front page: Market Ludo card not found');
