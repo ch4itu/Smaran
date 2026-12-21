@@ -3,9 +3,11 @@
 // Ludo Freeflow's tables and leaderboard, each delegated to the network's public rollup. Safe to run again: steps
 // already done are skipped. Used for the mainnet rehearsal on Devnet and for mainnet itself.
 //
-// usage: node setup.js <network.json> <operator keypair json> [--steps 1] [--dry-run]
+// usage: node setup.js <network.json> <operator keypair json> [--steps 1] [--svarga] [--dry-run]
 //   network.json: the same file netgen.py reads, plus "baseUrl" and "erUrl" (see MAINNET.md)
 //   --steps N: open registry steps 0..N-1 (step 0 = 140 places, steps 0-1 = 420). Default 1.
+//   --svarga: also Svarga's accounts in the SmaranWorld program (room 1, chat 1 and the 12 villa accounts). Needs the
+//             SmaranWorld program upgraded with instruction 9 (SetVilla) first. Off by default.
 //   --dry-run: print what would be done and what it costs, send nothing.
 const fs = require('fs');
 const web3 = require('@solana/web3.js');
@@ -16,6 +18,7 @@ const net = JSON.parse(fs.readFileSync(args[0], 'utf8'));
 const op = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(args[1], 'utf8'))));
 const STEPS = Number(args.includes('--steps') ? args[args.indexOf('--steps') + 1] : 1);
 const DRY = args.includes('--dry-run');
+const SVARGA = args.includes('--svarga');
 for (const k of ['baseUrl', 'erUrl', 'PUBLIC_ROLLUP', 'ADMIN', 'REGISTRY', 'LUDO']) if (!net[k]) throw new Error(`${args[0]} has no ${k}`);
 if (net.ADMIN !== op.publicKey.toBase58()) throw new Error(`the keypair is ${op.publicKey.toBase58()}, but the programs were built for operator ${net.ADMIN}`);
 
@@ -192,6 +195,21 @@ async function place(label, account, program, init, delegate) {
         () => new TransactionInstruction({ programId: ADS, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
           data: Buffer.concat([Buffer.from([0, app]), u64(adsRent + RESERVE)]) }),
         () => new TransactionInstruction({ programId: ADS, keys: delegateKeys(acct, ADS), data: Buffer.from([1, app]) }));
+    }
+  }
+  // 8. Svarga (only with --svarga): room 1 and chat 1 of the SmaranWorld program (4,112 bytes each; who is walking and
+  // the last chat lines, which never save to Solana, so no reserve), and its 12 villa accounts (9,248 bytes, 12 villas
+  // each), which save to Solana at most every 10 minutes from their own 0.025 SOL reserve (250 saves at today's
+  // 0.0001 SOL, 25 at MagicBlock's announced 0.001).
+  if (SVARGA && CITY) {
+    const roomRent = await base.getMinimumBalanceForRentExemption(4112), villaRent = await base.getMinimumBalanceForRentExemption(9248) + RESERVE;
+    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas'];
+    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent]]) for (let idx = from; idx < to; idx++) {
+      const acct = pda([Buffer.from(seeds[kind]), Buffer.from([idx])], CITY);
+      await place(`svarga ${seeds[kind]} ${idx}`, acct, CITY,
+        () => new TransactionInstruction({ programId: CITY, keys: [k(op.publicKey, true, true), k(acct, false, true), k(SystemProgram.programId, false, false)],
+          data: Buffer.concat([Buffer.from([0, kind, idx]), u64(rent)]) }),
+        () => new TransactionInstruction({ programId: CITY, keys: delegateKeys(acct, CITY), data: Buffer.concat([Buffer.from([1, kind, idx]), u32(NO_TIMED_COMMITS)]) }));
     }
   }
   console.log(`done. spent ${spent.toFixed(4)} SOL, operator balance ${(await base.getBalance(op.publicKey)) / 1e9} SOL`);
