@@ -33,6 +33,8 @@
   button { font: 800 15px/1 inherit; font-family: inherit; border: 2.5px solid var(--ink); border-radius: 999px; background: #fffaf1; padding: 10px 16px; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
   #msg { color: var(--dim); font-size: 14px; }
   details summary { cursor: pointer; font-weight: 800; margin: 6px 0; }
+  .copy { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #fffaf1; border: 2.5px solid var(--ink); border-radius: 14px; padding: 10px 12px; }
+  .copy code { flex: 1 1 220px; font-size: 14px; color: var(--ink); user-select: all; -webkit-user-select: all; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; color: var(--dim); }
 </style>
 </head>
@@ -53,8 +55,8 @@
       </details>
     </section>
   </div>
-  <p id="msg2" style="color:var(--dim);font-size:14px">Anyone can add fuel: send SOL to the save fund address below, and it tops up any account that runs low. The fund pays only the apps of this network.</p>
-  <p><code id="fundAddr"></code></p>
+  <p id="msg2" style="color:var(--dim);font-size:14px">Anyone can add fuel: send SOL on Solana mainnet to the save fund address below, and it tops up any account that runs low. The fund pays only the apps of this network.</p>
+  <div class="copy"><code id="fundAddr"></code><button id="copyFund" type="button" hidden>Copy address</button></div>
 </main>
 <script>
 (() => {
@@ -141,7 +143,13 @@
       $('op').textContent = `${sol(op)} SOL`;
       $('opNote').textContent = `The operator opens more room for players and sets up new apps. Enough for about ${num(op / groupCost)} more groups of 35 players.`;
       $('rows').innerHTML = rows.map(([l, r, s]) => `<tr><td>${l}</td><td class="n">${r == null ? 'not found' : sol(r)}</td><td class="n${s != null && s < 10 ? ' low' : ''}">${s == null ? '' : num(s)}</td></tr>`).join('');
-      $('fundAddr').textContent = fundAddr ? 'Save fund: ' + fundAddr : '';
+      $('fundAddr').textContent = fundAddr;
+      $('copyFund').hidden = !fundAddr;
+      $('copyFund').onclick = async () => {
+        try { await navigator.clipboard.writeText(fundAddr); $('copyFund').textContent = 'Copied'; }
+        catch (e) { const r = document.createRange(); r.selectNodeContents($('fundAddr')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('copyFund').textContent = 'Selected: copy it'; }
+        setTimeout(() => { $('copyFund').textContent = 'Copy address'; }, 2500);
+      };
       $('msg').textContent = 'Read at ' + new Date().toLocaleTimeString() + ' from Solana and MagicBlock.';
     } catch (e) {
       $('msg').textContent = 'Could not read the chain just now: ' + (e && e.message ? e.message : e) + '. Try Read again.';
