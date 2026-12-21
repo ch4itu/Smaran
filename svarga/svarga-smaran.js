@@ -1,0 +1,597 @@
+// Svarga on Smaran: sign-in, relic homes, billboards and other players, for the Svarga page (svarga/index.html).
+// login/build.py inlines this file into the page after Svarga's own bundle; svarga/patch.py gives that bundle a small
+// API (globalThis.SVARGA_API) for it.
+//
+//  * Sign-in: Smaran (smaran.js), the same username and password as every Smaran app. No wallet, no seed phrase, no SOL.
+//  * Homes: every player who earns a relic in a Smaran game keeps one home for good, in SmaranWorld or here, never
+//    both. SmaranWorld's 144 villages go to the first 144 players to earn a first relic (village n to the n-th, as
+//    SmaranWorld already does); Svarga's homes go to the players after them: the 145th keeps V001, on to V144 (villas),
+//    then A001 to A144 (apartments). The keeper is the relic's earner (its origin, which never changes), read from the
+//    finalized relic records on Solana (relics.js), so giving a relic away, a lost password or a stolen key never moves
+//    a home.
+//  * Billboards and airships: SmaranWorld's ads (ads/ads.js), read from the ads account on MagicBlock's rollup, or the
+//    built-in ones. Billboards are drawn as SmaranWorld's boards are; airships carry the ad's title in Svarga's style.
+//  * Other players: signed-in players' positions and chat lines live in room 1 and chat 1 of SmaranWorld's program
+//    (programs/city) on MagicBlock's public rollup, written with the player's own Smaran key at no cost. SmaranWorld
+//    uses room 0 and chat 0, so the two worlds do not mix. A name shows only after the Smaran registry confirms it
+//    belongs to the key that wrote it; anything else shows as "Visitor".
+//
+// How a position fits the program's slot (x and y are u32, facing is 0-7):
+//   x: bits 0-18 the world x as (x + 8192) * 32, bits 19-26 the heading (0-255), bits 27-31 the avatar
+//   y: bits 0-18 the world z as (z + 8192) * 32, bits 19-31 the feet's height as (y + 128) * 8
+(() => {
+  "use strict";
+  const ROOM_IDX = 1; // SmaranWorld uses 0
+  const TAU = Math.PI * 2;
+
+  function start(api) {
+    const W = globalThis.solanaWeb3, R = globalThis.smaranRelics, A = globalThis.SmaranAds;
+    if (!api || !W) return;
+    const doc = document, CFG = (globalThis.SMARAN_CONFIG && typeof globalThis.SMARAN_CONFIG === "object") ? globalThis.SMARAN_CONFIG : {};
+    const PLAY = CFG.playProgram || "HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B";
+    const BASE_URL = (globalThis.SabhaSol && globalThis.SabhaSol.DEFAULT_BASE) || CFG.baseUrl || "https://api.devnet.solana.com";
+    const ER_URL = (globalThis.SabhaSol && globalThis.SabhaSol.DEFAULT_ER) || CFG.erUrl || "https://devnet-as.magicblock.app";
+    const PROGRAM = new W.PublicKey(CFG.cityProgram || "HPEA1Ht9rBnqEQVdaEQ9QuqwiWAbY6fgCKs2ZPuQvcCW");
+    const conn = new W.Connection(ER_URL, { commitment: "confirmed", wsEndpoint: CFG.erWsUrl || ER_URL.replace(/^http/, "ws") });
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const pda = (seed) => W.PublicKey.findProgramAddressSync([enc.encode(seed), Uint8Array.of(ROOM_IDX)], PROGRAM)[0];
+    const ROOM = pda("city-room"), CHAT = pda("city-chat");
+    const CLOCK = new W.PublicKey("SysvarC1ock11111111111111111111111111111111");
+    const HEADER = 16, SLOT = 96, SLOTS = 42, FRESH = 45, CHAT_N = 24, MSG = 160;
+    const short = (key) => key.slice(0, 4) + "\u2026" + key.slice(-4);
+    const clean = (s, n) => Array.from(String(s || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim()).slice(0, n).join("");
+    const bytes = (s, max) => { let b = enc.encode(s); while (b.length > max) { s = Array.from(s).slice(0, -1).join(""); b = enc.encode(s); } return b; };
+    const el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
+    // typing in our boxes must not walk the player or open Svarga's panels
+    const quiet = (input) => input.addEventListener("keydown", (e) => e.stopPropagation());
+
+    let me = null; // the signed-in Smaran player
+    const names = new Map(); // key -> verified name
+    const claimed = new Map(), checking = new Map();
+    function verify(name, key) {
+      if (!name || names.get(key) === name) return;
+      const id = name + ":" + key;
+      if (checking.has(id) || !globalThis.Smaran) return;
+      checking.set(id, true);
+      Promise.resolve(globalThis.Smaran.lookup(name)).then((f) => { if (f && f.publicKey === key) { names.set(key, name); refreshHomes(); } }).catch(() => checking.delete(id));
+    }
+    const nameOf = (key) => (me && key === me.publicKey ? me.name : names.get(key)) || null;
+
+    // ---------------------------------------------------------------- style: Svarga's own panels and buttons
+    const css = el("style", doc.head);
+    css.textContent = `
+#smaranPanel{max-width:460px}
+#smaranBody{padding:6px var(--pad) var(--pad)}
+#smaranBody .kTabs{display:flex;gap:8px;margin:8px 0 2px}
+#smaranBody .kTabs button,#smaranBody .giveForm button,#smaranBody .kActions button{min-height:42px}
+#smaranBody .kTabs button{flex:1;border:1px solid var(--border);border-radius:10px;background:#b7cdf413;color:#edf6ff;font-size:14px}
+#smaranBody .kTabs button[aria-selected=true]{background:var(--aqua);color:#112836}
+#smaranBody .giveForm button.primary,#smaranBody .kActions button.primary{background:var(--aqua);color:#112836}
+#smaranBody [role=status]{min-height:1.4em}
+#smaranTags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#smaranTags span{position:absolute;left:0;top:0;transform:translate(-50%,-100%);white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;font:600 12px/1.25 Space,system-ui,sans-serif;color:#f2f6ff;background:#081330d9;border:1px solid var(--border);border-radius:8px;padding:2px 7px}
+#smaranTags span b{display:block;font-weight:500;color:#ffe0a6;white-space:normal;max-width:220px}
+#smaranChat{position:absolute;left:var(--left);bottom:calc(var(--bottom) + 150px);display:grid;gap:4px;max-width:min(70vw,340px);pointer-events:none}
+#smaranChat div{font:500 13px/1.35 Space,system-ui,sans-serif;color:#e7efff;background:#081330d9;border:1px solid var(--border);border-radius:10px;padding:4px 9px;overflow-wrap:anywhere}
+#smaranChat b{color:#ffd69a;margin-right:5px}
+#smaranSay{position:absolute;left:50%;bottom:calc(var(--bottom) + 96px);transform:translateX(-50%);display:flex;gap:6px;width:min(92vw,420px);pointer-events:auto;padding:6px}
+#smaranSay input{flex:1;min-width:0;height:42px;font:16px Space,system-ui,sans-serif;border:1px solid var(--border);border-radius:10px;background:#071123;color:#fff;padding:0 12px;user-select:text}
+#smaranSay button{height:42px;padding:0 14px;border-radius:10px;background:var(--aqua);color:#112836}
+.clean #smaranChat,.clean #smaranTags,.clean #smaranSay{opacity:0;visibility:hidden}`;
+
+    // ---------------------------------------------------------------- the account button and panel
+    const nav = doc.getElementById("auralNav"), hud = doc.getElementById("hud"), veil = doc.getElementById("veil");
+    const open = el("button", null, "Sign in", "glass");
+    open.id = "smaranOpen"; open.type = "button"; open.title = "Smaran sign-in";
+    nav.prepend(open);
+    const talk = el("button", null, "Say", "glass");
+    talk.id = "smaranTalk"; talk.type = "button"; talk.hidden = true; talk.title = "Say something to everyone here";
+    open.after(talk);
+    const panel = el("section", veil, null, "panel");
+    panel.id = "smaranPanel"; panel.hidden = true;
+    panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); panel.setAttribute("aria-labelledby", "smaranTitle");
+    const ph = el("div", panel, null, "panelhead"), title = el("h2", ph, "Sign in");
+    title.id = "smaranTitle";
+    const close = el("button", ph, "\u00D7", "close");
+    close.type = "button"; close.setAttribute("aria-label", "Close sign-in"); close.onclick = () => api.close();
+    const body = el("div", panel); body.id = "smaranBody";
+
+    let creating = false, version = 0;
+    function renderSignedOut(message = "") {
+      title.textContent = creating ? "Create an account" : "Sign in";
+      body.replaceChildren();
+      el("p", body, "One username and password for every Smaran app. No wallet. No seed phrase. No crypto to buy.", "kNote");
+      const tabs = el("div", body, null, "kTabs");
+      tabs.setAttribute("role", "tablist");
+      for (const [label, value] of [["Sign in", false], ["Create account", true]]) {
+        const b = el("button", tabs, label);
+        b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(creating === value));
+        b.onclick = () => { creating = value; renderSignedOut(); };
+      }
+      const form = el("form", body, null, "giveForm");
+      const field = (label, name, type, auto, ph2) => {
+        const l = el("label", form, label), i = el("input", l);
+        i.name = name; i.type = type; i.required = true; i.autocomplete = auto; i.spellcheck = false; i.autocapitalize = "none";
+        if (ph2) i.placeholder = ph2;
+        quiet(i);
+        return i;
+      };
+      const name = field("Username", "name", "text", "username", "Letters, digits, _ or -");
+      const pass = field("Password", "passphrase", "password", creating ? "new-password" : "current-password", "At least 16 characters");
+      const again = creating ? field("Confirm password", "confirm", "password", "new-password") : null;
+      if (creating) el("p", form, "There is no password change and no password reset, so choose one you will remember. This account is for Smaran app sign-in only: never use it to keep or move funds, tokens or NFTs.", "kNote");
+      const go = el("button", form, creating ? "Create account" : "Sign in", "primary");
+      go.type = "submit";
+      const status = el("p", form, message, "kNote");
+      status.setAttribute("role", "status");
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        if (again && pass.value !== again.value) { status.textContent = "The passwords do not match."; again.focus(); return; }
+        const current = ++version, credentials = { name: name.value, passphrase: pass.value };
+        pass.value = ""; if (again) again.value = "";
+        go.disabled = true;
+        status.textContent = creating ? "Creating your account\u2026" : "Signing in\u2026";
+        try {
+          const S = globalThis.Smaran;
+          if (!S) throw new Error("Sign-in could not start on this page.");
+          const signed = creating ? await S.signUp(credentials) : await S.signIn(credentials);
+          if (current !== version) { signed.forget(); return; }
+          join(signed);
+          api.close();
+        } catch (error) {
+          if (current !== version) return;
+          const m = error instanceof Error ? error.message : "";
+          status.textContent = /failed to fetch|networkerror|network request failed|load failed|no answer from/i.test(m)
+            ? "Could not check your username. Check your connection and try again, or close this to explore on your own."
+            : m || "Could not sign in. Try again.";
+        } finally { if (current === version) go.disabled = false; }
+      };
+      setTimeout(() => name.focus({ preventScroll: true }), 0);
+    }
+    function renderSignedIn() {
+      title.textContent = me.name;
+      body.replaceChildren();
+      const home = api.registry.mine(), village = villageOf(me.publicKey);
+      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "." + (village ? " You also keep village " + village + " in SmaranWorld." : "") + (home.h ? " Choose Edit villa in Residences to rebuild it." : "")
+        : homesRead ? "You have no home yet. Earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home, and the next home here is yours for good."
+        : "Reading the relic records\u2026", "kNote");
+      el("p", body, roomOpen === false ? "Other players show here once Svarga's room is open on MagicBlock." : "Other players here see you walk and can read what you say.", "kNote");
+      const row = el("div", body, null, "kActions");
+      if (home) { const g = el("button", row, "Go home", "primary"); g.type = "button"; g.onclick = () => { api.close(); api.registry.enter(home); }; }
+      if (village) { const g = el("a", row, "Open my village", "primary"); g.href = (CFG.smaranWorldUrl || "../smaranworld/") + "?keeper=" + encodeURIComponent(me.publicKey); g.style.cssText = "display:inline-flex;align-items:center;min-height:42px;padding:8px 13px;border-radius:10px;background:var(--aqua);color:#112836;text-decoration:none;font-weight:650;font-size:14px"; }
+      const out = el("button", row, "Sign out"); out.type = "button"; out.onclick = () => { signOut(); renderSignedOut(); };
+    }
+    open.onclick = () => {
+      me ? renderSignedIn() : renderSignedOut();
+      api.show("smaranPanel");
+    };
+
+    function join(player) {
+      me = player;
+      names.set(me.publicKey, me.name);
+      open.textContent = Array.from(me.name).length > 12 ? Array.from(me.name).slice(0, 11).join("") + "\u2026" : me.name; // the row stays one line on a phone
+      open.title = "Signed in as " + me.name;
+      talk.hidden = false;
+      last = null; welcomed = false;
+      refreshHomes();
+      api.notify("Signed in as " + me.name);
+    }
+    function signOut() {
+      version++;
+      const who = me;
+      me = null; last = null;
+      if (who) { try { send(who, ROOM, Uint8Array.of(3, ROOM_IDX)).catch(() => {}); } catch (_e) { /* already gone */ } who.forget(); }
+      open.textContent = "Sign in"; open.title = "Smaran sign-in";
+      talk.hidden = true; sayForm.hidden = true;
+      refreshHomes();
+    }
+    addEventListener("pagehide", () => { if (me) signOut(); });
+
+    // ---------------------------------------------------------------- homes from the relic records
+    // the n-th relic earner keeps Svarga home n (V001 to V144, then A001 to A144) and, while they last, SmaranWorld's
+    // village n too: the first players have the advantage
+    const VILLAGES = 144, HOMES = 288;
+    let order = [], homesRead = false, welcomed = false;
+    const codeOf = (n) => (n < 144 ? "V" : "A") + String(n < 144 ? n + 1 : n - 143).padStart(3, "0");
+    const villageOf = (key) => { const i = order.indexOf(key); return i >= 0 && i < VILLAGES ? i + 1 : 0; };
+    function refreshHomes() {
+      const keepers = {}; let mine = "";
+      order.forEach((key, n) => {
+        if (n >= HOMES) return;
+        const code = codeOf(n);
+        keepers[code] = { key, name: nameOf(key) || short(key), mine: !!me && key === me.publicKey };
+        if (keepers[code].mine) mine = code;
+      });
+      api.registry.setKeepers(keepers, mine);
+      queueMicrotask(showVillas); // after start() has set up the villas
+      if (me && homesRead && !welcomed) {
+        welcomed = true;
+        const home = api.registry.mine();
+        if (home) welcomeHome(home);
+        else api.notify("Earn a relic in a Smaran game to keep a home for good.");
+      }
+      if (me && !panel.hidden) renderSignedIn();
+    }
+    function welcomeHome(home) {
+      const note = doc.getElementById("welcomeNote");
+      if (!note) return;
+      doc.getElementById("welcomeName").textContent = "Welcome home, " + me.name;
+      doc.getElementById("welcomeAddress").textContent = home.code + "  \u00B7  " + home.label + "  \u00B7  " + home.d.name;
+      doc.getElementById("welcomeMessage").textContent = "This home is yours for good, from your first relic." + (home.h ? " Choose Edit villa in Residences to rebuild it." : "");
+      const go = doc.getElementById("goOutlook");
+      go.textContent = "Go home";
+      go.onclick = () => { note.hidden = true; api.registry.enter(home); };
+      doc.getElementById("welcomeClose").onclick = () => { note.hidden = true; };
+      note.hidden = false;
+    }
+    if (R && R.createRelicReader) {
+      const read = R.createRelicReader({ programId: PLAY, rpcUrl: BASE_URL });
+      const tick = () => read().then((d) => {
+        const sorted = (d.relics || []).slice().sort((a, b) => (Number(a.mintedAt) - Number(b.mintedAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        const seen = new Set(), next = [];
+        for (const r of sorted) { const who = r.origin || r.owner; if (who && !seen.has(who)) { seen.add(who); next.push(who); } }
+        order = next; homesRead = true;
+        if (R.findHolderNames) R.findHolderNames(next.slice(0, HOMES), (key, name) => { names.set(key, name); refreshHomes(); }).catch(() => {});
+        refreshHomes();
+      }).catch(() => {});
+      tick();
+      setInterval(tick, 20000);
+    }
+
+    // ---------------------------------------------------------------- billboards: SmaranWorld's ads
+    const TONES = [173, 315, 40, 199]; // the hues of Svarga's four sign colours: lagoon, orchid, amber, azure
+    function toneOf(hex) {
+      const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+      let h = 0;
+      if (d) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+      h = (h + 360) % 360;
+      let best = 0;
+      TONES.forEach((t, i) => { const a = Math.min(Math.abs(h - t), 360 - Math.abs(h - t)), c = Math.min(Math.abs(h - TONES[best]), 360 - Math.abs(h - TONES[best])); if (a < c) best = i; });
+      return best;
+    }
+    // a billboard (768 x 320) holds SmaranWorld's board (1024 x 512) at full height, its frame carried to the edges
+    function boardOf(ad) {
+      const c = doc.createElement("canvas");
+      c.width = 768; c.height = 320;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1e1c19"; g.fillRect(0, 0, 768, 320);
+      g.fillStyle = "#2a2722"; g.fillRect(0, 0, 768, 15); g.fillRect(0, 305, 768, 15);
+      g.fillStyle = ad.accent; g.fillRect(0, 15, 768, 11);
+      g.drawImage(A.drawBoard(ad), 64, 0, 640, 320);
+      return c;
+    }
+    function applyAds(list) {
+      const signs = api.ads && api.ads.signs;
+      if (!signs || !list || !list.length) return;
+      let n = 0;
+      for (const s of signs) {
+        if (s.kind !== 0 && s.kind !== 3) continue; // billboards and airships; ribbons and neon keep Svarga's own words
+        const ad = list[n++ % list.length];
+        s.value = s.kind === 0 ? { text: ad.title, tone: toneOf(ad.accent), draw: () => boardOf(ad) } : { text: clean(ad.title, 96), tone: toneOf(ad.accent) };
+        api.ads.refresh(s);
+      }
+    }
+    if (A) A.load("smaranworld").then(applyAds).catch(() => {});
+
+    // ---------------------------------------------------------------- other players on MagicBlock's rollup
+    let clockOffset = 0, clockSlot = 0, lastSlot = 0, roomOpen = null;
+    function acceptClock(acc, slot) {
+      if (!acc || !acc.data || acc.data.length < 40 || slot < clockSlot) return;
+      const d = acc.data instanceof Uint8Array ? acc.data : new Uint8Array(acc.data);
+      const ts = Number(new DataView(d.buffer, d.byteOffset, 40).getBigInt64(32, true));
+      if (Number.isSafeInteger(ts) && ts > 0) { clockSlot = slot; clockOffset = ts - Date.now() / 1000; globalThis.SVARGA_CLOCK_OFFSET = clockOffset; } // Svarga's shared clock
+    }
+    const chainNow = () => Date.now() / 1000 + clockOffset;
+    const remotes = new Map();
+    const tags = el("div"); tags.id = "smaranTags"; (doc.getElementById("pins") || doc.body.firstChild).after(tags);
+    function applyRoom(data, slot) {
+      if (slot !== undefined) { if (slot < lastSlot) return; lastSlot = slot; }
+      const d = data instanceof Uint8Array ? data : new Uint8Array(data);
+      if (d.length < HEADER + SLOTS * SLOT || dec.decode(d.subarray(0, 8)) !== "SMCITY01") return;
+      const v = new DataView(d.buffer, d.byteOffset, d.byteLength), now = chainNow(), seen = new Set();
+      for (let i = 0; i < SLOTS; i++) {
+        const o = HEADER + i * SLOT;
+        if (!(d[o + 41] & 1) || now - v.getUint32(o + 92, true) > FRESH) continue;
+        const key = new W.PublicKey(d.subarray(o, o + 32)).toBase58();
+        if (me && key === me.publicKey) continue;
+        const X = v.getUint32(o + 32, true), Y = v.getUint32(o + 36, true);
+        const x = (X & 0x7ffff) / 32 - 8192, z = (Y & 0x7ffff) / 32 - 8192, y = (Y >>> 19) / 8 - 128;
+        const heading = ((X >>> 19) & 255) / 256 * TAU, avatar = (X >>> 27) & 31;
+        seen.add(key);
+        let a = remotes.get(key);
+        if (a && a.avatar !== avatar) { a.body.remove(); a.tag.remove(); remotes.delete(key); a = null; }
+        if (!a) {
+          const body = api.makeAvatar(avatar);
+          body.root.position.set(x, y, z);
+          a = { key, avatar, body, tag: el("span", tags), x, y, z, heading, gx: x, gy: y, gz: z, gh: heading, walk: 0, run: 0, phase: 0, time: 0, say: null };
+          remotes.set(key, a);
+        }
+        a.gx = x; a.gy = y; a.gz = z; a.gh = heading; a.moving = !!(d[o + 41] & 2);
+        const nm = dec.decode(d.subarray(o + 43, o + 43 + Math.min(32, d[o + 42])));
+        if (nm) { claimed.set(key, nm); verify(nm, key); }
+      }
+      for (const [k, a] of remotes) if (!seen.has(k)) { a.body.remove(); a.tag.remove(); remotes.delete(k); }
+    }
+    // chat
+    const log = el("div", hud); log.id = "smaranChat"; log.setAttribute("aria-live", "polite");
+    let chatCount = -1;
+    const lines = [];
+    function showLines() {
+      const now = chainNow();
+      log.replaceChildren(...lines.filter((l) => now - l.ts < 90).slice(-5).map((l) => {
+        const p = el("div"), b = el("b", p, (nameOf(l.key) || "Visitor") + ":");
+        p.append(b, l.text);
+        return p;
+      }));
+    }
+    setInterval(showLines, 3000);
+    function parseChat(d) {
+      if (d.length < HEADER + CHAT_N * MSG || dec.decode(d.subarray(0, 8)) !== "SMCHAT01") return;
+      const v = new DataView(d.buffer, d.byteOffset, d.byteLength), n = v.getUint32(12, true), now = chainNow();
+      const first = chatCount < 0 ? Math.max(0, n - 5) : Math.max(chatCount, n - CHAT_N);
+      for (let k = first; k < n; k++) {
+        const o = HEADER + (k % CHAT_N) * MSG, ts = v.getUint32(o + 32, true);
+        const key = new W.PublicKey(d.subarray(o, o + 32)).toBase58();
+        const nm = dec.decode(d.subarray(o + 37, o + 37 + Math.min(32, d[o + 36])));
+        const text = clean(dec.decode(d.subarray(o + 70, o + 70 + Math.min(80, d[o + 69]))), 80);
+        if (nm) { claimed.set(key, nm); verify(nm, key); }
+        if (!text || now - ts > 300) continue;
+        if (me && key === me.publicKey && lines.some((l) => l.mine && l.text === text)) continue;
+        lines.push({ key, ts, text });
+        const a = remotes.get(key);
+        if (a && chatCount >= 0 && now - ts < 15) a.say = { text, until: Date.now() + 8000 };
+      }
+      lines.splice(0, Math.max(0, lines.length - 20));
+      chatCount = n;
+      showLines();
+    }
+    const bytesOf = (acc) => (acc.data instanceof Uint8Array ? acc.data : new Uint8Array(acc.data));
+    try {
+      conn.onAccountChange(ROOM, (acc, ctx) => applyRoom(acc.data, ctx.slot), "confirmed");
+      conn.onAccountChange(CHAT, (acc) => parseChat(bytesOf(acc)), "confirmed");
+    } catch (_e) { /* polling below still works */ }
+    const poll = () => conn.getMultipleAccountsInfoAndContext([ROOM, CHAT, CLOCK]).then((r) => {
+      if (r.value[2]) acceptClock(r.value[2], r.context.slot);
+      roomOpen = !!(r.value[0] && r.value[1]);
+      if (r.value[0]) applyRoom(r.value[0].data, r.context.slot);
+      if (r.value[1]) parseChat(bytesOf(r.value[1]));
+    }).catch(() => {});
+    poll();
+    setInterval(() => { if (!doc.hidden) poll(); }, 1500);
+
+    // writing: the player's own key, nothing to pay on the rollup
+    let hash = null, hashAt = 0, sending = false, last = null, lastAt = 0, lastSaid = 0;
+    async function blockhash() {
+      if (!hash || Date.now() - hashAt > 20000) { hash = (await conn.getLatestBlockhash("confirmed")).blockhash; hashAt = Date.now(); }
+      return hash;
+    }
+    // the key pair is a copy taken before any await: signing out wipes the player's key right after
+    function send(who, account, data, more = [], units = 0) {
+      const sk = Uint8Array.from(who.secretKey), kp = W.Keypair.fromSecretKey(sk);
+      return blockhash().then((recentBlockhash) => {
+        const tx = new W.Transaction({ feePayer: kp.publicKey, recentBlockhash });
+        if (units) tx.add(W.ComputeBudgetProgram.setComputeUnitLimit({ units }));
+        tx.add(new W.TransactionInstruction({ programId: PROGRAM, data,
+          keys: [{ pubkey: kp.publicKey, isSigner: true, isWritable: false }, { pubkey: account, isSigner: false, isWritable: true },
+            ...more.map((m) => (m instanceof W.PublicKey ? { pubkey: m, isSigner: false, isWritable: false } : { isSigner: false, ...m }))] }));
+        tx.sign(kp);
+        return conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+      }).finally(() => sk.fill(0));
+    }
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    function here() {
+      const p = api.camera.position;
+      return { x: p.x, z: p.z, y: p.y - api.eye, h: (((api.camera.rotation.y + Math.PI) % TAU) + TAU) % TAU };
+    }
+    function moveData(s, moving) {
+      const name = bytes(me.name, 32), d = new Uint8Array(13 + name.length), v = new DataView(d.buffer);
+      const hb = Math.round(s.h / TAU * 256) & 255;
+      const X = (clamp(Math.round((s.x + 8192) * 32), 0, 0x7ffff) | (hb << 19) | ((api.avatar() & 31) << 27)) >>> 0;
+      const Y = (clamp(Math.round((s.z + 8192) * 32), 0, 0x7ffff) | (clamp(Math.round((s.y + 128) * 8), 0, 8191) << 19)) >>> 0;
+      d[0] = 2; d[1] = ROOM_IDX;
+      v.setUint32(2, X, true); v.setUint32(6, Y, true);
+      d[10] = hb >> 5; d[11] = 1 | (moving ? 2 : 0); d[12] = name.length; d.set(name, 13);
+      return d;
+    }
+    // inside a building or on a trip to another place the camera is in that place's own scene, so its position means
+    // nothing in the city: the player leaves the room there and comes back on return
+    const inCity = () => { const c = api.current?.(); return !c || c === api.world; };
+    let away = false;
+    setInterval(async () => {
+      if (!me || sending || !roomOpen || doc.hidden) return;
+      if (!inCity()) {
+        if (away) return;
+        sending = true;
+        try { await send(me, ROOM, Uint8Array.of(3, ROOM_IDX)); away = true; last = null; } catch (_e) { hash = null; } finally { sending = false; }
+        return;
+      }
+      away = false;
+      const s = here(), turned = last ? Math.abs(Math.atan2(Math.sin(s.h - last.h), Math.cos(s.h - last.h))) : 9;
+      const moved = last ? Math.hypot(s.x - last.x, s.z - last.z, s.y - last.y) : 9;
+      if (last && moved < 0.05 && turned < 0.06 && Date.now() - lastAt < 15000) return;
+      sending = true;
+      const who = me;
+      try { await send(who, ROOM, moveData(s, moved > 0.05)); if (who === me) { last = s; lastAt = Date.now(); } } catch (_e) { hash = null; } finally { sending = false; }
+    }, 200);
+    // talking
+    const sayForm = el("form", hud, null, "glass"); sayForm.id = "smaranSay"; sayForm.hidden = true;
+    const sayText = el("input", sayForm); sayText.maxLength = 80; sayText.placeholder = "Say something to everyone here"; sayText.setAttribute("aria-label", "Say something to everyone here"); sayText.autocomplete = "off";
+    quiet(sayText);
+    const sayGo = el("button", sayForm, "Send"); sayGo.type = "submit";
+    talk.onclick = () => { sayForm.hidden = !sayForm.hidden; if (!sayForm.hidden) sayText.focus(); };
+    sayText.addEventListener("keydown", (e) => { if (e.key === "Escape") { sayForm.hidden = true; sayText.blur(); } });
+    sayForm.onsubmit = async (event) => {
+      event.preventDefault();
+      const text = clean(sayText.value, 80);
+      if (!text || !me) return;
+      if (roomOpen === false) { api.notify("Talking opens once Svarga's room is open on MagicBlock."); return; }
+      if (Date.now() - lastSaid < 1500) { api.notify("One line at a time."); return; }
+      lastSaid = Date.now();
+      sayText.value = "";
+      const name = bytes(me.name, 32), t = bytes(text, 80), d = new Uint8Array(4 + name.length + t.length);
+      d[0] = 4; d[1] = ROOM_IDX; d[2] = name.length; d.set(name, 3); d[3 + name.length] = t.length; d.set(t, 4 + name.length);
+      lines.push({ key: me.publicKey, ts: chainNow(), text, mine: true });
+      showLines();
+      try { await send(me, CHAT, d); } catch (_e) { hash = null; api.notify("That line did not go through. Try again."); }
+    };
+
+    // ---------------------------------------------------------------- villas: each keeper's layout, for everyone
+    // 12 accounts ["svarga-villas", n] of the SmaranWorld program, 12 villas each (V001-V012 in account 0, and so on).
+    // A villa's slot is written only by its keeper: the program checks the relic records itself (instruction 9). A
+    // piece is 4 bytes: its place in PIECES, x and z in half steps from the plot's corner, floor | turn << 2 | colour << 4.
+    // An account saves to Solana from its own reserve (instruction 10), at most every SAVE_GAP seconds: any signed-in
+    // page sends that save once it's due, so a keeper's change reaches Solana even if they leave.
+    const VILLA_HEAD = 32, VILLA = 768, VILLA_SIZE = VILLA_HEAD + 12 * VILLA, V_PIECES = 44, MODES = ["original", "shell", "empty"], SAVE_GAP = 600;
+    const MAGIC = new W.PublicKey("Magic11111111111111111111111111111111111111"), MAGIC_CONTEXT = new W.PublicKey("MagicContext1111111111111111111111111111111");
+    const FEE_VAULT = W.PublicKey.findProgramAddressSync([enc.encode("magic-fee-vault"), new W.PublicKey(CFG.validator || "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57").toBytes()],
+      new W.PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"))[0];
+    // Svarga's catalog, in a fixed order: new pieces go at the end, so a saved villa keeps its pieces in a new export
+    const PIECES = ["cabin", "loft", "dome", "lodge", "studio", "pergola", "pavilion", "gazebo", "solar", "wall1", "wall2", "wall4",
+      "wall6", "frame", "window", "slats", "deck", "stone", "grass", "tile", "sofa", "corner", "chair", "stool", "shelf", "lamp", "screen",
+      "coffee", "side", "work", "deskLamp", "piano", "aquarium", "king", "single", "robe", "chest", "mirror", "bath", "wash", "dining",
+      "family", "prep", "sink", "hob", "bar", "cool", "plant", "flowers", "bench", "hedge", "palm", "pine", "tree", "cherry", "pool",
+      "pond", "spa", "fountain", "parasol", "fire", "rug", "globe", "lantern", "crystal", "orbit", "art"];
+    const VILLA_ACCTS = Array.from({ length: 12 }, (_, n) => W.PublicKey.findProgramAddressSync([enc.encode("svarga-villas"), Uint8Array.of(n)], PROGRAM)[0]);
+    const PLAY_KEY = new W.PublicKey(PLAY);
+    const SHARDS = Array.from({ length: 4 }, (_, i) => W.PublicKey.findProgramAddressSync([enc.encode("play-rel"), Uint8Array.of(i)], PLAY_KEY)[0]);
+    const villaCode = (n) => "V" + String(n + 1).padStart(3, "0");
+    const plots = () => api.world && api.world.plots;
+    let villasOpen = null, villaSaving = false, flushing = false;
+    const unsaved = new Map(); // account index -> unix time it may be saved
+    const onChain = new Map(), shown = new Map(); // code -> { key, count, layout }; code -> count shown
+    function encodeVilla(layout) {
+      const mode = MODES.indexOf(layout && layout.mode), items = (layout && layout.items) || [];
+      if (mode < 0 || items.length > 180) return null;
+      const d = new Uint8Array(4 + items.length * 4);
+      d[2] = mode; d[3] = items.length;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i], p = PIECES.indexOf(it.id), x = Math.round((it.x + 14) * 2), z = Math.round((it.z + 19) * 2);
+        const f = it.f | 0, r = it.r | 0, c = it.c | 0;
+        if (p < 0 || x < 0 || x > 56 || z < 0 || z > 64 || f < 0 || f > 3 || r < 0 || r > 3 || c < 0 || c > 7) return null;
+        d.set([p, x, z, f | (r << 2) | (c << 4)], 4 + i * 4);
+      }
+      return d;
+    }
+    function decodeVilla(t, o) {
+      const mode = MODES[t[o + 40]], n = t[o + 41], items = [];
+      if (!mode || n > 180) return null;
+      for (let i = 0; i < n; i++) {
+        const q = o + V_PIECES + i * 4, id = PIECES[t[q]];
+        if (!id) return null; // a piece this page doesn't know: leave the villa as it is
+        items.push({ id, x: t[q + 1] / 2 - 14, z: t[q + 2] / 2 - 19, f: t[q + 3] & 3, r: (t[q + 3] >> 2) & 3, c: (t[q + 3] >> 4) & 7 });
+      }
+      return { mode, items };
+    }
+    function readVillas() {
+      return conn.getMultipleAccountsInfo(VILLA_ACCTS).then((list) => {
+        villasOpen = list.some(Boolean);
+        list.forEach((acc, n) => {
+          if (!acc) return;
+          const t = bytesOf(acc);
+          if (t.length !== VILLA_SIZE || dec.decode(t.slice(0, 8)) !== "SVVILLA1" || t[8] !== n) return;
+          const dv = new DataView(t.buffer, t.byteOffset);
+          if (t[20] === 1) unsaved.set(n, dv.getUint32(16, true) + SAVE_GAP); else unsaved.delete(n);
+          for (let i = 0; i < 12; i++) {
+            const o = VILLA_HEAD + i * VILLA, count = dv.getUint32(o + 36, true);
+            if (!count) continue;
+            const layout = decodeVilla(t, o);
+            if (layout) onChain.set(villaCode(n * 12 + i), { key: new W.PublicKey(t.slice(o, o + 32)).toBase58(), count, layout });
+          }
+        });
+        showVillas();
+        saveDue();
+      }).catch(() => {});
+    }
+    // save to Solana what is due: one account at a time, by any signed-in player (nothing to pay on the rollup)
+    function saveDue() {
+      if (!me || flushing || doc.hidden) return;
+      const now = chainNow(), n = [...unsaved].find(([, at]) => at <= now)?.[0];
+      if (n === undefined) return;
+      flushing = true;
+      send(me, VILLA_ACCTS[n], Uint8Array.of(10, n), [MAGIC, { pubkey: MAGIC_CONTEXT, isWritable: true }, { pubkey: FEE_VAULT, isWritable: true }])
+        .then(() => unsaved.delete(n)).catch(() => { hash = null; unsaved.set(n, now + SAVE_GAP); })
+        .finally(() => { flushing = false; });
+    }
+    // a villa shows its keeper's layout: the program only lets the keeper write it, and the page checks the keeper again
+    function showVillas() {
+      const P = plots();
+      if (!P || !P.apply) return;
+      for (const [code, v] of onChain) {
+        const n = Number(code.slice(1)) - 1;
+        if (order[n] !== v.key || shown.get(code) === v.count) continue;
+        const home = api.registry.find(code);
+        if (home && home.h && P.apply(home.h, JSON.parse(JSON.stringify(v.layout)))) shown.set(code, v.count);
+      }
+    }
+    const saveButton = doc.getElementById("buildSave");
+    if (saveButton) saveButton.addEventListener("click", () => {
+      // Svarga's own handler has just saved the layout in this browser; the keeper's copy goes to the rollup too
+      const home = api.registry.mine(), P = plots();
+      if (!me || !home || !home.h || !P || villaSaving) return;
+      const data = encodeVilla(P.get(home.h));
+      if (!data) { api.notify("Saved in this browser. This layout can't be shared yet."); return; }
+      if (villasOpen === false) { api.notify("Saved in this browser. Other players see villas once Svarga's villa accounts are open."); return; }
+      const n = Number(home.code.slice(1)) - 1;
+      data[0] = 9; data[1] = n;
+      villaSaving = true;
+      const who = me;
+      send(who, VILLA_ACCTS[Math.floor(n / 12)], data, SHARDS, 600000)
+        .then(() => { api.notify("Your villa is saved for every player to see."); setTimeout(readVillas, 2000); })
+        .catch(() => { hash = null; if (who === me) api.notify("Saved in this browser. Sharing it didn't go through, so press Save again."); })
+        .finally(() => { villaSaving = false; });
+    });
+    readVillas();
+    setInterval(() => { if (!doc.hidden) readVillas(); }, 60000);
+
+    // ---------------------------------------------------------------- every frame: others walk, their names follow them
+    let then = performance.now();
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - then) / 1000); then = now;
+      if (!remotes.size) return;
+      tags.hidden = !inCity(); // the others walk in the city scene; their names would float over another place
+      if (tags.hidden) return;
+      const cam = api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 6);
+      const W2 = innerWidth, H2 = innerHeight;
+      for (const a of remotes.values()) {
+        const px = a.x, pz = a.z;
+        if (Math.hypot(a.gx - a.x, a.gz - a.z, a.gy - a.y) > 30) { a.x = a.gx; a.y = a.gy; a.z = a.gz; } // a jump (tour, map): no slide
+        else { a.x += (a.gx - a.x) * k; a.y += (a.gy - a.y) * k; a.z += (a.gz - a.z) * k; }
+        a.heading += Math.atan2(Math.sin(a.gh - a.heading), Math.cos(a.gh - a.heading)) * k;
+        const step = Math.hypot(a.x - px, a.z - pz), speed = step / (dt || 1) * scale;
+        a.walk += ((Math.min(1, speed / 1.01)) - a.walk) * (1 - Math.exp(-dt * 13));
+        a.run += ((speed > 1.93 ? Math.min(1, (speed - 1.93) / 1.33) : 0) - a.run) * (1 - Math.exp(-dt * 10));
+        a.time += dt;
+        a.phase += Math.min(step / a.body.cycle(a.run), dt * 2.28);
+        const r = a.body.root;
+        r.position.set(a.x, a.y, a.z);
+        r.rotation.y = a.heading;
+        a.body.pose(a.time, a.phase, a.walk, 0, 0, a.run);
+        // the name tag
+        const p = r.position.clone();
+        p.y += 1.5 / scale;
+        const far = p.distanceTo(cam.position) > 70;
+        p.project(cam);
+        const name = nameOf(a.key) || "Visitor";
+        const said = a.say && a.say.until > Date.now() ? a.say.text : "";
+        if (far || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
+        a.tag.style.display = "";
+        if (a.tag.dataset.t !== name + "|" + said) {
+          a.tag.dataset.t = name + "|" + said;
+          a.tag.replaceChildren(name);
+          if (said) el("b", a.tag, said);
+        }
+        a.tag.style.transform = `translate(${((p.x + 1) / 2 * W2).toFixed(1)}px,${((1 - p.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
+      }
+    }
+    requestAnimationFrame(frame);
+    // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
+    Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
+    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
+      villas: () => onChain.size, readVillas });
+  }
+
+  if (globalThis.SVARGA_API) start(globalThis.SVARGA_API);
+  else addEventListener("svarga-ready", () => start(globalThis.SVARGA_API), { once: true });
+})();

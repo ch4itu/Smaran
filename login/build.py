@@ -306,6 +306,30 @@ transform_html(ROOT / 'user' / 'index.html', 'user/index.html', [
     ('ply2d.js', inline_ply2d_js),
     ('voxels.js', inline_voxels_js),
 ])
+svarga_src = (ROOT / 'svarga' / 'svarga-smaran.js').read_text(encoding='utf-8').strip() + '\n'
+if '</script>' in svarga_src.lower():
+    raise SystemExit('svarga-smaran.js contains literal </script>')
+
+
+def inline_svarga_js(html: str) -> str:
+    tag = f'<script data-source="svarga-smaran.js">\n{svarga_src}</script>'
+    patterns = [
+        re.compile(r'<script data-source="svarga-smaran\.js">.*?</script>', flags=re.S),
+        re.compile(r'<script\s+src="svarga-smaran\.js"\s*></script>'),
+    ]
+    for rx in patterns:
+        if rx.search(html):
+            return rx.sub(lambda _: tag, html, count=1)
+    raise SystemExit('could not find svarga-smaran.js script tag or inline block')
+
+
+# Svarga (the 3D city) is made by svarga/patch.py from a Svarga export; it carries sign-in, relics, ads and its own glue
+transform_html(ROOT / 'svarga' / 'index.html', 'svarga/index.html', [
+    ('smaran.js', inline_smaran_js),
+    ('relics.js', inline_relics_js),
+    ('ads.js', inline_ads_js),
+    ('svarga-smaran.js', inline_svarga_js),
+])
 transform_html(ROOT / 'network' / 'index.html', 'network/index.html', [
     ('arcade.css', inline_arcade_css),
 ])

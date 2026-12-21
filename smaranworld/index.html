@@ -76,6 +76,7 @@ body,#stage{width:100%;height:100dvh}#stage{position:relative}#play-hud{max-widt
     ChallengeBook: () => ChallengeBook,
     achievementsOf: () => achievementsOf,
     createRelicReader: () => createRelicReader,
+    findHolderNames: () => findHolderNames,
     grantsAccess: () => grantsAccess,
     ledgerAddresses: () => ledgerAddresses,
     mountRelicPanels: () => mountRelicPanels,
@@ -2150,7 +2151,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   const LIMITS = { title: 24, line: 48, sub: 48, site: 40 };
   const LUDO = ['#c8553d', '#4a7fb5', '#d9a23a', '#5f9a5b'];
   const BUILT_IN = [
-    { title: 'SMARAN', line: 'One name. One password. Every game.', sub: 'No wallet. No seed phrase. Free.', accent: '#e9a23b', site: 'ch4itu.github.io/Smaran' },
+    { title: 'SMARAN', line: 'One name. One password. Every game.', sub: 'No wallet. No seed phrase. Nothing to pay.', accent: '#e9a23b', site: 'ch4itu.github.io/Smaran' },
     { title: 'LUDO FREEFLOW', line: 'Nobody waits for a turn.', sub: 'Four friends roll at the same time.', accent: '#c8553d', stripes: true, site: 'ch4itu.github.io/Smaran' },
     { title: 'BUILT ON SOLANA', line: 'Powered by MagicBlock', sub: 'Every move instant. Zero fees.', accent: '#b9a2e0', site: 'solana.com  ·  magicblock.app' },
     { title: 'MAGIC OVER', line: 'Real-time cricket duels.', sub: 'Six balls. One over. Your timing.', accent: '#7ea65a', site: 'ch4itu.github.io/Smaran' },

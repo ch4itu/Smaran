@@ -14,6 +14,7 @@
     ChallengeBook: () => ChallengeBook,
     achievementsOf: () => achievementsOf,
     createRelicReader: () => createRelicReader,
+    findHolderNames: () => findHolderNames,
     grantsAccess: () => grantsAccess,
     ledgerAddresses: () => ledgerAddresses,
     mountRelicPanels: () => mountRelicPanels,
