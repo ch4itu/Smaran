@@ -226,6 +226,8 @@
     }
     if (R && R.createRelicReader) {
       const read = R.createRelicReader({ programId: PLAY, rpcUrl: BASE_URL });
+      // a relic still waiting on MagicBlock goes to Solana, so its home shows (no cost to the visitor)
+      if (R.saveUnsavedShards) setTimeout(() => R.saveUnsavedShards({ programId: PLAY, erUrl: ER_URL, web3: W }).catch(() => {}), 5000);
       const tick = () => read().then((d) => {
         const sorted = (d.relics || []).slice().sort((a, b) => (Number(a.mintedAt) - Number(b.mintedAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const seen = new Set(), next = [];

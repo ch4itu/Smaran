@@ -78,6 +78,7 @@ const files = [
   page('ludo-freeflow/index.html', [...words, ...explorer]),
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
+  ...(WORLD ? [page('svarga/index.html', [...words, ...explorer])] : []),
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
   page('network/index.html'),
   // the player page keeps its Market Ludo panel only where the network has Market Ludo

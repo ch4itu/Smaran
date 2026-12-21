@@ -1487,12 +1487,54 @@ globalThis.Smaran = (() => {
     ownerOfRelic: () => ownerOfRelic,
     pointsByRarity: () => pointsByRarity,
     rankedOwners: () => rankedOwners,
+    saveUnsavedShards: () => saveUnsavedShards,
     readLedger: () => readLedger,
     relicSvg: () => relicSvg,
     relicsOwnedBy: () => relicsOwnedBy,
     verifyRelicOwnership: () => verifyRelicOwnership
   });
 
+
+  // ---------------------------------------------------------------- saving
+  // A relic or achievement record that changed on MagicBlock's rollup but did not reach Solana (a save that was too
+  // soon, or a page closed before its retry) stays unsaved until someone saves it, and pages read the saved copy. Any
+  // page that shows relics calls this once: it sends the program's save (instruction 2) for each unsaved shard, signed
+  // by a throwaway key. The save costs the visitor nothing (the rollup takes no fee, and the save fee comes from the
+  // shard's own reserve), and the program refuses saves that are too soon or have nothing to save.
+  async function saveUnsavedShards({ programId, erUrl, validator = "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57", web3 = globalThis.solanaWeb3, fetchImpl = globalThis.fetch }) {
+    if (!web3 || !programId || !erUrl) return 0;
+    const addrs = await ledgerAddresses(programId);
+    const keys = [...addrs.achievements, ...addrs.relics];
+    const r = await fetchImpl(erUrl, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [keys, { encoding: "base64", commitment: "confirmed" }] }) });
+    const json = await r.json();
+    const vals = (json && json.result && json.result.value) || [];
+    const W = web3, conn = new W.Connection(erUrl, "confirmed");
+    const vault = W.PublicKey.findProgramAddressSync([enc.encode("magic-fee-vault"), new W.PublicKey(validator).toBytes()],
+      new W.PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"))[0];
+    let sent = 0;
+    for (let i = 0; i < keys.length; i++) {
+      const v = vals[i];
+      if (!v || !Array.isArray(v.data)) continue;
+      const d = b64decode(v.data[0]);
+      if (d.length < 12 || d[11] !== 1) continue;
+      try {
+        const kp = W.Keypair.generate();
+        const tx = new W.Transaction().add(new W.TransactionInstruction({ programId: new W.PublicKey(programId), keys: [
+          { pubkey: kp.publicKey, isSigner: true, isWritable: false },
+          { pubkey: new W.PublicKey(keys[i]), isSigner: false, isWritable: true },
+          { pubkey: new W.PublicKey("Magic11111111111111111111111111111111111111"), isSigner: false, isWritable: false },
+          { pubkey: new W.PublicKey("MagicContext1111111111111111111111111111111"), isSigner: false, isWritable: true },
+          { pubkey: vault, isSigner: false, isWritable: true }], data: Uint8Array.of(2) }));
+        tx.feePayer = kp.publicKey;
+        tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
+        tx.sign(kp);
+        await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+        sent++;
+      } catch (_e) { /* too soon or nothing to save: another visit saves it */ }
+    }
+    return sent;
+  }
   // ---------------------------------------------------------------- reader
   var DELEGATION_PROGRAM = "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh";
   var LEDGER_MAGIC = "PPLEDGR1";
