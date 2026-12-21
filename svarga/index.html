@@ -8494,12 +8494,26 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
     if (A) A.load("smaranworld").then(applyAds).catch(() => {});
 
     // ---------------------------------------------------------------- other players on MagicBlock's rollup
-    let clockOffset = 0, clockSlot = 0, lastSlot = 0, roomOpen = null;
+    let clockOffset = 0, clockSlot = 0, lastSlot = 0, roomOpen = null, clockSet = false, clockTarget = 0;
+    const clockSamples = [];
+    // Svarga's shared clock glides toward the chain's (at most 2% faster or slower than real time), so nobody sees a jump
+    setInterval(() => {
+      if (!clockSet) return;
+      const d = clockTarget - clockOffset;
+      clockOffset += Math.max(-0.002, Math.min(0.002, d));
+      globalThis.SVARGA_CLOCK_OFFSET = clockOffset;
+    }, 100);
     function acceptClock(acc, slot) {
       if (!acc || !acc.data || acc.data.length < 40 || slot < clockSlot) return;
       const d = acc.data instanceof Uint8Array ? acc.data : new Uint8Array(acc.data);
       const ts = Number(new DataView(d.buffer, d.byteOffset, 40).getBigInt64(32, true));
-      if (Number.isSafeInteger(ts) && ts > 0) { clockSlot = slot; clockOffset = ts - Date.now() / 1000; globalThis.SVARGA_CLOCK_OFFSET = clockOffset; } // Svarga's shared clock
+      if (!Number.isSafeInteger(ts) || ts <= 0) return;
+      clockSlot = slot;
+      const now = Date.now() / 1000, est = ts + 0.5 - now; // the reading is the whole second; true time is about half a second on
+      clockSamples.push([now, est]);
+      while (clockSamples.length && now - clockSamples[0][0] > 60) clockSamples.shift();
+      clockTarget = Math.max(...clockSamples.map((x) => x[1]));
+      if (!clockSet || Math.abs(clockTarget - clockOffset) > 5) { clockOffset = clockTarget; clockSet = true; globalThis.SVARGA_CLOCK_OFFSET = clockOffset; }
     }
     const chainNow = () => Date.now() / 1000 + clockOffset;
     const remotes = new Map();
@@ -8811,8 +8825,50 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
       villas: () => onChain.size, readVillas });
   }
 
+  // ---------------------------------------------------------------- one Menu, and the way back to the arcade
+  // On a phone the screen keeps only what a walker needs (the brand, the world map, sign-in, the place card, the stick,
+  // walk or fly). Everything else moves, as it is, into one Menu: avatar, camera, people, sound, help, fullscreen,
+  // residences, tours, ads, clean view, festivals and the season clock, plus the way back to all the apps.
+  function menu() {
+    const doc = document;
+    const el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
+    const tools = doc.getElementById("tools");
+    if (!tools || doc.getElementById("faMenuBtn")) return;
+    const css = el("style", doc.head);
+    css.textContent = `#faMenuBtn{font-weight:800}#faMenu{position:fixed;z-index:60;top:calc(env(safe-area-inset-top) + 64px);right:12px;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 120px);overflow:auto;padding:12px;border-radius:18px;display:grid;gap:8px}
+#faMenu[hidden]{display:none}#faMenu>*{position:static!important;inset:auto!important;transform:none!important;margin:0!important;width:auto!important;max-width:none!important}
+#faMenu .faRow{display:flex;flex-wrap:wrap;gap:8px}#faMenu .faRow>*{position:static!important;inset:auto!important;transform:none!important;margin:0!important}
+#faMenu a.faHome{display:block;text-align:center;font-weight:800;text-decoration:none;padding:10px 12px;border-radius:999px;color:inherit}
+#faMenu h3{margin:4px 2px 0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}`;
+    const btn = el("button", null, "Menu", "glass");
+    btn.id = "faMenuBtn"; btn.type = "button"; btn.setAttribute("aria-haspopup", "true"); btn.setAttribute("aria-expanded", "false");
+    const map = doc.getElementById("map");
+    if (map) map.before(btn); else tools.append(btn);
+    const box = el("div", doc.getElementById("hud") || doc.body, null, "glass");
+    box.id = "faMenu"; box.hidden = true; box.setAttribute("role", "menu");
+    const home = el("a", box, "\u2190 All Forever Arcade apps", "faHome glass");
+    home.href = "../";
+    const group = (title, ids) => {
+      const found = ids.map((id) => doc.getElementById(id)).filter(Boolean);
+      if (!found.length) return;
+      el("h3", box, title);
+      const row = el("div", box, null, "faRow");
+      for (const n of found) row.append(n);
+    };
+    group("You", ["character", "population"]);
+    group("Places and tours", ["keyShow", "rideOpen"]);
+    group("This view", ["sound", "help", "full", "cleanUI", "adOpen"]);
+    group("Seasons and festivals", ["festBar", "seasonClock"]);
+    const close = () => { box.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+    btn.onclick = (e) => { e.stopPropagation(); box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); };
+    box.addEventListener("click", (e) => { if (e.target.closest("button,a,select")) setTimeout(close, 0); });
+    doc.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    doc.getElementById("scene")?.addEventListener("pointerdown", close);
+  }
+
   if (globalThis.SVARGA_API) start(globalThis.SVARGA_API);
   else addEventListener("svarga-ready", () => start(globalThis.SVARGA_API), { once: true });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", menu, { once: true }); else menu();
 })();
 </script>
 </body>
