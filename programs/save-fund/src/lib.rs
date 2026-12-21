@@ -45,9 +45,11 @@ const PROFILE: [u8; 32] = NET_PROFILE;
 const LUDO: [u8; 32] = NET_LUDO;
 // 7PZ7J76BcBjiKbzx73Dud9vYoduWh5RZuFoHB9N7JWXN: Market Ludo
 const VEGAM: [u8; 32] = NET_VEGAM;
+// 5xJ3mHMNcK65Hc2kikbqAdMzdmwZRRWnngYu3gFJCith on mainnet: SmaranWorld and Svarga (villas, characters, the owner's blog)
+const CITY: [u8; 32] = NET_CITY;
 
 /// (program, seed, form). Form 0: the address is [seed]; 1: [seed, a]; 2: [seed, a, b]; 3: [seed, 255], a = 255.
-const LIST: [(&[u8; 32], &[u8], u8); 14] = [
+const LIST: [(&[u8; 32], &[u8], u8); 17] = [
     (&REGISTRY, b"sabha-reg", 1),      // 0 registry shards of the first step: a = shard
     (&REGISTRY, b"sabha-reg", 2),      // 1 registry shards of later steps: a = step, b = shard
     (&PLAY, b"play-reg", 0),           // 2 the achievement and relic register
@@ -62,6 +64,9 @@ const LIST: [(&[u8; 32], &[u8], u8); 14] = [
     (&LUDO, b"lf-table", 3),           // 11 Ludo Freeflow's leaderboard (a = 255; its tables never save)
     (&VEGAM, b"smaran-vegam", 1),      // 12 Market Ludo's player groups: a = group
     (&VEGAM, b"smaran-vegam-board", 0), // 13 Market Ludo's race board
+    (&CITY, b"svarga-villas", 1),      // 14 Svarga's villa layouts: a = account
+    (&CITY, b"svarga-avatars", 1),     // 15 Svarga's kept characters: a = account
+    (&CITY, b"svarga-blog", 1),        // 16 the owner's blog: a = account
 ];
 
 /// MagicBlock's charge per save once a delegation's free saves are used, set to the announced higher fee

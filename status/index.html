@@ -934,6 +934,16 @@ globalThis.Smaran = (() => {
     add("Ludo leaderboard", net.LUDO, ["lf-table", [255]], 11, 255, 0, [8, 255], [of(1, 255), NO_COMMITS]);
     for (let i = 0; i < 4; i++) add("Market Ludo group " + i, net.VEGAM, ["smaran-vegam", [i]], 12, i, 0, [8, 0, i], [of(1, 0, i), NO_COMMITS]);
     add("Market Ludo board", net.VEGAM, ["smaran-vegam-board"], 13, 0, 0, [8, 1, 0], [of(1, 1, 0), NO_COMMITS]);
+    // Svarga (the city program): villas, kept characters and the owner's blog. Only the operator may hand these back and
+    // delegate them, so only the admin box refills them.
+    const city = (name, seed, entry, kind, count) => { for (let i = 0; i < count; i++) {
+      const before = list.length;
+      add(name + " " + i, net.CITY, [seed, [i]], entry, i, 0, [8, kind, i], [of(1, kind, i), NO_COMMITS]);
+      if (list.length > before) list[list.length - 1].operatorOnly = true;
+    } };
+    city("Svarga villas", "svarga-villas", 14, 4, 12);
+    city("Svarga characters", "svarga-avatars", 15, 5, 4);
+    city("Blog", "svarga-blog", 16, 6, 64);
     return list;
   }
 
@@ -971,7 +981,8 @@ globalThis.Smaran = (() => {
     const handBackIx = (x) => new W.TransactionInstruction({ programId: x.program, data: x.handBack, keys: [
       k(payer, true, true), k(x.address, false, true), k(MAGIC, false, false), k(MAGIC_CONTEXT, false, true)] });
 
-    const list = accounts(W, net), infos = [], rents = {};
+    const isOperator = !!net.ADMIN && payer.toBase58() === net.ADMIN;
+    const list = accounts(W, net).filter((x) => isOperator || !x.operatorOnly), infos = [], rents = {};
     for (let i = 0; i < list.length; i += 10) infos.push(...(await conn.getMultipleAccountsInfo(list.slice(i, i + 10).map((x) => x.address))));
     const rentOf = async (len) => rents[len] ?? (rents[len] = await conn.getMinimumBalanceForRentExemption(len));
     let checked = 0, done = 0, lowest = Infinity;
@@ -1008,8 +1019,9 @@ globalThis.Smaran = (() => {
         } else await send(conn, [delegateIx(x)]);
       }
     }
-    if (notDone.length) return `Refilled ${done}. Not done: ${notDone.join("; ")}. Try again later.`;
-    return done ? `Refilled ${done} of ${checked} accounts from the save fund.` : `All ${checked} accounts have enough: the lowest has ${lowest === Infinity ? "plenty of" : lowest} saves left.`;
+    const tail = isOperator ? "" : " Svarga's homes, characters and the blog are refilled from the owner's admin box.";
+    if (notDone.length) return `Refilled ${done}. Not done: ${notDone.join("; ")}. Try again later.` + tail;
+    return (done ? `Refilled ${done} of ${checked} accounts from the save fund.` : `All ${checked} accounts have enough: the lowest has ${lowest === Infinity ? "plenty of" : lowest} saves left.`) + tail;
   }
 
   global.SmaranRefill = Object.freeze({ accounts, run, LOW, SAVE_FEE });
