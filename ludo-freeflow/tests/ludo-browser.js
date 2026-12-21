@@ -71,8 +71,9 @@ async function signIn(c, name) {
   // a new device opens on Sign up; an existing player switches to Sign in
   await c.page.click(create ? '#lfTabNew' : '#lfTabIn');
   await c.page.fill('#lfName', name);
-  await c.page.fill('#lfPass', PASS);
-  if (create) await c.page.fill('#lfConfirm', PASS);
+  const pass = (name === P2 && process.env.LUDO_PASS2) || PASS; // two given players may have different passwords
+  await c.page.fill('#lfPass', pass);
+  if (create) await c.page.fill('#lfConfirm', pass);
   await c.page.click('#lfSubmit');
   if (create) created.add(name);
   await c.page.waitForFunction(n => document.getElementById('smaranSignIn').textContent.includes(n), name, { timeout: 240000 })
