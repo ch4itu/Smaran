@@ -213,9 +213,13 @@ async function main() {
     return;
   }
 
-  const ers = { [AS]: new Connection(AS, 'confirmed'), [TEE]: new Connection(await teeUrl(signer), 'confirmed') };
+  const ers = { [AS]: new Connection(AS, 'confirmed') };
   await checkIdentity(ers[AS], VALIDATOR[AS], 'the public rollup');
-  await checkIdentity(ers[TEE], VALIDATOR[TEE], 'the private rollup');
+  // the private rollup only where this network has an account there (mainnet has none)
+  if (accounts().some((a) => a.er === TEE)) {
+    ers[TEE] = new Connection(await teeUrl(signer), 'confirmed');
+    await checkIdentity(ers[TEE], VALIDATOR[TEE], 'the private rollup');
+  }
 
   const fundInfo = await base.getAccountInfo(FUND);
   const fundRent = await base.getMinimumBalanceForRentExemption(64);
@@ -229,7 +233,8 @@ async function main() {
   const only = arg('--only');
   const list = accounts().filter((a) => !only || a.name.includes(only));
   const infos = [];
-  for (let i = 0; i < list.length; i += 90) infos.push(...(await base.getMultipleAccountsInfo(list.slice(i, i + 90).map((a) => a.address))));
+  // 10 at a time: public RPC nodes (publicnode, mainnet's default) refuse more in one call
+  for (let i = 0; i < list.length; i += 10) infos.push(...(await base.getMultipleAccountsInfo(list.slice(i, i + 10).map((a) => a.address))));
   for (let k = 0; k < list.length; k++) {
     const acct = list[k];
     let info = infos[k];
