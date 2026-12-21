@@ -1,0 +1,32 @@
+/* Forever Arcade's look for the site's own pages (player, network, ads, sign-in): the front page's paper, ink,
+   rounded type and cards. The games keep their own art. Added by launch/site.js after each page's own styles. */
+:root {
+  --fa-paper: #f4ecdd; --fa-paper-2: #ebdfc8; --fa-ink: #2a2420; --fa-dim: #6b6052;
+  --fa-red: #c8553d; --fa-saffron: #e0a23a; --fa-green: #5f8f55; --fa-blue: #44709f; --fa-plum: #7a4a6b;
+  --fa-font: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --px-paper: #fffaf1; --px-paper-2: var(--fa-paper-2); --px-ink: var(--fa-ink); --px-ink-2: var(--fa-dim);
+  --px-red: var(--fa-red); --px-gold: var(--fa-saffron); --px-green: var(--fa-green); --px-blue: var(--fa-blue);
+  --px-head: var(--fa-font); --px-body: var(--fa-font);
+}
+html, body { background: var(--fa-paper) !important; color: var(--fa-ink) !important; }
+body { font-family: var(--fa-font) !important; -webkit-font-smoothing: antialiased; }
+body::before { content: "NET_LABEL"; display: block; max-width: 720px; margin: 0 auto 12px; padding: 16px 0 0;
+  font: 800 13px/1.2 var(--fa-font); letter-spacing: .04em; text-transform: uppercase; color: var(--fa-green);
+  background: linear-gradient(90deg, var(--fa-red) 0 25%, var(--fa-blue) 25% 50%, var(--fa-saffron) 50% 75%, var(--fa-green) 75%) top / 100% 8px no-repeat; }
+main p, main li, main label, main dd, main td, .px-text { font-size: 16px !important; line-height: 1.55 !important; }
+h1, h2, h3, h4, .px-title, .px-head { font-family: var(--fa-font) !important; letter-spacing: -.01em !important; text-transform: none !important;
+  text-shadow: none !important; color: var(--fa-ink) !important; -webkit-text-stroke: 0 !important; }
+h1 { font-weight: 900 !important; line-height: 1.05 !important; }
+h2, h3 { font-weight: 800 !important; }
+a { color: inherit; text-underline-offset: 3px; }
+code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; background: var(--fa-paper-2); border-radius: 6px; padding: 1px 5px; word-break: break-all; }
+.px-panel, .card { background: #fffaf1 !important; border: 2.5px solid var(--fa-ink) !important; border-radius: 18px !important;
+  box-shadow: 0 5px 0 var(--fa-ink) !important; }
+.px-btn, button:not(.app):not([class*="lf-"]) { font-family: var(--fa-font) !important; font-size: 16px !important; font-weight: 800 !important;
+  text-transform: none !important; letter-spacing: 0 !important; border: 2.5px solid var(--fa-ink) !important; border-radius: 999px !important;
+  box-shadow: 0 3px 0 var(--fa-ink) !important; padding: 10px 18px !important; min-height: 44px; }
+.px-btn:active, button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--fa-ink) !important; }
+.px-input, input[type="text"], input[type="password"], input:not([type]), select, textarea { font-family: var(--fa-font) !important;
+  font-size: 17px !important; border: 2.5px solid var(--fa-ink) !important; border-radius: 14px !important; background: #fffaf1 !important; padding: 10px 14px !important; }
+.px-input:focus, input:focus, select:focus, textarea:focus { outline: 3px solid var(--fa-saffron) !important; outline-offset: 1px !important; }
+.note, small { color: var(--fa-dim) !important; }

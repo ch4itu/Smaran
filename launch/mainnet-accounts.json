@@ -1,0 +1,312 @@
+[
+ {
+  "group": "names",
+  "label": "Names, group 0.0",
+  "address": "EJz4hKPk1auTzg6vz3YDy1ruHLmZMR2qFb6oEaNi7AFh"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 0.1",
+  "address": "CDqDQ3oaAQL8e28CqkLhJKfKfeAqQ1SFmqZr9sT95wyd"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 0.2",
+  "address": "EsdaZAMu9WGG6P1sEfGiRc1ZS9GRsjwFArgVZEuiL3yd"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 0.3",
+  "address": "FqnR2i4dXpL1VRBCorm4kD3Ty9b1auCV4HBk1vLs9JUM"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.0",
+  "address": "4jW2adADeH3y3GQ8b8JqHDwZrEpViXLHd3cstDtw2Wnp"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.1",
+  "address": "AtorqpC1xAAmHzqwJKMsR91tYqH1y81pzSYy5fipgTnr"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.2",
+  "address": "HFJYjY2f7boqaRwoiVZDy6Mm1n3yPo6d77KEieVn5v2D"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.3",
+  "address": "DJDTtsWnizdX5vcYhi1Ur4YJivFUHoGb7nErioWxM4RF"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.4",
+  "address": "5frShrxX2LGaNozVDxJKJTDEpBZpXXRpSRbf9LRCix2a"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.5",
+  "address": "5XE1hN1djqDvZwY7ufZNjFNgreKxdgacLg6HqkEvF5hm"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.6",
+  "address": "H1m4XcRrcEHxKnBGeED3kTRm1pUtySenBDZmwnmGUXQ7"
+ },
+ {
+  "group": "names",
+  "label": "Names, group 1.7",
+  "address": "HnWEXkHY4miSENGE1ZHsd8qapHowkg22SMddxV9AVn1i"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 0",
+  "address": "CifpiQgSnquDowG4UCqReqb8pcT3PEuE1h6ZaJFrdzko"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 1",
+  "address": "Ep8s2EYTD3fNc2rnpN5UByfxonpmPxTQmnZBYGkFGACT"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 2",
+  "address": "3GKp8ZHPsHJEvGgw8kULoXmgDXig327c3pBW3np2bBDn"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 3",
+  "address": "CDTUXze1HSwLj62xJevdnazSmeEH9esZnRa53FGt3Y2d"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 4",
+  "address": "BbbVYo9QCsscXdzEZpdY5zvDedveeVMZynvU5Y5vGGcC"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 5",
+  "address": "G8kLT4bpvKdapqdggzUBjQxqQAAgxM1PHAimj1qc5P4K"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 6",
+  "address": "4rYD9eMYy7VqmKCzgJ38EA2xGZutj7E7wVZ3BftBPe8S"
+ },
+ {
+  "group": "live",
+  "label": "Ludo table 7",
+  "address": "6NFbeumoVHBJdYpTEBNst4iEKkWFtWMsi8sugnwdmbn1"
+ },
+ {
+  "group": "ludo",
+  "label": "Ludo leaderboard",
+  "address": "3BG9HFhBiqcvdif389SdMDqDGj2UHMfK7zn5oJFGjWS5"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY registry",
+  "address": "9pWYj5DxSeytiJrjwSjZRUMUU8cBRPiJji7x8B18NjCe"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY achievements 0",
+  "address": "7urcRFZbuDcJG58fjAXYQph8kMsYD3rz4HHjDC7n2RYz"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY achievements 1",
+  "address": "DCqERVwFFNmgwrDoo5XtFGGK4dyT7UbBtXSX2DWXKBxX"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY achievements 2",
+  "address": "2FjUPh6qAL29fde7iEUeu2DMGcqwx2B5XHY1VUfrn7Hd"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY achievements 3",
+  "address": "3q1KXJ4c5jos1GYYYKzpVbkahBCYSsMDzkbJTkHGwPj3"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY relics 0",
+  "address": "3HkVGgoDcHRM3b1uitiL71Fr15JAK3PSMoDUC8tKnqmY"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY relics 1",
+  "address": "6nHGD1o75cdgwFYYm7WDnVhWpExoXh65NPov25WuwrVi"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY relics 2",
+  "address": "6EghSY2kzr3vYvj8PKr7gZV5RAANpJHToUXPaBmScLDR"
+ },
+ {
+  "group": "relics",
+  "label": "SMARAN PLAY relics 3",
+  "address": "DQx8sughK3sD1wFya8Z5muLUp15SBYKtHLW9JJGHbqFQ"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld room 0",
+  "address": "An4wgyjLRptf5GBtw1AAesyupvDRPwyYkLhC7o1W8hQL"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld chat 0",
+  "address": "Fteki1TSiWGxraSLzTxmr1V5jM87m7k5sfz6uX4HJZGF"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld sign 0",
+  "address": "GNwqmYDJnS7aT1HnrfsJSXRNnmSjFGDCmeWfCivdUC14"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld sign 1",
+  "address": "HDsqvNvp356TTYU4MaxzpqnmVCs6LnqmVJ1j1X2bRZLc"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld sign 2",
+  "address": "HhY1sAH7rwp8UVaHBYLFWMyiEvcD4E6qqrHvyFuxqQYC"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld sign 3",
+  "address": "GfzmzT2n7GPZ156Vs39PkFc3F6VNK3okRfUp4aASbQXg"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld sign 4",
+  "address": "7HzhALAgRPcK7sXqE3oZ7jNYCEe6KzpeTCREdy8wTedJ"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld plan 0",
+  "address": "4Aq3RX9mE3uHDWuowczrtSiX72DVbSNsgqr6Qtyfs6T6"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld plan 1",
+  "address": "E7a52qYgbQPMxgCfHTuDugo6NqP2Qr6DgSouVsUGQ2tV"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld plan 2",
+  "address": "ACwAVhfPQzhnvxNHEgRq2eMe9YHQ9Gqm3fmobTSee2M3"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld plan 3",
+  "address": "5njXE6wBMTGUQT985RZJAm7PJdZMCXK5wg9v6sNg2udN"
+ },
+ {
+  "group": "live",
+  "label": "SmaranWorld plan 4",
+  "address": "4fnQMaWXDJw9MbCAe1SdNwwLMADhqVYRxisPbPKVq2GS"
+ },
+ {
+  "group": "live",
+  "label": "Svarga room 1",
+  "address": "68sWguqB48GpVttUUfUS3tRdmVwJpwFSR5mmLiphsL8c"
+ },
+ {
+  "group": "live",
+  "label": "Svarga chat 1",
+  "address": "2Xxn7XcN9gjsa798LUWHgnDcWQNMPR1jTUqiu4rFDvWC"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 0",
+  "address": "HpdqPq9mukswCjKuDcqhvXK26GK22zWeaRPbfb6t1Uiy"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 1",
+  "address": "8B5APYRvV1sYQ7bCfceTBZC7DBUZjR98QAo55oLne8Rw"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 2",
+  "address": "AnyaxcdQsrMFAHQRfzEF8bWhvVpYr9Ha6KJ8BeqDN9aL"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 3",
+  "address": "9XDT8iFwBEnucxRtnq8yXTNeMD234QYKz7gmcQgHhH8Z"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 4",
+  "address": "BV2S4G989FU6oqR4ntR4mCdMUCkE4q4jLbzdQ1NYEggH"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 5",
+  "address": "aMa6RzpZzTK63z9ju3Lbeth9E99NbKRHje13YdeoYmP"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 6",
+  "address": "6j6zFdggZaSduBCJuAaYY4tVVsWtcj5Y3npU7GfUX8wH"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 7",
+  "address": "4KbXFvGhh85NYcYLbweDi8Fvz7oSTHGRAeSkWYPAQKVH"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 8",
+  "address": "EaEC8W5kBEdYdrk3sfvotFFL7ZLzTrjmcLvP61D13kVe"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 9",
+  "address": "8X78v7k92ZB7rwfa5rDd8hksaz1AgCAtgCQa3QGPgc8X"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 10",
+  "address": "7o25AgvPuJS9EC7qxXFLHfegPEtev4ryVwoRhryVBTKA"
+ },
+ {
+  "group": "svarga",
+  "label": "Svarga villas 11",
+  "address": "Cb8VZ9DdwexuteEa5x5Su6xWy4dZ2irw7Cpp23scw21A"
+ },
+ {
+  "group": "fund",
+  "label": "save fund",
+  "address": "FY4jXPqcBv45sdFmWv5XYbSaMUu2SZemDeNSk377mUfZ"
+ },
+ {
+  "group": "ads",
+  "label": "ads for SmaranWorld",
+  "address": "Dc4Q4sK3auHTsQtseZ1f1JpGbmCza3MCALGrRiCU5i8Z"
+ },
+ {
+  "group": "ads",
+  "label": "ads for Ludo freeflow",
+  "address": "3s5u2qQDV7vqLbLWM4y8UaHe49sm7HqMqe7BYDXYaeoj"
+ },
+ {
+  "group": "payer",
+  "label": "Names: home payer",
+  "address": "HhjQyrai6jkS2tjmhLYBCcFhsVEZu7vJ618mTszcZHSW"
+ },
+ {
+  "group": "payer",
+  "label": "SMARAN PLAY: home payer",
+  "address": "eAX6rKT6EsVoDXF2c4W6cpTD6Jh4LRwBZ5NYJjAm9DF"
+ },
+ {
+  "group": "operator",
+  "label": "Operator (opens more places)",
+  "address": "ET3JpMo7qxVBzNN1NPxex3jLdQ5EMMt6phA5K4AJ3Cg4"
+ }
+]

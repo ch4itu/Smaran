@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fuel · Forever Arcade</title>
+<meta name="description" content="How much SOL keeps Forever Arcade running, read straight from Solana.">
+<meta name="theme-color" content="#f4ecdd">
+<style>
+  :root { --paper: #f4ecdd; --paper-2: #ebdfc8; --ink: #2a2420; --dim: #6b6052; --red: #c8553d; --saffron: #e0a23a; --green: #5f8f55; --blue: #44709f; --plum: #7a4a6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 36px max(16px, env(safe-area-inset-left)); }
+  main { max-width: 720px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 10px; }
+  h1 { font-size: clamp(34px, 9vw, 52px); line-height: 1.04; margin: 6px 0 8px; font-weight: 900; letter-spacing: -.02em; }
+  .lead { color: var(--dim); margin: 0 0 18px; max-width: 46ch; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 0 0 18px; }
+  @media (min-width: 620px) { .grid { grid-template-columns: 1fr 1fr; } .grid .wide { grid-column: 1 / -1; } }
+  .card { background: #fffaf1; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 0 5px 0 var(--ink); padding: 16px 18px; }
+  .card .tag { display: inline-block; color: #fffaf1; font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border-radius: 6px; padding: 3px 8px; }
+  .big { font-size: clamp(34px, 9vw, 46px); font-weight: 900; line-height: 1.05; margin: 8px 0 2px; letter-spacing: -.02em; }
+  .card p { margin: 6px 0 0; color: var(--dim); }
+  .t-fuel .tag { background: var(--green); } .t-time .tag { background: var(--blue); } .t-names .tag { background: var(--red); } .t-op .tag { background: var(--plum); }
+  .bar { height: 10px; border-radius: 6px; background: var(--paper-2); overflow: hidden; margin-top: 10px; }
+  .bar i { display: block; height: 100%; background: var(--red); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--paper-2); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.low { color: var(--red); font-weight: 800; }
+  a { color: inherit; text-underline-offset: 3px; }
+  button { font: 800 15px/1 inherit; font-family: inherit; border: 2.5px solid var(--ink); border-radius: 999px; background: #fffaf1; padding: 10px 16px; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+  #msg { color: var(--dim); font-size: 14px; }
+  details summary { cursor: pointer; font-weight: 800; margin: 6px 0; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="../">All apps</a><button id="again" type="button">Read again</button></div>
+  <h1>Fuel</h1>
+  <p class="lead">Forever Arcade runs on SOL kept in its own accounts. Players never pay. Each time a game's results are saved from MagicBlock to Solana, about 0.0001 SOL comes out of the account being saved. Everything here is read just now from the chain, with no server in between.</p>
+  <p id="msg" role="status" aria-live="polite">Reading the chain…</p>
+  <div class="grid">
+    <section class="card t-fuel"><span class="tag">Saves paid for</span><div class="big" id="saves">…</div><p id="fuelNote"></p></section>
+    <section class="card t-time"><span class="tag">How long</span><div class="big" id="days">…</div><p id="timeNote"></p></section>
+    <section class="card t-names"><span class="tag">Players</span><div class="big" id="names">…</div><p id="namesNote"></p><div class="bar"><i id="namesBar" style="width:0"></i></div></section>
+    <section class="card t-op"><span class="tag">For the keeper</span><div class="big" id="op">…</div><p id="opNote"></p></section>
+    <section class="card wide">
+      <details><summary>Every account</summary>
+        <table><thead><tr><th>Account</th><th style="text-align:right">Reserve (SOL)</th><th style="text-align:right">Saves</th></tr></thead><tbody id="rows"></tbody></table>
+      </details>
+    </section>
+  </div>
+  <p id="msg2" style="color:var(--dim);font-size:14px">Anyone can add fuel: send SOL to the save fund address below, and it tops up any account that runs low. The fund pays only the apps of this network.</p>
+  <p><code id="fundAddr"></code></p>
+</main>
+<script>
+(() => {
+  const CFG = globalThis.SMARAN_CONFIG || {};
+  const LIST = globalThis.FA_ACCOUNTS || [];
+  const SAVE = 100000; // lamports per save to Solana, MagicBlock's charge today (0.0001 SOL)
+  const SLOTS = 35, ENTRY = 288, HEADER = 64; // a names group: 35 places
+  const $ = (id) => document.getElementById(id);
+  const sol = (l) => (l / 1e9).toLocaleString('en-US', { maximumFractionDigits: 3 });
+  const num = (n) => Math.floor(n).toLocaleString('en-US');
+  async function rpc(url, method, params) {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+    const j = await r.json();
+    if (j.error) throw new Error(method + ': ' + (j.error.message || JSON.stringify(j.error)));
+    return j.result;
+  }
+  // public nodes answer at most 10 accounts a call
+  async function accounts(url, keys, slice) {
+    const out = [];
+    for (let i = 0; i < keys.length; i += 10) {
+      const opt = { encoding: 'base64', commitment: 'confirmed' };
+      if (slice) opt.dataSlice = slice;
+      const r = await rpc(url, 'getMultipleAccounts', [keys.slice(i, i + 10), opt]);
+      out.push(...r.value);
+    }
+    return out;
+  }
+  const rentCache = new Map();
+  async function rent(len) {
+    if (!rentCache.has(len)) rentCache.set(len, await rpc(CFG.baseUrl, 'getMinimumBalanceForRentExemption', [len]));
+    return rentCache.get(len);
+  }
+  function b64(s) { const b = atob(s); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
+  async function read() {
+    $('msg').textContent = 'Reading the chain…';
+    try {
+      if (!LIST.length || !CFG.baseUrl) throw new Error('this page has no account list for this network');
+      const keys = LIST.map((a) => a.address);
+      // lamports and sizes from Solana (no data needed)
+      const base = [];
+      for (let i = 0; i < keys.length; i += 10) {
+        const r = await rpc(CFG.baseUrl, 'getMultipleAccounts', [keys.slice(i, i + 10), { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 0, length: 0 } }]);
+        base.push(...r.value);
+      }
+      const sizes = [];
+      for (let i = 0; i < keys.length; i += 10) {
+        const r = await rpc(CFG.baseUrl, 'getMultipleAccounts', [keys.slice(i, i + 10), { encoding: 'jsonParsed', commitment: 'confirmed', dataSlice: { offset: 0, length: 0 } }]).catch(() => null);
+        sizes.push(...(r ? r.value.map((v) => (v && v.space) || 0) : keys.slice(i, i + 10).map(() => 0)));
+      }
+      let reserve = 0, fund = 0, op = 0, opAddr = '', fundAddr = '', rows = [], board = 0, saved = 0;
+      for (let i = 0; i < LIST.length; i++) {
+        const a = LIST[i], v = base[i];
+        if (!v) { rows.push([a.label, null, null]); continue; }
+        const len = v.space != null ? v.space : sizes[i] || 0;
+        const r = Math.max(0, v.lamports - (a.group === 'operator' || a.group === 'payer' ? 0 : await rent(len)));
+        if (a.group === 'operator') { op = v.lamports; opAddr = a.address; rows.push([a.label, v.lamports, null]); continue; }
+        if (a.group === 'fund') { fund = r; fundAddr = a.address; rows.push([a.label, r, Math.floor(r / SAVE)]); continue; }
+        if (a.group === 'payer') { rows.push([a.label, v.lamports, null]); continue; }
+        if (a.group === 'live') { rows.push([a.label, r, null]); continue; } // live-only accounts (match tables, rooms, chat, SmaranWorld's plan and signs) are never saved
+        reserve += r; saved++;
+        if (/leaderboard/.test(a.label)) board = r;
+        rows.push([a.label, r, Math.floor(r / SAVE)]);
+      }
+      const saves = (reserve + fund) / SAVE;
+      $('saves').textContent = num(saves);
+      $('fuelNote').textContent = `${sol(reserve)} SOL held by ${saved} accounts for their own saves, plus ${sol(fund)} SOL in the save fund for whichever runs low.`;
+      const busiest = saves / Math.max(1, saved);
+      $('days').textContent = board ? `${num(board / SAVE)} days` : `${num(busiest)} days`;
+      $('timeNote').textContent = `The Ludo leaderboard is saved once a day, however many games are played, so its own reserve lasts that long. Even if all ${saved} saved accounts changed every single day, the SOL here would last about ${num(busiest)} days.`;
+      // places taken: count used slots in the names groups, read from MagicBlock's rollup
+      const groups = LIST.filter((a) => a.group === 'names');
+      let used = 0;
+      const er = await accounts(CFG.erUrl, groups.map((a) => a.address));
+      for (const v of er) {
+        if (!v || !Array.isArray(v.data)) continue;
+        const d = b64(v.data[0]);
+        for (let s = 0; s < SLOTS; s++) { const o = HEADER + s * ENTRY; if (o + 32 <= d.length && d.subarray(o, o + 32).some((x) => x)) used++; }
+      }
+      const cap = groups.length * SLOTS;
+      $('names').textContent = `${num(used)} of ${num(cap)}`;
+      $('namesBar').style.width = Math.min(100, (100 * used) / Math.max(1, cap)) + '%';
+      const groupCost = (await rent(HEADER + SLOTS * ENTRY)) + 25 * 1_000_000;
+      $('namesNote').textContent = `Names taken. Room for ${num(cap - used)} more players. Opening room for 35 more costs about ${sol(groupCost)} SOL, once.`;
+      $('op').textContent = `${sol(op)} SOL`;
+      $('opNote').textContent = `The operator opens more room for players and sets up new apps. Enough for about ${num(op / groupCost)} more groups of 35 players.`;
+      $('rows').innerHTML = rows.map(([l, r, s]) => `<tr><td>${l}</td><td class="n">${r == null ? 'not found' : sol(r)}</td><td class="n${s != null && s < 10 ? ' low' : ''}">${s == null ? '' : num(s)}</td></tr>`).join('');
+      $('fundAddr').textContent = fundAddr ? 'Save fund: ' + fundAddr : '';
+      $('msg').textContent = 'Read at ' + new Date().toLocaleTimeString() + ' from Solana and MagicBlock.';
+    } catch (e) {
+      $('msg').textContent = 'Could not read the chain just now: ' + (e && e.message ? e.message : e) + '. Try Read again.';
+    }
+  }
+  $('again').onclick = read;
+  read();
+})();
+</script>
+</body>
+</html>

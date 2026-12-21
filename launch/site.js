@@ -26,6 +26,7 @@ const cfg = {
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
 // the front page lists only the apps this network has: without Market Ludo its card goes and Ludo Freeflow takes the wide place
 function homePage(html) {
+  html = html.replace('NET_LABEL', MAINNET ? 'Solana mainnet' : `Test network: ${name}`);
   // Svarga's card only where Svarga is built (networks with relics and SmaranWorld)
   if (!WORLD) html = html.replace(/    <a class="app t-svarga"[\s\S]*?<\/a>\n/, '');
   if (MARKET) return html;
@@ -65,18 +66,29 @@ function noTotals(text, rel) {
   if (n > 1) { console.error(`${rel}: ${n} totals blocks`); process.exit(1); }
   return text.replace(re, '');
 }
+// the site's own pages share the front page's look (launch/site-theme.css); games keep their own art
+const NET_LABEL = MAINNET ? 'Live on Solana mainnet' : `Test network: ${name}`;
+const THEME = fs.readFileSync(path.join(__dirname, 'site-theme.css'), 'utf8').replace('NET_LABEL', NET_LABEL);
+const THEMED = new Set(['status/index.html', 'user/index.html', 'network/index.html', 'ads/index.html', 'login/index.html', 'login/signin.html']);
+function themed(rel, s) {
+  if (!THEMED.has(rel)) return s;
+  const end = s.lastIndexOf('</head>');
+  if (end < 0) { console.error(`${rel}: no </head> for the theme`); process.exit(1); }
+  return s.slice(0, end) + '<style data-source="site-theme.css">\n' + THEME + '</style>\n' + s.slice(end);
+}
 function page(rel, pairs = []) {
   let s = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const head = s.indexOf('<head>');
   if (head < 0 || s.includes('data-source="network"')) { console.error(`${rel}: no <head> or settings already there`); process.exit(1); }
   s = s.slice(0, head + 6) + '\n' + tag + s.slice(head + 6);
-  return [rel, noTotals(edit(s, rel, pairs), rel)];
+  return [rel, themed(rel, noTotals(edit(s, rel, pairs), rel))];
 }
 const words = MAINNET ? [['Solana Devnet', 'Solana', 'all']] : [];
 const explorer = MAINNET ? [['?cluster=devnet', '', 'all']] : [];
 const files = [
   page('login/signin.html', [...words, ...explorer]),
-  page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : []),
+  // the account showcase lists Devnet apps: mainnet ships only the sign-in window
+  ...(MAINNET ? [] : [page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : [])]),
   page('ludo-freeflow/index.html', [...words, ...explorer]),
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
@@ -86,6 +98,12 @@ const files = [
   // the player page keeps its Market Ludo panel only where the network has Market Ludo
   page('user/index.html', [...words, ...explorer, ...(MARKET ? [] : [['<section class="px-panel card"><h2>Market Ludo</h2>', '<section class="px-panel card" hidden><h2>Market Ludo</h2>']])]),
   page('whitepaper/index.html'),
+  // the fuel page: every account the network keeps, read live (launch/<network>-accounts.json, written at setup)
+  ...(fs.existsSync(path.join(__dirname, `${name}-accounts.json`)) ? [(() => {
+    const [rel, html] = page('status/index.html');
+    const list = fs.readFileSync(path.join(__dirname, `${name}-accounts.json`), 'utf8');
+    return [rel, html.replace('<head>', '<head>\n<script data-source="accounts">globalThis.FA_ACCOUNTS = ' + JSON.stringify(JSON.parse(list)) + ';</script>')];
+  })()] : []),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],
   ['THIRD_PARTY_NOTICES.md', fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')],
