@@ -216,6 +216,8 @@
       queueMicrotask(showVillas); // after start() has set up the villas
       if (me && homesRead && !welcomed) {
         welcomed = true;
+        // a signed-in player starts in Solstice Plaza, where the festivals are, unless a shared link brought them to a home
+        if (!globalThis.__svargaArrivedHome && api.visit && api.places && api.places.enter) { try { api.visit(api.places.enter); } catch (e) { /* the city is still loading */ } }
         const home = api.registry.mine();
         if (home) welcomeHome(home);
         else api.notify("Earn a relic in a Smaran game to keep a home for good.");
@@ -624,7 +626,7 @@
     const code = (new URLSearchParams(location.search).get("home") || "").trim().toUpperCase();
     if (/^[VA]\d{3}$/.test(code) && api.registry && api.registry.find) {
       const h = api.registry.find(code);
-      if (h) { setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); arrivalCard(code); return; }
+      if (h) { globalThis.__svargaArrivedHome = true; setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); arrivalCard(code); return; }
     }
     welcome();
   }
