@@ -3296,6 +3296,9 @@ globalThis.Smaran = (() => {
       switch (decoder.decode(d.subarray(0, 8))) {
         case "SOVER001":
           row(16, 257, d[256]); row(48, 281, d[280]); break;
+        case "LFBOARD1": // the Ludo Freeflow leaderboard: rows of key 32, name (length + 15), then counters
+          for (let i = 16, n = d[8] | (d[9] << 8), r = 0; r < n && i + 56 <= d.length; r++, i += 56) row(i, i + 33, d[i + 32]);
+          break;
         case "MOBOARD1":
           for (let i = 128; i + 72 <= d.length; i += 72) row(i, i + 33, d[i + 32]);
           break;
@@ -3329,7 +3332,8 @@ globalThis.Smaran = (() => {
     const publicKeys = [
       ...accounts(city, "city-room", 1), ...accounts(city, "city-sign", 5),
       ...accounts(streaks, "smaran-streaks", 4),
-      ...accounts(eternal, "eb-book", 4)
+      ...accounts(eternal, "eb-book", 4),
+      ...(CFG.ludoProgram ? [PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(255)], new PK(CFG.ludoProgram))[0].toBase58()] : [])
     ];
     const cricket = [board, ...accounts(magicOver, "so-table", 8)];
     async function read(url, keys) {
@@ -7562,7 +7566,7 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
       if (keepers[code]) { el("i", b); b.title = "Kept by " + keepers[code].name; }
     }
     const detail = div(right, "kDetail");
-    el("h3", detail, "", D.code + "   \xB7   " + D.label);
+    el("h3", detail, "", keepers[D.code] ? (keepers[D.code].mine ? "Your home" : keepers[D.code].name + "'s home") + "   \xB7   " + D.code : D.code + "   \xB7   " + D.label);
     el("p", detail, "", D.h?.buildMode === "empty" ? "Custom plot   /   39 \xD7 45 m" : D.h?.buildMode === "shell" ? "Open plan   /   " + D.h.storeys + " floors" : D.h ? D.plan + "   /   " + D.h.storeys + " floors   /   " + D.h.suite : D.plan + "   /   " + D.f.beds + " bedrooms   /   " + D.f.area.toLocaleString("en-US") + " m\xB2");
     const actions = div(right, "kActions");
     button(actions, D.h?.buildMode === "empty" ? "Visit plot" : "Enter", () => enter(D), "primary", "home");
@@ -8429,6 +8433,7 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
         if (keepers[code].mine) mine = code;
       });
       api.registry.setKeepers(keepers, mine);
+      globalThis.__svargaKeepers = keepers; // for the ?home= arrival card
       queueMicrotask(showVillas); // after start() has set up the villas
       if (me && homesRead && !welcomed) {
         welcomed = true;
@@ -8840,9 +8845,28 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
     const code = (new URLSearchParams(location.search).get("home") || "").trim().toUpperCase();
     if (/^[VA]\d{3}$/.test(code) && api.registry && api.registry.find) {
       const h = api.registry.find(code);
-      if (h) { setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); return; }
+      if (h) { setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); arrivalCard(code); return; }
     }
     welcome();
+  }
+  // whose home a shared link opened: waits up to 15 s for the keepers and their names to be read
+  function arrivalCard(code) {
+    const doc = document, t0 = Date.now();
+    const show = () => {
+      const k = (globalThis.__svargaKeepers || {})[code];
+      const named = k && k.name && !/…|\.\.\./.test(k.name);
+      if (!named && Date.now() - t0 < 15000) { setTimeout(show, 700); return; }
+      const box = doc.createElement("div");
+      box.className = "glass"; box.setAttribute("role", "status");
+      box.style.cssText = "position:fixed;z-index:70;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);max-width:420px;margin:0 auto;padding:12px 16px;border-radius:18px;text-align:center";
+      const title = k ? (k.mine ? "Your home" : k.name + "'s home") : "Home " + code;
+      const line = k ? (k.mine ? code + ". Yours for good. Share this link with your friends." : code + ". Kept by " + k.name + " for good, earned with a relic.") : code + " has no keeper yet. It goes to a player who wins a relic.";
+      box.innerHTML = '<b style="display:block;font-size:18px"></b><span style="display:block;font-size:14px;opacity:.9;margin-top:3px"></span>';
+      box.firstChild.textContent = title; box.lastChild.textContent = line;
+      doc.body.appendChild(box);
+      setTimeout(() => { box.style.transition = "opacity .6s"; box.style.opacity = "0"; setTimeout(() => box.remove(), 700); }, 6000);
+    };
+    setTimeout(show, 900);
   }
   function welcome() {
     let seen = false;

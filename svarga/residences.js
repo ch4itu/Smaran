@@ -100,7 +100,7 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
       if (keepers[code]) { el("i", b); b.title = "Kept by " + keepers[code].name; }
     }
     const detail = div(right, "kDetail");
-    el("h3", detail, "", D.code + "   \xB7   " + D.label);
+    el("h3", detail, "", keepers[D.code] ? (keepers[D.code].mine ? "Your home" : keepers[D.code].name + "'s home") + "   \xB7   " + D.code : D.code + "   \xB7   " + D.label);
     el("p", detail, "", D.h?.buildMode === "empty" ? "Custom plot   /   39 \xD7 45 m" : D.h?.buildMode === "shell" ? "Open plan   /   " + D.h.storeys + " floors" : D.h ? D.plan + "   /   " + D.h.storeys + " floors   /   " + D.h.suite : D.plan + "   /   " + D.f.beds + " bedrooms   /   " + D.f.area.toLocaleString("en-US") + " m\xB2");
     const actions = div(right, "kActions");
     button(actions, D.h?.buildMode === "empty" ? "Visit plot" : "Enter", () => enter(D), "primary", "home");

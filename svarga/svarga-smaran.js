@@ -212,6 +212,7 @@
         if (keepers[code].mine) mine = code;
       });
       api.registry.setKeepers(keepers, mine);
+      globalThis.__svargaKeepers = keepers; // for the ?home= arrival card
       queueMicrotask(showVillas); // after start() has set up the villas
       if (me && homesRead && !welcomed) {
         welcomed = true;
@@ -623,9 +624,28 @@
     const code = (new URLSearchParams(location.search).get("home") || "").trim().toUpperCase();
     if (/^[VA]\d{3}$/.test(code) && api.registry && api.registry.find) {
       const h = api.registry.find(code);
-      if (h) { setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); return; }
+      if (h) { setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); arrivalCard(code); return; }
     }
     welcome();
+  }
+  // whose home a shared link opened: waits up to 15 s for the keepers and their names to be read
+  function arrivalCard(code) {
+    const doc = document, t0 = Date.now();
+    const show = () => {
+      const k = (globalThis.__svargaKeepers || {})[code];
+      const named = k && k.name && !/…|\.\.\./.test(k.name);
+      if (!named && Date.now() - t0 < 15000) { setTimeout(show, 700); return; }
+      const box = doc.createElement("div");
+      box.className = "glass"; box.setAttribute("role", "status");
+      box.style.cssText = "position:fixed;z-index:70;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);max-width:420px;margin:0 auto;padding:12px 16px;border-radius:18px;text-align:center";
+      const title = k ? (k.mine ? "Your home" : k.name + "'s home") : "Home " + code;
+      const line = k ? (k.mine ? code + ". Yours for good. Share this link with your friends." : code + ". Kept by " + k.name + " for good, earned with a relic.") : code + " has no keeper yet. It goes to a player who wins a relic.";
+      box.innerHTML = '<b style="display:block;font-size:18px"></b><span style="display:block;font-size:14px;opacity:.9;margin-top:3px"></span>';
+      box.firstChild.textContent = title; box.lastChild.textContent = line;
+      doc.body.appendChild(box);
+      setTimeout(() => { box.style.transition = "opacity .6s"; box.style.opacity = "0"; setTimeout(() => box.remove(), 700); }, 6000);
+    };
+    setTimeout(show, 900);
   }
   function welcome() {
     let seen = false;
