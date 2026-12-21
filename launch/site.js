@@ -92,7 +92,7 @@ const MENU_PAGES = new Set(['status/index.html', 'user/index.html', 'blog/index.
 function menu(rel, s) {
   if (!MENU_PAGES.has(rel)) return s;
   const here = rel.split('/')[0] + '/';
-  const links = [['../#play', 'Play'], ['../whitepaper/', 'Paper'], ...(WORLD ? [['../blog/', 'Blog']] : []), ['../status/', 'Fuel'], ['../user/', 'Find a player'], ['../privacy/', 'Privacy']];
+  const links = [['../#play', 'Play'], ['../whitepaper/', 'Paper'], ...(WORLD ? [['../svarga/', 'Svarga'], ['../blog/', 'Blog']] : []), ['../status/', 'Fuel'], ['../user/', 'Find a player'], ['../privacy/', 'Privacy']];
   const css = `<style data-source="site-menu">
 .fa-bar{position:sticky;top:0;z-index:50;background:#f4ecdd;border-bottom:2px solid #ebdfc8;padding:6px max(14px,env(safe-area-inset-left)) 0;margin:0 0 12px;font:700 15px/1.2 ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',sans-serif;color:#2a2420}
 .fa-bar .fa-in{max-width:720px;margin:0 auto}

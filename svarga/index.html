@@ -8901,6 +8901,19 @@ earth=position;`),M.fragmentShader=ys+`varying vec3 earth;uniform float season,b
       const h = api.registry.find(code);
       if (h) { globalThis.__svargaArrivedHome = true; setTimeout(() => { try { api.registry.enter(h); } catch (e) { /* the home is not ready yet */ } }, 600); arrivalCard(code); return; }
     }
+    // ?keeper=KEY (Ludo Freeflow's win screen): that player's home, once the relic records are read
+    const keeper = (new URLSearchParams(location.search).get("keeper") || "").trim();
+    if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(keeper) && api.registry && api.registry.find) {
+      globalThis.__svargaArrivedHome = true;
+      const t0 = Date.now();
+      const find = () => {
+        const ks = globalThis.__svargaKeepers || {}, code = Object.keys(ks).find((c) => ks[c].key === keeper);
+        if (code) { const h = api.registry.find(code); if (h) { try { api.registry.enter(h); } catch (e) { /* not ready */ } arrivalCard(code); return; } }
+        if (Date.now() - t0 < 20000) setTimeout(find, 700); else { globalThis.__svargaArrivedHome = false; welcome(); }
+      };
+      setTimeout(find, 800);
+      return;
+    }
     welcome();
   }
   // whose home a shared link opened: waits up to 15 s for the keepers and their names to be read

@@ -582,7 +582,7 @@ document.body.dataset.scr = 'home';
   <h3 id="lfWinTitle">Your relic</h3>
   <p class="lf-win-yours">Yours for good.</p>
   <p class="lf-win-sub" id="lfWinSub">Kept on Solana under your name.</p>
-  <div class="stack"><a id="lfWinVillage" class="px-btn go" href="../smaranworld/">Open my village</a><a id="lfWinPage" class="px-btn" href="../user/">See my player page</a><button id="lfWinClose" class="px-btn" type="button">Back to Ludo</button></div>
+  <div class="stack"><a id="lfWinVillage" class="px-btn go" href="../smaranworld/">Open my village</a><a id="lfWinHome" class="px-btn go" href="../svarga/">My home in Svarga</a><a id="lfWinPage" class="px-btn" href="../user/">See my player page</a><button id="lfWinClose" class="px-btn" type="button">Back to Ludo</button></div>
 </dialog>
 <dialog id="lfSignin" class="px-panel">
   <form method="dialog" id="lfForm">
@@ -5158,9 +5158,10 @@ globalThis.Smaran = (() => {
     winTurn = turningRelic(holder, relic, 192);
     if (!winTurn) { holder.innerHTML = globalThis.smaranRelics.relicSvg(relic, 192); const s = holder.querySelector('svg'); if (s) s.classList.add('spin'); }
     $('lfWinTitle').textContent = relicName(relic);
-    $('lfWinSub').textContent = 'Kept on Solana under your name, ' + O.player.name + '. It also gives you a village in SmaranWorld.';
+    $('lfWinSub').textContent = 'Kept on Solana under your name, ' + O.player.name + '. It also gives you a village in SmaranWorld and a home in Svarga.';
     $('lfWinVillage').href = relicWorldLink();
     $('lfWinPage').href = playerPageLink();
+    $('lfWinHome').href = '../svarga/?keeper=' + encodeURIComponent(O.player.publicKey);
     if (!dlg.open) dlg.showModal();
     try { if (navigator.vibrate) navigator.vibrate([30, 40, 60]); } catch (e) { /* not on every phone */ }
   }
