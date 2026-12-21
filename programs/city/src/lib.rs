@@ -29,6 +29,13 @@
 //!                      player's account is the first byte of their key mod 4, and their entry is their own, else an empty one
 //!  12 SaveAvatars ER   [anyone s, avatars w, magic program, magic context w, fee vault w]                     idx
 //!                      as SaveVillas, for an avatar account
+//!  13 WritePost   ER   [author s, blog w]                       idx, slot (0-2), offset u16, bytes (up to 900)
+//!                      kind 6, ["svarga-blog", 0..63]: the site owner's blog, 3 posts per account. Only the owner's
+//!                      Smaran account (NET_ADS_AUTHORITY) may write. Writing at offset 0 hides the post until it is
+//!                      published again, so a post is never read half written
+//!  14 PublishPost ER   [author s, blog w]                                   idx, slot, show (1 publish, 0 hide)
+//!  15 SaveBlog    ER   [anyone s, blog w, magic program, magic context w, fee vault w]                        idx
+//!                      as SaveVillas, for a blog account
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
 //!  MagicBlock undelegate callback (8-byte discriminator)
 //! A slot is the signer's own, else a free one, else one not updated for STALE seconds.
@@ -139,12 +146,14 @@ const SIGN_SEED: &[u8] = b"city-sign";
 const PLAN_SEED: &[u8] = b"city-plan";
 const VILLA_SEED: &[u8] = b"svarga-villas";
 const AVATAR_SEED: &[u8] = b"svarga-avatars";
+const BLOG_SEED: &[u8] = b"svarga-blog";
 const KIND_ROOM: u8 = 0;
 const KIND_CHAT: u8 = 1;
 const KIND_SIGN: u8 = 2;
 const KIND_PLAN: u8 = 3;
 const KIND_VILLA: u8 = 4;
 const KIND_AVATAR: u8 = 5;
+const KIND_BLOG: u8 = 6;
 fn seed_of(kind: u8) -> Option<&'static [u8]> {
     match kind {
         KIND_ROOM => Some(ROOM_SEED),
@@ -153,6 +162,7 @@ fn seed_of(kind: u8) -> Option<&'static [u8]> {
         KIND_PLAN => Some(PLAN_SEED),
         KIND_VILLA => Some(VILLA_SEED),
         KIND_AVATAR => Some(AVATAR_SEED),
+        KIND_BLOG => Some(BLOG_SEED),
         _ => None,
     }
 }
@@ -163,6 +173,7 @@ fn magic_of(kind: u8) -> &'static [u8; 8] {
         KIND_PLAN => b"SMPLAN01",
         KIND_VILLA => b"SVVILLA1",
         KIND_AVATAR => b"SVAVATR1",
+        KIND_BLOG => b"SVBLOG01",
         _ => MAGIC,
     }
 }
@@ -234,6 +245,18 @@ const AVATARS_PER: usize = 212;
 const AVATAR_KINDS: u8 = 32; // the room slot keeps the avatar in 5 bits
 const AVATAR_SIZE: usize = VILLA_HEAD + AVATARS_PER * AVATAR; // 10,208
 const _: () = assert!(AVATAR_SIZE <= MAX_PERMITTED_DATA_INCREASE);
+// The site owner's blog: 3 posts per account, up to 64 accounts, opened by the operator as needed. A post slot: published
+// at u32 (0 while hidden or being written), then the post as the page encodes it (title and text, UTF-8). The header is
+// a villa account's, and the accounts save to Solana the same way.
+const AUTHOR: [u8; 32] = NET_ADS_AUTHORITY; // the site owner's Smaran account (the same as the ads owner)
+const BLOG_ACCTS: u8 = 64;
+const POSTS_PER: usize = 3;
+const POST: usize = 3_392;
+const P_PUBLISHED: usize = 0;
+const P_BODY: usize = 4;
+const PART_MAX: usize = 900;
+const BLOG_SIZE: usize = VILLA_HEAD + POSTS_PER * POST; // 10,208
+const _: () = assert!(BLOG_SIZE <= MAX_PERMITTED_DATA_INCREASE);
 // SMARAN PLAY's relic shards, read only: ["play-rel", 0..3], 10,240 bytes, 91 relics of 112 bytes after 16
 const REL_SEED: &[u8] = b"play-rel";
 const REL_SHARDS: usize = 4;
@@ -506,10 +529,10 @@ struct Ctx<'a> {
 }
 
 fn size_of(kind: u8) -> usize {
-    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, _ => ROOM_SIZE }
+    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, KIND_BLOG => BLOG_SIZE, _ => ROOM_SIZE }
 }
 fn count_of(kind: u8) -> u8 {
-    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, _ => NROOMS }
+    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, KIND_BLOG => BLOG_ACCTS, _ => NROOMS }
 }
 
 /// accs[1] must be this program's account of `kind` for `idx`, writable and initialised.
@@ -1027,6 +1050,77 @@ fn ix_save_avatars(c: &Ctx) -> Result<(), u32> {
     save_account(c, KIND_AVATAR)
 }
 
+/// Pure (tested on the host): where a part of a post goes in its slot, if it fits.
+fn post_part(slot: u8, offset: usize, len: usize) -> Option<usize> {
+    if slot as usize >= POSTS_PER || len == 0 || len > PART_MAX || P_BODY + offset + len > POST {
+        return None;
+    }
+    Some(VILLA_HEAD + slot as usize * POST + P_BODY + offset)
+}
+
+fn author_signed(c: &Ctx) -> Result<(), u32> {
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    if AUTHOR == [0u8; 32] || !eq32(c.accs[0].key(), &AUTHOR) {
+        return Err(ERR_KEEPER);
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_write_post(c: &Ctx) -> Result<(), u32> {
+    // [author s, blog w]; data: tag, idx, slot, offset u16, bytes
+    let ix = c.ix;
+    if ix.len() < 6 {
+        return Err(ERR_DATA);
+    }
+    author_signed(c)?;
+    let (idx, slot, offset) = (ix[1], ix[2], u16::from_le_bytes([ix[3], ix[4]]) as usize);
+    let bytes = &ix[5..];
+    let at = post_part(slot, offset, bytes.len()).ok_or(ERR_RANGE)?;
+    let t = account(c, KIND_BLOG, idx)?;
+    let o = VILLA_HEAD + slot as usize * POST;
+    if offset == 0 {
+        wr32(t, o + P_PUBLISHED, 0); // hidden until published
+        for b in t[o + P_BODY..o + POST].iter_mut() {
+            *b = 0;
+        }
+    }
+    t[at..at + bytes.len()].copy_from_slice(bytes);
+    let k = rd32(t, H_COUNT).wrapping_add(1);
+    wr32(t, H_COUNT, k);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_publish_post(c: &Ctx) -> Result<(), u32> {
+    // [author s, blog w]; data: tag, idx, slot, show
+    let ix = c.ix;
+    if ix.len() != 4 || ix[2] as usize >= POSTS_PER || ix[3] > 1 {
+        return Err(ERR_DATA);
+    }
+    author_signed(c)?;
+    let t = account(c, KIND_BLOG, ix[1])?;
+    let o = VILLA_HEAD + ix[2] as usize * POST;
+    wr32(t, o + P_PUBLISHED, if ix[3] == 1 { (now_unix() as u32).max(1) } else { 0 });
+    t[VH_DIRTY] = 1;
+    let k = rd32(t, H_COUNT).wrapping_add(1);
+    wr32(t, H_COUNT, k);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_save_blog(c: &Ctx) -> Result<(), u32> {
+    if c.ix.len() != 2 || c.n < 5 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    save_account(c, KIND_BLOG)
+}
+
 #[inline(never)]
 fn ix_leave(c: &Ctx) -> Result<(), u32> {
     // [player s, room w]; data: tag, idx
@@ -1185,7 +1279,7 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 {
         return Err(ERR_DATA);
     }
-    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
+    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED, BLOG_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
     let idx_b = [a[a.len() - 1]];
     let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
@@ -1227,6 +1321,9 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             10 => ix_save_villas(&c),
             11 => ix_set_avatar(&c),
             12 => ix_save_avatars(&c),
+            13 => ix_write_post(&c),
+            14 => ix_publish_post(&c),
+            15 => ix_save_blog(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -1417,5 +1514,16 @@ mod tests {
         }
         assert_eq!(choose_avatar_entry(&t, &b), None); // full
         assert_eq!(choose_avatar_entry(&t, &a), Some(0));
+    }
+    #[test]
+    fn a_post_part_must_fit_its_slot() {
+        assert_eq!(BLOG_SIZE, 10_208);
+        assert_eq!(post_part(0, 0, 900), Some(VILLA_HEAD + P_BODY));
+        assert_eq!(post_part(2, 100, 10), Some(VILLA_HEAD + 2 * POST + P_BODY + 100));
+        assert_eq!(post_part(3, 0, 10), None);
+        assert_eq!(post_part(0, 0, 901), None);
+        assert_eq!(post_part(0, 0, 0), None);
+        assert_eq!(post_part(0, POST - P_BODY - 10, 10), Some(VILLA_HEAD + POST - 10));
+        assert_eq!(post_part(0, POST - P_BODY - 9, 10), None);
     }
 }
