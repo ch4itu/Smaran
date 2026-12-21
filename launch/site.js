@@ -69,7 +69,7 @@ function noTotals(text, rel) {
 // the site's own pages share the front page's look (launch/site-theme.css); games keep their own art
 const NET_LABEL = MAINNET ? 'Live on Solana mainnet' : `Test network: ${name}`;
 const THEME = fs.readFileSync(path.join(__dirname, 'site-theme.css'), 'utf8').replace('NET_LABEL', NET_LABEL);
-const THEMED = new Set(['status/index.html', 'user/index.html', 'network/index.html', 'ads/index.html', 'login/index.html', 'login/signin.html']);
+const THEMED = new Set(['status/index.html', 'user/index.html', 'blog/index.html', 'network/index.html', 'ads/index.html', 'login/index.html', 'login/signin.html']);
 function themed(rel, s) {
   if (!THEMED.has(rel)) return s;
   const end = s.lastIndexOf('</head>');
@@ -97,12 +97,19 @@ const files = [
   page('network/index.html'),
   // the player page keeps its Market Ludo panel only where the network has Market Ludo
   page('user/index.html', [...words, ...explorer, ...(MARKET ? [] : [['<section class="px-panel card"><h2>Market Ludo</h2>', '<section class="px-panel card" hidden><h2>Market Ludo</h2>']])]),
+  // the owner's blog (kept by the city program): the author is the site owner's Smaran account, the ads owner
+  ...(WORLD && net.ADS_AUTHORITY && net.ADS_AUTHORITY !== 'none' ? [(() => {
+    const [rel, html] = page('blog/index.html', [...words, ...explorer]);
+    return [rel, html.replace('<head>', '<head>\n<script data-source="blog">globalThis.FA_BLOG = ' + JSON.stringify({ program: net.CITY, author: net.ADS_AUTHORITY }) + ';</script>')];
+  })()] : []),
   page('whitepaper/index.html'),
   // the fuel page: every account the network keeps, read live (launch/<network>-accounts.json, written at setup)
   ...(fs.existsSync(path.join(__dirname, `${name}-accounts.json`)) ? [(() => {
     const [rel, html] = page('status/index.html');
     const list = fs.readFileSync(path.join(__dirname, `${name}-accounts.json`), 'utf8');
-    return [rel, html.replace('<head>', '<head>\n<script data-source="accounts">globalThis.FA_ACCOUNTS = ' + JSON.stringify(JSON.parse(list)) + ';</script>')];
+    const pick = {};
+    for (const key of ['REGISTRY', 'LUDO', 'PLAY', 'VEGAM', 'SAVE_FUND', 'PUBLIC_ROLLUP', 'baseUrl', 'erUrl']) if (net[key] && net[key] !== 'none') pick[key] = net[key];
+    return [rel, html.replace('<head>', '<head>\n<script data-source="accounts">globalThis.FA_ACCOUNTS = ' + JSON.stringify(JSON.parse(list)) + '; globalThis.FA_NET = ' + JSON.stringify(pick) + ';</script>')];
   })()] : []),
   ['login/strength.js', fs.readFileSync(path.join(ROOT, 'login/strength.js'), 'utf8')],
   ['LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')],

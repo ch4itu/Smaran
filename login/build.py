@@ -210,6 +210,7 @@ def inline_shared_js(name: str, src: str):
 
 inline_ply2d_js = inline_shared_js('ply2d.js', ply2d_src)
 inline_voxels_js = inline_shared_js('voxels.js', voxels_src)
+inline_refill_js = inline_shared_js('refill.js', (ROOT / 'smaran' / 'refill.js').read_text(encoding='utf-8').strip() + '\n')
 
 
 vegam_core_src = (ROOT / 'vegam' / 'vegam-core.js').read_text(encoding='utf-8')
@@ -301,6 +302,10 @@ transform_html(ROOT / 'ads' / 'index.html', 'ads/index.html', [
     ('smaran.js', inline_smaran_js),
 ])
 
+transform_html(ROOT / 'blog' / 'index.html', 'blog/index.html', [
+    ('arcade.css', inline_arcade_css),
+    ('smaran.js', inline_smaran_js),
+])
 transform_html(ROOT / 'user' / 'index.html', 'user/index.html', [
     ('arcade.css', inline_arcade_css),
     ('smaran.js', inline_smaran_js),
@@ -308,6 +313,11 @@ transform_html(ROOT / 'user' / 'index.html', 'user/index.html', [
     ('vegam-core.js', inline_vegam_core_js),
     ('ply2d.js', inline_ply2d_js),
     ('voxels.js', inline_voxels_js),
+    ('refill.js', inline_refill_js),
+])
+transform_html(ROOT / 'status' / 'index.html', 'status/index.html', [
+    ('smaran.js', inline_smaran_js),
+    ('refill.js', inline_refill_js),
 ])
 svarga_src = (ROOT / 'svarga' / 'svarga-smaran.js').read_text(encoding='utf-8').strip() + '\n'
 if '</script>' in svarga_src.lower():

@@ -201,13 +201,16 @@ async function place(label, account, program, init, delegate) {
   // the last chat lines, which never save to Solana, so no reserve), and its 12 villa accounts (9,248 bytes, 12 villas
   // each), which save to Solana at most every 10 minutes from their own 0.025 SOL reserve (250 saves at today's
   // 0.0001 SOL, 25 at MagicBlock's announced 0.001). Then the 4 avatar accounts (10,208 bytes, 212 players each), saved
-  // the same way from a 0.01 SOL reserve, so each player's chosen character follows them to any device.
+  // the same way from a 0.01 SOL reserve, so each player's chosen character follows them to any device. And the first 2
+  // accounts of the owner's blog (3 posts each, the same reserve); the admin box opens more.
   if (SVARGA && CITY) {
     const roomRent = await base.getMinimumBalanceForRentExemption(4112), villaRent = await base.getMinimumBalanceForRentExemption(9248) + RESERVE;
     const avatarRent = await base.getMinimumBalanceForRentExemption(10208) + 10_000_000; // 0.01 SOL: 100 saves at today's fee, 10 at the announced one
-    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas', 'svarga-avatars'];
+    const blogRent = await base.getMinimumBalanceForRentExemption(10208) + 10_000_000; // the owner's blog: 3 posts each
+    const BLOG_FIRST = args.includes('--blog-accounts') ? Number(args[args.indexOf('--blog-accounts') + 1]) : 2; // more from the admin box
+    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas', 'svarga-avatars', 'svarga-blog'];
     const only = args.includes('--avatar-accounts') ? args[args.indexOf('--avatar-accounts') + 1].split(',').map(Number) : null; // e.g. 0 on a thin test network
-    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent], [5, 0, 4, avatarRent]]) for (let idx = from; idx < to; idx++) {
+    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent], [5, 0, 4, avatarRent], [6, 0, BLOG_FIRST, blogRent]]) for (let idx = from; idx < to; idx++) {
       if (kind === 5 && only && !only.includes(idx)) continue;
       const acct = pda([Buffer.from(seeds[kind]), Buffer.from([idx])], CITY);
       await place(`svarga ${seeds[kind]} ${idx}`, acct, CITY,
