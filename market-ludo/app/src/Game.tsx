@@ -231,6 +231,7 @@ function CameraRig({
   focusPosRef,
   isTitleMode,
   isPaused,
+  seatYaw = 0,
 }: {
   cameraPreset: CameraPreset;
   orbitYawRef: MutableRefObject<number>;
@@ -238,6 +239,8 @@ function CameraRig({
   focusPosRef: MutableRefObject<THREE.Vector3>;
   isTitleMode: boolean;
   isPaused: boolean;
+  /** Market Ludo: turn the table so the player's own token corner faces them */
+  seatYaw?: number;
 }) {
   const {camera, size} = useThree();
 
@@ -268,7 +271,7 @@ function CameraRig({
       orbitYawRef.current += dt * 0.14;
     }
 
-    const yaw = orbitYawRef.current;
+    const yaw = orbitYawRef.current + seatYaw;
 
     if (cameraPreset === 'TOP_DOWN') {
       camTargetPos.set(Math.sin(yaw) * 2.6, 21.8, 0.65 + Math.cos(yaw) * 2.6);
@@ -750,7 +753,8 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
     <group>
       <MarketViewOffset />
       <CameraRig cameraPreset={cameraPreset} orbitYawRef={orbitYawRef} shakeRef={shakeRef} focusPosRef={focusPosRef}
-        isTitleMode={gameState.status === 'START'} isPaused={isPaused} />
+        isTitleMode={gameState.status === 'START'} isPaused={isPaused}
+        seatYaw={src.market && src.me != null ? -src.me * Math.PI / 2 : 0} />
       <LudoBoardAndWorld skin={shownSkin} patternSeed={patternSeed} canPlayerRoll={canPlayerRoll} onRequestRoll={triggerRoll}
         paused={isPaused && previewMode === 'none'} currentTurn={0} homeCounts={homeCounts} showBoardLabels={showBoardLabels} names={names} />
       {src.market && Market.tokens().map((t, i) => {
