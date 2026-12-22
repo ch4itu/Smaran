@@ -519,7 +519,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
   const src: Source = Market.active ? marketSource() : online ? onlineSource()
     : {pieces: e.pieces, me: 0, waiting: e.waiting, rolls: e.rolls, names: BOT_NAMES, online: false, over: e.over, winner: e.winner};
   const srcRef = useRef(src); srcRef.current = src;
-  const view = src.me ?? 0;
+  const view = src.market ? 0 : src.me ?? 0; // Market Ludo: each token keeps its colour on every screen
   const shownSkin = useMemo(() => placedSkin(skin, view), [skin, view]);
   const skinRef = useRef(shownSkin); skinRef.current = shownSkin;
   const myLegal = (): number[] => {
@@ -650,7 +650,7 @@ function LudoScene({gameState, setGameState, inputRef, touchRef, gameStateRef, i
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const s = srcRef.current, v = s.me ?? 0;
+    const s = srcRef.current, v = s.market ? 0 : s.me ?? 0;
     const go = gameStateRef.current.status === 'PLAYING' && !isPaused;
     // keys: Space or Enter to roll or move, arrows to pick a token
     const a = inputRef.current?.actions;

@@ -22,7 +22,7 @@ function RaceChart({skin, me}: {skin: BoardSkinConfig; me: number | null}) {
   m *= 1.15;
   const x = (t: number) => L + (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0) * (W - L - R);
   const y = (v: number) => T + (1 - (v + m) / (2 * m)) * (H - T - B);
-  const ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
+  const ci = (i: number) => i % 4;
   const lines = r.runners.map((_: any, i: number) => pts.filter(q => q.p[i] != null).map(q => [x(q.t), y(q.p[i] as number)] as [number, number]));
   const fmt = (v: number) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(2) + '%';
   // labels at the right edge, nudged apart so they never sit on top of each other
@@ -60,7 +60,7 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
   useSyncExternalStore(MarketRelic.subscribe, MarketRelic.version);
   const S = Market.state, res = Market.results();
   if (!res || !res.rows.length) return null;
-  const me = res.mine, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
+  const me = res.mine, ci = (i: number) => i % 4;
   const w = res.rows[0];
   const human = w.who !== 'bot';
   const head = me === w.i ? 'You won!' : human ? `${w.who} won!` : `$${w.symbol} won`;
@@ -220,7 +220,7 @@ export function MarketPanel({skin, onSignIn}: {skin: BoardSkinConfig; onSignIn: 
   const chip = {loading: 'LOADING', lobby: 'NEW RACE', picking: 'JOIN NOW', racing: 'RACING', ending: 'FINISHING', closed: 'FINISHED'}[S.stage];
   const order = t.map((_, i) => i);
   if (S.stage === 'racing' || S.stage === 'ending' || S.stage === 'closed') order.sort((a, b) => (pl[a] || 9) - (pl[b] || 9) || a - b);
-  const colors = skin.factionColors, ci = (i: number) => (((i - (me ?? 0)) % 4) + 4) % 4;
+  const colors = skin.factionColors, ci = (i: number) => i % 4;
   const [board, setBoard] = useState(false);
   const [shelf, setShelf] = useState(false);
   const [adv, setAdv] = useState(false);
