@@ -269,6 +269,9 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   #lfRelic[hidden] { display: none; }
   #lfRelic p { margin: 0; flex: 1 1 200px; }
   #lfRelic button, #lfRelic a { min-height: 44px; }
+  #lfRelic.lf-flash { animation: lfFlash 1.2s ease-in-out 2; }
+  @keyframes lfFlash { 50% { box-shadow: 0 0 0 4px #e0a23a; } }
+  #olLeave.lf-claim { background: #e0a23a; color: #2a2420; border-color: #e0a23a; font-weight: 800; }
   #lfBoardClose { min-width: 44px; min-height: 44px; padding: 0; font-size: 16px; border-radius: 50%; }
   #lfBoard .lfb-sub { margin: 2px 0 12px; font-size: 14px; color: var(--t-ink2); }
   #lfBoard .lfb-body { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
@@ -654,7 +657,7 @@ function drawToken(c,x,y,p,i,kind){const col=colors[p],dark=shade(col,.68),light
 function setBoard(k){if(!BOARD_KEYS.includes(k))return;boardSkin=k;try{localStorage.setItem('smaran.ludo.board',k)}catch(e){}document.querySelectorAll('#lfBoards button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.board===k)));draw()}
 function setTheme(k){const dark=k==='dark';document.documentElement.dataset.theme=dark?'dark':'light';try{localStorage.setItem('smaran.ludo.theme',dark?'dark':'light')}catch(e){}document.querySelectorAll('#lfThemes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===(dark?'dark':'light'))))}
 function setSkin(k){if(!SKINS.includes(k))return;skin=k;try{localStorage.setItem('smaran.ludo.skin',k)}catch(e){}document.querySelectorAll('#lfSkins button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.skin===k)));draw()}
-function draw(){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,750,750);viewAngle=me>0?-me*Math.PI/2:0;if(viewAngle){g.translate(375,375);g.rotate(viewAngle);g.translate(-375,-375)}let bg=g.createLinearGradient(0,0,750,750);bg.addColorStop(0,B().bg[0]);bg.addColorStop(1,B().bg[1]);g.fillStyle=bg;g.fillRect(0,0,750,750);for(let p=0;p<4;p++){let [x,y]=base[p];g.save();g.shadowColor=colors[p];g.shadowBlur=15;g.fillStyle=colors[p];g.fillRect(x*S,y*S,300,300);g.restore();g.fillStyle=B().inner;g.fillRect((x+1)*S,(y+1)*S,200,200);g.strokeStyle=colors[p];g.lineWidth=5;g.strokeRect((x+1)*S+3,(y+1)*S+3,194,194)}for(let p=0;p<4;p++)drawBaseStatus(p);for(let [x,y] of path)cell(x,y,B().cell);for(let p=0;p<4;p++){let [x,y]=path[starts[p]];cell(x,y,colors[p]);for(let [a,b] of lanes[p])cell(a,b,colors[p])}for(let r of safe){let [x,y]=path[r];g.fillStyle=B().star;g.font='bold 24px system-ui';g.textAlign='center';txt('★',(x+.5)*S,(y+.68)*S,(x+.5)*S,(y+.5)*S)}g.save();g.translate(375,375);for(let p=0;p<4;p++){g.beginPath();let angles=[Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4];let a=angles[p];g.moveTo(0,0);g.lineTo(105*Math.cos(a),105*Math.sin(a));g.lineTo(105*Math.cos(a+Math.PI/2),105*Math.sin(a+Math.PI/2));g.closePath();g.fillStyle=colors[p];g.fill()}g.restore();g.fillStyle='#fff';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;g.font='800 21px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt('FREEFLOW',375,380,375,375);g.shadowBlur=0;displayCache=visualPositions();for(let p=0;p<4;p++)for(let i=0;i<4;i++){let [x,y]=displayCache[p][i],anim=animations.find(a=>a.p===p&&a.i===i);if(anim){let t=Math.min(1,(performance.now()-anim.start)/anim.duration),e=1-Math.pow(1-t,3);x=anim.from[0]+(x-anim.from[0])*e;y=anim.from[1]+(y-anim.from[1])*e-16*Math.sin(t*Math.PI)}let isMove=p===me&&waiting[me]!=null&&(!online||online.canMove())&&legal(me,waiting[me]).includes(i);if(isMove){g.save();g.shadowColor='#ffd55b';g.shadowBlur=22;circle(x,y,23,'#ffe3a0');g.restore()}drawToken(g,x,y,p,i,skin)}for(let z of particles){g.globalAlpha=Math.max(0,z.life/42);g.fillStyle=z.color;g.fillRect(z.x,z.y,5,5)}g.globalAlpha=1;g.setTransform(1,0,0,1,0,0)}
+function draw(){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,750,750);viewAngle=me>0?-me*Math.PI/2:0;if(viewAngle){g.translate(375,375);g.rotate(viewAngle);g.translate(-375,-375)}let bg=g.createLinearGradient(0,0,750,750);bg.addColorStop(0,B().bg[0]);bg.addColorStop(1,B().bg[1]);g.fillStyle=bg;g.fillRect(0,0,750,750);const live=p=>!online||!online.inPlay||online.inPlay(p);for(let p=0;p<4;p++){let [x,y]=base[p];g.save();g.globalAlpha=live(p)?1:.18;g.shadowColor=colors[p];g.shadowBlur=15;g.fillStyle=colors[p];g.fillRect(x*S,y*S,300,300);g.restore();g.save();g.globalAlpha=live(p)?1:.18;g.fillStyle=B().inner;g.fillRect((x+1)*S,(y+1)*S,200,200);g.strokeStyle=colors[p];g.lineWidth=5;g.strokeRect((x+1)*S+3,(y+1)*S+3,194,194);g.restore()}for(let p=0;p<4;p++)if(live(p))drawBaseStatus(p);for(let [x,y] of path)cell(x,y,B().cell);for(let p=0;p<4;p++){let [x,y]=path[starts[p]];g.save();g.globalAlpha=live(p)?1:.3;cell(x,y,colors[p]);for(let [a,b] of lanes[p])cell(a,b,colors[p]);g.restore()}for(let r of safe){let [x,y]=path[r];g.fillStyle=B().star;g.font='bold 24px system-ui';g.textAlign='center';txt('★',(x+.5)*S,(y+.68)*S,(x+.5)*S,(y+.5)*S)}g.save();g.translate(375,375);for(let p=0;p<4;p++){g.beginPath();let angles=[Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4];let a=angles[p];g.moveTo(0,0);g.lineTo(105*Math.cos(a),105*Math.sin(a));g.lineTo(105*Math.cos(a+Math.PI/2),105*Math.sin(a+Math.PI/2));g.closePath();g.fillStyle=colors[p];g.globalAlpha=live(p)?1:.25;g.fill();g.globalAlpha=1}g.restore();g.fillStyle='#fff';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;g.font='800 21px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt('FREEFLOW',375,380,375,375);g.shadowBlur=0;displayCache=visualPositions();for(let p=0;p<4;p++)if(live(p))for(let i=0;i<4;i++){let [x,y]=displayCache[p][i],anim=animations.find(a=>a.p===p&&a.i===i);if(anim){let t=Math.min(1,(performance.now()-anim.start)/anim.duration),e=1-Math.pow(1-t,3);x=anim.from[0]+(x-anim.from[0])*e;y=anim.from[1]+(y-anim.from[1])*e-16*Math.sin(t*Math.PI)}let isMove=p===me&&waiting[me]!=null&&(!online||online.canMove())&&legal(me,waiting[me]).includes(i);if(isMove){g.save();g.shadowColor='#ffd55b';g.shadowBlur=22;circle(x,y,23,'#ffe3a0');g.restore()}drawToken(g,x,y,p,i,skin)}for(let z of particles){g.globalAlpha=Math.max(0,z.life/42);g.fillStyle=z.color;g.fillRect(z.x,z.y,5,5)}g.globalAlpha=1;g.setTransform(1,0,0,1,0,0)}
 function drawBaseStatus(p){const [bx,by]=base[p],x=(bx+3)*S,y=(by+3)*S;g.save();g.textAlign='center';g.textBaseline='middle';g.shadowColor='#0008';g.shadowBlur=12;g.fillStyle=B().disc;g.beginPath();g.arc(x,y,56,0,Math.PI*2);g.fill();g.shadowBlur=0;g.strokeStyle=colors[p];g.lineWidth=5;g.stroke();g.fillStyle=B().discText;g.font='800 50px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt(lastRolls[p]===null?'–':String(lastRolls[p]),x,y-7,x,y);g.fillStyle=captureCounts[p]?'#ffe3a1':B().discSub;g.font='600 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt(captureCounts[p]+' captured',x,y+30,x,y);g.restore()}
 function score(p,i,d){let v=pieces[p][i],n=v<0?0:v+d,s=n===HOME_POS?100:0;if(v<0)s+=22;if(n<LANE){let r=(starts[p]+n)%52;if(!safe.has(r))for(let q=0;q<4;q++)if(q!==p&&blockCount(q,r)===1)s+=45}return s+n*.1}
 function burst(x,y,c){for(let k=0;k<22;k++){let a=Math.PI*2*k/22;particles.push({x,y,vx:Math.cos(a)*(1+Math.random()*4),vy:Math.sin(a)*(1+Math.random()*4),life:42,color:c})}}
@@ -5404,6 +5407,8 @@ globalThis.Smaran = (() => {
 
   const hooks = {
     canMove: () => !O.busy && O.t && O.t.phase === 'playing',
+    // only the colours seated in this match show on the board; an empty table shows all four
+    inPlay: p => { const t = O.t; if (!t || t.phase === 'free' || !t.seats.some(x => x.seated)) return true; return !!t.seats[p].seated; },
     update() {
       const t = O.t, s = mine(), btn = $('roll'), hint = $('hint');
       $('hudLabel').textContent = O.seat === null ? 'ONLINE · WATCHING' : 'ONLINE · ' + TEAM[O.seat] + ' TEAM';
@@ -5423,7 +5428,8 @@ globalThis.Smaran = (() => {
         autoRecord(t);
         autoProfiles(t);
         const allHome = t.winner !== null && t.seats[t.winner].pieces.filter(v => v === HOME_POS).length === 4;
-        help = t.winner === null ? 'The match is over.' : t.winner === O.seat ? (RELIC && allHome ? 'You won! Tap Back to tables to claim your relic.' : 'You won! Tap Back to tables to play again.') : (t.seats[t.winner].name || TEAM[t.winner]) + ' won. Tap Back to tables to play again.';
+        O.claim = !!(RELIC && allHome && t.winner === O.seat);
+        help = t.winner === null ? 'The match is over.' : t.winner === O.seat ? (RELIC && allHome ? 'You won! Tap Claim my relic to get it.' : 'You won! Tap Back to tables to play again.') : (t.seats[t.winner].name || TEAM[t.winner]) + ' won. Tap Back to tables to play again.';
       } else if (!s || s.left) { disabled = true; label = 'WATCHING'; help = 'You are watching this match.'; }
       else if (unanswered(s)) { O.rollSeq = null; label = 'ROLL AGAIN'; caption = 'NO ANSWER YET'; help = 'That die never arrived. Roll again: the new roll replaces the unanswered one.'; }
       else if (s.pending || O.rollSeq !== null) { disabled = true; label = 'ROLLING…'; caption = 'VERIFYING THE DIE'; help = 'Rolling… the die comes from MagicBlock VRF and appears once it is applied on chain.'; }
@@ -5443,8 +5449,9 @@ globalThis.Smaran = (() => {
       $('olShare').hidden = !shareable;
       $('olShare').textContent = t && t.phase === 'playing' ? 'Share this match' : 'Invite friends';
       if (!shareable) $('olLinkBox').hidden = true;
-      if (!$('olLeave').dataset.sure) $('olLeave').textContent = O.seat === null ? 'Stop watching' : t && t.phase === 'finished' ? 'Back to tables' : 'Leave match';
-      $('scores').innerHTML = (t ? t.seats : [0, 1, 2, 3].map(() => null)).map((x, p) => '<div class="score"><span style="color:' + colors[p] + '">' + esc(names[p] || 'Open') + '</span><b>' + (x && x.seated ? x.pieces.filter(v => v === HOME_POS).length + '/4' : '-') + '</b></div>').join('');
+      if (!$('olLeave').dataset.sure) $('olLeave').textContent = O.seat === null ? 'Stop watching' : t && t.phase === 'finished' ? (O.claim ? 'Claim my relic' : 'Back to tables') : 'Leave match';
+      $('olLeave').classList.toggle('lf-claim', !!(t && t.phase === 'finished' && O.claim));
+      $('scores').innerHTML = (t ? t.seats : [0, 1, 2, 3].map(() => null)).map((x, p) => !hooks.inPlay(p) ? '' : '<div class="score"><span style="color:' + colors[p] + '">' + esc(names[p] || 'Open') + '</span><b>' + (x && x.seated ? x.pieces.filter(v => v === HOME_POS).length + '/4' : '-') + '</b></div>').join('');
       draw();
     },
     async roll() {
@@ -5631,7 +5638,21 @@ globalThis.Smaran = (() => {
       O.busy = false;
     }
     setQuery('');
+    const claim = !!(t && t.phase === 'finished' && O.claim);
+    O.claim = false;
     leaveOnline(t && t.phase === 'playing' ? 'You left the match.' : '');
+    if (claim) goToRelic();
+  }
+  // after a win with all four home: back at the tables, bring the relic box into view and start the claim
+  function goToRelic(tries = 0) {
+    const box = $('lfRelic'), btn = $('lfRelicBtn');
+    if (box && !box.hidden) {
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      box.classList.add('lf-flash'); setTimeout(() => box.classList.remove('lf-flash'), 2400);
+      if (btn && !btn.disabled) { btn.click(); return; }
+      if (box.dataset.html && /yours for good/.test(box.dataset.html)) return; // already claimed
+    }
+    if (tries < 30) setTimeout(() => goToRelic(tries + 1), 500);
   }
   function confirmLeave() {
     const b = $('olLeave');
