@@ -105,7 +105,7 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
     const actions = div(right, "kActions");
     button(actions, D.h?.buildMode === "empty" ? "Visit plot" : "Enter", () => enter(D), "primary", "home");
     // only the villa's keeper, signed in, may change it (as only a village's keeper may build in SmaranWorld)
-    if (D.h && keepers[D.code]?.mine && plots?.allowed(D.h)) button(actions, "Edit villa", () => plots.open(D.h), "buildKey");
+    if (D.h && keepers[D.code]?.mine && plots?.allowed(D.h)) button(actions, "\u270E Edit my villa", () => plots.open(D.h), "buildKey");
     if (D.h || D.f.outlook) button(actions, D.h ? "Water view" : "Window view", () => enter(D, true), "", "eye");
     if (!D.h) button(actions, "Lobby", () => e(D.b, 3));
     button(actions, "Square", () => e(C.square), "", "pin");

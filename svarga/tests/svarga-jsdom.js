@@ -166,7 +166,7 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   const grid = [...d.querySelectorAll('.kGrid button')];
   ok(grid.filter(b => b.querySelector('i')).map(b => b.dataset.unit).join() === 'V001,V002,V003,V004,V005,V006', 'V001 to V006 marked kept, nothing else');
   ok(/Your home, for good/.test(d.querySelector('.keyRight').textContent), 'my home says it is mine');
-  const editBtn = () => [...d.querySelectorAll('.kActions button')].find(b => b.textContent.trim() === 'Edit villa');
+  const editBtn = () => [...d.querySelectorAll('.kActions button')].find(b => /Edit my villa/.test(b.textContent) && !b.closest('#smaranPanel'));
   ok(editBtn(), 'the keeper sees Edit villa on their villa');
   click(editBtn());
   ok(w.TEST.edits.join() === 'V002', 'and it opens the villa editor');
