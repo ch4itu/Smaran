@@ -7645,27 +7645,30 @@ body.eb-in-battle #eb-menu-open, body.eb-in-battle #eb-hero-open { visibility:hi
       const prefix = new TextEncoder().encode(seed), pk = new PK(program);
       return Array.from({ length: count }, (_, i) => PK.findProgramAddressSync([prefix, Uint8Array.of(i)], pk)[0].toBase58());
     }
-    const city = CFG.cityProgram || "HPEA1Ht9rBnqEQVdaEQ9QuqwiWAbY6fgCKs2ZPuQvcCW";
-    const streaks = CFG.streaksProgram || "A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi";
-    const eternal = CFG.eternalblissProgram || "6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb";
-    const magicOver = CFG.magicOverProgram || "HwXp4A62RG3nBkmxTTaHbSi1wNj8vaVqZ6Kn5VkYBswT";
-    const board = CFG.leaderboardAddress || "AbHYLgyXTPC5bUoP1UdZmC8zAVbmddPKGCEjrk4MeJcC";
-    const teeUrl = CFG.teeUrl || "https://devnet-tee.magicblock.app";
+    // the Devnet addresses are defaults on Devnet only: another network (mainnet) reads just the programs it names,
+    // so its pages never reach a Devnet host
+    const dev = !CFG.network || CFG.network === "devnet", pick = (v, d) => v || (dev ? d : null);
+    const city = pick(CFG.cityProgram, "HPEA1Ht9rBnqEQVdaEQ9QuqwiWAbY6fgCKs2ZPuQvcCW");
+    const streaks = pick(CFG.streaksProgram, "A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi");
+    const eternal = pick(CFG.eternalblissProgram, "6e5ied8gFYVSEoc6wWGwBwVSFAC9DZNYAgKg53M1rGdb");
+    const magicOver = pick(CFG.magicOverProgram, "HwXp4A62RG3nBkmxTTaHbSi1wNj8vaVqZ6Kn5VkYBswT");
+    const board = pick(CFG.leaderboardAddress, "AbHYLgyXTPC5bUoP1UdZmC8zAVbmddPKGCEjrk4MeJcC");
+    const teeUrl = pick(CFG.teeUrl, "https://devnet-tee.magicblock.app");
     const publicKeys = [
-      ...accounts(city, "city-room", 1), ...accounts(city, "city-sign", 5),
-      ...accounts(streaks, "smaran-streaks", 4),
-      ...accounts(eternal, "eb-book", 4),
+      ...(city ? [...accounts(city, "city-room", 1), ...accounts(city, "city-sign", 5)] : []),
+      ...(streaks ? accounts(streaks, "smaran-streaks", 4) : []),
+      ...(eternal ? accounts(eternal, "eb-book", 4) : []),
       ...(CFG.ludoProgram ? [PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(255)], new PK(CFG.ludoProgram))[0].toBase58()] : [])
     ];
-    const cricket = [board, ...accounts(magicOver, "so-table", 8)];
+    const cricket = magicOver && board ? [board, ...accounts(magicOver, "so-table", 8)] : [];
     async function read(url, keys) {
       const result = await S.rpc(url, "getMultipleAccounts", [keys, { encoding: "base64", commitment: "confirmed" }], 6000);
       for (const account of result.value) scan(account);
     }
     await Promise.allSettled([
-      read(S.DEFAULT_ER, publicKeys),
-      read(teeUrl, cricket),
-      read(S.DEFAULT_BASE, [...publicKeys, ...cricket])
+      publicKeys.length ? read(S.DEFAULT_ER, publicKeys) : null,
+      teeUrl && cricket.length ? read(teeUrl, cricket) : null,
+      publicKeys.length + cricket.length ? read(S.DEFAULT_BASE, [...publicKeys, ...cricket]) : null
     ]);
     await Promise.all(attempts.values());
   }
