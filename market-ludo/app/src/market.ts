@@ -14,15 +14,20 @@ const G = globalThis as any;
 
 export const MARKET_COLORS = ['Red', 'Blue', 'Green', 'Yellow'];
 const CFG0 = (G.SMARAN_CONFIG && typeof G.SMARAN_CONFIG === 'object') ? G.SMARAN_CONFIG : {};
-const PICK_SECS = +CFG0.vegamPickSecs || 60, TOTAL_SECS = +CFG0.vegamRaceSecs || 180, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, HOME = 56;
+const PICK_SECS = +CFG0.vegamPickSecs || 15, TOTAL_SECS = +CFG0.vegamRaceSecs || 45, VOID_AFTER = 600, LOBBY_AFTER = 15, CURVE = 3, HOME = 56;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** the times a player sets under Advanced for the races they start (the program allows 10 s to 15 min to join, 20 s to
  *  about an hour of racing); kept in this browser only */
 export const JOIN_STEPS = [10, 15, 20, 30, 45, 60, 90, 120], RACE_STEPS = [20, 30, 45, 60, 90, 120, 180, 300];
-const TIMES_KEY = 'market-ludo-times';
+const TIMES_KEY = 'market-ludo-times-2';
 const times = (() => {
   let t = { join: PICK_SECS, race: TOTAL_SECS - PICK_SECS };
   try { const v = JSON.parse(localStorage.getItem(TIMES_KEY) || 'null'); if (v && JOIN_STEPS.includes(v.join) && RACE_STEPS.includes(v.race)) t = v; } catch { /* defaults */ }
+  try { // a link can set them too: ?wait=15&race=30
+    const q = new URLSearchParams(location.search), w = +(q.get('wait') || 0), r = +(q.get('race') || 0);
+    if (JOIN_STEPS.includes(w)) t = { ...t, join: w };
+    if (RACE_STEPS.includes(r)) t = { ...t, race: r };
+  } catch { /* no URL */ }
   return t;
 })();
 const now = () => Math.floor(Date.now() / 1000);
