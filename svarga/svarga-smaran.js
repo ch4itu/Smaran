@@ -87,6 +87,23 @@
     const talk = el("button", null, "Say", "glass");
     talk.id = "smaranTalk"; talk.type = "button"; talk.hidden = true; talk.title = "Say something to everyone here";
     open.after(talk);
+    // a keeper sees at a glance that their villa can be rebuilt: this button shows only for a signed-in villa keeper
+    const editBtn = el("button", null, "\u270E My villa", "glass");
+    editBtn.id = "smaranEdit"; editBtn.type = "button"; editBtn.hidden = true;
+    talk.after(editBtn);
+    function editHome(home) {
+      const P = api.world && api.world.plots;
+      if (!home || !home.h || !P || !P.open) { api.notify("The city is still loading. Try again in a moment."); return; }
+      if (P.allowed && !P.allowed(home.h)) { api.notify("Your villa opens for editing once your home is read. Try again in a moment."); return; }
+      api.close();
+      P.open(home.h);
+    }
+    editBtn.onclick = () => editHome(api.registry.mine());
+    function showEdit() {
+      const home = me && api.registry.mine();
+      editBtn.hidden = !(home && home.h);
+      if (home && home.h) editBtn.title = "Edit your villa " + home.code + ": change the plan, add rooms, furniture and gardens";
+    }
     const panel = el("section", veil, null, "panel");
     panel.id = "smaranPanel"; panel.hidden = true;
     panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); panel.setAttribute("aria-labelledby", "smaranTitle");
@@ -152,12 +169,13 @@
       title.textContent = me.name;
       body.replaceChildren();
       const home = api.registry.mine(), village = villageOf(me.publicKey);
-      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "." + (village ? " You also keep village " + village + " in SmaranWorld." : "") + (home.h ? " Choose Edit villa in Residences to rebuild it." : "")
+      el("p", body, home ? "Your home, for good: " + home.code + " \u00B7 " + home.label + " \u00B7 " + home.d.name + "." + (village ? " You also keep village " + village + " in SmaranWorld." : "") + (home.h ? " You can rebuild it any time: change the plan, rooms, furniture and gardens." : "")
         : homesRead ? "You have no home yet. Earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home, and the next home here is yours for good."
         : "Reading the relic records\u2026", "kNote");
       el("p", body, roomOpen === false ? "Other players show here once Svarga's room is open on MagicBlock." : "Other players here see you walk and can read what you say.", "kNote");
       const row = el("div", body, null, "kActions");
       if (home) { const g = el("button", row, "Go home", "primary"); g.type = "button"; g.onclick = () => { api.close(); api.registry.enter(home); }; }
+      if (home && home.h) { const e = el("button", row, "\u270E Edit my villa", "primary"); e.type = "button"; e.onclick = () => editHome(home); }
       if (home) {
         const s = el("button", row, "Share my home"); s.type = "button";
         s.onclick = async () => {
@@ -215,6 +233,7 @@
       api.registry.setKeepers(keepers, mine);
       globalThis.__svargaKeepers = keepers; // for the ?home= arrival card
       queueMicrotask(showVillas); // after start() has set up the villas
+      showEdit();
       if (me && homesRead && !welcomed) {
         welcomed = true;
         // a signed-in player starts in Solstice Plaza, where the festivals are, unless a shared link brought them to a home
@@ -230,10 +249,16 @@
       if (!note) return;
       doc.getElementById("welcomeName").textContent = "Welcome home, " + me.name;
       doc.getElementById("welcomeAddress").textContent = home.code + "  \u00B7  " + home.label + "  \u00B7  " + home.d.name;
-      doc.getElementById("welcomeMessage").textContent = "This home is yours for good, from your first relic." + (home.h ? " Choose Edit villa in Residences to rebuild it." : "");
+      doc.getElementById("welcomeMessage").textContent = "This home is yours for good, from your first relic." + (home.h ? " It's yours to rebuild: tap Edit my villa." : "");
       const go = doc.getElementById("goOutlook");
       go.textContent = "Go home";
       go.onclick = () => { note.hidden = true; api.registry.enter(home); };
+      let edit = doc.getElementById("welcomeEdit");
+      if (home.h) {
+        if (!edit) { edit = go.cloneNode(false); edit.id = "welcomeEdit"; go.after(edit); }
+        edit.textContent = "\u270E Edit my villa"; edit.hidden = false;
+        edit.onclick = () => { note.hidden = true; editHome(home); };
+      } else if (edit) edit.hidden = true;
       doc.getElementById("welcomeClose").onclick = () => { note.hidden = true; };
       note.hidden = false;
     }
