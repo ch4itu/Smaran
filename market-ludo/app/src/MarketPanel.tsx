@@ -68,7 +68,7 @@ function ResultsCard({skin, onClose}: {skin: BoardSkinConfig; onClose: () => voi
   const mine = me !== null && S.me && S.me.last === res.id ? S.me : null;
   return (
     <div id="mkResults" role="dialog" aria-label="Race results" className="absolute inset-x-0 top-[64px] z-40 px-3 pointer-events-auto lg:inset-x-auto lg:right-3 lg:w-[400px] lg:px-0">
-      <div className="mx-auto max-w-sm border-2 shadow-2xl" style={{background: 'rgba(16,8,6,0.95)', borderColor: skin.metalTrimColor}}>
+      <div className="mx-auto max-w-sm border-2 shadow-2xl" style={{background: '#100806', borderColor: skin.metalTrimColor}}>
         <div className="px-3 pt-3 pb-2 text-center">
           <p className="text-[10px] font-black tracking-[0.2em]" style={{color: skin.metalTrimLight}}>RACE #{res.id} RESULTS</p>
           <p id="mkWinner" className="text-2xl font-black leading-tight mt-0.5" style={{color: me === w.i ? '#9ccfa6' : '#fff3d6', fontFamily: THEME.fontDisplay}}>{head}</p>
