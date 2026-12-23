@@ -8,6 +8,8 @@
 //   --steps N: open registry steps 0..N-1 (step 0 = 140 places, steps 0-1 = 420). Default 1.
 //   --svarga: also Svarga's accounts in the SmaranWorld program (room 1, chat 1 and the 12 villa accounts). Needs the
 //             SmaranWorld program upgraded with instruction 9 (SetVilla) first. Off by default.
+//   --offices N: with --svarga, also Svarga's office directory and its first N office accounts (about 0.082 SOL each,
+//             reserve included). Needs the SmaranWorld program with instructions 16 to 21.
 //   --dry-run: print what would be done and what it costs, send nothing.
 const fs = require('fs');
 const web3 = require('@solana/web3.js');
@@ -208,9 +210,11 @@ async function place(label, account, program, init, delegate) {
     const avatarRent = await base.getMinimumBalanceForRentExemption(10208) + 10_000_000; // 0.01 SOL: 100 saves at today's fee, 10 at the announced one
     const blogRent = await base.getMinimumBalanceForRentExemption(10208) + 10_000_000; // the owner's blog: 3 posts each
     const BLOG_FIRST = args.includes('--blog-accounts') ? Number(args[args.indexOf('--blog-accounts') + 1]) : 2; // more from the admin box
-    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas', 'svarga-avatars', 'svarga-blog'];
+    const offices = args.includes('--offices') ? Number(args[args.indexOf('--offices') + 1]) : 0; // office accounts to have open: one per office to give
+    const dirRent = await base.getMinimumBalanceForRentExemption(10192) + 10_000_000;
+    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas', 'svarga-avatars', 'svarga-blog', 'svarga-offdir', 'svarga-offices'];
     const only = args.includes('--avatar-accounts') ? args[args.indexOf('--avatar-accounts') + 1].split(',').map(Number) : null; // e.g. 0 on a thin test network
-    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent], [5, 0, 4, avatarRent], [6, 0, BLOG_FIRST, blogRent]]) for (let idx = from; idx < to; idx++) {
+    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent], [5, 0, 4, avatarRent], [6, 0, BLOG_FIRST, blogRent], [7, 0, offices ? 1 : 0, dirRent], [8, 0, offices, blogRent]]) for (let idx = from; idx < to; idx++) {
       if (kind === 5 && only && !only.includes(idx)) continue;
       const acct = pda([Buffer.from(seeds[kind]), Buffer.from([idx])], CITY);
       await place(`svarga ${seeds[kind]} ${idx}`, acct, CITY,

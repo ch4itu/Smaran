@@ -36,7 +36,22 @@
 //!  14 PublishPost ER   [author s, blog w]                                   idx, slot, show (1 publish, 0 hide)
 //!  15 SaveBlog    ER   [anyone s, blog w, magic program, magic context w, fee vault w]                        idx
 //!                      as SaveVillas, for a blog account
+//! Svarga's offices: kind 7, ["svarga-offdir", 0], the directory: 254 entries of 40 bytes (owner, tower, floor, flags,
+//! given at). Kind 8, ["svarga-offices", 0..253], one account per given office, opened by the operator as needed: the
+//! owner's name, logo, wall picture, colour, link and layout, as the page encodes them.
+//!  16 GiveOffice   ER   [site owner s, directory w, office w]     slot, tower (1-64), floor (1-99), owner (32 bytes)
+//!                      the site owner gives a floor to a player, for good; a floor is given once
+//!  17 TakeBack     ER   [site owner s, directory w, office w]     slot. Only while the owner has never published, so a
+//!                      wrong name can be put right and a kept office can't be taken
+//!  18 WriteOffice  ER   [office's owner s, office w, directory]   slot, offset u16, bytes (up to 900). Offset 0 hides
+//!                      the office's branding until it is published again
+//!  19 PublishOffice ER  [office's owner s, office w, directory w] slot, length u16, SHA-256 of the whole body
+//!  20 HideOffice   ER   [site owner s, directory w]               slot, hide (0 or 1): harmful pictures stay off the
+//!                      pages; the office stays its owner's
+//!  21 SaveOffices  ER   [anyone s, account w, magic program, magic context w, fee vault w]      idx, kind (7 or 8)
+//!                      as SaveVillas
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
+//!                      A room or a chat is wiped first: chat lines and positions never reach Solana
 //!  MagicBlock undelegate callback (8-byte discriminator)
 //! A slot is the signer's own, else a free one, else one not updated for STALE seconds.
 #![cfg_attr(target_arch = "bpf", no_std)]
@@ -147,6 +162,8 @@ const PLAN_SEED: &[u8] = b"city-plan";
 const VILLA_SEED: &[u8] = b"svarga-villas";
 const AVATAR_SEED: &[u8] = b"svarga-avatars";
 const BLOG_SEED: &[u8] = b"svarga-blog";
+const OFFDIR_SEED: &[u8] = b"svarga-offdir";
+const OFFICE_SEED: &[u8] = b"svarga-offices";
 const KIND_ROOM: u8 = 0;
 const KIND_CHAT: u8 = 1;
 const KIND_SIGN: u8 = 2;
@@ -154,6 +171,8 @@ const KIND_PLAN: u8 = 3;
 const KIND_VILLA: u8 = 4;
 const KIND_AVATAR: u8 = 5;
 const KIND_BLOG: u8 = 6;
+const KIND_OFFDIR: u8 = 7;
+const KIND_OFFICE: u8 = 8;
 fn seed_of(kind: u8) -> Option<&'static [u8]> {
     match kind {
         KIND_ROOM => Some(ROOM_SEED),
@@ -163,6 +182,8 @@ fn seed_of(kind: u8) -> Option<&'static [u8]> {
         KIND_VILLA => Some(VILLA_SEED),
         KIND_AVATAR => Some(AVATAR_SEED),
         KIND_BLOG => Some(BLOG_SEED),
+        KIND_OFFDIR => Some(OFFDIR_SEED),
+        KIND_OFFICE => Some(OFFICE_SEED),
         _ => None,
     }
 }
@@ -174,6 +195,8 @@ fn magic_of(kind: u8) -> &'static [u8; 8] {
         KIND_VILLA => b"SVVILLA1",
         KIND_AVATAR => b"SVAVATR1",
         KIND_BLOG => b"SVBLOG01",
+        KIND_OFFDIR => b"SVOFFDR1",
+        KIND_OFFICE => b"SVOFFIC1",
         _ => MAGIC,
     }
 }
@@ -257,6 +280,25 @@ const P_BODY: usize = 4;
 const PART_MAX: usize = 900;
 const BLOG_SIZE: usize = VILLA_HEAD + POSTS_PER * POST; // 10,208
 const _: () = assert!(BLOG_SIZE <= MAX_PERMITTED_DATA_INCREASE);
+// Svarga's offices. The directory entry for slot n names the owner of the office kept in account n. The headers are a
+// villa account's, and the accounts save to Solana the same way.
+const OFFICES: u8 = 254; // as many as Svarga's towers have
+const ENTRY: usize = 40;
+const E_KEY: usize = 0; // all zero: nobody's
+const E_TOWER: usize = 32;
+const E_FLOOR: usize = 33;
+const E_FLAGS: usize = 34; // 1 branding hidden by the site owner, 2 its owner has published at least once
+const E_GIVEN: usize = 36; // u32 unix seconds
+const F_HIDDEN: u8 = 1;
+const F_USED: u8 = 2;
+const TOWERS_MAX: u8 = 64;
+const FLOORS_MAX: u8 = 99;
+const OFFDIR_SIZE: usize = VILLA_HEAD + OFFICES as usize * ENTRY; // 10,192
+const O_READY: usize = 32; // u32 published at, 0 while being written
+const O_LEN: usize = 36; // u16 bytes of the body
+const O_BODY: usize = 40;
+const OFFICE_SIZE: usize = 10_208;
+const _: () = assert!(OFFDIR_SIZE <= MAX_PERMITTED_DATA_INCREASE && OFFICE_SIZE <= MAX_PERMITTED_DATA_INCREASE);
 // SMARAN PLAY's relic shards, read only: ["play-rel", 0..3], 10,240 bytes, 91 relics of 112 bytes after 16
 const REL_SEED: &[u8] = b"play-rel";
 const REL_SHARDS: usize = 4;
@@ -301,6 +343,9 @@ const ERR_KEEPER: u32 = 23;
 const ERR_NOTHING_TO_SAVE: u32 = 24;
 const ERR_TOO_SOON: u32 = 25;
 const ERR_RESERVE_LOW: u32 = 26;
+const ERR_TAKEN: u32 = 27;
+const ERR_IN_USE: u32 = 28;
+const ERR_INCOMPLETE: u32 = 29;
 
 // ---------------------------------------------------------------- input parsing
 #[derive(Clone, Copy)]
@@ -529,25 +574,30 @@ struct Ctx<'a> {
 }
 
 fn size_of(kind: u8) -> usize {
-    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, KIND_BLOG => BLOG_SIZE, _ => ROOM_SIZE }
+    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, KIND_BLOG => BLOG_SIZE, KIND_OFFDIR => OFFDIR_SIZE, KIND_OFFICE => OFFICE_SIZE, _ => ROOM_SIZE }
 }
 fn count_of(kind: u8) -> u8 {
-    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, KIND_BLOG => BLOG_ACCTS, _ => NROOMS }
+    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, KIND_BLOG => BLOG_ACCTS, KIND_OFFDIR => 1, KIND_OFFICE => OFFICES, _ => NROOMS }
 }
 
 /// accs[1] must be this program's account of `kind` for `idx`, writable and initialised.
 fn account(c: &Ctx, kind: u8, idx: u8) -> Result<&'static mut [u8], u32> {
-    if c.n < 2 || idx >= count_of(kind) {
+    account_at(c, 1, true, kind, idx)
+}
+/// accs[at] must be this program's account of `kind` for `idx`, initialised, and writable where `write`.
+#[inline(never)]
+fn account_at(c: &Ctx, at: usize, write: bool, kind: u8, idx: u8) -> Result<&'static mut [u8], u32> {
+    if c.n <= at || idx >= count_of(kind) {
         return Err(ERR_ACCOUNTS);
     }
     let seed = seed_of(kind).ok_or(ERR_DATA)?;
     let idx_b = [idx];
     let (pda, _) = find_pda(&[seed, &idx_b], c.program_id);
-    let a = &c.accs[1];
+    let a = &c.accs[at];
     if !eq32(&pda, a.key()) {
         return Err(ERR_PDA);
     }
-    if !eq32(a.owner(), c.program_id) || !a.is_writable {
+    if !eq32(a.owner(), c.program_id) || (write && !a.is_writable) {
         return Err(ERR_OWNER);
     }
     let t = unsafe { core::slice::from_raw_parts_mut(a.data, a.len()) };
@@ -1121,6 +1171,169 @@ fn ix_save_blog(c: &Ctx) -> Result<(), u32> {
     save_account(c, KIND_BLOG)
 }
 
+// ---------------------------------------------------------------- Svarga's offices
+fn entry_of(slot: u8) -> usize {
+    VILLA_HEAD + slot as usize * ENTRY
+}
+fn changed(t: &mut [u8]) {
+    t[VH_DIRTY] = 1;
+    let k = rd32(t, H_COUNT).wrapping_add(1);
+    wr32(t, H_COUNT, k);
+}
+/// Pure (tested on the host): whether slot, tower and floor can be given: the slot is nobody's, and so is the floor.
+fn office_open(d: &[u8], slot: u8, tower: u8, floor: u8) -> Result<(), u32> {
+    if slot >= OFFICES || tower == 0 || tower > TOWERS_MAX || floor == 0 || floor > FLOORS_MAX {
+        return Err(ERR_RANGE);
+    }
+    for i in 0..OFFICES {
+        let e = &d[entry_of(i)..entry_of(i) + ENTRY];
+        let given = e[E_GIVEN..E_GIVEN + 4] != [0u8; 4];
+        if given && (i == slot || (e[E_TOWER] == tower && e[E_FLOOR] == floor)) {
+            return Err(ERR_TAKEN);
+        }
+    }
+    Ok(())
+}
+/// Pure (tested on the host): whether `who` owns the office in `slot`.
+fn office_owner(d: &[u8], slot: u8, who: &[u8]) -> bool {
+    slot < OFFICES && rd32(d, entry_of(slot) + E_GIVEN) != 0 && eq32(&d[entry_of(slot) + E_KEY..], who)
+}
+/// Pure (tested on the host): where a part of an office's body goes, if it fits.
+fn office_part(offset: usize, len: usize) -> Option<usize> {
+    if len == 0 || len > PART_MAX || O_BODY + offset + len > OFFICE_SIZE { None } else { Some(O_BODY + offset) }
+}
+
+#[inline(never)]
+fn ix_give_office(c: &Ctx) -> Result<(), u32> {
+    // [site owner s, directory w, office w]; data: tag, slot, tower, floor, owner
+    let ix = c.ix;
+    if ix.len() != 36 || ix[4..36] == [0u8; 32] {
+        return Err(ERR_DATA);
+    }
+    author_signed(c)?;
+    let slot = ix[1];
+    let d = account(c, KIND_OFFDIR, 0)?;
+    office_open(d, slot, ix[2], ix[3])?;
+    account_at(c, 2, true, KIND_OFFICE, slot)?; // the office's own account is open
+    let e = entry_of(slot);
+    d[e..e + 32].copy_from_slice(&ix[4..36]);
+    d[e + E_TOWER] = ix[2];
+    d[e + E_FLOOR] = ix[3];
+    d[e + E_FLAGS] = 0;
+    wr32(d, e + E_GIVEN, (now_unix() as u32).max(1));
+    changed(d);
+    log("city: office given");
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_take_back(c: &Ctx) -> Result<(), u32> {
+    // [site owner s, directory w, office w]; data: tag, slot
+    if c.ix.len() != 2 || c.ix[1] >= OFFICES {
+        return Err(ERR_DATA);
+    }
+    author_signed(c)?;
+    let d = account(c, KIND_OFFDIR, 0)?;
+    let e = entry_of(c.ix[1]);
+    if d[e + E_FLAGS] & F_USED != 0 {
+        return Err(ERR_IN_USE); // its owner has moved in: it is theirs for good
+    }
+    let o = account_at(c, 2, true, KIND_OFFICE, c.ix[1])?;
+    for b in o[O_READY..].iter_mut() {
+        *b = 0;
+    }
+    for b in d[e..e + ENTRY].iter_mut() {
+        *b = 0;
+    }
+    changed(d);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_write_office(c: &Ctx) -> Result<(), u32> {
+    // [owner s, office w, directory]; data: tag, slot, offset u16, bytes
+    let ix = c.ix;
+    if ix.len() < 5 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (slot, offset) = (ix[1], u16::from_le_bytes([ix[2], ix[3]]) as usize);
+    let at = office_part(offset, ix.len() - 4).ok_or(ERR_RANGE)?;
+    let o = account(c, KIND_OFFICE, slot)?;
+    let d = account_at(c, 2, false, KIND_OFFDIR, 0)?;
+    if !office_owner(d, slot, c.accs[0].key()) {
+        return Err(ERR_KEEPER);
+    }
+    wr32(o, O_READY, 0); // hidden until published
+    o[at..at + ix.len() - 4].copy_from_slice(&ix[4..]);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_publish_office(c: &Ctx) -> Result<(), u32> {
+    // [owner s, office w, directory w]; data: tag, slot, length u16, sha256 32. Every part must have arrived.
+    let ix = c.ix;
+    if ix.len() != 36 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (slot, len) = (ix[1], u16::from_le_bytes([ix[2], ix[3]]) as usize);
+    let o = account(c, KIND_OFFICE, slot)?;
+    let d = account_at(c, 2, true, KIND_OFFDIR, 0)?;
+    if !office_owner(d, slot, c.accs[0].key()) {
+        return Err(ERR_KEEPER);
+    }
+    if len == 0 || O_BODY + len > OFFICE_SIZE {
+        return Err(ERR_RANGE);
+    }
+    let mut h = [0u8; 32];
+    sha256(&[&o[O_BODY..O_BODY + len]], &mut h);
+    if !eq32(&h, &ix[4..36]) {
+        return Err(ERR_INCOMPLETE);
+    }
+    o[O_LEN..O_LEN + 2].copy_from_slice(&(len as u16).to_le_bytes());
+    wr32(o, O_READY, (now_unix() as u32).max(1));
+    changed(o);
+    let e = entry_of(slot);
+    if d[e + E_FLAGS] & F_USED == 0 {
+        d[e + E_FLAGS] |= F_USED;
+        changed(d);
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_hide_office(c: &Ctx) -> Result<(), u32> {
+    // [site owner s, directory w]; data: tag, slot, hide
+    if c.ix.len() != 3 || c.ix[1] >= OFFICES || c.ix[2] > 1 {
+        return Err(ERR_DATA);
+    }
+    author_signed(c)?;
+    let d = account(c, KIND_OFFDIR, 0)?;
+    let e = entry_of(c.ix[1]);
+    if rd32(d, e + E_GIVEN) == 0 {
+        return Err(ERR_RANGE);
+    }
+    d[e + E_FLAGS] = (d[e + E_FLAGS] & !F_HIDDEN) | c.ix[2];
+    changed(d);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_save_offices(c: &Ctx) -> Result<(), u32> {
+    if c.ix.len() != 3 || c.n < 5 || (c.ix[2] != KIND_OFFDIR && c.ix[2] != KIND_OFFICE) {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    save_account(c, c.ix[2])
+}
+
 #[inline(never)]
 fn ix_leave(c: &Ctx) -> Result<(), u32> {
     // [player s, room w]; data: tag, idx
@@ -1251,6 +1464,12 @@ fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
     if !eq32(&key, accs[1].key()) {
         return Err(ERR_PDA);
     }
+    // chat lines and positions live on the rollup only: they are wiped here, so not even the operator can put them on Solana
+    if (c.ix[1] == KIND_ROOM || c.ix[1] == KIND_CHAT) && eq32(accs[1].owner(), c.program_id) && accs[1].is_writable {
+        for b in accs[1].data()[H_COUNT..].iter_mut() {
+            *b = 0;
+        }
+    }
     invoke(accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(0, accs[0].is_writable, true), (3, true, false), (1, true, false)], data: &[2, 0, 0, 0], seeds: &[] })?;
     log("city: commit+undelegate scheduled");
     Ok(())
@@ -1279,7 +1498,7 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 {
         return Err(ERR_DATA);
     }
-    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED, BLOG_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
+    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED, BLOG_SEED, OFFDIR_SEED, OFFICE_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
     let idx_b = [a[a.len() - 1]];
     let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
@@ -1324,6 +1543,12 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             13 => ix_write_post(&c),
             14 => ix_publish_post(&c),
             15 => ix_save_blog(&c),
+            16 => ix_give_office(&c),
+            17 => ix_take_back(&c),
+            18 => ix_write_office(&c),
+            19 => ix_publish_office(&c),
+            20 => ix_hide_office(&c),
+            21 => ix_save_offices(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -1525,5 +1750,28 @@ mod tests {
         assert_eq!(post_part(0, 0, 0), None);
         assert_eq!(post_part(0, POST - P_BODY - 10, 10), Some(VILLA_HEAD + POST - 10));
         assert_eq!(post_part(0, POST - P_BODY - 9, 10), None);
+    }
+    #[test]
+    fn an_office_floor_is_given_once_and_only_its_owner_may_write() {
+        assert_eq!(OFFDIR_SIZE, 10_192);
+        let mut d = vec![0u8; OFFDIR_SIZE];
+        let a = player(1);
+        assert_eq!(office_open(&d, 0, 1, 1), Ok(()));
+        assert!(!office_owner(&d, 0, &[0; 32])); // nobody owns an empty slot
+        let e = entry_of(3);
+        d[e..e + 32].copy_from_slice(&a);
+        d[e + E_TOWER] = 5;
+        d[e + E_FLOOR] = 7;
+        wr32(&mut d, e + E_GIVEN, 100);
+        assert_eq!(office_open(&d, 3, 6, 1), Err(ERR_TAKEN)); // the slot
+        assert_eq!(office_open(&d, 4, 5, 7), Err(ERR_TAKEN)); // the floor
+        assert_eq!(office_open(&d, 4, 5, 8), Ok(()));
+        assert_eq!(office_open(&d, 254, 5, 8), Err(ERR_RANGE));
+        assert_eq!(office_open(&d, 4, 0, 8), Err(ERR_RANGE));
+        assert!(office_owner(&d, 3, &a) && !office_owner(&d, 3, &player(2)) && !office_owner(&d, 4, &a) && !office_owner(&d, 255, &a));
+        assert_eq!(office_part(0, 900), Some(O_BODY));
+        assert_eq!(office_part(OFFICE_SIZE - O_BODY - 5, 5), Some(OFFICE_SIZE - 5));
+        assert_eq!(office_part(OFFICE_SIZE - O_BODY - 4, 5), None);
+        assert_eq!(office_part(0, 901), None);
     }
 }
