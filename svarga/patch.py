@@ -63,7 +63,13 @@ def find(pattern: str, what: str, src: str = None) -> re.Match:
     return ms[0]
 
 
-m = find(rf'({I})\.registry\.welcome\(\)\|\|({I})\(({I})\.enter\),({I})=setTimeout\(({I}),12e3\)', 'world')
+# older exports: X.registry.welcome()||visit(P.enter); newer ones show the offices' welcome first:
+# !X.offices.welcome()&&!X.registry.welcome()&&visit(P.enter)
+m = find(rf'(?:!({I})\.offices\.welcome\(\)&&!\1\.registry\.welcome\(\)&&|({I})\.registry\.welcome\(\)\|\|)({I})\(({I})\.enter\),({I})=setTimeout\(({I}),12e3\)', 'world')
+class _M:  # keep the old group numbers: 1 world, 2 visit, 3 places
+    def __init__(s, m): s.m = m
+    def group(s, i): return s.m.group(0) if i == 0 else [None, s.m.group(1) or s.m.group(2), s.m.group(3), s.m.group(4)][i]
+m = _M(m)
 WORLD, VISIT, PLACES, WELCOME_AT = m.group(1), m.group(2), m.group(3), m.group(0)
 m = find(rf'{re.escape(WORLD)}\.plots=({I})\({re.escape(WORLD)},({I}),{re.escape(VISIT)},({I}),n\),{re.escape(WORLD)}\.registry=({I})\(\{{', 'plots and registry')
 SHOW, NOTIFY, RESIDENCES = m.group(2), m.group(3), m.group(4)
@@ -135,7 +141,7 @@ once('"Session only. Use Save HTML to keep this layout."', '"Session only. This 
 
 # ---------------------------------------------------------------- billboards: Smaran's ads, no local studio
 # the studio and tap-to-edit are off (as in a gift copy), nothing is read from or saved to this browser
-m = find(rf'function ({I})\(n,e\)\{{let t=document\.documentElement\.dataset\.gift!=="empty",', 'ad studio')
+m = find(rf'function ({I})\(n,e\)\{{let t=document\.documentElement\.dataset\.gift!=="empty"(?:\|\|document\.documentElement\.dataset\.officeRole!=="master")?,', 'ad studio')
 once(m.group(0), f'function {m.group(1)}(n,e){{let t=!0,', 'ad studio off')
 # a sign can carry its own drawing (an ad board); the others keep Svarga's own look
 m = find(rf'new ({I})\(({I})\((\w)\.kind,\3\.value\)\)', 'sign texture')
@@ -202,6 +208,16 @@ once('<p>Save &amp; visit stores your layout in this browser when available. Sav
      'help: villa editing')
 once('Walk or fly freely,', 'Walk or fly anywhere,', 'help: surreal')
 once('Tap Fly for free movement, then use the arrows to change height.', 'Tap Fly to move in any direction, then use the arrows to change height.', 'help: fly')
+
+# ---------------------------------------------------------------- offices: look around, no local editing yet
+# newer exports let anyone edit offices in their own browser. On Smaran an office will be bought and kept on Solana,
+# like a villa, so until then the editing tools stay hidden and the directory says so.
+if 'id="officePanel"' in html:
+    once('<p id="offHelp">', '<p id="offHelp">Offices will be bought once and kept on Solana under the owner\'s name, like villas: coming soon. ', 'offices: note')
+    once('</head>', '<style>#offForm,#offLayout,#offTools{display:none!important}</style></head>', 'offices: no local editing')
+    # and the office module itself treats this page as a visitor's: no office is editable here
+    m = find(rf'({I})=({I})\.gift!=="empty"\?"visitor":\2\.officeRole,({I})=\1==="master"', 'offices: role')
+    once(m.group(0), f'{m.group(1)}="visitor",{m.group(3)}=!1', 'offices: visitor role')
 
 # ---------------------------------------------------------------- shared modules (login/build.py inlines them)
 once('<script>window.pristineWorld=null;',
