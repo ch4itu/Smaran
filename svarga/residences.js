@@ -32,15 +32,58 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
   // the n-th relic earner keeps home n: V001 to V144, then A001 to A144 (and, if n is 144 or less, village n in
   // SmaranWorld too: the first players have the advantage)
   const rankOf = (code) => (code[0] === "V" ? 0 : 144) + Number(code.slice(1));
+  // two views: "mine" (the player's own residence, what the button opens) and "all" (every neighborhood, to browse)
+  let view = "mine";
   function head() {
     const kept = Object.keys(keepers).length;
     ei("keysCount").textContent = kept + " kept  /  288";
     ei("keysBook").hidden = true;
-    ei("keysMine").hidden = !myHome();
-    ei("keysMine").textContent = "My home" + (myHome() ? " \xB7 " + myHome().code : "");
-    ei("keysMine").onclick = () => enter(myHome());
+    ei("keysMine").hidden = false;
+    ei("keysMine").textContent = "My residence" + (myHome() ? " \xB7 " + myHome().code : "");
+    ei("keysMine").onclick = () => { view = "mine"; show(); };
+    ei("keysAll").textContent = "All homes";
+    ei("keysAll").onclick = () => { view = "all"; show(); };
+    ei("keysMine").classList.toggle("ks", view === "mine");
+    ei("keysAll").classList.toggle("ks", view === "all");
+    for (const t of ei("keysPanel").querySelector("h2").childNodes) if (t.nodeType === 3 && t.textContent.trim()) t.textContent = view === "mine" ? "My residence" : "All homes";
     panel.replaceChildren();
     panel.scrollTop = 0;
+  }
+  const show = () => (view === "mine" ? renderMine() : render());
+  // the actions and note for one home, shared by both views
+  function detail(right, C, D) {
+    const box = div(right, "kDetail");
+    el("h3", box, "", keepers[D.code] ? (keepers[D.code].mine ? "Your home" : keepers[D.code].name + "'s home") + "   \xB7   " + D.code : D.code + "   \xB7   " + D.label);
+    el("p", box, "", D.h?.buildMode === "empty" ? "Custom plot   /   39 \xD7 45 m" : D.h?.buildMode === "shell" ? "Open plan   /   " + D.h.storeys + " floors" : D.h ? D.plan + "   /   " + D.h.storeys + " floors   /   " + D.h.suite : D.plan + "   /   " + D.f.beds + " bedrooms   /   " + D.f.area.toLocaleString("en-US") + " m\xB2");
+    const actions = div(right, "kActions");
+    button(actions, D.h?.buildMode === "empty" ? "Visit plot" : "Enter", () => enter(D), "primary", "home");
+    // only the villa's keeper, signed in, may change it (as only a village's keeper may build in SmaranWorld)
+    if (D.h && keepers[D.code]?.mine && plots?.allowed(D.h)) button(actions, "\u270E Edit my villa", () => plots.open(D.h), "buildKey");
+    if (D.h || D.f.outlook) button(actions, D.h ? "Water view" : "Window view", () => enter(D, true), "", "eye");
+    if (!D.h) button(actions, "Lobby", () => e(D.b, 3));
+    button(actions, "Square", () => e(C.square), "", "pin");
+    const k = keepers[D.code];
+    el("p", right, "kNote", k
+      ? (k.mine ? "Your home, for good. You earned it with your first relic." + (D.h ? " Tap Edit my villa to change its plan, rooms, furniture and gardens." : "") : "Kept by " + k.name + ", for good.")
+      : "No keeper yet. This home goes to the " + ordinal(rankOf(D.code)) + " player to earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home.");
+  }
+  // the player's own residence, or how to earn one
+  function renderMine() {
+    head();
+    const right = div(div(panel, "keyLayout kMine"), "keyRight"), home = myHome();
+    if (home) {
+      pick(home);
+      scape(An[w], right);
+      detail(right, An[w], home);
+      return;
+    }
+    const box = div(right, "kDetail");
+    el("h3", box, "", "No residence yet");
+    el("p", right, "kNote", "Your home in Svarga comes with your first relic. Win an online Ludo Freeflow match with all four of your tokens home, then claim your relic. Your home is then yours for good, under your name. Sign in first, so the win is yours.");
+    const actions = div(right, "kActions");
+    const play = button(actions, "Play Ludo Freeflow", () => { location.href = "../ludo-freeflow/"; }, "primary");
+    play.title = "Win a match with all four tokens home, then claim your relic";
+    button(actions, "See all homes", () => { view = "all"; show(); }, "", "city");
   }
   function scape(C, parent) {
     const snow = C.kind === "snow", coast = C.kind === "coast", box = div(parent, "kScape");
@@ -99,24 +142,12 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
       b.setAttribute("aria-pressed", k === u);
       if (keepers[code]) { el("i", b); b.title = "Kept by " + keepers[code].name; }
     }
-    const detail = div(right, "kDetail");
-    el("h3", detail, "", keepers[D.code] ? (keepers[D.code].mine ? "Your home" : keepers[D.code].name + "'s home") + "   \xB7   " + D.code : D.code + "   \xB7   " + D.label);
-    el("p", detail, "", D.h?.buildMode === "empty" ? "Custom plot   /   39 \xD7 45 m" : D.h?.buildMode === "shell" ? "Open plan   /   " + D.h.storeys + " floors" : D.h ? D.plan + "   /   " + D.h.storeys + " floors   /   " + D.h.suite : D.plan + "   /   " + D.f.beds + " bedrooms   /   " + D.f.area.toLocaleString("en-US") + " m\xB2");
-    const actions = div(right, "kActions");
-    button(actions, D.h?.buildMode === "empty" ? "Visit plot" : "Enter", () => enter(D), "primary", "home");
-    // only the villa's keeper, signed in, may change it (as only a village's keeper may build in SmaranWorld)
-    if (D.h && keepers[D.code]?.mine && plots?.allowed(D.h)) button(actions, "\u270E Edit my villa", () => plots.open(D.h), "buildKey");
-    if (D.h || D.f.outlook) button(actions, D.h ? "Water view" : "Window view", () => enter(D, true), "", "eye");
-    if (!D.h) button(actions, "Lobby", () => e(D.b, 3));
-    button(actions, "Square", () => e(C.square), "", "pin");
-    const k = keepers[D.code];
-    el("p", right, "kNote", k
-      ? (k.mine ? "Your home, for good. You earned it with your first relic." : "Kept by " + k.name + ", for good.")
-      : "No keeper yet. This home goes to the " + ordinal(rankOf(D.code)) + " player to earn a relic in a Smaran game, such as a Ludo Freeflow win with all four tokens home.");
+    detail(right, C, D);
   }
   function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   function open() {
     if (!r()) return;
+    view = "mine";
     const near = i(), p = ve.position, tower = Qn(p.x, p.z, p.y - Le);
     const code = near?.code || (tower && !tower.office && hi(tower, p.y - Le).code);
     if (find(code)) pick(find(code));
@@ -124,9 +155,12 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
     else if (myHome()) pick(myHome());
     else if (!panel.childElementCount) { w = 9; u = 1; }
     n("keysPanel");
-    render();
+    show();
   }
   ei("keyShow").onclick = open;
+  // the bar button names what it opens now: the player's own residence
+  for (const t of ei("keyShow").childNodes) if (t.nodeType === 3 && t.textContent.trim()) t.textContent = "My residence";
+  ei("keyShow").title = "My residence (G)";
   return {
     open,
     goHome: () => enter(myHome()),
@@ -138,7 +172,7 @@ function svargaResidences({ show: n, visit: e, notify: t, near: i, allowed: r, p
     setKeepers(next, myCode) {
       keepers = next || {};
       mine = myCode || "";
-      if (!ei("keysPanel").hidden && panel.querySelector(".keyLayout")) render();
+      if (!ei("keysPanel").hidden && panel.querySelector(".keyLayout")) show();
     },
   };
 }
