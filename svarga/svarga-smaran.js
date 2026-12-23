@@ -46,6 +46,7 @@
     const quiet = (input) => input.addEventListener("keydown", (e) => e.stopPropagation());
 
     let me = null; // the signed-in Smaran player
+    let officesReady = false; // set below, once the offices part has started
     const names = new Map(); // key -> verified name
     const claimed = new Map(), checking = new Map();
     function verify(name, key) {
@@ -91,6 +92,11 @@
     const editBtn = el("button", null, "\u270E My villa", "glass");
     editBtn.id = "smaranEdit"; editBtn.type = "button"; editBtn.hidden = true;
     talk.after(editBtn);
+    // and an office's owner has the way to their office
+    const officeBtn = el("button", null, "\u270E My office", "glass");
+    officeBtn.id = "smaranOffice"; officeBtn.type = "button"; officeBtn.hidden = true;
+    editBtn.after(officeBtn);
+    officeBtn.onclick = () => openOffice(myOffices()[0]);
     function editHome(home) {
       const P = api.world && api.world.plots;
       if (!home || !home.h || !P || !P.open) { api.notify("The city is still loading. Try again in a moment."); return; }
@@ -176,6 +182,7 @@
       const row = el("div", body, null, "kActions");
       if (home) { const g = el("button", row, "Go home", "primary"); g.type = "button"; g.onclick = () => { api.close(); api.registry.enter(home); }; }
       if (home && home.h) { const e = el("button", row, "\u270E Edit my villa", "primary"); e.type = "button"; e.onclick = () => editHome(home); }
+      for (const code of myOffices()) { const b = el("button", row, "\u270E Edit my office " + code, "primary"); b.type = "button"; b.onclick = () => { api.close(); openOffice(code); }; }
       if (home) {
         const s = el("button", row, "Share my home"); s.type = "button";
         s.onclick = async () => {
@@ -234,6 +241,7 @@
       globalThis.__svargaKeepers = keepers; // for the ?home= arrival card
       queueMicrotask(showVillas); // after start() has set up the villas
       showEdit();
+      queueMicrotask(() => { if (!officesReady) return; showOffices(); });
       if (me && homesRead && !welcomed) {
         welcomed = true;
         // a signed-in player starts in Solstice Plaza, where the festivals are, unless a shared link brought them to a home
@@ -505,7 +513,8 @@
       "wall6", "frame", "window", "slats", "deck", "stone", "grass", "tile", "sofa", "corner", "chair", "stool", "shelf", "lamp", "screen",
       "coffee", "side", "work", "deskLamp", "piano", "aquarium", "king", "single", "robe", "chest", "mirror", "bath", "wash", "dining",
       "family", "prep", "sink", "hob", "bar", "cool", "plant", "flowers", "bench", "hedge", "palm", "pine", "tree", "cherry", "pool",
-      "pond", "spa", "fountain", "parasol", "fire", "rug", "globe", "lantern", "crystal", "orbit", "art"];
+      "pond", "spa", "fountain", "parasol", "fire", "rug", "globe", "lantern", "crystal", "orbit", "art",
+      "station", "reception", "boardroom", "brief", "filebank", "taskChair"];
     const VILLA_ACCTS = Array.from({ length: 12 }, (_, n) => W.PublicKey.findProgramAddressSync([enc.encode("svarga-villas"), Uint8Array.of(n)], PROGRAM)[0]);
     const PLAY_KEY = new W.PublicKey(PLAY);
     const SHARDS = Array.from({ length: 4 }, (_, i) => W.PublicKey.findProgramAddressSync([enc.encode("play-rel"), Uint8Array.of(i)], PLAY_KEY)[0]);
@@ -581,6 +590,7 @@
     const saveButton = doc.getElementById("buildSave");
     if (saveButton) saveButton.addEventListener("click", () => {
       // Svarga's own handler has just saved the layout in this browser; the keeper's copy goes to the rollup too
+      if (/^Edit office/.test(doc.getElementById("plotTitle")?.textContent || "")) return; // an office's layout: see offices below
       const home = api.registry.mine(), P = plots();
       if (!me || !home || !home.h || !P || villaSaving) return;
       const data = encodeVilla(P.get(home.h));
@@ -597,6 +607,328 @@
     });
     readVillas();
     setInterval(() => { if (!doc.hidden) readVillas(); }, 60000);
+
+    // ---------------------------------------------------------------- offices: each kept by one owner, for good
+    // The directory (["svarga-offdir", 0]) says who owns which floor; each given office has an account of its own
+    // (["svarga-offices", slot]) with what its owner made: name, logo, wall picture, sign colour, website and layout.
+    // Only the owner can write it, and the site owner can give a floor, put a wrong name right until the new owner has
+    // moved in, and hide harmful pictures. Everything goes through the rollup and saves to Solana as villas do.
+    const OFFICES = api.world && api.world.offices && api.world.offices.set ? api.world.offices : null;
+    const SITE_OWNER = CFG.siteOwner || "9tyzLT4xd8bhxCzEbPsbjy6onW1Psf5o7H6ge82BC9bq";
+    const OFF_SLOTS = 254, OFF_ENTRY = 40, OFF_BODY = 40, OFF_SIZE = 10208, OFF_MAX = OFF_SIZE - OFF_BODY, PART = 900;
+    const OFF_MODES = [null, "original", "shell", "empty"], PICS = [null, "image/webp", "image/jpeg", "image/png"];
+    const officePda = (seed, n) => W.PublicKey.findProgramAddressSync([enc.encode(seed), Uint8Array.of(n)], PROGRAM)[0];
+    const OFF_DIR = officePda("svarga-offdir", 0), offAccts = new Map();
+    const offAcct = (n) => { if (!offAccts.has(n)) offAccts.set(n, officePda("svarga-offices", n)); return offAccts.get(n); };
+    const two = (n) => String(n).padStart(2, "0"), officeCode = (tower, floor) => "O" + two(tower) + "-" + two(floor);
+    const given = new Map(); // code -> { slot, owner, hidden, used }
+    const made = new Map(); // slot -> { count, body } as its owner published it
+    const officeShown = new Map(); // code -> what it shows now, to change only what changed
+    const officeUnsaved = new Map(); // "slot" or "dir" -> when its save is due
+    let officesOpen = false, officeBusy = false, officeSaving = false, officeNext = null, officeReading = null;
+    function myOffices() { return me ? [...given].filter(([, o]) => o.owner === me.publicKey).map(([code]) => code) : []; }
+    function openOffice(code) {
+      const at = OFFICES && code && OFFICES.at(code);
+      if (at) OFFICES.open(at.b, at.f);
+    }
+    // a website link: https only, a real host name, no sign-in details in it
+    function officeLink(text) {
+      let t = String(text || "").trim();
+      if (!t) return "";
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = "https://" + t;
+      try {
+        const u = new URL(t);
+        return u.protocol === "https:" && u.hostname.includes(".") && !u.username && !u.password && enc.encode(u.href).length <= 200 ? u.href : null;
+      } catch (_e) { return null; }
+    }
+    // a stored picture's width and height, read from its first bytes, so a tiny file can't unpack into a huge picture
+    function picSize(b, type) {
+      const v = new DataView(b.buffer, b.byteOffset, b.byteLength), tag = (o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+      try {
+        if (type === 3) return b[0] === 0x89 && tag(12) === "IHDR" ? [v.getUint32(16), v.getUint32(20)] : null;
+        if (type === 1) {
+          if (tag(0) !== "RIFF" || tag(8) !== "WEBP") return null;
+          if (tag(12) === "VP8 ") return [v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff];
+          if (tag(12) === "VP8L") { const n = v.getUint32(21, true); return [(n & 0x3fff) + 1, ((n >>> 14) & 0x3fff) + 1]; }
+          if (tag(12) === "VP8X") return [(v.getUint32(24, true) & 0xffffff) + 1, (v.getUint32(27, true) >>> 0 & 0xffffff) + 1];
+          return null;
+        }
+        if (type === 2 && b[0] === 0xff && b[1] === 0xd8) {
+          for (let o = 2; o + 9 < b.length;) {
+            if (b[o] !== 0xff) return null;
+            const m = b[o + 1];
+            if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [v.getUint16(o + 7), v.getUint16(o + 5)];
+            o += 2 + v.getUint16(o + 2);
+          }
+        }
+      } catch (_e) { /* cut short */ }
+      return null;
+    }
+    const b64 = (b) => { let s = ""; for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096)); return btoa(s); };
+    const unb64 = (s) => { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
+    // the body: 1, colour, layout (0 the floor's own), pieces, then name, website, logo and picture, each with its length
+    function encodeOffice(rec) {
+      const items = (rec.layout && rec.layout.items) || [], mode = rec.layout ? OFF_MODES.indexOf(rec.layout.mode) : 0;
+      if (mode < 0 || items.length > 180) return null;
+      const out = [1, rec.color & 3, mode, items.length];
+      for (const it of items) {
+        const p = PIECES.indexOf(it.id), x = Math.round((it.x + 32) * 2), z = Math.round((it.z + 32) * 2);
+        if (p < 0 || x < 0 || x > 128 || z < 0 || z > 128) return null;
+        out.push(p, x, z, (it.f & 3) | ((it.r & 3) << 2) | ((it.c & 7) << 4));
+      }
+      const name = bytes(rec.name || "", 192), link = enc.encode(rec.link || "");
+      out.push(name.length, ...name, link.length, ...link);
+      const parts = [Uint8Array.from(out)];
+      for (const pic of [rec.logo, rec.photo]) {
+        const b = pic ? pic.bytes : new Uint8Array(0);
+        parts.push(Uint8Array.of(pic ? pic.type : 0, b.length & 255, b.length >> 8), b);
+      }
+      const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of parts) { body.set(p, o); o += p.length; }
+      return body.length <= OFF_MAX ? body : null;
+    }
+    function decodeOffice(b) {
+      let o = 4;
+      const take = (n) => { if (o + n > b.length) throw new Error("short"); o += n; return b.subarray(o - n, o); };
+      try {
+        if (b[0] !== 1) return null;
+        const mode = OFF_MODES[b[2]], items = [];
+        for (let i = 0; i < b[3]; i++) {
+          const q = take(4), id = PIECES[q[0]];
+          if (!id) return null; // a newer page's piece: leave the floor as it is
+          items.push({ id, x: q[1] / 2 - 32, z: q[2] / 2 - 32, f: q[3] & 3, r: (q[3] >> 2) & 3, c: (q[3] >> 4) & 7 });
+        }
+        const rec = { color: b[1] & 3, layout: mode ? { mode, items } : null };
+        rec.name = clean(dec.decode(take(take(1)[0])), 48);
+        rec.link = officeLink(dec.decode(take(take(1)[0]))) || "";
+        for (const k of ["logo", "photo"]) {
+          const h = take(3), pic = take(h[1] | (h[2] << 8)), size = PICS[h[0]] && picSize(pic, h[0]);
+          rec[k] = size && size[0] > 0 && size[1] > 0 && size[0] <= 1024 && size[1] <= 1024 ? "data:" + PICS[h[0]] + ";base64," + b64(pic) : "";
+        }
+        return rec;
+      } catch (_e) { return null; }
+    }
+    // a picture made small enough for its place on Solana; one that already fits stays as it is
+    async function fitPicture(url, max) {
+      if (!url) return null;
+      const m = /^data:(image\/(?:webp|jpeg|png));base64,(.*)$/.exec(url), own = m && unb64(m[2]);
+      if (own && own.length <= max) { const s = picSize(own, PICS.indexOf(m[1])); if (s && s[0] <= 1024 && s[1] <= 1024) return { type: PICS.indexOf(m[1]), bytes: own }; }
+      const img = new Image(); img.src = url; await img.decode();
+      const c = doc.createElement("canvas"), g = c.getContext("2d");
+      for (const [side, q] of [[480, 0.8], [420, 0.72], [360, 0.72], [360, 0.55], [300, 0.65], [300, 0.45], [240, 0.6], [240, 0.4], [180, 0.55], [140, 0.5], [100, 0.4], [64, 0.4]]) {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+        let out = c.toDataURL("image/webp", q);
+        if (!out.startsWith("data:image/webp")) out = c.toDataURL("image/jpeg", q); // Safari writes no WebP
+        const b = unb64(out.slice(out.indexOf(",") + 1));
+        if (b.length <= max) return { type: out.startsWith("data:image/webp") ? 1 : 2, bytes: b };
+      }
+      throw new Error("That picture could not be made small enough. Try another one.");
+    }
+    // sent, and answered by the rollup: says so if it was refused
+    async function sure(who, account, data, more, units) {
+      const sig = await send(who, account, data, more, units);
+      for (let i = 0; i < 40; i++) {
+        const st = (await conn.getSignatureStatuses([sig])).value[0];
+        if (st && st.err) { const e = st.err.InstructionError; throw Object.assign(new Error("refused"), { code: e && e[1] && e[1].Custom }); }
+        if (st) return sig;
+        await new Promise((f) => setTimeout(f, 250));
+      }
+      throw new Error("no answer");
+    }
+    function readOffices() {
+      if (!OFFICES) return Promise.resolve();
+      return officeReading || (officeReading = (async () => {
+        const acc = await conn.getAccountInfo(OFF_DIR);
+        if (!acc) return; // not on this network yet: the panel says coming soon
+        const t = bytesOf(acc), dv = new DataView(t.buffer, t.byteOffset);
+        if (t.length !== VILLA_HEAD + OFF_SLOTS * OFF_ENTRY || dec.decode(t.slice(0, 8)) !== "SVOFFDR1") return;
+        officesOpen = true;
+        const help = doc.getElementById("faOffHelp");
+        if (help) help.textContent = "Each office has one owner, for good, kept on Solana. The owner adds the name, logo, picture, website and layout.";
+        if (t[20] === 1) officeUnsaved.set("dir", dv.getUint32(16, true) + SAVE_GAP); else officeUnsaved.delete("dir");
+        const next = new Map();
+        for (let n = 0; n < OFF_SLOTS; n++) {
+          const o = VILLA_HEAD + n * OFF_ENTRY;
+          if (!dv.getUint32(o + 36, true)) continue;
+          next.set(officeCode(t[o + 32], t[o + 33]), { slot: n, owner: new W.PublicKey(t.slice(o, o + 32)).toBase58(), hidden: !!(t[o + 34] & 1), used: !!(t[o + 34] & 2) });
+        }
+        // first only each office's header, then the ones that changed
+        const slots = [...next.values()].map((x) => x.slot), stale = [];
+        for (let i = 0; i < slots.length; i += 50) {
+          const part = slots.slice(i, i + 50), heads = await conn.getMultipleAccountsInfo(part.map(offAcct), { dataSlice: { offset: 0, length: OFF_BODY } });
+          part.forEach((n, k) => {
+            if (!heads[k]) return;
+            const h = bytesOf(heads[k]), hv = new DataView(h.buffer, h.byteOffset), count = hv.getUint32(12, true);
+            if (h[20] === 1) officeUnsaved.set(n, hv.getUint32(16, true) + SAVE_GAP); else officeUnsaved.delete(n);
+            if (!hv.getUint32(32, true)) { if (!made.has(n)) made.set(n, { count: 0, rec: null }); } // being written: keep what was there
+            else if (!made.get(n) || made.get(n).count !== count) stale.push(n);
+          });
+        }
+        for (let i = 0; i < stale.length; i += 10) {
+          const part = stale.slice(i, i + 10), full = await conn.getMultipleAccountsInfo(part.map(offAcct));
+          part.forEach((n, k) => {
+            const b = full[k] && bytesOf(full[k]);
+            if (!b || b.length !== OFF_SIZE || dec.decode(b.slice(0, 8)) !== "SVOFFIC1") return;
+            const bv = new DataView(b.buffer, b.byteOffset);
+            if (bv.getUint32(32, true)) made.set(n, { count: bv.getUint32(12, true), rec: decodeOffice(b.slice(OFF_BODY, OFF_BODY + bv.getUint16(36, true))) });
+          });
+        }
+        const was = new Set(given.keys());
+        given.clear();
+        for (const [code, o] of next) { given.set(code, o); was.delete(code); }
+        for (const code of was) { officeShown.delete(code); OFFICES.set(code, null); }
+        const unnamed = [...new Set([...given.values()].map((o) => o.owner))].filter((k) => !names.has(k));
+        if (unnamed.length && R && R.findHolderNames) R.findHolderNames(unnamed, (key, name) => { names.set(key, name); showOffices(); }).catch(() => {});
+        showOffices();
+      })().catch(() => {}).finally(() => { officeReading = null; }));
+    }
+    function officeRecord(code) { const o = given.get(code), m = o && made.get(o.slot); return (m && m.rec) || null; }
+    function showOffices() {
+      if (!OFFICES) return;
+      let changed = false;
+      for (const [code, o] of given) {
+        const mine = !!me && o.owner === me.publicKey, rec = o.hidden && !mine ? null : officeRecord(code), who = nameOf(o.owner) || short(o.owner);
+        const now = [o.owner, who, o.hidden, mine, (made.get(o.slot) || {}).count].join("|");
+        if (officeShown.get(code) === now || (mine && officeBusy)) continue;
+        officeShown.set(code, now);
+        OFFICES.set(code, rec ? { ...rec, name: rec.name || who } : { name: who, logo: "", photo: "", color: 0, layout: null });
+        if (OFFICES.shown() === code) changed = true;
+      }
+      const list = myOffices();
+      officeBtn.hidden = !list.length;
+      if (list.length) officeBtn.title = "Your office " + list.join(", ") + ": name, logo, picture, website and layout";
+      if (changed && !doc.getElementById("officePanel").hidden) OFFICES.refresh();
+    }
+    // the parts Smaran adds to the office panel: who keeps it, its website, and what its owner or the site owner can do
+    let officeBox = null, linkInput = null;
+    if (OFFICES && doc.getElementById("offForm")) {
+      officeBox = el("div"); officeBox.id = "faOffice"; doc.getElementById("offHelp").after(officeBox);
+      const colours = doc.querySelector("#offForm .offPalette"), label = el("label", null, "Website (opens in a new tab)");
+      linkInput = el("input", label); linkInput.type = "text"; linkInput.inputMode = "url"; linkInput.id = "offLink"; linkInput.maxLength = 200; linkInput.placeholder = "https://"; linkInput.autocomplete = "off"; linkInput.autocapitalize = "none"; linkInput.spellcheck = false;
+      quiet(linkInput); linkInput.addEventListener("input", () => OFFICES.touch());
+      colours.after(label);
+      label.style.cssText = "display:grid;gap:6px;margin:12px 0";
+      css.textContent += "#faOffice{display:grid;gap:8px;margin:10px 0 16px}#faOffice p{margin:0;font-size:14px;line-height:1.45}#faOffice .row{display:flex;flex-wrap:wrap;gap:8px}#faOffice a,#faOffice button{display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border-radius:10px;font-weight:650;font-size:14px;text-decoration:none}#faOffice a,#faOffice button.primary{background:var(--aqua);color:#112836}#faOffice input{flex:1;min-width:150px;height:42px;font:16px Space,system-ui,sans-serif;border:1px solid var(--border);border-radius:10px;background:#071123;color:#fff;padding:0 12px;user-select:text}";
+    }
+    globalThis.SVARGA_OFFICE_SHOWN = (code) => {
+      if (!officeBox) return;
+      officeBox.replaceChildren();
+      const o = given.get(code), rec = officeRecord(code), mine = !!o && !!me && o.owner === me.publicKey, boss = !!me && me.publicKey === SITE_OWNER;
+      linkInput.value = (mine && rec && rec.link) || "";
+      if (o) {
+        el("p", officeBox, mine ? "Your office, for good. Add your name, logo, picture, website and layout, then press Save changes. Everyone sees it."
+          : "Kept by " + (nameOf(o.owner) || short(o.owner)) + ", for good.");
+        if (o.hidden && (mine || boss)) el("p", officeBox, "The arcade owner has hidden this office's name and pictures from visitors.");
+        if (rec && rec.link && (!o.hidden || mine)) {
+          const a = el("a", el("div", officeBox, null, "row"), "Open " + new URL(rec.link).hostname + " \u2197");
+          a.href = rec.link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow";
+        }
+      }
+      if (!boss || !officesOpen) return;
+      const row = el("div", officeBox, null, "row");
+      const act = async (button, busy, work, done) => {
+        const was = button.textContent; button.disabled = true; button.textContent = busy;
+        hash = null; // a new blockhash: the same action done again is a new transaction, not a copy of the last one
+        try { await work(); await officeReading; await readOffices(); OFFICES.refresh(); OFFICES.say(done); }
+        catch (e) { hash = null; button.disabled = false; button.textContent = was; OFFICES.say(e.code === 27 ? "That office is already given." : e.code === 28 ? "Its owner has moved in, so it is theirs for good." : e.say || "That did not go through. Try again.", true); }
+      };
+      if (o) {
+        const h = el("button", row, o.hidden ? "Show name and pictures" : "Hide name and pictures"); h.type = "button";
+        h.onclick = () => act(h, "Saving\u2026", () => sure(me, OFF_DIR, Uint8Array.of(20, o.slot, o.hidden ? 0 : 1)), o.hidden ? "Shown again." : "Hidden from visitors.");
+        if (!o.used) { const b = el("button", row, "Take back"); b.type = "button"; b.title = "Only until its owner has saved something there"; b.onclick = () => act(b, "Taking back\u2026", () => sure(me, OFF_DIR, Uint8Array.of(17, o.slot), [{ pubkey: offAcct(o.slot), isWritable: true }]), "Taken back. You can give it again."); }
+        return;
+      }
+      const name = el("input", row), give = el("button", row, "Give this office", "primary");
+      name.placeholder = "Their Smaran name"; name.setAttribute("aria-label", "Smaran name of the new owner"); name.autocomplete = "off"; name.autocapitalize = "none"; name.spellcheck = false; name.maxLength = 32; quiet(name);
+      give.type = "button";
+      let ready = null;
+      name.oninput = () => { ready = null; give.textContent = "Give this office"; };
+      give.onclick = async () => {
+        const typed = name.value.trim();
+        if (!typed) { name.focus(); return; }
+        if (!ready) { // first tap finds the player, the second gives
+          give.disabled = true; give.textContent = "Looking up\u2026";
+          let f = null; try { f = await globalThis.Smaran.lookup(typed); } catch (_e) { /* said below */ }
+          give.disabled = false;
+          if (name.value.trim() !== typed) return;
+          if (!f || !f.publicKey) { give.textContent = "Give this office"; OFFICES.say(f ? "No Smaran player has that name. They need to create an account first." : "Could not look up that name. Try again.", true); return; }
+          ready = f; give.textContent = "Yes, give " + code + " to " + (f.name || typed);
+          OFFICES.say("Check the name, then tap again. It becomes theirs for good once they move in.");
+          return;
+        }
+        const to = ready;
+        act(give, "Giving\u2026", async () => {
+          const used = new Set([...given.values()].map((x) => x.slot)), open = [];
+          for (let n = 0; n < OFF_SLOTS && open.length < 10; n++) if (!used.has(n)) open.push(n);
+          const accts = await conn.getMultipleAccountsInfo(open.map(offAcct), { dataSlice: { offset: 0, length: 16 } }), k = accts.findIndex(Boolean);
+          if (k < 0) throw Object.assign(new Error("none open"), { say: "No more office accounts are open. The operator opens them with launch/setup.js --offices." });
+          const d = new Uint8Array(36), at = /^O(\d+)-(\d+)$/.exec(code);
+          d.set([16, open[k], Number(at[1]), Number(at[2])]); d.set(new W.PublicKey(to.publicKey).toBytes(), 4);
+          names.set(to.publicKey, to.name || typed);
+          await sure(me, OFF_DIR, d, [{ pubkey: offAcct(open[k]), isWritable: true }]);
+        }, code + " now belongs to " + (to.name || typed) + ". Ask them to sign in here and tap My office.");
+      };
+    };
+    // an owner pressed Save changes (or saved a layout): fit the pictures, write every part, then publish it whole
+    globalThis.SVARGA_OFFICE_SAVED = (code, rec) => {
+      const o = given.get(code);
+      if (!me || !o || o.owner !== me.publicKey) return;
+      const link = officeLink(linkInput && linkInput.value);
+      officeNext = { code, slot: o.slot, who: me, rec: { ...rec, link: link || "" }, badLink: link === null };
+      if (!officeBusy) saveOffice();
+    };
+    async function saveOffice() {
+      officeBusy = true;
+      while (officeNext) {
+        const job = officeNext; officeNext = null;
+        const tell = (t, bad) => { if (OFFICES.shown() === job.code && !doc.getElementById("officePanel").hidden) OFFICES.say(t, bad); else api.notify(t); };
+        try {
+          await new Promise((f) => setTimeout(f, 0)); // after Svarga's own message
+          if (job.badLink) { tell("That website address does not look right. Use one that starts with https://", true); continue; }
+          OFFICES.say("Saving your office\u2026");
+          const size = (r) => { const b = encodeOffice(r); return b ? b.length : OFF_MAX; };
+          const base = size({ ...job.rec, logo: null, photo: null });
+          const logo = await fitPicture(job.rec.logo, job.rec.photo ? 3000 : Math.min(8000, OFF_MAX - base));
+          const photo = await fitPicture(job.rec.photo, OFF_MAX - base - (logo ? logo.bytes.length : 0));
+          const body = encodeOffice({ ...job.rec, logo, photo });
+          if (!body) throw Object.assign(new Error("size"), { say: "This office does not fit. Try a smaller picture or fewer pieces." });
+          const acct = offAcct(job.slot), parts = [];
+          hash = null; // a new blockhash, so saving the same thing twice is two saves
+          for (let at = 0; at < body.length; at += PART) {
+            const b = body.subarray(at, at + PART), d = new Uint8Array(4 + b.length);
+            d.set([18, job.slot, at & 255, at >> 8]); d.set(b, 4); parts.push(d);
+          }
+          await blockhash();
+          const write = (d) => sure(job.who, acct, d, [OFF_DIR]).catch((e) => { if (e.code !== undefined) throw e; return sure(job.who, acct, d, [OFF_DIR]); });
+          await Promise.all(parts.map(write));
+          const d = new Uint8Array(36);
+          d.set([19, job.slot, body.length & 255, body.length >> 8]); d.set(new Uint8Array(await crypto.subtle.digest("SHA-256", body)), 4);
+          await sure(job.who, acct, d, [{ pubkey: OFF_DIR, isWritable: true }]);
+          tell("Your office is saved for everyone to see.");
+        } catch (e) { hash = null; tell(e.say || "Your office was not saved. Press Save changes again.", true); }
+      }
+      officeBusy = false;
+      setTimeout(readOffices, 500);
+    }
+    officesReady = true;
+    if (OFFICES) {
+      readOffices();
+      setInterval(() => { if (!doc.hidden) readOffices(); }, 60000);
+      // unsaved changes go to Solana from each account's own reserve, by any signed-in page, as for villas
+      setInterval(() => {
+        if (!me || officeSaving || doc.hidden) return;
+        const now = chainNow(), key = [...officeUnsaved].find(([, at]) => at <= now)?.[0];
+        if (key === undefined) return;
+        officeSaving = true;
+        const dir = key === "dir";
+        send(me, dir ? OFF_DIR : offAcct(key), Uint8Array.of(21, dir ? 0 : key, dir ? 7 : 8), [MAGIC, { pubkey: MAGIC_CONTEXT, isWritable: true }, { pubkey: FEE_VAULT, isWritable: true }])
+          .then(() => officeUnsaved.delete(key)).catch(() => { hash = null; officeUnsaved.set(key, now + SAVE_GAP); })
+          .finally(() => { officeSaving = false; });
+      }, 20000);
+    }
 
     // ---------------------------------------------------------------- the character each player keeps
     // A signed-in player's chosen character is kept on the chain (the program's kind 5, "svarga-avatars"): account
@@ -692,9 +1024,10 @@
     }
     requestAnimationFrame(frame);
     // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
+    Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
     globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
-      villas: () => onChain.size, readVillas });
+      villas: () => onChain.size, readVillas, offices: () => given.size, readOffices });
   }
 
   // ---------------------------------------------------------------- a link to a home, and a first-visit welcome

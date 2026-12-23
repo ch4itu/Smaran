@@ -209,15 +209,41 @@ once('<p>Save &amp; visit stores your layout in this browser when available. Sav
 once('Walk or fly freely,', 'Walk or fly anywhere,', 'help: surreal')
 once('Tap Fly for free movement, then use the arrows to change height.', 'Tap Fly to move in any direction, then use the arrows to change height.', 'help: fly')
 
-# ---------------------------------------------------------------- offices: look around, no local editing yet
-# newer exports let anyone edit offices in their own browser. On Smaran an office will be bought and kept on Solana,
-# like a villa, so until then the editing tools stay hidden and the directory says so.
+# ---------------------------------------------------------------- offices: kept on Solana, edited by their owner only
+# newer exports let anyone edit offices in their own browser. On Smaran each office has one owner, kept on Solana
+# (programs/city, kinds 7 and 8). svarga-smaran.js says who owns what (SVARGA_OFFICE_EDIT), stores what an owner saves
+# (SVARGA_OFFICE_SAVED) and shows every office as its owner made it (offices.set). The export's own copies, for-sale
+# list and HTML downloads stay hidden, and nothing about offices is kept in the browser.
 if 'id="officePanel"' in html:
-    once('<p id="offHelp">', '<p id="offHelp">Offices will be bought once and kept on Solana under the owner\'s name, like villas: coming soon. ', 'offices: note')
-    once('</head>', '<style>#offForm,#offLayout,#offTools{display:none!important}</style></head>', 'offices: no local editing')
-    # and the office module itself treats this page as a visitor's: no office is editable here
+    once('<p id="offHelp">', '<p id="faOffHelp">Offices will be kept on Solana under their owner\'s name, like villas: coming soon.</p><p id="offHelp">', 'offices: note')
+    once('</head>', '<style>#offTools,#offRow,#offExplain,#officePanel [hidden]{display:none!important}</style></head>', 'offices: no local copies')
+    # the page itself is a visitor's; only an office's owner, signed in, may edit that office
     m = find(rf'({I})=({I})\.gift!=="empty"\?"visitor":\2\.officeRole,({I})=\1==="master"', 'offices: role')
-    once(m.group(0), f'{m.group(1)}="visitor",{m.group(3)}=!1', 'offices: visitor role')
+    ROLE = m.group(1)
+    once(m.group(0), f'{ROLE}="visitor",{m.group(3)}=!1', 'offices: visitor role')
+    m = find(rf'(({I})=({I})=>{I}\|\|{re.escape(ROLE)}===\3\.officeKey),', 'offices: who may edit')
+    once(m.group(0), f'{m.group(1)}||!!globalThis.SVARGA_OFFICE_EDIT?.({m.group(3)}.officeKey),', 'offices: owner may edit')
+    m = find(rf'function ({I})\(\)\{{try\{{return localStorage\.setItem\({I},JSON\.stringify\(\{{showOpen:{I},records:({I})\}}\)\),!0\}}catch\{{return!1\}}\}}', 'offices: browser copy')
+    RECORDS = m.group(2)
+    once(m.group(0), f'function {m.group(1)}(){{return!0}}', 'offices: no browser copy')
+    m = find(rf'{re.escape(RECORDS)}\[({I})\.officeKey\]=\{{\.\.\.({I})\}},({I})\(({I}),\1\),({I})\.change\(\1\),({I})=!1,', 'offices: save')
+    FLOOR, REC, BLOCKS, TOWER, SIGNS_, DIRTY = m.groups()
+    once(m.group(0), m.group(0) + f'globalThis.SVARGA_OFFICE_SAVED?.({FLOOR}.officeKey,{{...{REC}}}),', 'offices: save hook')
+    once('"Saved on this device \\xB7 "', '"Saving to Solana \\xB7 "', 'offices: save message')
+    m = find(r'\w+\("offScroll"\)\.scrollTop=0,(\w+)\(\)\}', 'offices: panel shown')
+    once(m.group(0), m.group(0)[:-1] + f',globalThis.SVARGA_OFFICE_SHOWN?.({FLOOR}.officeKey)}}', 'offices: panel hook')
+    off = html[html.index(f'{ROLE}="visitor"'):]
+    off = off[:re.search(r'return\{open:\w+,welcome:\w+,embed:\w+\}', off).end()]
+    ALL = find(rf'({I})\.set\({I},\{{b:{I},f:{I}\}}\)', 'offices: all', off).group(1)
+    CLEAN = find(rf'name:({I})\({I}\.name\),logo:({I})\({I}\.logo\)', 'offices: record', off)
+    LAYOUT_OK = find(rf'layout:({I})\({I},{I}\.layout\)\?', 'offices: layout check', off).group(1)
+    SAY = find(rf'function ({I})\({I}="",{I}=!1\)\{{{I}\("offMessage"\)', 'offices: message', off).group(1)
+    TOUCH = find(rf'function ({I})\(\)\{{{re.escape(DIRTY)}=!0,', 'offices: changed', off).group(1)
+    SELECT = find(rf'\("offReset"\)\.onclick=\(\)=>({I})\({re.escape(TOWER)},{re.escape(FLOOR)}\)', 'offices: select', off).group(1)
+    m = find(r'return\{open:\w+,welcome:\w+,embed:\w+\}', 'offices return')
+    once(m.group(0), m.group(0)[:-1] + f',say:{SAY},touch:{TOUCH},keys:()=>[...{ALL}.keys()],at:K=>{ALL}.get(K),shown:()=>{FLOOR}?.officeKey,refresh:()=>{{{DIRTY}||{SELECT}({TOWER},{FLOOR})}},'
+         f'set:(K,V)=>{{let Q={ALL}.get(K);if(!Q)return!1;if(V){RECORDS}[K]={{name:{CLEAN.group(1)}(V.name),logo:{CLEAN.group(2)}(V.logo),photo:{CLEAN.group(2)}(V.photo),color:V.color>0&&V.color<4?V.color|0:0,list:!1,layout:{LAYOUT_OK}(Q.b,V.layout)?V.layout:null}};'
+         f'else delete {RECORDS}[K];{BLOCKS}(Q.b,Q.f);{SIGNS_}.change();return!0}}}}', 'offices api')
 
 # ---------------------------------------------------------------- sounds: at the end of the page, after the city
 # newer exports carry about 4 MB of sounds inside the main script, so nothing showed until all of it had arrived. Each

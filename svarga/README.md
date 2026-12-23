@@ -17,6 +17,17 @@ tours by van, sky and yacht. Here it runs on Smaran.
   save to Solana at most every 10 minutes, from their own reserve. The SmaranWorld
   program accepts a villa's layout only from its keeper, checked against the relic records (`SHARED-LAYOUTS-PLAN.md`
   has the layout and the checks). Apartments have no editor in Svarga.
+- **Offices.** The 254 office floors can each be given, once and for good, to a Smaran player. The site owner
+  (`ADS_AUTHORITY`) opens an empty floor in the office directory, types the player's Smaran name and gives it. The new
+  owner signs in, taps My office and sets the name, logo, wall picture, sign colour, website and layout; every visitor
+  sees them. Pictures are made small enough for the office's own account (10 KB). The site owner can take a floor back
+  only until its owner has saved something, and can hide an office's name, pictures and link if they do harm. The
+  directory and offices live in the SmaranWorld program (instructions 16 to 21) on MagicBlock's rollup and save to
+  Solana like villas. Open accounts with `node launch/setup.js <network.json> <operator key> --svarga --offices N`:
+  the directory and N offices. Until then the panel says "coming soon".
+- **Chat stays off Solana.** Chat lines and positions are only on MagicBlock's rollup: they never save to Solana, and
+  the program wipes a chat or room before the operator can return its account. A line shows for 90 seconds, and the
+  account keeps the last 24.
 - **One clock for every player.** Residents, boats, airships, birds and water move by the time of day in UTC
   (corrected by the rollup's clock), not by when each page opened, so every player sees a resident or a boat in the
   same place. Rides (the van, the sky tour, boats you board, the glider) are each player's own. At 00:00 UTC the clock

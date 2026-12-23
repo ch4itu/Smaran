@@ -52,6 +52,7 @@ if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityPro
 // Billboards and banners: the ads program, when the network has one (the ads dashboard comes with it)
 const ADS = net.ADS && net.ADS !== 'none';
 if (ADS) cfg.adsProgram = net.ADS;
+if (net.ADS_AUTHORITY && net.ADS_AUTHORITY !== 'none') cfg.siteOwner = net.ADS_AUTHORITY; // gives Svarga's offices
 for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 // The two addresses can be replaced in a browser through network/ (for developers, e.g. a node of their own): a saved
 // choice for the same cluster (same genesis) is applied here, before any app reads the settings. Sign-in still checks
