@@ -196,7 +196,8 @@ Their full license texts are kept in the page itself, in the `<script type="text
 `svarga/patch.py` leaves that block unchanged.
 
 Its 16 ambient sounds (birds, water, surf, trams, typing and others) came inside the owner's Svarga export of
-23 December 2026. The export does not name their source.
+23 December 2026. The owner confirms they were
+generated, not taken from recordings by others.
 
 ## Bundled dependency notices
 

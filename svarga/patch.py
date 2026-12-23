@@ -219,6 +219,19 @@ if 'id="officePanel"' in html:
     m = find(rf'({I})=({I})\.gift!=="empty"\?"visitor":\2\.officeRole,({I})=\1==="master"', 'offices: role')
     once(m.group(0), f'{m.group(1)}="visitor",{m.group(3)}=!1', 'offices: visitor role')
 
+# ---------------------------------------------------------------- sounds: at the end of the page, after the city
+# newer exports carry about 4 MB of sounds inside the main script, so nothing showed until all of it had arrived. Each
+# sound now sits in its own small script at the end of the page: the city starts first and a sound plays once it is here.
+SOUND = re.compile(rf'\b(\w+):\["([A-Za-z0-9+/=]{{20000,}})",([\d.]+)\]')
+sounds = [(m.group(1), m.group(2)) for m in SOUND.finditer(html)]
+if sounds:
+    html = SOUND.sub(r'\1:[0,\3]', html)
+    m = find(rf'let\[({I}),({I})\]=({I})\[({I})\],({I})=atob\(\1\)', 'sound data')
+    once(m.group(0), m.group(0).replace(f'atob({m.group(1)})', f'atob(await __svargaSound({m.group(4)}))'), 'sound: wait for it')
+    once('window.pristineWorld=null;', 'window.pristineWorld=null;globalThis.__svargaSounds={};globalThis.__svargaWaiting={};'
+         'globalThis.__svargaSound=k=>__svargaSounds[k]||new Promise(r=>(__svargaWaiting[k]||=[]).push(r));'
+         'globalThis.__svargaHeard=(k,s)=>{__svargaSounds[k]=s;for(const r of __svargaWaiting[k]||[])r(s);delete __svargaWaiting[k]};', 'sounds: waiting list')
+
 # ---------------------------------------------------------------- shared modules (login/build.py inlines them)
 once('<script>window.pristineWorld=null;',
      '<script src="../smaran/smaran.js"></script>\n<script src="../smaran/relics.js"></script>\n'
@@ -229,6 +242,13 @@ html = html[:end + 9] + '\n<script src="svarga-smaran.js"></script>' + html[end 
 out = HERE / 'index.html'
 note = f'<!-- Svarga on Smaran: made by svarga/patch.py from an export with sha256 {hashlib.sha256(src.encode()).hexdigest()}, then login/build.py -->\n'
 html = html.replace('<!DOCTYPE html>\n', '<!DOCTYPE html>\n' + note, 1)
+# the sounds come last, after Smaran's own scripts
+if sounds:
+    first = ['spring', 'plaza', 'birds']  # what the plaza needs, as everyone starts there
+    sounds.sort(key=lambda x: first.index(x[0]) if x[0] in first else 9)
+    a = html.rindex('</body>')
+    html = html[:a] + ''.join(f'<script>self.__svargaHeard?.("{k}","{v}")</script>\n' for k, v in sounds) + html[a:]
+
 if CHECK:
     print('ok, all changes match once')
 else:
