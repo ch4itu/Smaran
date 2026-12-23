@@ -117,6 +117,7 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   const keys = d.getElementById('keysPanel');
   ok(!keys.hidden && /kept\s+\/\s+288/.test(d.getElementById('keysCount').textContent), 'residences open: ' + d.getElementById('keysCount').textContent.trim());
   ok(!/gift/i.test(d.getElementById('homesBody').textContent) && d.getElementById('keysBook').hidden, 'no gifts in the residences panel');
+  click(d.getElementById('keysAll'));
   click(d.querySelector('.kZones button'));
   await sleep(50);
   ok(/V001,V002/.test([...d.querySelectorAll('.kGrid button')].filter(b => b.querySelector('i')).map(b => b.dataset.unit).join()), 'V001 and V002 are kept');
@@ -196,7 +197,9 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   A.close();
   click(d.getElementById('peaceGuide'));
   await sleep(100);
-  ok(!d.getElementById('peacePanel').hidden, 'the garden guide opens');
+  // newer exports turned the garden Guide into a Journal (jPanel); older ones open peacePanel
+  const guide = d.getElementById('jPanel') || d.getElementById('peacePanel');
+  ok(!guide.hidden, 'the garden ' + (guide.id === 'jPanel' ? 'journal' : 'guide') + ' opens');
   A.close();
   await sleep(600);
   ok(sent.length > 0, 'the player\'s position goes to the rollup');

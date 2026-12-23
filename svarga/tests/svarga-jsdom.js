@@ -152,6 +152,11 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   const panel = d.getElementById('smaranPanel');
   ok(!panel.hidden && panel.querySelector('input[name=name]') && panel.querySelector('input[type=password]'), 'it opens the sign-in panel');
   // the relic records are read every 20 s; read them now through the panel's own path: wait for the next read
+  click(d.getElementById('keyShow'));
+  ok(/My residence/.test(d.getElementById('keyShow').textContent), 'the bar button is called My residence');
+  ok(/No residence yet/.test(d.getElementById('homesBody').textContent) && /win an online Ludo Freeflow match/i.test(d.getElementById('homesBody').textContent)
+    && [...d.querySelectorAll('#homesBody button')].some(b => /Play Ludo Freeflow/.test(b.textContent)), 'with no home yet, it says how to earn one');
+  ok(!d.querySelector('#homesBody .kGrid'), 'and lists no other homes');
   panel.querySelector('input[name=name]').value = 'meera';
   panel.querySelector('input[type=password]').value = 'correct horse battery staple';
   panel.querySelector('form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
@@ -159,11 +164,17 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   ok(open.textContent === 'meera' && panel.hidden, 'signed in: the button shows the name and the panel closes');
   click(d.getElementById('keyShow'));
   ok(/6 kept/.test(d.getElementById('keysCount').textContent), 'residences: ' + d.getElementById('keysCount').textContent.trim());
-  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V002', 'the 2nd relic earner keeps V002: ' + d.getElementById('keysMine').textContent);
+  ok(d.getElementById('keysMine').textContent === 'My residence \u00B7 V002', 'the 2nd relic earner keeps V002: ' + d.getElementById('keysMine').textContent);
   ok(d.getElementById('keysBook').hidden, 'no gift ledger');
   const welcome = d.getElementById('welcomeNote');
   ok(!welcome.hidden && /Welcome home, meera/.test(welcome.textContent) && /V002/.test(welcome.textContent), 'welcome home note');
+  ok(!d.querySelector('#homesBody .kGrid') && /Your home\s+\u00B7\s+V002/.test(d.querySelector('.kDetail h3').textContent), 'My residence shows only my home, V002');
+  const editBtn0 = [...d.querySelectorAll('.kActions button')].find(b => /Edit my villa/.test(b.textContent) && !b.closest('#smaranPanel'));
+  ok(editBtn0, 'with Edit my villa right there');
+  click(d.getElementById('keysAll'));
   const grid = [...d.querySelectorAll('.kGrid button')];
+  ok(grid.length === 12, 'All homes still lists every neighborhood');
+  click(grid[1]);
   ok(grid.filter(b => b.querySelector('i')).map(b => b.dataset.unit).join() === 'V001,V002,V003,V004,V005,V006', 'V001 to V006 marked kept, nothing else');
   ok(/Your home, for good/.test(d.querySelector('.keyRight').textContent), 'my home says it is mine');
   const editBtn = () => [...d.querySelectorAll('.kActions button')].find(b => /Edit my villa/.test(b.textContent) && !b.closest('#smaranPanel'));
@@ -250,7 +261,7 @@ const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }
   panel.querySelector('input[type=password]').value = 'correct horse battery staple';
   panel.querySelector('form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await sleep(300);
-  ok(d.getElementById('keysMine').textContent === 'My home \u00B7 V005', 'the 5th relic earner keeps V005 here');
+  ok(d.getElementById('keysMine').textContent === 'My residence \u00B7 V005', 'the 5th relic earner keeps V005 here');
   click(open);
   const link = d.querySelector('#smaranBody a');
   ok(/V005/.test(d.getElementById('smaranBody').textContent) && /village 5 in SmaranWorld/.test(d.getElementById('smaranBody').textContent) && link && link.getAttribute('href') === '../smaranworld/?keeper=' + villager.publicKey.toBase58(), 'and the account panel names village 5 too, with a link to it');
