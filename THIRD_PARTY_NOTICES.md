@@ -195,6 +195,10 @@ Mapbox) and the Space Grotesk, Orbitron and IBM Plex Mono fonts (SIL Open Font L
 Their full license texts are kept in the page itself, in the `<script type="text/plain" id="licenses">` block, and
 `svarga/patch.py` leaves that block unchanged.
 
+Its 16 ambient sounds (birds, water, surf, trams, typing and others) came inside the owner's Svarga export of
+23 December 2026. The owner confirms they were
+generated, not taken from recordings by others.
+
 ## Bundled dependency notices
 
 The official Solana browser SDK retains its original dependency license banners. The identity bundle also retains the bundled crypto notices. The former Algorand SDK and its unused client/authority code are absent from this runtime. Pinned package integrity values are retained in the separate maintenance archive.
