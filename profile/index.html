@@ -962,6 +962,9 @@ globalThis.Smaran = (() => {
   // passes (about the same time). It is stored in the locked key, so sign-in on any device reads it from there.
   const NEW_KDF = [{ memoryKiB: 131072, iterations: 6, parallelism: 1 }, { memoryKiB: 65536, iterations: 12, parallelism: 1 }];
 
+  // the last name signed in with, kept only in this browser so "My profile" can open your own page.
+  // Never the password or the key.
+  function rememberMe(name) { try { if (name) localStorage.setItem('smaran-me', name); } catch (e) { /* storage off */ } }
   async function signUp({ name, passphrase, onProgress, kdf } = {}) {
     // every app gets the same rules: a password that is hard to guess, and the stronger lock
     let plain = String(name || '');
@@ -978,6 +981,7 @@ globalThis.Smaran = (() => {
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
       throw new Error('Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
+    rememberMe(made.name);
     return player(made.account, made.name);
   }
 
@@ -1010,6 +1014,7 @@ globalThis.Smaran = (() => {
   // Brings the same player back on any device: reads the locked copy and unlocks it in this browser.
   async function signIn({ name, passphrase } = {}) {
     const back = await S.restorePlayer({ name, password: passphrase, ...where });
+    rememberMe(back.name);
     return player(back.account, back.name);
   }
 
