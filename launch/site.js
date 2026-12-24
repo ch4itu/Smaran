@@ -57,8 +57,10 @@ for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true &
 // The two addresses can be replaced in a browser through network/ (for developers, e.g. a node of their own): a saved
 // choice for the same cluster (same genesis) is applied here, before any app reads the settings. Sign-in still checks
 // the cluster's genesis and the rollup's validator before it sends anything.
+if (net.baseBackups && net.baseBackups.length) cfg.baseBackups = net.baseBackups;
+const BACKUP = fs.readFileSync(path.join(__dirname, 'backup-rpc.js'), 'utf8').split('\n').filter((l) => !l.startsWith('//')).map((l) => l.trim()).join('\n').trim();
 cfg.defaults = { baseUrl: cfg.baseUrl, erUrl: cfg.erUrl };
-const tag = `<script data-source="network">(() => { const c = ${JSON.stringify(cfg)}; try { const o = JSON.parse(localStorage.getItem('smaran.network') || 'null'); if (o && o.genesis === c.genesis) { if (o.baseUrl) c.baseUrl = o.baseUrl; if (o.erUrl) c.erUrl = o.erUrl; c.customNetwork = !!(o.baseUrl || o.erUrl); } } catch (e) {} globalThis.SMARAN_CONFIG = Object.freeze(c); })();</script>`;
+const tag = `<script data-source="network">(() => { const c = ${JSON.stringify(cfg)}; try { const o = JSON.parse(localStorage.getItem('smaran.network') || 'null'); if (o && o.genesis === c.genesis) { if (o.baseUrl) c.baseUrl = o.baseUrl; if (o.erUrl) c.erUrl = o.erUrl; c.customNetwork = !!(o.baseUrl || o.erUrl); } } catch (e) {} globalThis.SMARAN_CONFIG = Object.freeze(c); ${cfg.baseBackups ? `(${BACKUP})(c); ` : ''}})();</script>`;
 const MAINNET = name === 'mainnet';
 
 // each replacement must match exactly the stated number of times ('all': at least once), so a changed page stops
