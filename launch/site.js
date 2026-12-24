@@ -25,12 +25,21 @@ const cfg = {
 // Market Ludo, when the network has it. Its price relay watches one board, so it is off until one runs for this network.
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
 // the front page lists only the apps this network has: without Market Ludo its card goes and Ludo Freeflow takes the wide place
-// the arcade's own icon (the four Ludo squares) in every page's tab, instead of the gateway's: inline, so each page
+// the arcade's own icon (the broken ladder: logo.svg, and logo-tab.svg for small sizes) in every page's tab, instead of the gateway's: inline, so each page
 // still stands alone; favicon.ico and apple-touch-icon.png beside them for browsers that ask for the files
 const ICON_PNG = fs.readFileSync(path.join(__dirname, 'favicon-32.png')).toString('base64');
-const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'><rect x='1' y='1' width='28' height='28' rx='7' fill='%232a2420'/><rect x='4' y='4' width='10' height='10' rx='2' fill='%23c8553d'/><rect x='16' y='4' width='10' height='10' rx='2' fill='%2344709f'/><rect x='4' y='16' width='10' height='10' rx='2' fill='%235f8f55'/><rect x='16' y='16' width='10' height='10' rx='2' fill='%23e0a23a'/></svg>";
+const ICON_SVG = fs.readFileSync(path.join(__dirname, 'logo-tab.svg'), 'utf8').replace(/"/g, "'").replace(/#/g, '%23');
+const LOGO = fs.readFileSync(path.join(__dirname, 'logo.svg'), 'utf8').replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"');
 const ICON = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${ICON_SVG}">\n<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,${ICON_PNG}">\n<link rel="apple-touch-icon" href="UP/apple-touch-icon.png">`;
+// the picture a shared link shows (X, Telegram, WhatsApp)
+function withCard(s) {
+  const end = s.indexOf('</head>'), title = (s.match(/<title>([^<]*)<\/title>/) || [])[1];
+  if (!MAINNET || !title || s.includes('property="og:image"')) return s;
+  const q = title.replace(/"/g, '&quot;');
+  return s.slice(0, end) + `<meta property="og:title" content="${q}"><meta property="og:image" content="https://foreverarcade.ar.io/share.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${q}"><meta name="twitter:image" content="https://foreverarcade.ar.io/share.png">\n` + s.slice(end);
+}
 function withIcon(rel, s) {
+  s = withCard(s);
   if (/<link rel="(shortcut )?icon"/.test(s)) return s;
   const end = s.indexOf('</head>');
   if (end < 0) { console.error(`${rel}: no </head> for the icon`); process.exit(1); }
@@ -101,13 +110,13 @@ function menu(rel, s) {
 .fa-bar .fa-in{max-width:720px;margin:0 auto}
 .fa-bar a{color:#2a2420;text-decoration:none}
 .fa-bar .fa-brand{display:inline-flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.02em;font-size:15px}
-.fa-bar .fa-brand svg{width:24px;height:24px}
+.fa-bar .fa-brand svg{width:32px;height:32px}
 .fa-bar nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0;-webkit-overflow-scrolling:touch}
 .fa-bar nav::-webkit-scrollbar{display:none}
 .fa-bar nav a{flex:none;font-size:14px;padding:6px 12px;border-radius:999px;background:#ebdfc8;min-height:34px;display:inline-flex;align-items:center}
 .fa-bar nav a.on{background:#2a2420;color:#f4ecdd}
 </style>`;
-  const bar = `<div class="fa-bar"><div class="fa-in"><a class="fa-brand" href="../" aria-label="Forever Arcade, all apps"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#2a2420"/><rect x="4" y="4" width="10" height="10" rx="2" fill="#c8553d"/><rect x="16" y="4" width="10" height="10" rx="2" fill="#44709f"/><rect x="4" y="16" width="10" height="10" rx="2" fill="#5f8f55"/><rect x="16" y="16" width="10" height="10" rx="2" fill="#e0a23a"/></svg>FOREVER ARCADE</a>
+  const bar = `<div class="fa-bar"><div class="fa-in"><a class="fa-brand" href="../" aria-label="Forever Arcade, all apps">${LOGO}FOREVER ARCADE</a>
 <nav aria-label="Forever Arcade">${links.map(([h, t]) => `<a href="${h}"${h === '../' + here ? ' class="on"' : ''}>${t}</a>`).join('')}</nav></div></div>`;
   const end = s.lastIndexOf('</head>');
   s = s.slice(0, end) + css + '\n' + s.slice(end);
@@ -193,6 +202,6 @@ for (const [rel, text] of files) {
   fs.writeFileSync(dest, text);
   console.log('wrote', path.relative(ROOT, dest));
 }
-if (!CHECK) for (const f of ['favicon.ico', 'apple-touch-icon.png']) { fs.copyFileSync(path.join(__dirname, f), path.join(outDir, f)); console.log('wrote', f); }
+if (!CHECK) for (const f of ['favicon.ico', 'apple-touch-icon.png', 'share.png']) { fs.copyFileSync(path.join(__dirname, f), path.join(outDir, f)); console.log('wrote', f); }
 if (CHECK) { if (stale) process.exit(1); console.log(`ok ${outDir}`); }
 else console.log(`settings: ${JSON.stringify(cfg)}`);
