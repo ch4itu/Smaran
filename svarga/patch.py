@@ -201,6 +201,26 @@ once(WELCOME_AT, api + WELCOME_AT, 'api')
 if CHECK:
     print('names:', dict(world=WORLD, visit=VISIT, show=SHOW, close=CLOSE, notify=NOTIFY, panel=PANEL, scale=SCALE, **NAMES))
 
+# ---------------------------------------------------------------- the city passport, kept with the player's account
+# The City desk keeps stamps, deliveries and companions in the browser. svarga-smaran.js keeps them on Solana for a
+# signed-in player (programs/city, SetPassport), through this small window on the desk. Points are worked out, not kept.
+m = find(rf'function ({I})\(\)\{{try\{{localStorage\.setItem\({I},JSON\.stringify\(({I})\)\)\}}catch\{{({I})=!1\}}({I})\("deskMoney"\)\.textContent=\2\.credit\+" cr",\4\("deskSave"\)\.textContent=', 'passport: desk save')
+DSAVE, DESK_, DOK, DGET = m.groups()
+once(m.group(0) + f'{DOK}?"Offline \\xB7 Saved in this browser":"Offline \\xB7 Session only"',
+     m.group(0).replace('+" cr"', '+" pts"') + f'{DESK_}.who?"Saved to your Smaran account":{DOK}?"Saved in this browser. Sign in to keep it everywhere.":"This visit only. Sign in to keep it."', 'passport: where it is kept')
+mp = find(r'\.credit<(' + I + r'\)return;)', 'passport: shop')
+mq = find(rf'for\(let\[{I},\[{I},{I},{I},{I}\]\]of ({I})\.entries\(\)\)', 'passport: companions')
+mb = find(rf',({I})\({re.escape(DESK_)}\.pet\),{re.escape(DSAVE)}\(\),\{{arrive:({I}),open:({I}),pick:({I})\}}', 'passport: desk api')
+once(mb.group(0), mb.group(0)[:-1] + f',passport:{{get:()=>({{stamps:[...{DESK_}.stamps],done:{DESK_}.done,pets:[...{DESK_}.pets],pet:{DESK_}.pet,who:{DESK_}.who||""}}),'
+     f'cost:{mq.group(1)}.map(q=>q[2]),set:(p,who)=>{{Object.assign({DESK_},p,{{who}});{DESK_}.credit=25+5*p.stamps.length+20*p.done-p.pets.reduce((a,i)=>a+{mq.group(1)}[i][2],0);{mb.group(1)}({DESK_}.pet);{DSAVE}()}}}}}}', 'passport: desk api')
+mx = find(rf'\.onclick=\(\)=>{I}\.registry\.open\(\),({I})={I}\({I},{I},{I},{I}=>', 'passport: desk made')
+once('dispatchEvent(new Event("svarga-ready"))', f'globalThis.SVARGA_PASSPORT={mx.group(1)}.passport,dispatchEvent(new Event("svarga-ready"))', 'passport: exposed')
+for old, new in [('+" credits"):', '+" points"):'), (' stamped \\xB7 +5 credits"', ' stamped \\xB7 +5 points"'), ('"Earn 5 credits on your first visit', '"Earn 5 points on your first visit'),
+                 ('pays 20 credits per delivery', 'pays 20 points per delivery'), ('+" cr");let', '+" pts");let'), ('Spend your city credits on', 'Spend your city points on'),
+                 (' Credits only exist in this file."', ' Points are for the city only and have no money value."'), ('+" cr",()=>', '+" pts",()=>'), ('"Earn credits at City Post"', '"Earn points at City Post"'),
+                 ('earn credits with City Post', 'earn points with City Post'), ('Your passport lives in this browser when local storage is available.', 'Your passport is kept with your Smaran account, or in this browser until you sign in.')]:
+    once(old, new, 'passport: words')
+
 # ---------------------------------------------------------------- words on the page
 once('title="Residences and gifts (G)"', 'title="Residences (G)"', 'residences button')
 once('aria-label="Residences and gifts"', 'aria-label="Residences"', 'residences panel')
