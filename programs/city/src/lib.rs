@@ -50,6 +50,12 @@
 //!                      pages; the office stays its owner's
 //!  21 SaveOffices  ER   [anyone s, account w, magic program, magic context w, fee vault w]      idx, kind (7 or 8)
 //!                      as SaveVillas
+//!  22 SetPassport  ER   [player s, avatars w]     idx, avatar, stamps u32, deliveries u16, companions u8, beside u8
+//!                      the player's city passport, in the spare bytes of their avatar entry: districts visited, parcels
+//!                      delivered, companions owned, and which one is beside them (0 none, else 1-3). Nothing is ever
+//!                      lost by it: stamps and companions add to what is there and deliveries keep the higher count, so
+//!                      two devices agree. City points are not stored but worked out, and companions must be within
+//!                      them. The visits themselves are the page's word: points have no money value and can't be moved
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
 //!                      A room or a chat is wiped first: chat lines and positions never reach Solana
 //!  MagicBlock undelegate callback (8-byte discriminator)
@@ -264,6 +270,14 @@ const AVATAR_ACCTS: u8 = 4;
 const AVATAR: usize = 48; // key 32, then: unix seconds u32 (32), avatar u8 (36), 11 bytes kept for later
 const A_TS: usize = 32;
 const A_AVATAR: usize = 36;
+const A_STAMPS: usize = 37; // u32, one bit a district
+const A_DONE: usize = 41; // u16 parcels delivered
+const A_PETS: usize = 43; // u8, one bit a companion owned
+const A_PET: usize = 44; // u8, the companion beside the player: 0 none, else its number + 1
+const A_PASS: usize = 45; // u8, 1 once the player has a passport; 2 bytes left after it
+const POINTS_START: u32 = 25; // city points: a gift to begin with, then 5 a stamp and 20 a delivery
+const PET_COST: [u32; 3] = [25, 45, 65];
+const _: () = assert!(A_PASS + 1 <= AVATAR);
 const AVATARS_PER: usize = 212;
 const AVATAR_KINDS: u8 = 32; // the room slot keeps the avatar in 5 bits
 const AVATAR_SIZE: usize = VILLA_HEAD + AVATARS_PER * AVATAR; // 10,208
@@ -478,6 +492,7 @@ fn sha256(parts: &[&[u8]], out: &mut [u8; 32]) {
     }
 }
 
+#[inline(never)] // one shared copy keeps the program small
 fn eq32(a: &[u8], b: &[u8]) -> bool {
     let mut d = 0u8;
     for i in 0..32 {
@@ -494,6 +509,14 @@ fn now_unix() -> i64 {
     i64::from_le_bytes([buf[32], buf[33], buf[34], buf[35], buf[36], buf[37], buf[38], buf[39]])
 }
 
+fn rd16(d: &[u8], o: usize) -> u16 {
+    u16::from_le_bytes([d[o], d[o + 1]])
+}
+#[inline(always)]
+fn wr16(d: &mut [u8], o: usize, v: u16) {
+    d[o..o + 2].copy_from_slice(&v.to_le_bytes());
+}
+#[inline(always)]
 fn rd32(d: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
 }
@@ -879,6 +902,37 @@ fn live(d: &[u8], o: usize) -> bool {
     d[o] == 1 || d[o] == 2 // 1 held in the shard, 2 moved to its owner's vault (the record keeps its origin)
 }
 
+/// Sorts in place, smallest first. The library's sort is quicker but takes 8 KB of the program.
+#[inline(never)]
+fn heapsort(k: &mut [u64]) {
+    let n = k.len();
+    let mut end = n;
+    let mut start = n / 2;
+    while end > 1 {
+        if start > 0 {
+            start -= 1; // building the heap
+        } else {
+            end -= 1; // the largest goes to its place at the end
+            k.swap(0, end);
+        }
+        let mut at = start;
+        loop {
+            let mut next = 2 * at + 1;
+            if next >= end {
+                break;
+            }
+            if next + 1 < end && k[next + 1] > k[next] {
+                next += 1;
+            }
+            if k[at] >= k[next] {
+                break;
+            }
+            k.swap(at, next);
+            at = next;
+        }
+    }
+}
+
 /// Pure (tested on the host): the signer's place among relic earners, counted from 0: how many other players earned a
 /// first relic before the signer's first relic. None if the signer has none.
 #[inline(never)]
@@ -910,7 +964,7 @@ fn earner_rank(shards: &[&[u8]; REL_SHARDS], who: &[u8]) -> Option<usize> {
         }
     }
     let keys = &mut keys[..n];
-    keys.sort_unstable();
+    heapsort(keys);
     let who_of = |k: u64| {
         let at = (k & 0xffff) as usize;
         let (s, i) = (at / REL_PER, at % REL_PER);
@@ -1083,6 +1137,67 @@ fn ix_set_avatar(c: &Ctx) -> Result<(), u32> {
     t[o..o + 32].copy_from_slice(who);
     wr32(t, o + A_TS, now_unix() as u32);
     t[o + A_AVATAR] = avatar;
+    t[VH_DIRTY] = 1;
+    let k = rd32(t, H_COUNT).wrapping_add(1);
+    wr32(t, H_COUNT, k);
+    Ok(())
+}
+
+/// Pure (tested on the host): the passport after an update: (stamps, deliveries, companions), or why it is refused.
+fn passport_next(old: (u32, u16, u8), new: (u32, u16, u8), beside: u8) -> Result<(u32, u16, u8), u32> {
+    let stamps = old.0 | new.0;
+    let done = if new.1 > old.1 { new.1 } else { old.1 };
+    let pets = old.2 | new.2;
+    if pets >> PET_COST.len() != 0 || beside as usize > PET_COST.len() || (beside > 0 && pets >> (beside - 1) & 1 == 0) {
+        return Err(ERR_RANGE);
+    }
+    let points = POINTS_START + 5 * stamps.count_ones() + 20 * done as u32;
+    let mut cost = 0;
+    for (i, c) in PET_COST.iter().enumerate() {
+        if pets >> i & 1 == 1 {
+            cost += c;
+        }
+    }
+    if cost > points {
+        return Err(ERR_RANGE);
+    }
+    Ok((stamps, done, pets))
+}
+
+#[inline(never)]
+fn ix_set_passport(c: &Ctx) -> Result<(), u32> {
+    // [player s, avatars w]; data: tag, idx, avatar (used only for a first entry), stamps, deliveries, companions, beside
+    if c.ix.len() != 11 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let (idx, avatar) = (c.ix[1], c.ix[2]);
+    let who = c.accs[0].key();
+    if avatar >= AVATAR_KINDS || idx != who[0] % AVATAR_ACCTS {
+        return Err(ERR_RANGE);
+    }
+    let t = account(c, KIND_AVATAR, idx)?;
+    let i = choose_avatar_entry(t, who).ok_or(ERR_FULL)?;
+    let o = VILLA_HEAD + i * AVATAR;
+    let known = eq32(&t[o..o + 32], who);
+    let old = if known { (rd32(t, o + A_STAMPS), rd16(t, o + A_DONE), t[o + A_PETS]) } else { (0, 0, 0) };
+    let new = (rd32(c.ix, 3), rd16(c.ix, 7), c.ix[9]);
+    let next = passport_next(old, new, c.ix[10])?;
+    if known && next == old && t[o + A_PET] == c.ix[10] && t[o + A_PASS] == 1 {
+        return Ok(()); // nothing changed
+    }
+    if !known {
+        t[o..o + 32].copy_from_slice(who);
+        t[o + A_AVATAR] = avatar;
+    }
+    wr32(t, o + A_TS, now_unix() as u32);
+    wr32(t, o + A_STAMPS, next.0);
+    wr16(t, o + A_DONE, next.1);
+    t[o + A_PETS] = next.2;
+    t[o + A_PET] = c.ix[10];
+    t[o + A_PASS] = 1;
     t[VH_DIRTY] = 1;
     let k = rd32(t, H_COUNT).wrapping_add(1);
     wr32(t, H_COUNT, k);
@@ -1549,6 +1664,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             19 => ix_publish_office(&c),
             20 => ix_hide_office(&c),
             21 => ix_save_offices(&c),
+            22 => ix_set_passport(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -1739,6 +1855,36 @@ mod tests {
         }
         assert_eq!(choose_avatar_entry(&t, &b), None); // full
         assert_eq!(choose_avatar_entry(&t, &a), Some(0));
+    }
+    #[test]
+    fn heapsort_sorts_like_the_library() {
+        let mut x = 12345u64;
+        for n in 0..364usize {
+            let mut a: Vec<u64> = (0..n)
+                .map(|_| {
+                    x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    if n % 3 == 0 { x >> 60 } else { x }
+                })
+                .collect();
+            let mut b = a.clone();
+            heapsort(&mut a);
+            b.sort_unstable();
+            assert_eq!(a, b);
+        }
+    }
+    #[test]
+    fn a_passport_only_grows_and_companions_must_be_earned() {
+        // two devices: stamps and companions add up, deliveries keep the higher count
+        assert_eq!(passport_next((0b0011, 2, 0b001), (0b0110, 1, 0), 0), Ok((0b0111, 2, 0b001)));
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b001), 1), Ok((0, 0, 0b001))); // Pip, with the first 25 points
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b010), 2), Err(ERR_RANGE)); // Orbit costs 45
+        assert_eq!(passport_next((0, 0, 0), (0b1111, 0, 0b010), 2), Ok((0b1111, 0, 0b010))); // 25 + 4 stamps
+        assert_eq!(passport_next((0, 0, 0b001), (0, 0, 0b010), 0), Err(ERR_RANGE)); // both cost 70
+        assert_eq!(passport_next((0, 6, 0), (0, 0, 0b111), 3), Ok((0, 6, 0b111))); // 145 of 135
+        assert_eq!(passport_next((0, 0, 0b001), (0, 0, 0), 2), Err(ERR_RANGE)); // a companion that isn't theirs
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b1000), 0), Err(ERR_RANGE));
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0), 4), Err(ERR_RANGE));
+        assert_eq!(passport_next((u32::MAX, u16::MAX, 7), (0, 0, 0), 0), Ok((u32::MAX, u16::MAX, 7)));
     }
     #[test]
     fn a_post_part_must_fit_its_slot() {

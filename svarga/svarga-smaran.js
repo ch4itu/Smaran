@@ -217,6 +217,8 @@
       version++;
       const who = me;
       me = null; last = null;
+      // the next person here starts their own passport; one not saved yet stays, under its owner's key, until they return
+      if (desk && passFor) { passFor = ""; if (JSON.stringify(packed(desk.get())) === passKept) desk.set({ stamps: [], done: 0, pets: [], pet: -1 }, ""); }
       if (who) { try { send(who, ROOM, Uint8Array.of(3, ROOM_IDX)).catch(() => {}); } catch (_e) { /* already gone */ } who.forget(); }
       open.textContent = "Sign in"; open.title = "Smaran sign-in";
       talk.hidden = true; sayForm.hidden = true;
@@ -955,13 +957,15 @@
       if (!t || t.length !== AV_SIZE || dec.decode(t.slice(0, 8)) !== "SVAVATR1" || t[8] !== n) return; // not on this network: the browser keeps it
       avatarAcct = n;
       const dv = new DataView(t.buffer, t.byteOffset);
+      let kept = null;
       if (t[20] === 1) avatarUnsaved.set(n, dv.getUint32(16, true) + SAVE_GAP);
       for (let i = 0; i < AV_PER; i++) {
         const o = AV_HEAD + i * AV;
         let same = true;
         for (let b = 0; b < 32 && same; b++) same = t[o + b] === kb[b];
-        if (same) { savedAvatar = t[o + 36]; break; }
+        if (same) { savedAvatar = t[o + 36]; if (t[o + 45] === 1) kept = { stamps: dv.getUint32(o + 37, true), done: dv.getUint16(o + 41, true), pets: t[o + 43], pet: t[o + 44] }; break; }
       }
+      openPassport(key, kept);
       if (savedAvatar >= 0 && api.setAvatar && api.avatar() !== savedAvatar) api.setAvatar(savedAvatar);
     }
     setInterval(() => {
@@ -984,6 +988,38 @@
         .then(() => avatarUnsaved.delete(n)).catch(() => { hash = null; avatarUnsaved.set(n, now + SAVE_GAP); })
         .finally(() => { avatarSaving = false; });
     }, 30000);
+
+    // ---------------------------------------------------------------- the city passport
+    // Districts visited, parcels delivered and flying companions, kept beside the character above (SetPassport). On
+    // sign-in what the chain has and what this browser has are put together, so nothing earned before signing in, or on
+    // another device, is lost. What another player left in this browser is never taken.
+    const desk = globalThis.SVARGA_PASSPORT;
+    let passFor = "", passKept = "", passBusy = false, passNext = 0;
+    const packed = (p) => ({ stamps: p.stamps.reduce((a, i) => (i >= 0 && i < 32 ? a | (1 << i) : a), 0) >>> 0, done: Math.min(65535, p.done), pets: p.pets.reduce((a, i) => a | (1 << i), 0), pet: p.pet + 1 });
+    const bitsOf = (v) => Array.from({ length: 32 }, (_, i) => i).filter((i) => (v >>> i) & 1);
+    function openPassport(key, kept) {
+      if (!desk) return;
+      const here = desk.get(), mine = here.who === key, use = mine || !here.who ? packed(here) : { stamps: 0, done: 0, pets: 0, pet: 0 };
+      const k = kept || { stamps: 0, done: 0, pets: 0, pet: 0 };
+      const both = { stamps: (use.stamps | k.stamps) >>> 0, done: Math.max(use.done, k.done), pets: use.pets | k.pets, pet: mine || !kept ? use.pet : k.pet };
+      const spent = (pets) => desk.cost.reduce((a, c, i) => a + ((pets >> i) & 1 ? c : 0), 0);
+      if (spent(both.pets) > 25 + 5 * bitsOf(both.stamps).length + 20 * both.done) both.pets = k.pets; // two first gifts can't both be spent
+      if (both.pet && !((both.pets >> (both.pet - 1)) & 1)) both.pet = 0;
+      desk.set({ stamps: bitsOf(both.stamps), done: both.done, pets: bitsOf(both.pets), pet: both.pet - 1 }, key);
+      passFor = key; passKept = kept ? JSON.stringify(kept) : ""; passNext = 0;
+    }
+    setInterval(() => {
+      if (!desk || !me || passFor !== me.publicKey || avatarFor !== me.publicKey || avatarAcct < 0 || passBusy || doc.hidden || Date.now() < passNext) return;
+      const p = packed(desk.get()), now = JSON.stringify(p);
+      if (now === passKept || (!passKept && !p.stamps && !p.done && !p.pets)) return;
+      const n = avatarAcct, ix = new Uint8Array(11), v = new DataView(ix.buffer), av = api.avatar();
+      ix[0] = 22; ix[1] = n; ix[2] = av >= 0 && av < 32 ? av : 0; v.setUint32(3, p.stamps, true); v.setUint16(7, p.done, true); ix[9] = p.pets; ix[10] = p.pet;
+      passBusy = true;
+      send(me, AV_ACCTS[n], ix)
+        .then(() => { passKept = now; passNext = Date.now() + 5000; if (!avatarUnsaved.has(n)) avatarUnsaved.set(n, chainNow()); })
+        .catch(() => { hash = null; passNext = Date.now() + 60000; }) // it stays in this browser and is tried again
+        .finally(() => { passBusy = false; });
+    }, 2500);
 
     // ---------------------------------------------------------------- the Ludo table in Solstice Plaza
     // Ludo Freeflow, played in the city itself: people sit on the stools as their own avatars, tap to roll, and the
@@ -1041,7 +1077,8 @@
 #ludoBody .lRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:15px}
 #ludoBody .lRow span{min-width:0;overflow-wrap:anywhere}
 #ludoBody h3{margin:6px 0 0;font-size:15px}
-#ludoSit{position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
+#ludoSit b,#ludoSit small{display:block;font:inherit}#ludoSit small{font-size:12.5px;font-weight:600;opacity:.85;margin-top:1px}#ludoSit [hidden],#ludoSit[hidden]{display:none}
+#ludoSit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 22px!important;position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
 @media(min-width:700px){#ludoSit{bottom:calc(var(--bottom) + 84px)}}
 .clean #ludoSit{opacity:0;visibility:hidden}
 .atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
@@ -1057,7 +1094,7 @@
 #ludoGame .gLow{position:absolute;left:0;right:0;bottom:0;padding:0 16px calc(18px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;pointer-events:none}
 #ludoGame .gLow>*{pointer-events:auto}
 #ludoGame .gSay{margin:0;text-align:center;background:#081330d9;border:1px solid var(--border);border-radius:12px;padding:7px 14px;max-width:min(92vw,440px)}
-#ludoGame #ludoTap{width:118px;height:118px;border-radius:50%;padding:0;font-size:22px;letter-spacing:.04em;background:radial-gradient(circle at 50% 35%,#ffe2a0,#d9a441 62%,#9a6b22);color:#2a1c08;border:4px solid #f3cf83;box-shadow:0 9px 0 #6f4b16,0 16px 26px #0008;touch-action:none}
+#ludoGame #ludoTap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:118px;height:118px;border-radius:50%;padding:0;font-size:22px;letter-spacing:.04em;background:radial-gradient(circle at 50% 35%,#ffe2a0,#d9a441 62%,#9a6b22);color:#2a1c08;border:4px solid #f3cf83;box-shadow:0 9px 0 #6f4b16,0 16px 26px #0008;touch-action:none}
 #ludoGame #ludoTap b{display:block;font-size:34px;line-height:1}
 #ludoGame #ludoTap small{display:block;font-size:12px;letter-spacing:.05em;margin-top:4px}
 #ludoGame #ludoTap.down{transform:translateY(7px);box-shadow:0 2px 0 #6f4b16,0 6px 12px #0008}
@@ -1238,7 +1275,7 @@
     const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
 
     // ---------------------------------------------------------------- the table: a machine in the city's own style
-    const sitBtn = el("button", hud, "Sit at the Ludo table");
+    const sitBtn = el("button", hud); el("b", sitBtn, "Sit at the Ludo table"); const sitGoal = el("small", sitBtn, "Win online and a home here is yours");
     sitBtn.id = "ludoSit"; sitBtn.type = "button"; sitBtn.hidden = true; sitBtn.onclick = openLudo;
     function buildTable() {
       const world = api.world, scene = world && world.scene;
@@ -1479,6 +1516,7 @@
       const c = api.camera && api.camera.position;
       if (!c || !table3) return;
       const dx = c.x - SPOT.x, dz = c.z - SPOT.z, far = Math.hypot(dx, dz), low = Math.abs(c.y - api.eye) < 0.8;
+      sitGoal.hidden = !!(me && api.registry.mine()); // someone with a home has already won it
       sitBtn.hidden = !(low && far < 12 && inCity() && veil.hidden && !game);
       if (!game && low && far < 1.75 && inCity()) { const k = 1.75 / (far || 1); c.x = SPOT.x + (far ? dx * k : 1.75); c.z = SPOT.z + dz * k; }
     }
