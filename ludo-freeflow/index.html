@@ -664,14 +664,14 @@ function burst(x,y,c){for(let k=0;k<22;k++){let a=Math.PI*2*k/22;particles.push(
 function move(p,i){let d=waiting[p];if(d===null||!legal(p,d).includes(i))return;let from=pos(p,i),v=pieces[p][i],n=v<0?0:v+d;pieces[p][i]=n;waiting[p]=null;let to=pos(p,i);animations.push({p,i,from,to,start:performance.now(),duration:320});lastMove=performance.now();let captured=false,lostToken=false;
 if(n<LANE){let r=(starts[p]+n)%52;if(!safe.has(r))for(let q=0;q<4;q++)if(q!==p&&blockCount(q,r)<2)for(let j=0;j<4;j++)if(pieces[q][j]>=0&&pieces[q][j]<LANE&&(starts[q]+pieces[q][j])%52===r){pieces[q][j]=-1;captured=true;captureCounts[p]++;lastCaptured[p]=q;log(names[p]+' captured '+names[q]+'!');if(q===me)lostToken=true}}
 log(names[p]+' moved token '+(i+1)+' by '+d);if(n===HOME_POS||captured){burst(to[0],to[1],colors[p]);if(n===HOME_POS){log(names[p]+' brought a token home!');if(p===me)celebrate('home','HOME!','A TOKEN REACHES THE FINISH')}else if(captured&&p===me){celebrate('capture','CAPTURE!','AN OPPONENT GOES BACK TO BASE')}else if(lostToken){celebrate('capture','CAPTURED','YOUR TOKEN GOES BACK TO BASE')}}
-if(pieces[p].every(x=>x===HOME_POS)){over=true;log('🏆 '+names[p]+' wins!');celebrate('home',p===me?'VICTORY!':'GAME OVER',names[p]+' WINS THE MATCH')}
-if(d===6&&!over){bonus[p]=1;log(names[p]+' gets another roll')}else bonus[p]=0;
-if(captured&&!over){bonus[p]=1;log(names[p]+' earns a capture bonus')}
+if(pieces[p].every(x=>x===HOME_POS)){over=true;log('🏆 '+names[p]+(p===me?' win!':' wins!'));celebrate('home',p===me?'VICTORY!':'GAME OVER',names[p]+(p===me?' WIN THE MATCH':' WINS THE MATCH'))}
+if(d===6&&!over){bonus[p]=1;log(names[p]+(p===me?' get':' gets')+' another roll')}else bonus[p]=0;
+if(captured&&!over){bonus[p]=1;log(names[p]+(p===me?' earn':' earns')+' a capture bonus')}
 update()}
 var myNote='';
 function roll(p){if(over||paused||waiting[p]!==null)return;if(!bonus[p])turns[p]++;let d=die();lastRolls[p]=d;if(p===me){showDie(d);if(d===6)celebrate('six','SIX!','ANOTHER CHANCE TO SHINE')}if(d===6){sixes[p]++;if(sixes[p]>=3){sixes[p]=0;bonus[p]=0;log(names[p]+' rolled three sixes, so the third roll is forfeited');update();return}}else sixes[p]=0;
 bonus[p]=0;waiting[p]=d;log(names[p]+' rolled '+d);let opts=legal(p,d);if(p===0)myNote=opts.length?'':pieces[0].every(v=>v===-1)?'You rolled '+d+'. A 6 brings a token out. Roll again.':'Your '+d+' had no move. Roll again.';
-if(!opts.length){waiting[p]=null;log(names[p]+' has no legal move');if(d===6)bonus[p]=1}
+if(!opts.length){waiting[p]=null;log(names[p]+(p===me?' have':' has')+' no legal move');if(d===6)bonus[p]=1}
 else if(p!==0){opts.sort((a,b)=>score(p,b,d)-score(p,a,d));move(p,opts[0])}
 update()}
 function update(){if(online)return online.update();const hint=document.getElementById('hint'),face=document.getElementById('dieFace');if(over){hint.textContent=events[0]||'Game finished'}else if(paused){hint.textContent='Game paused'}else if(waiting[0]!==null){hint.textContent=legal(0,waiting[0]).length?'Choose a glowing red token · '+waiting[0]+' steps':'Your '+waiting[0]+' can no longer move. Tap PASS to roll again.';face.setAttribute('aria-label','Dice rolled '+waiting[0])}else{hint.textContent=bonus[0]?'Bonus roll. Your turn again!':myNote||'Tap Roll Dice to play'}document.getElementById('roll').disabled=paused||over;document.getElementById('roll').innerHTML=(waiting[0]===null?(bonus[0]?'BONUS ROLL':'ROLL THE DICE'):legal(0,waiting[0]).length?'MOVE TOKEN · '+waiting[0]:'PASS · '+waiting[0]+' CANNOT MOVE')+' <span class="roll-cube" aria-hidden="true">'+['','⚀','⚁','⚂','⚃','⚄','⚅'][lastHumanDie]+'</span>';document.getElementById('rollLabel').textContent=waiting[0]!==null?(legal(0,waiting[0]).length?'SELECT YOUR TOKEN':'NO MOVE LEFT'):bonus[0]?'BONUS TURN':'READY TO ROLL';document.getElementById('pause').textContent=paused?'▶':'Ⅱ';document.getElementById('pause').setAttribute('aria-label',paused?'Resume game':'Pause game');document.getElementById('scores').innerHTML=pieces.map((a,p)=>'<div class="score"><span style="color:'+colors[p]+'">'+names[p]+'</span><b>'+a.filter(x=>x===HOME_POS).length+'/4</b></div>').join('');draw()}
@@ -5403,7 +5403,7 @@ globalThis.Smaran = (() => {
       case 4: log(who(e.seat) + ' moved token ' + (e.a + 1) + ' by ' + e.d); break;
       case 5: { const p = at(e.seat, e.a); if (p) burst(p[0], p[1], colors[e.seat]); if (e.seat === O.seat) celebrate('capture', 'CAPTURE!', 'AN OPPONENT GOES BACK TO BASE'); else if (e.c === O.seat) celebrate('capture', 'CAPTURED', 'YOUR TOKEN GOES BACK TO BASE'); log(who(e.seat) + ' captured ' + who(e.c).replace('You', 'your token') + '!'); break; }
       case 6: { const p = pos(e.seat, e.a); burst(p[0], p[1], colors[e.seat]); if (e.seat === O.seat) celebrate('home', 'HOME!', 'A TOKEN REACHES THE FINISH'); log(who(e.seat) + ' brought a token home!'); break; }
-      case 9: celebrate('home', e.seat === O.seat ? 'VICTORY!' : 'GAME OVER', (e.seat === O.seat ? 'YOU' : (t.seats[e.seat].name || TEAM[e.seat]).toUpperCase()) + ' WINS THE MATCH'); log('🏆 ' + who(e.seat) + (e.seat === O.seat ? ' win!' : ' wins!')); break;
+      case 9: celebrate('home', e.seat === O.seat ? 'VICTORY!' : 'GAME OVER', (e.seat === O.seat ? 'YOU' : (t.seats[e.seat].name || TEAM[e.seat]).toUpperCase()) + (e.seat === O.seat ? ' WIN' : ' WINS') + ' THE MATCH'); log('🏆 ' + who(e.seat) + (e.seat === O.seat ? ' win!' : ' wins!')); break;
       case 10: log(who(e.seat) + ' left the match'); break;
       case 11: log(who(e.seat) + ' passed: the ' + e.a + ' could no longer move'); break;
     }

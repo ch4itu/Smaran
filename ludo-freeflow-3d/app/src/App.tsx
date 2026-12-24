@@ -1427,7 +1427,7 @@ export default function App() {
                     <h2
                       className="text-4xl sm:text-5xl [@media(max-height:450px)]:text-2xl font-black text-center leading-tight tracking-wider break-words max-w-full"
                       style={{fontFamily: THEME.fontDisplay, color: '#fff', textShadow: `0 0 20px ${wcol}, 0 0 6px ${wcol}, 0 2px 10px rgba(0,0,0,0.6)`}}>
-                      {w !== null ? `${wname} WINS` : 'MATCH OVER'}
+                      {w !== null ? `${wname} ${wname === 'YOU' ? 'WIN' : 'WINS'}` : 'MATCH OVER'}
                     </h2>
                     <p className="text-rose-100/90 text-sm text-center">
                       {w !== null ? 'brought all four tokens home first.' : 'The match has ended.'}
