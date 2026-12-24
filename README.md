@@ -1,11 +1,16 @@
 # Smaran: One Login for Solana Apps
 ### A simple login for sunset-proof apps. A username and a password: no wallet, no seed phrase, no crypto to buy or acquire.
 
-[![Registry on Solana Devnet](https://img.shields.io/badge/Registry-Solana%20Devnet-black)](https://explorer.solana.com/address/CW9AQnTKvTnBfsdUChQiYKfCPhWb7FWkUWyVxv1iaN5P?cluster=devnet)
+[![Live on Solana mainnet](https://img.shields.io/badge/Live-Solana%20mainnet-2a2420)](https://foreverarcade.ar.io)
+[![Registry on Solana mainnet](https://img.shields.io/badge/Registry-Solana%20mainnet-black)](https://explorer.solana.com/address/BUzg2V6CU5hahWMYa4jLG6EzfvUFTB6bCyzqKpCA6tQo)
 [![Built on MagicBlock](https://img.shields.io/badge/Rollups-MagicBlock-b33a2b)](https://docs.magicblock.gg)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-**Try it:** [ch4itu.github.io/Smaran](https://ch4itu.github.io/Smaran/) · **Video:** [Smaran demo](https://ch4itu.github.io/Smaran/media/smaran-blitz-demo.mp4) · **Blitz v10 judges:** [what we built this week](BLITZ.md#for-the-judges-magicblock-solana-blitz-v10)
+> **Live on Solana mainnet since 21 December 2026:** [foreverarcade.ar.io](https://foreverarcade.ar.io), home of Ludo
+> Freeflow, SmaranWorld and Svarga. This repository is the source. Its own pages, on GitHub, run on Solana Devnet, where
+> the other apps are still being tested. The two networks have separate accounts.
+
+**Play on mainnet:** [foreverarcade.ar.io](https://foreverarcade.ar.io) · **Try the Devnet apps:** [ch4itu.github.io/Smaran](https://ch4itu.github.io/Smaran/) · **Video:** [Smaran demo](https://ch4itu.github.io/Smaran/media/smaran-blitz-demo.mp4) · **Blitz v10 judges:** [what we built this week](BLITZ.md#for-the-judges-magicblock-solana-blitz-v10)
 
 | At a glance | |
 | --- | --- |
@@ -183,11 +188,11 @@ Each app's README has its own "How MagicBlock is used" section.
 
 | Question | Answer |
 | --- | --- |
-| **Who pays?** | People using the featured Devnet apps pay 0 SOL. App accounts pay for saves to Solana. The Smaran Save Fund tops up eligible accounts when someone runs a refill. The person running it pays the refill transaction fees and delegation deposit. |
+| **Who pays?** | People using the apps pay 0 SOL, on mainnet and Devnet. App accounts pay for saves to Solana. The Smaran Save Fund tops up eligible accounts when someone runs a refill. The person running it pays the refill transaction fees and delegation deposit. |
 | **How is that covered?** | Non-intrusive ads only: a sponsor's name on a stadium board or a village sign, never anything that interrupts play. There are no ads in this demo, and the plan is not proven yet. |
 | **Can others help?** | Yes. Anyone can send SOL to the [save fund](programs/save-fund), `9NLZkhdU3vG1kDi2RBW29pRyLcVW9MHSANWKMdE61myj`. It can only top up these apps' accounts when they run low, at most 0.1 SOL a day, and has no withdraw. It is a gift, not an investment: nothing comes back. |
 | **What if we stop?** | There is no server to switch off. The pages are static and open source, so anyone can host them. Logins and relics are on Solana, so people can still sign in and keep what they earned. |
-| **How long does it last?** | The aim is as long as Solana and MagicBlock run. That needs SOL in the save fund, someone to run its refill script (anyone can) and our upgrade key given up, which we plan for mainnet. Devnet can be reset, so lasting records need mainnet. Details: [Built to outlive us](BLITZ.md#built-to-outlive-us). |
+| **How long does it last?** | The aim is as long as Solana and MagicBlock run. That needs SOL in the save fund, someone to run its refill script (anyone can) and our upgrade key given up, which we have not done yet. Lasting records are the mainnet ones: Devnet can be reset. Details: [Built to outlive us](BLITZ.md#built-to-outlive-us). |
 
 **Who it is for:** people who will never touch crypto, and places where buying or holding it is hard. People never buy, hold or send any coin or token, there is no KYC step, and nothing has cash value. This is a design note, not legal advice.
 
@@ -207,6 +212,19 @@ Each app's README has its own "How MagicBlock is used" section.
 **What Smaran is not:** a wallet (its accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs) or proof of a unique person (one person can make many usernames). There is no password change and no password reset: choose a password you will remember; a forgotten password means that account is lost and the person starts a new one. More: [what Smaran is, and what it is not](login/README.md#what-smaran-is-and-what-it-is-not).
 
 ---
+
+## Programs on Solana mainnet
+
+The programs behind [foreverarcade.ar.io](https://foreverarcade.ar.io). All six can still be upgraded by one key, [`ET3JpMo7qxVBzNN1NPxex3jLdQ5EMMt6phA5K4AJ3Cg4`](https://explorer.solana.com/address/ET3JpMo7qxVBzNN1NPxex3jLdQ5EMMt6phA5K4AJ3Cg4), held by the maker. It will be given up once the programs settle.
+
+| Program | Address |
+| --- | --- |
+| Smaran registry | [`BUzg2V6CU5hahWMYa4jLG6EzfvUFTB6bCyzqKpCA6tQo`](https://explorer.solana.com/address/BUzg2V6CU5hahWMYa4jLG6EzfvUFTB6bCyzqKpCA6tQo) |
+| Ludo Freeflow | [`Hz2AbjooXQVyNocazcFXsMjF95mwbSX1pQY9MzkNJ2GP`](https://explorer.solana.com/address/Hz2AbjooXQVyNocazcFXsMjF95mwbSX1pQY9MzkNJ2GP) |
+| Relics and achievements | [`21NRiKfP6qxSvDs99ftaC1JuqQT7UNpcDrKWk5mtdofk`](https://explorer.solana.com/address/21NRiKfP6qxSvDs99ftaC1JuqQT7UNpcDrKWk5mtdofk) |
+| SmaranWorld and Svarga | [`5xJ3mHMNcK65Hc2kikbqAdMzdmwZRRWnngYu3gFJCith`](https://explorer.solana.com/address/5xJ3mHMNcK65Hc2kikbqAdMzdmwZRRWnngYu3gFJCith) |
+| Billboards | [`BTeWg6NH4f3z14i1z7XupNdLYJw5CibGJjxN5ZQ5Ph7o`](https://explorer.solana.com/address/BTeWg6NH4f3z14i1z7XupNdLYJw5CibGJjxN5ZQ5Ph7o) |
+| Save fund | [`EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC`](https://explorer.solana.com/address/EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC) |
 
 ## Programs on Solana Devnet
 
@@ -280,11 +298,12 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 - The programs check what they can see, such as a four or a six in the match's own count.
 
 ### Honest limits
-- **Devnet prototype.** Devnet can be reset and erase test data.
+- **Young.** The mainnet apps opened on 21 December 2026. The Devnet apps are prototypes, and Devnet can be reset and erase test data.
+- **Not audited.** No outside security firm has reviewed the programs.
 - **No password change and no password reset.** Choose a password you will remember. The locked copy is public, so a weak password can be guessed offline. Smaran accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs.
 - **One person can make many usernames.** A login tied to a key is not proof of a unique person.
 - **Not cheat-proof.** A modified page can still play badly or skip recording a result.
-- **Our upgrade key** can still change the programs' rules until we give it up at mainnet.
+- **Our upgrade key** can still change the programs' rules until we give it up. This is the biggest thing people still have to trust us on.
 
 More: [Blitz v10 limits](BLITZ.md#limits) and [Smaran's cons](login/README.md#cons).
 
@@ -303,9 +322,10 @@ More: [Blitz v10 limits](BLITZ.md#limits) and [Smaran's cons](login/README.md#co
 - [x] Smaran Streaks, the first app that is not a game
 - [x] The save fund: one address anyone can fund, and refills anyone can run
 - [x] Village building in SmaranWorld: a keeper places or clears up to 30 things within 12 tiles of the village centre
+- [x] Mainnet: Ludo Freeflow, SmaranWorld and Svarga at [foreverarcade.ar.io](https://foreverarcade.ar.io), its pages on Arweave
+- [x] Backup Solana servers: when one is busy, the mainnet pages ask the next
 
 ### Planned
-- [ ] Mainnet
 - [ ] Give up or share the upgrade key once the rules are settled
 - [ ] Non-intrusive sponsor boards and village signs, to cover the running costs
 - [ ] SmaranWorld past 144 villages (a small program upgrade), and a village for every player

@@ -18,5 +18,6 @@
   "ADMIN_PLAYER": "4nPz8KHveaqz3msa7UuKQMSXSV1dEtHmx4GGtiaM9VPN",
   "SAVE_FUND": "EfoJjjJvgTQcBzPu4PeR7ENaZoAUddLLAdfajeZ2J6VC",
   "baseUrl": "https://solana-rpc.publicnode.com",
+  "baseBackups": ["https://solana-mainnet.gateway.tatum.io", "https://solana.api.pocket.network"],
   "erUrl": "https://as.magicblock.app"
 }
