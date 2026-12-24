@@ -48,11 +48,11 @@ function withIcon(rel, s) {
 function homePage(html) {
   html = html.replace('NET_LABEL', MAINNET ? 'Solana mainnet' : `Test network: ${name}`);
   // Svarga's card only where Svarga is built (networks with relics and SmaranWorld)
-  if (!WORLD) html = html.replace(/    <a class="app t-svarga"[\s\S]*?<\/a>\n/, '');
+  if (!WORLD) html = html.replace(/  <a class="stage"[\s\S]*?<\/a>\n/, '').replace('<a class="btn" href="svarga/">Walk in the city</a>', '');
   if (MARKET) return html;
   const card = /    <a class="app t-market wide"[\s\S]*?<\/a>\n/;
   if (!card.test(html)) throw new Error('front page: Market Ludo card not found');
-  return html.replace(card, '').replace('<a class="app t-ludo"', '<a class="app t-ludo wide"');
+  return html.replace(card, '').replace('<a class="app t-ludo pic"', '<a class="app t-ludo pic wide"');
 }
 if (MARKET) Object.assign(cfg, { vegamProgram: net.VEGAM, vegamRelay: net.vegamRelay || '' });
 // Relics (SMARAN PLAY, on the public rollup on these networks) and SmaranWorld, when the network has them
@@ -202,6 +202,8 @@ for (const [rel, text] of files) {
   fs.writeFileSync(dest, text);
   console.log('wrote', path.relative(ROOT, dest));
 }
-if (!CHECK) for (const f of ['favicon.ico', 'apple-touch-icon.png', 'share.png']) { fs.copyFileSync(path.join(__dirname, f), path.join(outDir, f)); console.log('wrote', f); }
+if (!CHECK) fs.mkdirSync(path.join(outDir, 'preview'), { recursive: true });
+for (const f of fs.readdirSync(path.join(__dirname, 'preview'))) fs.copyFileSync(path.join(__dirname, 'preview', f), path.join(outDir, 'preview', f)); // the home page's clips
+for (const f of ['favicon.ico', 'apple-touch-icon.png', 'share.png']) { fs.copyFileSync(path.join(__dirname, f), path.join(outDir, f)); console.log('wrote', f); }
 if (CHECK) { if (stale) process.exit(1); console.log(`ok ${outDir}`); }
 else console.log(`settings: ${JSON.stringify(cfg)}`);
