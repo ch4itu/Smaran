@@ -677,7 +677,7 @@ update()}
 function update(){if(online)return online.update();const hint=document.getElementById('hint'),face=document.getElementById('dieFace');if(over){hint.textContent=events[0]||'Game finished'}else if(paused){hint.textContent='Game paused'}else if(waiting[0]!==null){hint.textContent=legal(0,waiting[0]).length?'Choose a glowing red token · '+waiting[0]+' steps':'Your '+waiting[0]+' can no longer move. Tap PASS to roll again.';face.setAttribute('aria-label','Dice rolled '+waiting[0])}else{hint.textContent=bonus[0]?'Bonus roll. Your turn again!':myNote||'Tap Roll Dice to play'}document.getElementById('roll').disabled=paused||over;document.getElementById('roll').innerHTML=(waiting[0]===null?(bonus[0]?'BONUS ROLL':'ROLL THE DICE'):legal(0,waiting[0]).length?'MOVE TOKEN · '+waiting[0]:'PASS · '+waiting[0]+' CANNOT MOVE')+' <span class="roll-cube" aria-hidden="true">'+['','⚀','⚁','⚂','⚃','⚄','⚅'][lastHumanDie]+'</span>';document.getElementById('rollLabel').textContent=waiting[0]!==null?(legal(0,waiting[0]).length?'SELECT YOUR TOKEN':'NO MOVE LEFT'):bonus[0]?'BONUS TURN':'READY TO ROLL';document.getElementById('pause').textContent=paused?'▶':'Ⅱ';document.getElementById('pause').setAttribute('aria-label',paused?'Resume game':'Pause game');document.getElementById('scores').innerHTML=pieces.map((a,p)=>'<div class="score"><span style="color:'+colors[p]+'">'+names[p]+'</span><b>'+a.filter(x=>x===HOME_POS).length+'/4</b></div>').join('');draw()}
 function reset(){myNote='';pieces=Array.from({length:4},()=>[-1,-1,-1,-1]);waiting=[null,null,null,null];sixes=[0,0,0,0];bonus=[0,0,0,0];paused=false;over=false;events=[];animations=[];particles=[];nextBot=performance.now()+1100;turns=[0,0,0,0];lastRolls=[null,null,null,null];captureCounts=[0,0,0,0];lastCaptured=[null,null,null,null];lastHumanDie=5;document.getElementById('diePips').className='die-pips p5';document.getElementById('cinema').className='cinema';cinemaUntil=0;log('Tap Roll Dice to begin');update()}
 cv.addEventListener('pointerdown',e=>{if(online)return online.tap(e);if(waiting[0]===null)return;let b=cv.getBoundingClientRect(),[x,y]=toBoard((e.clientX-b.left)*750/b.width,(e.clientY-b.top)*750/b.height);let best=-1,bd=60;for(let i of legal(0,waiting[0])){let [a,c]=displayCache[0][i],dd=Math.hypot(x-a,y-c);if(dd<bd){bd=dd;best=i}}if(best>=0)move(0,best)});
-document.getElementById('roll').onclick=()=>{if(online)return online.roll();if(waiting[0]!==null){let opts=legal(0,waiting[0]);if(opts.length)move(0,opts[0]);else{log(names[0]+' passed: the '+waiting[0]+' could no longer move');waiting[0]=null;update()}}else roll(0)};{const rb=document.getElementById('reset');let sureUntil=0,sureTimer=0;const calm=()=>{sureUntil=0;rb.classList.remove('sure');rb.textContent='↻';rb.setAttribute('aria-label','Restart game')};rb.onclick=()=>{if(online)return;if(performance.now()<sureUntil){clearTimeout(sureTimer);calm();reset();return}sureUntil=performance.now()+3000;rb.classList.add('sure');rb.textContent='Sure?';rb.setAttribute('aria-label','Tap again to restart');sureTimer=setTimeout(calm,3000)}}document.getElementById('pause').onclick=()=>{if(online)return;paused=!paused;update()};document.addEventListener('keydown',e=>{if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;if(e.code==='Space'||e.code==='Enter'){if(document.activeElement?.tagName==='BUTTON')return;e.preventDefault();document.getElementById('roll').click()}else if(e.code==='Escape'&&!over){document.getElementById('pause').click()}});function tick(t){if(cinemaUntil&&t>cinemaUntil){document.getElementById('cinema').className='cinema';cinemaUntil=0}animations=animations.filter(a=>t-a.start<a.duration);for(let z of particles){z.x+=z.vx;z.y+=z.vy;z.vy+=.09;z.life--}particles=particles.filter(z=>z.life>0);if(!online&&!paused&&!over&&t>nextBot){for(let p=1;p<4;p++)roll(p);nextBot=t+500}if(animations.length||particles.length)draw();requestAnimationFrame(tick)}reset();{const box=document.getElementById('lfSkins');if(box)for(const k of SKINS){const b=document.createElement('button');b.type='button';b.dataset.skin=k;b.setAttribute('aria-pressed',String(k===skin));const cv2=document.createElement('canvas');cv2.width=88;cv2.height=88;const c2=cv2.getContext('2d');c2.scale(2,2);drawToken(c2,22,23,0,0,k);b.append(cv2,SKIN_NAMES[k]);b.onclick=()=>setSkin(k);box.append(b)}}{const box=document.getElementById('lfBoards');if(box)for(const k of BOARD_KEYS){const b=document.createElement('button');b.type='button';b.dataset.board=k;b.setAttribute('aria-pressed',String(k===boardSkin));const sw=document.createElement('i');sw.className='lf-swatch';const c=BOARDS[k];sw.style.background='linear-gradient(135deg,'+c.bg[0]+' 0 34%,'+c.cell+' 34% 66%,'+c.disc.slice(0,7)+' 66%)';b.append(sw,c.name);b.onclick=()=>setBoard(k);box.append(b)}}{const box=document.getElementById('lfThemes');if(box)for(const [k,n] of [['light','Light'],['dark','Dark']]){const b=document.createElement('button');b.type='button';b.dataset.theme=k;b.setAttribute('aria-pressed',String((document.documentElement.dataset.theme||'light')===k));b.textContent=n;b.onclick=()=>setTheme(k);box.append(b)}}requestAnimationFrame(tick);
+document.getElementById('roll').onclick=()=>{if(online)return online.roll();if(waiting[0]!==null){let opts=legal(0,waiting[0]);if(opts.length)move(0,opts[0]);else{log(names[0]+' passed: the '+waiting[0]+' could no longer move');waiting[0]=null;update()}}else roll(0)};{const rb=document.getElementById('reset');let sureUntil=0,sureTimer=0;const calm=()=>{sureUntil=0;rb.classList.remove('sure');rb.textContent='↻';rb.setAttribute('aria-label','Restart game')};rb.onclick=()=>{if(online)return;if(performance.now()<sureUntil){clearTimeout(sureTimer);calm();reset();return}sureUntil=performance.now()+3000;rb.classList.add('sure');rb.textContent='Sure?';rb.setAttribute('aria-label','Tap again to restart');sureTimer=setTimeout(calm,3000)}}document.getElementById('pause').onclick=()=>{if(online)return;paused=!paused;update()};document.addEventListener('keydown',e=>{if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;if(e.code==='Space'||e.code==='Enter'){if(document.activeElement?.tagName==='BUTTON')return;e.preventDefault();document.getElementById('roll').click()}else if(e.code==='Escape'&&!over){document.getElementById('pause').click()}});function tick(t){if(cinemaUntil&&t>cinemaUntil){document.getElementById('cinema').className='cinema';cinemaUntil=0}animations=animations.filter(a=>t-a.start<a.duration);for(let z of particles){z.x+=z.vx;z.y+=z.vy;z.vy+=.09;z.life--}particles=particles.filter(z=>z.life>0);if(!online&&!paused&&!over&&!globalThis.LUDO_HEADLESS&&t>nextBot){for(let p=1;p<4;p++)roll(p);nextBot=t+500}if(animations.length||particles.length)draw();requestAnimationFrame(tick)}reset();{const box=document.getElementById('lfSkins');if(box)for(const k of SKINS){const b=document.createElement('button');b.type='button';b.dataset.skin=k;b.setAttribute('aria-pressed',String(k===skin));const cv2=document.createElement('canvas');cv2.width=88;cv2.height=88;const c2=cv2.getContext('2d');c2.scale(2,2);drawToken(c2,22,23,0,0,k);b.append(cv2,SKIN_NAMES[k]);b.onclick=()=>setSkin(k);box.append(b)}}{const box=document.getElementById('lfBoards');if(box)for(const k of BOARD_KEYS){const b=document.createElement('button');b.type='button';b.dataset.board=k;b.setAttribute('aria-pressed',String(k===boardSkin));const sw=document.createElement('i');sw.className='lf-swatch';const c=BOARDS[k];sw.style.background='linear-gradient(135deg,'+c.bg[0]+' 0 34%,'+c.cell+' 34% 66%,'+c.disc.slice(0,7)+' 66%)';b.append(sw,c.name);b.onclick=()=>setBoard(k);box.append(b)}}{const box=document.getElementById('lfThemes');if(box)for(const [k,n] of [['light','Light'],['dark','Dark']]){const b=document.createElement('button');b.type='button';b.dataset.theme=k;b.setAttribute('aria-pressed',String((document.documentElement.dataset.theme||'light')===k));b.textContent=n;b.onclick=()=>setTheme(k);box.append(b)}}requestAnimationFrame(tick);
 </script><script data-source="smaran.js">
 /*! Smaran 1.1.1: sign up for a Solana app with a player name and a passphrase.
  * Built by login/build.py from Magic Over (https://github.com/ch4itu/Smaran). Project code: MIT.
@@ -5289,10 +5289,11 @@ globalThis.Smaran = (() => {
   // Smaran's window; otherwise the session key signs. Errors carry the program's code.
   const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   function b58(bytes) { let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b); let out = ''; while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; } for (const b of bytes) { if (b) break; out = '1' + out; } return out; }
+  let hashNow = '', hashAt = 0; // kept fresh only at the Svarga table
   async function send(ixs, { smaran = false } = {}) {
     const tx = new W.Transaction().add(...ixs);
     tx.feePayer = smaran ? new W.PublicKey(O.player.publicKey) : O.session.publicKey;
-    tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
+    tx.recentBlockhash = Date.now() - hashAt < 2500 ? hashNow : (await conn.getLatestBlockhash('confirmed')).blockhash;
     if (smaran) await O.player.signTransaction(tx); else tx.sign(O.session);
     const raw = tx.serialize();
     const sig = b58(tx.signature); // the transaction's own id, known before sending
@@ -5389,6 +5390,7 @@ globalThis.Smaran = (() => {
     for (const e of t.ev) if (e.n >= O.seen) effect(e, t);
     O.seen = t.count;
     update();
+    if (globalThis.LUDO_STEP) globalThis.LUDO_STEP();
   }
   function effect(e, t) {
     const who = p => (p === O.seat ? 'You' : t.seats[p].name || TEAM[p]);
@@ -5826,31 +5828,62 @@ globalThis.Smaran = (() => {
   // its signed-in player in memory only. At that table a player only rolls: the table moves the tokens by itself.
   if (parent !== window && new URLSearchParams(location.search).get('in') === 'svarga') {
     globalThis.LUDO_HEADLESS = true; // nothing is drawn here
-    let on = false, queued = false, rolledAt = 0, waitAt = 0, relic = '', canClaim = false, checked = -1;
+    let on = false, taps = 0, auto = false, rolledAt = 0, pace = 700, botsAt = 0, moved = '', relic = '', canClaim = false, checked = -1;
     const best = (p, d) => legal(p, d).sort((x, y) => score(p, y, d) - score(p, x, d))[0];
-    const canRoll = () => {
-      if (!online) return !over && !paused && waiting[0] === null && performance.now() - rolledAt > 850;
+    // With bots a tap is a roll and its move, at once. The bots keep the player's own pace (never slower than one roll
+    // in 0.7 s), so quick fingers make a quick match, not an easy one.
+    const GAP = 140;
+    function rollHere(now) {
+      pace = Math.max(GAP, Math.min(700, pace * 0.6 + Math.min(1400, now - rolledAt) * 0.4)); rolledAt = now;
+      roll(0);
+      if (waiting[0] !== null && !over) { const i = best(0, waiting[0]); if (i === undefined) { waiting[0] = null; update(); } else move(0, i); }
+    }
+    // after a step, look for its result at once and often, beside the live feed, until the table has changed
+    let chasing = false;
+    async function chase(from) {
+      if (chasing) return;
+      chasing = true;
+      for (let n = 0; n < 24 && on && online && O.t && O.t.count === from; n++) { await sleep(90); await readOne(O.idx).then(x => x && apply(x)).catch(() => {}); }
+      chasing = false;
+    }
+    // Online, each step goes out as soon as the chain shows the one before it, without waiting for its receipt.
+    function stepOnline() {
       const t = O.t, s = mine();
-      return !!(t && t.phase === 'playing' && s && !s.left && !s.wait && !O.busy && !((s.pending || O.rollSeq !== null) && !unanswered(s)));
-    };
-    setInterval(() => {
+      if (!t || t.phase !== 'playing' || !s || s.left || !O.session) return;
+      const refresh = () => readOne(O.idx).then(x => x && apply(x)).catch(() => {});
+      if (s.wait) {
+        const key = s.seq + ':' + s.wait + ':' + s.pieces.join();
+        if (moved === key) return;
+        moved = key;
+        const i = best(O.seat, s.wait), from = i === undefined ? 0 : s.pieces[i] === -1 ? 255 : s.pieces[i];
+        send([I.move(O.session.publicKey, O.idx, O.match, O.seat, s.seq, i === undefined ? 255 : i, from)]).catch(() => { moved = ''; refresh(); });
+        chase(t.count);
+      } else if ((taps || auto) && ((!s.pending && O.rollSeq === null) || unanswered(s))) {
+        taps = Math.max(0, taps - 1); O.rollSeq = s.seq;
+        send([I.roll(O.session.publicKey, O.idx, O.match, O.seat, s.seq)]).catch(() => { O.rollSeq = null; refresh(); });
+        chase(t.count);
+      }
+    }
+    function step() {
       if (!on) return;
-      const d = online ? (mine() || {}).wait : waiting[0];
-      if (!d) waitAt = 0; else if (!waitAt) waitAt = performance.now();
-      if (d && !over && !O.busy && performance.now() - waitAt > (online ? 250 : 550)) {
-        waitAt = 0;
-        const i = best(online ? O.seat : 0, d);
-        if (online) { if (i === undefined) hooks.roll(); else hooks.moveToken(i); }
-        else if (i === undefined) { waiting[0] = null; update(); }
-        else move(0, i);
-      } else if (queued && canRoll()) { queued = false; rolledAt = performance.now(); if (online) hooks.roll(); else roll(0); }
+      const now = performance.now();
+      if (online) stepOnline();
+      else if (!over && !paused) {
+        if ((taps && now - rolledAt >= GAP) || (auto && now - rolledAt >= 420)) { taps = Math.max(0, taps - 1); rollHere(now); }
+        if (now - rolledAt > 1400) pace = 700;
+        for (let n = 0; n < 4 && !over && now >= botsAt; n++) { for (let p = 1; p < 4; p++) roll(p); botsAt = Math.max(botsAt, now - 600) + pace; }
+      }
       if (online && O.claim && checked !== O.match) { checked = O.match; canClaim = false; relicState().then(st => { canClaim = !(st.rec && st.rec.flags === 2); }).catch(() => { canClaim = true; }); }
-    }, 100);
+    }
+    setInterval(step, 30);
+    globalThis.LUDO_STEP = () => { if (on && online) step(); }; // a new state of the table has arrived
+    // a recent blockhash is kept at hand, so a roll does not wait for one
+    setInterval(() => { if (on && online) conn.getLatestBlockhash('confirmed').then(b => { hashAt = Date.now(); hashNow = b.blockhash; }).catch(() => {}); }, 1000);
     globalThis.LUDO_TABLE = {
       async start(me, what = {}) {
         if (me && !O.player) { if (globalThis.SmaranProfile) globalThis.SmaranProfile.ensure(me).catch(() => {}); signedIn(asPlayer(me)); }
         await ready;
-        on = true; queued = false; canClaim = false; relic = '';
+        on = true; taps = 0; moved = ''; pace = 700; botsAt = performance.now() + 1200; canClaim = false; relic = '';
         if (online && !what.bots) return true; // a match this tab was already in goes on
         if (what.bots) { reset(); paused = false; update(); return true; }
         if (what.create) await create();
@@ -5858,10 +5891,11 @@ globalThis.Smaran = (() => {
         else if (Number.isInteger(what.resume)) await resume(what.resume);
         return !!online;
       },
-      tap() { queued = true; },
+      tap() { taps = Math.min(2, taps + 1); step(); },
+      auto(yes) { auto = !!yes; }, // the table rolls for this player too, slower than quick tapping
       async leave() {
         const t = O.t, s = mine();
-        on = false; queued = false;
+        on = false; taps = 0;
         if (!online) { paused = true; return; }
         if (t && s && !s.left && (t.phase === 'lobby' || t.phase === 'playing') && O.session) { try { await send([I.leave(O.session.publicKey, O.idx, O.match, O.seat)]); } catch (e) { /* the program frees the seat later */ } }
         setQuery(''); leaveOnline(''); paused = true;
