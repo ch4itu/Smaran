@@ -8733,6 +8733,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
           if (current !== version) { signed.forget(); return; }
           join(signed);
           api.close();
+          if (seatAfter) { const what = seatAfter; seatAfter = null; sit(what); }
         } catch (error) {
           if (current !== version) return;
           const m = error instanceof Error ? error.message : "";
@@ -8768,6 +8769,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
       const out = el("button", row, "Sign out"); out.type = "button"; out.onclick = () => { signOut(); renderSignedOut(); };
     }
     open.onclick = () => {
+      seatAfter = null;
       me ? renderSignedIn() : renderSignedOut();
       api.show("smaranPanel");
     };
@@ -8798,7 +8800,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
     // the n-th relic earner keeps Svarga home n (V001 to V144, then A001 to A144) and, while they last, SmaranWorld's
     // village n too: the first players have the advantage
     const VILLAGES = 144, HOMES = 288;
-    let order = [], homesRead = false, welcomed = false;
+    let order = [], homesRead = false, welcomed = false, homeless = "";
     const codeOf = (n) => (n < 144 ? "V" : "A") + String(n < 144 ? n + 1 : n - 143).padStart(3, "0");
     const villageOf = (key) => { const i = order.indexOf(key); return i >= 0 && i < VILLAGES ? i + 1 : 0; };
     function refreshHomes() {
@@ -8822,6 +8824,8 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
         if (home) welcomeHome(home);
         else api.notify("Earn a relic in a Smaran game to keep a home for good.");
       }
+      // a player without a home wins one (at the Ludo table, say): show it to them as soon as it is theirs
+      if (me && homesRead) { const home = api.registry.mine(); if (!home) homeless = me.publicKey; else if (homeless === me.publicKey) { homeless = ""; welcomeHome(home); } }
       if (me && !panel.hidden) renderSignedIn();
     }
     function welcomeHome(home) {
@@ -9553,15 +9557,510 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
         .finally(() => { avatarSaving = false; });
     }, 30000);
 
+    // ---------------------------------------------------------------- the Ludo table in Solstice Plaza
+    // Ludo Freeflow, played in the city itself: people sit on the stools as their own avatars, tap to roll, and the
+    // table, a machine, moves the tokens. The rules, bots, online tables and relics are the game page's own
+    // (ludo-freeflow/, kept unseen in a small frame as the engine: LUDO_TABLE there); this part draws the table, the
+    // people and the cameras. Everyone in the plaza sees the match that is on, read from MagicBlock's rollup.
+    const LUDO = new W.PublicKey(CFG.ludoProgram || "2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp");
+    const ludoKey = (i) => W.PublicKey.findProgramAddressSync([enc.encode("lf-table"), Uint8Array.of(i)], LUDO)[0];
+    const LUDO_KEYS = [0, 1, 2, 3, 4, 5, 6, 7, 255].map(ludoKey), SPOT = { x: 2.9, z: 11.5 }, TURN = -0.22;
+    const TEAMS = ["Coral", "Azure", "Lagoon", "Amber"], TINT = ["#ff6b7d", "#5aa9ff", "#4fe0b0", "#ffc861"];
+    let tables = [], winners = [], ludoRead = false, table3 = null, seatAfter = null, waitingSeen = null, game = null;
+    const seatName = (key) => (key ? nameOf(key) || "A player" : "");
+    function parseTable(d, idx) {
+      if (!d || d.length !== 512 || dec.decode(d.slice(0, 8)) !== "LUDOFF01" || (d[9] !== 1 && d[9] !== 2)) return null;
+      const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
+      if (Date.now() / 1000 - Number(v.getBigInt64(24, true)) >= 902) return null; // left behind: the game gives this table away
+      const seats = [0, 1, 2, 3].map((n) => {
+        const o = 40 + n * 104, on = (d[o + 90] & 3) === 1, key = on ? new W.PublicKey(d.slice(o, o + 32)).toBase58() : "";
+        if (on) verify(dec.decode(d.slice(o + 65, o + 65 + Math.min(15, d[o + 64]))), key);
+        return { on, key, pieces: [...d.slice(o + 80, o + 84)].map((x) => (x === 255 ? -1 : x)), last: d[o + 88], wait: d[o + 84], rolling: !!d[o + 85] };
+      });
+      const keys = seats.filter((x) => x.on).map((x) => x.key);
+      return keys.length ? { idx, playing: d[9] === 2, code: idx + "-" + v.getUint32(12, true), seats, keys } : null;
+    }
+    async function readLudo() {
+      const r = await conn.getMultipleAccountsInfo(LUDO_KEYS);
+      tables = r.slice(0, 8).map((a, i) => parseTable(a && a.data, i)).filter(Boolean);
+      const b = r[8] && r[8].data;
+      if (b && dec.decode(b.slice(0, 8)) === "LFBOARD1") {
+        const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = [];
+        for (let i = 0, n = v.getUint16(8, true); i < n && 72 + i * 56 <= b.length; i++) {
+          const o = 16 + i * 56, wins = v.getUint16(o + 48, true);
+          if (wins) rows.push({ key: new W.PublicKey(b.slice(o, o + 32)).toBase58(), said: dec.decode(b.slice(o + 33, o + 33 + Math.min(15, b[o + 32]))), wins, games: v.getUint16(o + 50, true) });
+        }
+        winners = rows.sort((x, y) => y.wins - x.wins || x.games - y.games).slice(0, 5);
+        for (const w of winners) verify(w.said, w.key);
+      }
+      ludoRead = true;
+      // someone new is waiting for an opponent: tell the city once
+      const open = tables.filter((t) => !t.playing && t.keys.length < 4 && !(me && t.keys.includes(me.publicKey)));
+      if (waitingSeen && !game) { const t = open.find((x) => !waitingSeen.has(x.code)); if (t && api.panel?.() !== "ludoPanel") api.notify(seatName(t.keys[0]) + " is waiting for a game at the Ludo table in Solstice Plaza."); }
+      waitingSeen = new Set(open.map((t) => t.code));
+      if (table3) table3.paint();
+      if (!ludoPanel.hidden && !veil.hidden) renderLudo();
+    }
+    // the match people in the plaza see: one being played, else one waiting for players
+    const shownTable = () => tables.find((t) => t.playing) || tables[0] || null;
+
+    el("style", doc.head).textContent = `
+#ludoPanel{max-width:460px}
+#ludoBody{padding:6px var(--pad) var(--pad);display:grid;gap:10px}
+#ludoBody p{margin:0}
+#ludoBody button{min-height:46px;border-radius:12px;border:1px solid var(--border);background:#b7cdf413;color:#edf6ff;font-size:15px;padding:8px 14px}
+#ludoBody button.primary{background:var(--aqua);color:#112836;font-weight:700}
+#ludoBody .lRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:15px}
+#ludoBody .lRow span{min-width:0;overflow-wrap:anywhere}
+#ludoBody h3{margin:6px 0 0;font-size:15px}
+#ludoSit{position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
+@media(min-width:700px){#ludoSit{bottom:calc(var(--bottom) + 84px)}}
+.clean #ludoSit{opacity:0;visibility:hidden}
+.atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
+#ludoGame{position:fixed;inset:0;z-index:40;touch-action:none;user-select:none;-webkit-user-select:none;color:#f2f6ff;font:500 15px/1.35 Space,system-ui,sans-serif}
+#ludoGame button{font:inherit;font-weight:700;color:#edf6ff;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:#081330d9}
+#ludoGame button.go{background:var(--aqua);color:#112836;border-color:transparent}
+#ludoGame .gTop{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));display:grid;gap:8px}
+#ludoGame .gRow{display:flex;justify-content:space-between;gap:8px}
+#ludoGame .gSeats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:620px;width:100%;margin:0 auto}
+#ludoGame .gSeats span{border:1px solid var(--border);border-top:3px solid var(--c);border-radius:10px;background:#081330d9;padding:5px 8px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ludoGame .gSeats span.off{opacity:.45}
+#ludoGame .gSeats b{display:block;font-size:15px}
+#ludoGame .gLow{position:absolute;left:0;right:0;bottom:0;padding:0 16px calc(18px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;pointer-events:none}
+#ludoGame .gLow>*{pointer-events:auto}
+#ludoGame .gSay{margin:0;text-align:center;background:#081330d9;border:1px solid var(--border);border-radius:12px;padding:7px 14px;max-width:min(92vw,440px)}
+#ludoGame #ludoTap{width:118px;height:118px;border-radius:50%;padding:0;font-size:22px;letter-spacing:.04em;background:radial-gradient(circle at 50% 35%,#ffe2a0,#d9a441 62%,#9a6b22);color:#2a1c08;border:4px solid #f3cf83;box-shadow:0 9px 0 #6f4b16,0 16px 26px #0008;touch-action:none}
+#ludoGame #ludoTap.down{transform:translateY(7px);box-shadow:0 2px 0 #6f4b16,0 6px 12px #0008}
+#ludoGame #ludoTap:disabled{filter:saturate(.35) brightness(.8)}
+#ludoGame [hidden]{display:none!important}
+#ludoEngine{position:fixed;left:0;bottom:0;width:2px;height:2px;border:0;opacity:.01;pointer-events:none}`;
+    const ludoPanel = el("section", veil, null, "panel");
+    ludoPanel.id = "ludoPanel"; ludoPanel.hidden = true;
+    ludoPanel.setAttribute("role", "dialog"); ludoPanel.setAttribute("aria-modal", "true"); ludoPanel.setAttribute("aria-labelledby", "ludoTitle");
+    const lh = el("div", ludoPanel, null, "panelhead");
+    el("h2", lh, "The Ludo table").id = "ludoTitle";
+    const lx = el("button", lh, "\u00D7", "close");
+    lx.type = "button"; lx.setAttribute("aria-label", "Close"); lx.onclick = () => api.close();
+    const ludoBody = el("div", ludoPanel); ludoBody.id = "ludoBody";
+    let ludoShown = "";
+    function renderLudo() {
+      const now = JSON.stringify([ludoRead, !!me, tables.map((t) => [t.code, t.playing, t.keys.map(seatName)]), winners.map((w) => [seatName(w.key), w.wins])]);
+      if (now === ludoShown && ludoBody.firstChild) return; // nothing changed: a button being tapped stays where it is
+      ludoShown = now;
+      ludoBody.replaceChildren();
+      const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
+      el("p", ludoBody, "Tap to roll. The table moves your tokens. Win online with all four home and you keep a relic, a village and a home here.", "kNote");
+      button(ludoBody, "Sit with bots", () => sit({ bots: true }), "primary");
+      button(ludoBody, me ? "Sit and wait for friends" : "Sign in to play with others", () => online({ create: true }));
+      if (!ludoRead) el("p", ludoBody, "Looking at the table\u2026", "kNote");
+      if (tables.length) {
+        el("h3", ludoBody, "Playing now");
+        for (const t of tables) {
+          const row = el("div", ludoBody, null, "lRow"), mine = !!me && t.keys.includes(me.publicKey);
+          el("span", row, t.keys.map(seatName).join(", ") + (t.playing ? " \u00B7 playing" : " \u00B7 waiting, " + t.keys.length + " of 4"));
+          if (mine) button(row, "Continue", () => online({ resume: t.idx }));
+          else if (!t.playing && t.keys.length < 4) button(row, "Sit down", () => online({ join: t.code }));
+        }
+      }
+      if (winners.length) {
+        el("h3", ludoBody, "Most wins");
+        winners.forEach((w, i) => { const row = el("div", ludoBody, null, "lRow"); el("span", row, (i + 1) + ". " + seatName(w.key)); el("span", row, w.wins + (w.wins === 1 ? " win" : " wins")); });
+      }
+    }
+    function openLudo() { if (game) return; renderLudo(); api.show("ludoPanel"); readLudo().catch(() => {}); }
+    // playing with others needs the player: sign in first, then straight to the seat they chose
+    function online(what) {
+      if (me) { sit(what); return; }
+      seatAfter = what; api.close(); renderSignedOut("Sign in or create an account, and your seat is next."); api.show("smaranPanel");
+    }
+
+    // ---------------------------------------------------------------- sitting down, the cameras and getting up
+    const VIEWS = ["Behind me", "My eyes", "From above"];
+    function sit(what) {
+      if (game) return;
+      api.close();
+      if (!table3) { api.notify("The table is not ready yet. Try again in a moment."); return; }
+      if (!inCity()) { api.visit(api.places.enter); }
+      const root = el("div", doc.body); root.id = "ludoGame";
+      const top = el("div", root, null, "gTop"), row = el("div", top, null, "gRow");
+      const leave = el("button", row, "Get up"), view = el("button", row, "View: " + VIEWS[0]);
+      const seats = el("div", top, null, "gSeats"), chips = TEAMS.map((t, i) => { const c = el("span", seats); c.style.setProperty("--c", TINT[i]); const n = el("span", c); n.style.cssText = "display:block;border:0;padding:0;background:none"; return { c, n, b: el("b", c) }; });
+      const low = el("div", root, null, "gLow"), say = el("p", low, "Taking your seat\u2026", "gSay"); say.setAttribute("role", "status");
+      const act = el("button", low, "Invite friends", "go"), tap = el("button", low, "TAP"); tap.id = "ludoTap";
+      for (const b of [leave, view, act, tap]) b.type = "button";
+      act.hidden = true; tap.disabled = true;
+      const frame = el("iframe", doc.body); frame.id = "ludoEngine"; frame.title = "Ludo rules"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true");
+      const c = api.camera, g = { root, frame, engine: null, st: null, view: 0, az: 0, el: 0.66, zoom: 1, yaw: 0, pitch: 0, seat: 0, cam: null, at: null, tapAt: 0, note: "", noteUntil: 0,
+        park: { x: c.position.x, y: c.position.y, z: c.position.z, q: c.quaternion.clone() } };
+      game = g;
+      doc.body.classList.add("atLudo");
+      // looking around: drag to turn, pinch or wheel to come closer
+      const fingers = new Map(); let gap = 0;
+      root.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); try { root.setPointerCapture(e.pointerId); } catch (_e) { /* the finger is gone */ } });
+      root.addEventListener("pointermove", (e) => {
+        const f = fingers.get(e.pointerId); if (!f) return;
+        const dx = e.clientX - f[0], dy = e.clientY - f[1]; f[0] = e.clientX; f[1] = e.clientY;
+        if (fingers.size > 1) { const [p, q] = [...fingers.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (gap) g.zoom = clampTo(g.zoom * gap / d, 0.55, 1.6); gap = d; return; }
+        if (g.view === 1) { g.yaw = clampTo(g.yaw - dx * 0.005, -1.5, 1.5); g.pitch = clampTo(g.pitch - dy * 0.004, -0.5, 0.9); }
+        else { g.az -= dx * 0.008; if (g.view === 0) g.el = clampTo(g.el + dy * 0.005, 0.2, 1.35); }
+      });
+      const up = (e) => { fingers.delete(e.pointerId); gap = 0; };
+      root.addEventListener("pointerup", up); root.addEventListener("pointercancel", up);
+      root.addEventListener("wheel", (e) => { e.preventDefault(); g.zoom = clampTo(g.zoom * (1 + e.deltaY * 0.001), 0.55, 1.6); }, { passive: false });
+      view.onclick = () => { g.view = (g.view + 1) % 3; g.az = g.yaw = g.pitch = 0; g.zoom = 1; view.textContent = "View: " + VIEWS[g.view]; };
+      // rolling: every tap asks for one roll, and holding the button keeps asking
+      let held = 0;
+      const press = () => { if (tap.disabled || !g.engine) return; g.engine.tap(); g.tapAt = performance.now(); tap.classList.add("down"); setTimeout(() => tap.classList.remove("down"), 90); if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_e) { /* not on every phone */ } } };
+      const release = () => { clearInterval(held); held = 0; };
+      tap.onpointerdown = (e) => { e.preventDefault(); press(); release(); held = setInterval(press, 260); };
+      tap.onpointerup = tap.onpointercancel = tap.onpointerleave = release;
+      tap.oncontextmenu = (e) => e.preventDefault();
+      const keys = (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.stopImmediatePropagation();
+        if (e.type !== "keydown") return;
+        if (e.code === "Space" || (e.code === "Enter" && !(doc.activeElement && doc.activeElement.closest("#ludoGame")))) { e.preventDefault(); press(); }
+        else if (e.code === "KeyC" && !e.repeat) view.click();
+      };
+      addEventListener("keydown", keys, true); addEventListener("keyup", keys, true);
+      const close = () => {
+        if (game !== g) return;
+        release(); clearInterval(g.timer);
+        removeEventListener("keydown", keys, true); removeEventListener("keyup", keys, true);
+        game = null; doc.body.classList.remove("atLudo");
+        root.remove(); frame.remove();
+        c.position.set(g.park.x, g.park.y, g.park.z); c.quaternion.copy(g.park.q);
+        readLudo().catch(() => {});
+      };
+      let sure = 0;
+      leave.onclick = async () => {
+        const live = g.st && g.st.online && g.st.phase === "playing" && g.st.seat !== null;
+        if (live && Date.now() > sure) { sure = Date.now() + 5000; leave.textContent = "Forfeit? Tap again"; setTimeout(() => { if (Date.now() >= sure) leave.textContent = "Get up"; }, 5100); return; }
+        leave.disabled = true;
+        if (g.engine) { try { await Promise.race([g.engine.leave(), new Promise((r) => setTimeout(r, 4000))]); } catch (_e) { /* leaving anyway */ } }
+        close();
+      };
+      act.onclick = async () => {
+        const st = g.st; if (!st || !g.engine) return;
+        if (st.phase === "lobby") {
+          const url = g.engine.link(), text = "Sit with me at the Ludo table. You only need a username and a password.";
+          if (navigator.share) { try { await navigator.share({ title: "Ludo in Svarga", text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+          try { await navigator.clipboard.writeText(url); g.note = "Link copied. Send it to your friends."; } catch (_e) { g.note = url; }
+          g.noteUntil = Date.now() + 5000;
+        } else if (st.claim) {
+          act.disabled = true;
+          try { const name = await g.engine.claim((t) => { g.note = t; g.noteUntil = Date.now() + 60000; }); g.note = (name || "Your relic") + " is yours for good. Get up and see your home."; g.noteUntil = Date.now() + 600000; }
+          catch (e) { g.note = e.message || "That did not work. Try again."; g.noteUntil = Date.now() + 8000; }
+          act.disabled = false;
+        } else if (st.phase === "finished") {
+          act.disabled = true; g.note = "";
+          if (st.online) await g.engine.leave();
+          const ok = await g.engine.start(null, st.online ? { create: true } : { bots: true });
+          act.disabled = false;
+          if (!ok) { g.note = g.engine.state().msg || "No table right now. Try again in a minute."; g.noteUntil = Date.now() + 8000; }
+        }
+      };
+      const tell = () => {
+        if (!g.engine) return;
+        let st; try { st = g.engine.state(); } catch (_e) { return; }
+        g.st = st; g.seat = st.seat === null || st.seat < 0 ? 0 : st.seat;
+        st.seats.forEach((x, i) => {
+          const mine = st.seat === i, name = !x.on ? "Empty" : mine ? "You" : st.online ? seatName(x.key) || x.name : TEAMS[i];
+          if (x.key) verify(x.name === "YOU" ? me && me.name : x.name, x.key);
+          chips[i].c.className = x.on ? "" : "off"; chips[i].n.textContent = name; chips[i].b.textContent = x.on ? x.pieces.filter((v) => v === 56).length + "/4 home" : "\u00A0";
+        });
+        const m = st.seats[g.seat], n = st.seats.filter((x) => x.on).length, w = st.winner;
+        let line = "";
+        if (st.phase === "lobby") line = n < 2 ? "Your seat is ready. The match starts 30 seconds after one more player sits down." : st.seconds > 0 ? "Starts in " + st.seconds + " seconds" : "Starting\u2026";
+        else if (st.phase === "finished") line = w === st.seat ? (st.claim ? "You win! Your relic is waiting." : "You win!") : w !== null && w >= 0 ? (st.online ? seatName(st.seats[w].key) : TEAMS[w]) + " wins this one." : "The match is over.";
+        else if (st.phase === "opening") line = "Opening the table\u2026";
+        else if (m.rolling) line = "Rolling\u2026";
+        else if (m.wait) line = "You rolled " + m.wait + ". The table is moving.";
+        else line = m.pieces.every((v) => v < 0) ? (m.last ? "You rolled " + m.last + ". " : "") + "A 6 brings a token out. Keep tapping." : m.last ? "You rolled " + m.last + ". Tap again, nobody waits." : "Tap to roll. Nobody waits for a turn.";
+        if (g.note && Date.now() < g.noteUntil) line = g.note;
+        if (say.textContent !== line) say.textContent = line;
+        tap.hidden = st.phase !== "playing"; tap.disabled = st.phase !== "playing" || st.seat === null;
+        const label = st.phase === "lobby" ? "Invite friends" : st.phase === "finished" ? (st.claim ? "Claim my relic" : "Play again") : "";
+        act.hidden = !label; if (label && act.textContent !== label) act.textContent = label;
+      };
+      g.timer = setInterval(tell, 100);
+      const who = me;
+      frame.onload = async () => {
+        frame.onload = null;
+        try {
+          const T = frame.contentWindow.LUDO_TABLE;
+          // forgetting this copy (when the frame closes) leaves the player signed in to Svarga
+          const player = who && { name: who.name, publicKey: who.publicKey, get secretKey() { return who.secretKey; }, forget() {} };
+          const ok = await T.start(player, what);
+          if (game !== g) return;
+          g.engine = T;
+          if (!ok) { api.notify(T.state().msg || "That seat is taken. Try another table."); close(); return; }
+          tell();
+        } catch (e) { if (game === g) { api.notify("The table could not open. Check your connection and try again."); close(); } }
+      };
+      frame.src = "../ludo-freeflow/?in=svarga";
+    }
+    const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // ---------------------------------------------------------------- the table: a machine in the city's own style
+    const sitBtn = el("button", hud, "Sit at the Ludo table");
+    sitBtn.id = "ludoSit"; sitBtn.type = "button"; sitBtn.hidden = true; sitBtn.onclick = openLudo;
+    function buildTable() {
+      const world = api.world, scene = world && world.scene;
+      if (!scene || !scene.traverse || !world.dark || !world.draw) return null;
+      const got = {};
+      scene.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh) return;
+        const g = o.geometry, m = o.material;
+        if (g && !got[g.type]) got[g.type] = g.constructor;
+        if (m && !Array.isArray(m) && !got[m.type]) got[m.type] = m.constructor;
+        if (!got.Mesh && g && g.type === "BoxGeometry") got.Mesh = o.constructor;
+      });
+      const { Mesh, BoxGeometry: Box, CylinderGeometry: Cyl, PlaneGeometry: Plane, SphereGeometry: Ball, TorusGeometry: Ring, MeshLambertMaterial: Lambert, MeshBasicMaterial: Basic } = got;
+      const Texture = Object.getPrototypeOf(world.dark.constructor);
+      if (!Mesh || !Box || !Cyl || !Plane || !Ball || !Ring || !Lambert || !Basic || typeof Texture !== "function") return null;
+      const Group = Object.getPrototypeOf(Mesh), paints = {};
+      const NAVY = 0x1b2a4c, DEEP = 0x101a33, GOLD = 0xd9a441, BRASS = 0xa97a2e, AQUA = 0x74f9e1;
+      const mat = (c) => paints[c] || (paints[c] = new Lambert({ color: c, emissive: c, emissiveIntensity: 0.16 }));
+      const lit = (c) => paints["l" + c] || (paints["l" + c] = new Basic({ color: c }));
+      const root = new Group(); root.position.set(SPOT.x, 0.02, SPOT.z); root.rotation.y = TURN;
+      const add = (geo, m, x, y, z, to) => { const o = new Mesh(geo, m); o.position.set(x, y, z); (to || root).add(o); return o; };
+      const ring = (r, t, m, y, to) => { const o = add(new Ring(r, t, 8, 56), m, 0, y, 0, to); o.rotation.x = Math.PI / 2; return o; };
+      const picture = (w, h, px, py) => { const c = doc.createElement("canvas"); c.width = px; c.height = py; const t = new Texture(c); t.colorSpace = "srgb"; return { g: c.getContext("2d"), t, o: new Mesh(new Plane(w, h), new Basic({ map: t })) }; };
+      const HEX = TINT.map((t) => parseInt(t.slice(1), 16));
+      // the floor plate, the column with its three cogs, the drum and the drive ring
+      add(new Cyl(1.72, 1.76, 0.05, 48), mat(DEEP), 0, 0.02, 0); ring(1.68, 0.018, lit(AQUA), 0.05); ring(1.0, 0.012, mat(GOLD), 0.05);
+      add(new Cyl(0.46, 0.62, 0.1, 32), mat(BRASS), 0, 0.09, 0); add(new Cyl(0.2, 0.26, 0.36, 24), mat(NAVY), 0, 0.3, 0); ring(0.225, 0.02, lit(AQUA), 0.3);
+      const cog = (r, h, n, m, x, y, z, to) => { const w = new Group(); w.position.set(x, y, z); (to || root).add(w); add(new Cyl(r, r, h, 24), m, 0, 0, 0, w); const tooth = new Box(r * 0.2, h, r * 0.24); for (let i = 0; i < n; i++) { const a = i / n * TAU, o = add(tooth, m, Math.sin(a) * r * 1.06, 0, Math.cos(a) * r * 1.06, w); o.rotation.y = a; } return w; };
+      const cogs = [0, 1, 2].map((i) => { const a = i / 3 * TAU + 0.5; return cog(0.17, 0.045, 10, mat(i % 2 ? BRASS : GOLD), Math.sin(a) * 0.42, 0.4, Math.cos(a) * 0.42); });
+      add(new Cyl(0.98, 0.62, 0.1, 48), mat(NAVY), 0, 0.47, 0); add(new Cyl(1.04, 1.04, 0.07, 56), mat(DEEP), 0, 0.555, 0);
+      const drive = cog(0.955, 0.035, 36, mat(BRASS), 0, 0.5, 0); drive.scale.set(1.06, 1, 1.06);
+      ring(1.04, 0.022, mat(GOLD), 0.59);
+      // the board: a glass Ludo board, 15 squares a side
+      const B = 1.24, top = picture(B, B, 750, 750);
+      if (!top.g) return null;
+      const PATH = [[6,13],[6,12],[6,11],[6,10],[6,9],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],[0,7],[0,6],[1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[9,6],[10,6],[11,6],[12,6],[13,6],[14,6],[14,7],[14,8],[13,8],[12,8],[11,8],[10,8],[9,8],[8,9],[8,10],[8,11],[8,12],[8,13],[8,14],[7,14],[6,14]];
+      const BASE = [[0, 9], [0, 0], [9, 0], [9, 9]], LANES = [[7, 13, 0, -1], [1, 7, 1, 0], [7, 1, 0, 1], [13, 7, -1, 0]];
+      const lane = (p, i) => [LANES[p][0] + LANES[p][2] * i, LANES[p][1] + LANES[p][3] * i];
+      {
+        const g = top.g, S = 50, cell = (x, y, c) => { g.fillStyle = c; g.fillRect(x * S + 1.5, y * S + 1.5, S - 3, S - 3); };
+        g.fillStyle = "#0d1730"; g.fillRect(0, 0, 750, 750);
+        BASE.forEach(([x, y], p) => {
+          g.fillStyle = TINT[p]; g.globalAlpha = 0.9; g.fillRect(x * S + 4, y * S + 4, 292, 292); g.globalAlpha = 1;
+          g.fillStyle = "#13203f"; g.fillRect(x * S + 42, y * S + 42, 216, 216);
+          for (const [a, b] of [[1.65, 1.65], [4.35, 1.65], [1.65, 4.35], [4.35, 4.35]]) { g.strokeStyle = TINT[p]; g.lineWidth = 5; g.beginPath(); g.arc((x + a) * S, (y + b) * S, 24, 0, 7); g.stroke(); }
+        });
+        PATH.forEach(([x, y]) => cell(x, y, "#2a3b66"));
+        for (let p = 0; p < 4; p++) { cell(...PATH[p * 13], TINT[p]); for (let i = 0; i < 5; i++) cell(...lane(p, i), TINT[p]); }
+        g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 28px system-ui";
+        for (const r of [0, 8, 13, 21, 26, 34, 39, 47]) { g.fillStyle = r % 13 ? "#ffd98a" : "#13203f"; g.fillText("\u2605", (PATH[r][0] + 0.5) * S, (PATH[r][1] + 0.54) * S); }
+        [[300, 450, 450, 450, 0], [300, 300, 300, 450, 1], [300, 300, 450, 300, 2], [450, 300, 450, 450, 3]].forEach(([a, b, c, e, k]) => { g.fillStyle = TINT[k]; g.beginPath(); g.moveTo(a, b); g.lineTo(c, e); g.lineTo(375, 375); g.fill(); });
+        g.fillStyle = "#13203f"; g.beginPath(); g.arc(375, 375, 30, 0, 7); g.fill(); g.strokeStyle = "#d9a441"; g.lineWidth = 5; g.stroke();
+        g.strokeStyle = "#d9a441"; g.lineWidth = 6; g.strokeRect(3, 3, 744, 744);
+        top.t.needsUpdate = true;
+        top.o.material.color.setScalar(0.92); top.o.rotation.x = -Math.PI / 2; top.o.position.y = 0.615; root.add(top.o);
+        add(new Box(B + 0.05, 0.035, B + 0.05), mat(GOLD), 0, 0.594, 0);
+      }
+      const Y = 0.618, place = (x, y) => [((x + 0.5) / 15 - 0.5) * B, ((y + 0.5) / 15 - 0.5) * B];
+      const spot = (p, i, v) => {
+        if (v < 0) return place(BASE[p][0] + 1.15 + (i % 2) * 2.7, BASE[p][1] + 1.15 + (i >> 1) * 2.7);
+        if (v >= 56) { const o = (i - 1.5) * 0.5, d = LANES[p]; return place(7 - d[2] * 1.05 + (d[2] ? 0 : o), 7 - d[3] * 1.05 + (d[3] ? 0 : o)); }
+        return place(...(v < 51 ? PATH[(p * 13 + v) % 52] : lane(p, v - 51)));
+      };
+      // tokens: brass feet, so they look driven by the table and not by a hand
+      const foot = new Cyl(0.034, 0.038, 0.016, 20), stem = new Cyl(0.014, 0.03, 0.06, 16), knob = new Ball(0.024, 16, 12);
+      const tokens = TINT.map((_, p) => [0, 1, 2, 3].map((i) => { const o = new Group(); root.add(o); add(foot, mat(GOLD), 0, 0.008, 0, o); add(stem, mat(HEX[p]), 0, 0.044, 0, o); add(knob, mat(HEX[p]), 0, 0.085, 0, o); const [x, z] = spot(p, i, -1); o.position.set(x, Y, z); return { o, v: -1, goal: -1, t: 0, from: [x, z], to: [x, z] }; }));
+      // at each side: a stool, a brass button and a die in its cradle
+      const SIDE = [[0, 1], [-1, 0], [0, -1], [1, 0]], faces = [1, 6, 2, 5, 3, 4]; // the die's px, nx, py, ny, pz, nz are set below
+      const pips = (n) => { const c = doc.createElement("canvas"); c.width = c.height = 96; const g = c.getContext("2d"); g.fillStyle = "#fff4da"; g.fillRect(0, 0, 96, 96); g.fillStyle = "#1b2a4c"; const at = { 1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]], 5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]] }[n]; for (const [x, y] of at) { g.beginPath(); g.arc(24 + x * 24, 24 + y * 24, 10, 0, 7); g.fill(); } const t = new Texture(c); t.colorSpace = "srgb"; t.needsUpdate = true; return new Basic({ map: t }); };
+      const dieFace = {}; for (const n of faces) dieFace[n] = pips(n);
+      const dieMat = [2, 5, 1, 6, 3, 4].map((n) => dieFace[n]), dieBox = new Box(0.1, 0.1, 0.1);
+      const LAND = { 1: [0, 0], 6: [Math.PI, 0], 3: [-Math.PI / 2, 0], 4: [Math.PI / 2, 0], 2: [0, Math.PI / 2], 5: [0, -Math.PI / 2] };
+      const places = SIDE.map(([x, z], p) => {
+        const s = new Group(); s.position.set(x * 1.3, 0, z * 1.3); s.rotation.y = Math.atan2(-x, -z); root.add(s); // +z looks at the table
+        add(new Cyl(0.2, 0.24, 0.05, 28), mat(BRASS), 0, 0.07, 0, s); add(new Cyl(0.05, 0.07, 0.26, 14), mat(NAVY), 0, 0.2, 0, s);
+        add(new Cyl(0.24, 0.2, 0.07, 28), mat(HEX[p]), 0, 0.345, 0, s); { const r = add(new Ring(0.235, 0.014, 8, 36), mat(GOLD), 0, 0.37, 0, s); r.rotation.x = Math.PI / 2; }
+        const pad = new Group(); pad.position.set(x * 0.835 - z * 0.13, 0.6, z * 0.835 + x * 0.13); root.add(pad);
+        add(new Cyl(0.085, 0.095, 0.03, 28), mat(GOLD), 0, 0.005, 0, pad);
+        const cap = add(new Cyl(0.062, 0.068, 0.04, 24), lit(HEX[p]), 0, 0.035, 0, pad);
+        const cradle = new Group(); cradle.position.set(x * 0.835 + z * 0.14, 0.6, z * 0.835 - x * 0.14); root.add(cradle);
+        add(new Cyl(0.1, 0.11, 0.025, 28), mat(GOLD), 0, 0.005, 0, cradle);
+        const die = new Mesh(dieBox, dieMat); die.position.y = 0.075; cradle.add(die);
+        return { x, z, s, cap, die, spin: 0, value: 0, press: 0, body: null, who: "", tag: el("span", tags) };
+      });
+      for (const q of places) q.tag.style.display = "none";
+      // the sign behind the table: who is playing, and who has won most
+      const board = new Group(); board.position.set(0, 0, -2.05); root.add(board);
+      for (const x of [-1.12, 1.12]) add(new Cyl(0.035, 0.045, 2, 12), mat(BRASS), x, 1, 0, board);
+      add(new Box(2.5, 1.62, 0.07), mat(GOLD), 0, 1.75, 0, board);
+      const sign = picture(2.42, 1.54, 768, 489); sign.o.position.set(0, 1.75, 0.04); board.add(sign.o);
+      let was = "";
+      function paint() {
+        const t = shownTable(), line = !t ? "Sit down and play" : t.playing ? "A match is on" : seatName(t.keys[0]) + " is waiting for you";
+        const now = line + JSON.stringify(winners.map((w) => [seatName(w.key), w.wins]));
+        if (now === was) return;
+        was = now;
+        const g = sign.g, F = "Space,system-ui,sans-serif";
+        g.fillStyle = "#0d1730"; g.fillRect(0, 0, 768, 489);
+        g.textAlign = "left"; g.textBaseline = "alphabetic";
+        g.fillStyle = "#ffd98a"; g.font = "700 62px " + F; g.fillText("LUDO TABLE", 38, 86, 692);
+        g.fillStyle = "#74f9e1"; g.font = "600 35px " + F; g.fillText(line, 38, 136, 692);
+        TINT.forEach((c, i) => { g.fillStyle = c; g.fillRect(38 + i * 173, 160, 165, 5); });
+        g.fillStyle = "#eef4ff"; g.font = "600 36px " + F;
+        if (!winners.length) { g.fillText("No winners yet.", 38, 236, 692); g.fillText("Your name could be the first.", 38, 288, 692); }
+        winners.forEach((w, i) => { const y = 218 + i * 55; g.textAlign = "left"; g.fillStyle = i ? "#b9c8ea" : "#ffd98a"; g.fillText(i + 1 + "  " + seatName(w.key), 38, y, 480); g.textAlign = "right"; g.fillStyle = "#b9c8ea"; g.fillText(w.wins + (w.wins === 1 ? " win" : " wins"), 730, y); });
+        sign.t.needsUpdate = true;
+      }
+      paint();
+      scene.add(root); root.updateMatrixWorld(true);
+
+      // what is drawn: the match this player sits in, else the one the plaza is watching
+      let motion = 0;
+      const cam = api.camera.clone(), V = () => api.camera.position.clone(), eyeAt = V(), lookAt = V(), wantEye = V(), wantLook = V(); let fresh = true;
+      function view() {
+        if (game && game.st) return { mine: game.seat, online: game.st.online, seats: game.st.seats };
+        if (game) return { mine: 0, online: false, seats: SIDE.map((_, p) => ({ on: p === 0, key: me ? me.publicKey : "", pieces: [-1, -1, -1, -1], last: 0 })) };
+        const t = shownTable();
+        return { mine: -1, online: true, seats: t ? t.seats : SIDE.map(() => ({ on: false, key: "", pieces: [-1, -1, -1, -1], last: 0 })) };
+      }
+      const looks = (key) => { const r = remotes.get(key); if (r) return r.avatar; let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % Math.max(1, api.avatars.length); };
+      function update(dt, now) {
+        const near = Math.hypot(api.camera.position.x - SPOT.x, api.camera.position.z - SPOT.z) < 80;
+        root.visible = near; if (!near && !game) { for (const q of places) { q.tag.style.display = "none"; if (q.body) q.body.root.visible = false; } return; }
+        board.visible = !game;
+        const w = view(), n = Math.max(1, api.avatars.length);
+        w.seats.forEach((x, p) => {
+          const q = places[p], mine = p === w.mine;
+          // the person on the stool, as their own avatar
+          const who = !x.on ? "" : mine ? "me" + api.avatar() : w.online && x.key ? x.key + looks(x.key) : "bot" + p;
+          if (q.who !== who) {
+            if (q.body) { q.body.remove(); q.body = null; }
+            q.who = who;
+            if (who) {
+              q.body = api.makeAvatar(mine ? api.avatar() : w.online && x.key ? looks(x.key) : (api.avatar() + 2 + p * 3) % n);
+              const c = Math.cos(TURN), s = Math.sin(TURN), sx = q.x * 1.3, sz = q.z * 1.3;
+              q.body.root.position.set(SPOT.x + sx * c + sz * s, 0.02, SPOT.z - sx * s + sz * c);
+              q.body.root.rotation.y = q.s.rotation.y + TURN;
+            }
+          }
+          // the die turns while it is thrown, and lands on what was rolled
+          const thrown = x.rolling || (x.last && x.last !== q.value) || (x.wait && !q.waited);
+          if (thrown && q.spin <= 0.05) { q.spin = 0.55; q.press = 1; }
+          if (x.rolling) q.spin = Math.max(q.spin, 0.3);
+          q.waited = !!x.wait; q.value = x.last || q.value;
+          if (mine && game && now - game.tapAt < 90) q.press = 1;
+          q.spin = Math.max(0, q.spin - dt); q.press = Math.max(0, q.press - dt * 4.5);
+          if (q.spin > 0) { q.die.rotation.x += dt * 17; q.die.rotation.z += dt * 13; q.die.position.y = 0.075 + Math.sin(Math.min(1, q.spin / 0.55) * Math.PI) * 0.09; motion = 0.4; }
+          else { const l = LAND[q.value || 1]; q.die.rotation.set(l[0], 0, l[1]); q.die.position.y = 0.075; }
+          q.cap.position.y = 0.035 - q.press * 0.018;
+          // sitting: hips and knees bent, one hand by the button
+          if (q.body) {
+            const b = q.body, P = b.parts;
+            b.pose(now / 1000 + p * 1.7);
+            b.root.visible = !(mine && game && game.view === 1);
+            b.root.position.y = SITS;
+            if (b.shade) b.shade.visible = false;
+            if (P && P.l_hip) {
+              for (const h of ["l_", "r_"]) { const k = h === "l_" ? 1 : -1; P[h + "hip"].rotation.set(-1.42, k * 0.12, 0); P[h + "knee"].rotation.set(1.42, 0, 0); P[h + "shoulder"].rotation.set(-0.62, k * -0.2, k * -1.3); P[h + "elbow"].rotation.set(0, k * -0.95, 0); }
+              P.r_shoulder.rotation.x = -0.75 - 0.22 * Math.sin(q.press * Math.PI); P.neck.rotation.x = 0.2;
+            }
+          }
+          // tokens go square by square, carried by the table
+          x.pieces.forEach((v, i) => {
+            const k = tokens[p][i];
+            k.goal = v; k.o.visible = x.on || !w.seats.some((y) => y.on);
+            if (k.t <= 0 && k.v !== k.goal) {
+              const next = k.goal < 0 || k.v < 0 || k.goal < k.v ? k.goal : k.v + 1;
+              k.home = next < 0; k.v = next; k.from = [k.o.position.x, k.o.position.z]; k.to = spot(p, i, next); k.t = 1;
+            }
+            if (k.t > 0) {
+              k.t = Math.max(0, k.t - dt / (k.home ? 0.45 : 0.13)); const e = 1 - k.t; motion = 0.4;
+              k.o.position.set(k.from[0] + (k.to[0] - k.from[0]) * e, Y + (k.home ? Math.sin(e * Math.PI) * 0.16 : 0), k.from[1] + (k.to[1] - k.from[1]) * e);
+            }
+          });
+        });
+        // two or more tokens on one square stand side by side
+        const squares = new Map();
+        tokens.forEach((row) => row.forEach((k) => { if (!k.o.visible || k.t > 0 || k.v < 0 || k.v > 55) return; const id = k.to[0].toFixed(3) + k.to[1].toFixed(3); (squares.get(id) || squares.set(id, []).get(id)).push(k); }));
+        for (const row of squares.values()) row.forEach((k, i) => { const a = i / row.length * TAU, r = row.length > 1 ? 0.024 : 0; k.o.position.set(k.to[0] + Math.sin(a) * r, Y, k.to[1] + Math.cos(a) * r); });
+        motion = Math.max(0, motion - dt);
+        const turn = dt * (0.12 + (motion > 0 ? 1.5 : 0));
+        drive.rotation.y += turn * 0.5; cogs.forEach((c, i) => { c.rotation.y -= turn * 2.4 * (i % 2 ? -1 : 1); });
+      }
+      const SITS = -0.2;
+      // names over the seats, and a walking copy of someone who is seated stays out of sight
+      function name(using) {
+        const w = view();
+        places.forEach((q, p) => {
+          const x = w.seats[p], key = w.online ? x.key : "";
+          if (!x.on || (p === w.mine) || !root.visible || tags.hidden) { q.tag.style.display = "none"; return; }
+          const at = q.body.root.position.clone(); at.y = 1.32; const far = at.distanceTo(using.position) > 40; at.project(using);
+          if (far || at.z > 1 || Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) { q.tag.style.display = "none"; return; }
+          q.tag.style.display = ""; const t = key ? seatName(key) : TEAMS[p]; if (q.tag.textContent !== t) q.tag.textContent = t;
+          q.tag.style.transform = `translate(${((at.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+        });
+      }
+      const seatedKeys = () => new Set(view().seats.filter((x) => x.on && x.key).map((x) => x.key));
+      // the three cameras; the city is drawn through them while this player sits
+      function camera(dt) {
+        const g = game, main = api.camera, p = g.seat, a0 = Math.atan2(SIDE[p][0], SIDE[p][1]) + TURN, tan = Math.tan((main.fov || 60) * Math.PI / 360);
+        const wide = Math.min(1, main.aspect), fit = (half) => half / (tan * wide);
+        if (g.view === 1) {
+          const sx = SPOT.x + Math.sin(a0) * 1.24, sz = SPOT.z + Math.cos(a0) * 1.24, yaw = a0 + Math.PI + g.yaw, pitch = clampTo(-0.52 + g.pitch, -1.3, 0.5);
+          wantEye.set(sx, 1.12, sz); wantLook.set(sx + Math.sin(yaw) * Math.cos(pitch), 1.12 + Math.sin(pitch), sz + Math.cos(yaw) * Math.cos(pitch));
+        } else {
+          const e = g.view === 2 ? 1.545 : g.el, d = (g.view === 2 ? Math.max(1.9, fit(0.86)) : Math.max(3, fit(1.46))) * g.zoom, a = a0 + g.az;
+          wantLook.set(SPOT.x, 0.6, SPOT.z); wantEye.set(SPOT.x + Math.sin(a) * Math.cos(e) * d, 0.6 + Math.sin(e) * d, SPOT.z + Math.cos(a) * Math.cos(e) * d);
+        }
+        const k = fresh ? 1 : 1 - Math.exp(-dt * 9); fresh = false;
+        eyeAt.lerp(wantEye, k); lookAt.lerp(wantLook, k);
+        cam.fov = main.fov; cam.aspect = main.aspect; cam.near = 0.05; cam.updateProjectionMatrix();
+        cam.position.copy(eyeAt); cam.up.set(0, 1, 0); cam.lookAt(lookAt); cam.updateMatrixWorld();
+        // the player's place in the city, as others are told it, is this seat
+        main.position.set(SPOT.x + Math.sin(a0) * 1.9, api.eye, SPOT.z + Math.cos(a0) * 1.9);
+        return cam;
+      }
+      const drawCity = world.draw;
+      let last = performance.now();
+      world.draw = (using, t) => {
+        const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+        let through = using;
+        try { update(dt, now); if (game) through = camera(dt); else fresh = true; name(through); } catch (e) { if (!world.ludoErr) { world.ludoErr = true; console.warn("Ludo table", e); } }
+        const self = world.player && world.player.root, shown = self && self.visible;
+        if (game && self) self.visible = false;
+        drawCity(through, t);
+        if (game && self) self.visible = shown;
+      };
+      return { paint, seatedKeys, cam };
+    }
+    try { table3 = buildTable(); } catch (e) { console.warn("Ludo table", e); }
+    // near the table the button shows; and nobody walks through it
+    function nearTable() {
+      const c = api.camera && api.camera.position;
+      if (!c || !table3) return;
+      const dx = c.x - SPOT.x, dz = c.z - SPOT.z, far = Math.hypot(dx, dz), low = Math.abs(c.y - api.eye) < 0.8;
+      sitBtn.hidden = !(low && far < 12 && inCity() && veil.hidden && !game);
+      if (!game && low && far < 1.75 && inCity()) { const k = 1.75 / (far || 1); c.x = SPOT.x + (far ? dx * k : 1.75); c.z = SPOT.z + dz * k; }
+    }
+    readLudo().catch(() => {});
+    let ludoTick = 0;
+    setInterval(() => {
+      if (doc.hidden || !inCity()) return;
+      const c = api.camera && api.camera.position, close = table3 && c && Math.hypot(c.x - SPOT.x, c.z - SPOT.z) < 30;
+      // a match being watched from the plaza is read every second and a half, the rest every twelve
+      if (!game && close && tables.some((t) => t.playing) ? true : ++ludoTick % 8 === 0) readLudo().catch(() => {});
+    }, 1500);
+
     // ---------------------------------------------------------------- every frame: others walk, their names follow them
     let then = performance.now();
     function frame(now) {
       requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - then) / 1000); then = now;
+      nearTable();
       if (!remotes.size) return;
       tags.hidden = !inCity(); // the others walk in the city scene; their names would float over another place
       if (tags.hidden) return;
-      const cam = api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 6);
+      const seated = table3 && table3.seatedKeys(), cam = (game && table3 && table3.cam) || api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 6);
       const W2 = innerWidth, H2 = innerHeight;
       for (const a of remotes.values()) {
         const px = a.x, pz = a.z;
@@ -9574,6 +10073,8 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
         a.time += dt;
         a.phase += Math.min(step / a.body.cycle(a.run), dt * 2.28);
         const r = a.body.root;
+        r.visible = !(seated && seated.has(a.key));
+        if (!r.visible) { a.tag.style.display = "none"; continue; }
         r.position.set(a.x, a.y, a.z);
         r.rotation.y = a.heading;
         a.body.pose(a.time, a.phase, a.walk, 0, 0, a.run);
@@ -9599,7 +10100,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
     Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
     globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
-      villas: () => onChain.size, readVillas, offices: () => given.size, readOffices });
+      villas: () => onChain.size, openLudo, readVillas, offices: () => given.size, readOffices });
   }
 
   // ---------------------------------------------------------------- a link to a home, and a first-visit welcome
@@ -9691,6 +10192,9 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
       const row = el("div", box, null, "faRow");
       for (const n of found) row.append(n);
     };
+    const ludo = el("button", null, "Sit at the Ludo table", "glass");
+    ludo.id = "faLudo"; ludo.type = "button"; ludo.onclick = () => globalThis.SVARGA_SMARAN?.openLudo?.();
+    el("div", box, null, "faRow").append(ludo);
     group("You", ["character", "population"]);
     group("Places and tours", ["keyShow", "rideOpen"]);
     group("This view", ["sound", "help", "full", "cleanUI", "adOpen"]);

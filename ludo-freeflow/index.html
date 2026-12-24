@@ -657,7 +657,7 @@ function drawToken(c,x,y,p,i,kind){const col=colors[p],dark=shade(col,.68),light
 function setBoard(k){if(!BOARD_KEYS.includes(k))return;boardSkin=k;try{localStorage.setItem('smaran.ludo.board',k)}catch(e){}document.querySelectorAll('#lfBoards button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.board===k)));draw()}
 function setTheme(k){const dark=k==='dark';document.documentElement.dataset.theme=dark?'dark':'light';try{localStorage.setItem('smaran.ludo.theme',dark?'dark':'light')}catch(e){}document.querySelectorAll('#lfThemes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===(dark?'dark':'light'))))}
 function setSkin(k){if(!SKINS.includes(k))return;skin=k;try{localStorage.setItem('smaran.ludo.skin',k)}catch(e){}document.querySelectorAll('#lfSkins button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.skin===k)));draw()}
-function draw(){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,750,750);viewAngle=me>0?-me*Math.PI/2:0;if(viewAngle){g.translate(375,375);g.rotate(viewAngle);g.translate(-375,-375)}let bg=g.createLinearGradient(0,0,750,750);bg.addColorStop(0,B().bg[0]);bg.addColorStop(1,B().bg[1]);g.fillStyle=bg;g.fillRect(0,0,750,750);const live=p=>!online||!online.inPlay||online.inPlay(p);for(let p=0;p<4;p++){let [x,y]=base[p];g.save();g.globalAlpha=live(p)?1:.18;g.shadowColor=colors[p];g.shadowBlur=15;g.fillStyle=colors[p];g.fillRect(x*S,y*S,300,300);g.restore();g.save();g.globalAlpha=live(p)?1:.18;g.fillStyle=B().inner;g.fillRect((x+1)*S,(y+1)*S,200,200);g.strokeStyle=colors[p];g.lineWidth=5;g.strokeRect((x+1)*S+3,(y+1)*S+3,194,194);g.restore()}for(let p=0;p<4;p++)if(live(p))drawBaseStatus(p);for(let [x,y] of path)cell(x,y,B().cell);for(let p=0;p<4;p++){let [x,y]=path[starts[p]];g.save();g.globalAlpha=live(p)?1:.3;cell(x,y,colors[p]);for(let [a,b] of lanes[p])cell(a,b,colors[p]);g.restore()}for(let r of safe){let [x,y]=path[r];g.fillStyle=B().star;g.font='bold 24px system-ui';g.textAlign='center';txt('★',(x+.5)*S,(y+.68)*S,(x+.5)*S,(y+.5)*S)}g.save();g.translate(375,375);for(let p=0;p<4;p++){g.beginPath();let angles=[Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4];let a=angles[p];g.moveTo(0,0);g.lineTo(105*Math.cos(a),105*Math.sin(a));g.lineTo(105*Math.cos(a+Math.PI/2),105*Math.sin(a+Math.PI/2));g.closePath();g.fillStyle=colors[p];g.globalAlpha=live(p)?1:.25;g.fill();g.globalAlpha=1}g.restore();g.fillStyle='#fff';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;g.font='800 21px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt('FREEFLOW',375,380,375,375);g.shadowBlur=0;displayCache=visualPositions();for(let p=0;p<4;p++)if(live(p))for(let i=0;i<4;i++){let [x,y]=displayCache[p][i],anim=animations.find(a=>a.p===p&&a.i===i);if(anim){let t=Math.min(1,(performance.now()-anim.start)/anim.duration),e=1-Math.pow(1-t,3);x=anim.from[0]+(x-anim.from[0])*e;y=anim.from[1]+(y-anim.from[1])*e-16*Math.sin(t*Math.PI)}let isMove=p===me&&waiting[me]!=null&&(!online||online.canMove())&&legal(me,waiting[me]).includes(i);if(isMove){g.save();g.shadowColor='#ffd55b';g.shadowBlur=22;circle(x,y,23,'#ffe3a0');g.restore()}drawToken(g,x,y,p,i,skin)}for(let z of particles){g.globalAlpha=Math.max(0,z.life/42);g.fillStyle=z.color;g.fillRect(z.x,z.y,5,5)}g.globalAlpha=1;g.setTransform(1,0,0,1,0,0)}
+function draw(){if(globalThis.LUDO_HEADLESS)return;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,750,750);viewAngle=me>0?-me*Math.PI/2:0;if(viewAngle){g.translate(375,375);g.rotate(viewAngle);g.translate(-375,-375)}let bg=g.createLinearGradient(0,0,750,750);bg.addColorStop(0,B().bg[0]);bg.addColorStop(1,B().bg[1]);g.fillStyle=bg;g.fillRect(0,0,750,750);const live=p=>!online||!online.inPlay||online.inPlay(p);for(let p=0;p<4;p++){let [x,y]=base[p];g.save();g.globalAlpha=live(p)?1:.18;g.shadowColor=colors[p];g.shadowBlur=15;g.fillStyle=colors[p];g.fillRect(x*S,y*S,300,300);g.restore();g.save();g.globalAlpha=live(p)?1:.18;g.fillStyle=B().inner;g.fillRect((x+1)*S,(y+1)*S,200,200);g.strokeStyle=colors[p];g.lineWidth=5;g.strokeRect((x+1)*S+3,(y+1)*S+3,194,194);g.restore()}for(let p=0;p<4;p++)if(live(p))drawBaseStatus(p);for(let [x,y] of path)cell(x,y,B().cell);for(let p=0;p<4;p++){let [x,y]=path[starts[p]];g.save();g.globalAlpha=live(p)?1:.3;cell(x,y,colors[p]);for(let [a,b] of lanes[p])cell(a,b,colors[p]);g.restore()}for(let r of safe){let [x,y]=path[r];g.fillStyle=B().star;g.font='bold 24px system-ui';g.textAlign='center';txt('★',(x+.5)*S,(y+.68)*S,(x+.5)*S,(y+.5)*S)}g.save();g.translate(375,375);for(let p=0;p<4;p++){g.beginPath();let angles=[Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4];let a=angles[p];g.moveTo(0,0);g.lineTo(105*Math.cos(a),105*Math.sin(a));g.lineTo(105*Math.cos(a+Math.PI/2),105*Math.sin(a+Math.PI/2));g.closePath();g.fillStyle=colors[p];g.globalAlpha=live(p)?1:.25;g.fill();g.globalAlpha=1}g.restore();g.fillStyle='#fff';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;g.font='800 21px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt('FREEFLOW',375,380,375,375);g.shadowBlur=0;displayCache=visualPositions();for(let p=0;p<4;p++)if(live(p))for(let i=0;i<4;i++){let [x,y]=displayCache[p][i],anim=animations.find(a=>a.p===p&&a.i===i);if(anim){let t=Math.min(1,(performance.now()-anim.start)/anim.duration),e=1-Math.pow(1-t,3);x=anim.from[0]+(x-anim.from[0])*e;y=anim.from[1]+(y-anim.from[1])*e-16*Math.sin(t*Math.PI)}let isMove=p===me&&waiting[me]!=null&&(!online||online.canMove())&&legal(me,waiting[me]).includes(i);if(isMove){g.save();g.shadowColor='#ffd55b';g.shadowBlur=22;circle(x,y,23,'#ffe3a0');g.restore()}drawToken(g,x,y,p,i,skin)}for(let z of particles){g.globalAlpha=Math.max(0,z.life/42);g.fillStyle=z.color;g.fillRect(z.x,z.y,5,5)}g.globalAlpha=1;g.setTransform(1,0,0,1,0,0)}
 function drawBaseStatus(p){const [bx,by]=base[p],x=(bx+3)*S,y=(by+3)*S;g.save();g.textAlign='center';g.textBaseline='middle';g.shadowColor='#0008';g.shadowBlur=12;g.fillStyle=B().disc;g.beginPath();g.arc(x,y,56,0,Math.PI*2);g.fill();g.shadowBlur=0;g.strokeStyle=colors[p];g.lineWidth=5;g.stroke();g.fillStyle=B().discText;g.font='800 50px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt(lastRolls[p]===null?'–':String(lastRolls[p]),x,y-7,x,y);g.fillStyle=captureCounts[p]?'#ffe3a1':B().discSub;g.font='600 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';txt(captureCounts[p]+' captured',x,y+30,x,y);g.restore()}
 function score(p,i,d){let v=pieces[p][i],n=v<0?0:v+d,s=n===HOME_POS?100:0;if(v<0)s+=22;if(n<LANE){let r=(starts[p]+n)%52;if(!safe.has(r))for(let q=0;q<4;q++)if(q!==p&&blockCount(q,r)===1)s+=45}return s+n*.1}
 function burst(x,y,c){for(let k=0;k<22;k++){let a=Math.PI*2*k/22;particles.push({x,y,vx:Math.cos(a)*(1+Math.random()*4),vy:Math.sin(a)*(1+Math.random()*4),life:42,color:c})}}
@@ -5821,8 +5821,74 @@ globalThis.Smaran = (() => {
   $('lfStartBots').onclick = () => { paused = false; update(); lfScreen('game'); };
   $('lfStartOnline').onclick = () => withSignIn(() => { refreshLobbies(); lfScreen('online'); });
 
+  // The Ludo table in Svarga (svarga/svarga-smaran.js) keeps this page, unseen, as its engine: the same rules, bots,
+  // online tables and relics, while the city draws the table, the tokens and the people sitting at it. Svarga hands over
+  // its signed-in player in memory only. At that table a player only rolls: the table moves the tokens by itself.
+  if (parent !== window && new URLSearchParams(location.search).get('in') === 'svarga') {
+    globalThis.LUDO_HEADLESS = true; // nothing is drawn here
+    let on = false, queued = false, rolledAt = 0, waitAt = 0, relic = '', canClaim = false, checked = -1;
+    const best = (p, d) => legal(p, d).sort((x, y) => score(p, y, d) - score(p, x, d))[0];
+    const canRoll = () => {
+      if (!online) return !over && !paused && waiting[0] === null && performance.now() - rolledAt > 850;
+      const t = O.t, s = mine();
+      return !!(t && t.phase === 'playing' && s && !s.left && !s.wait && !O.busy && !((s.pending || O.rollSeq !== null) && !unanswered(s)));
+    };
+    setInterval(() => {
+      if (!on) return;
+      const d = online ? (mine() || {}).wait : waiting[0];
+      if (!d) waitAt = 0; else if (!waitAt) waitAt = performance.now();
+      if (d && !over && !O.busy && performance.now() - waitAt > (online ? 250 : 550)) {
+        waitAt = 0;
+        const i = best(online ? O.seat : 0, d);
+        if (online) { if (i === undefined) hooks.roll(); else hooks.moveToken(i); }
+        else if (i === undefined) { waiting[0] = null; update(); }
+        else move(0, i);
+      } else if (queued && canRoll()) { queued = false; rolledAt = performance.now(); if (online) hooks.roll(); else roll(0); }
+      if (online && O.claim && checked !== O.match) { checked = O.match; canClaim = false; relicState().then(st => { canClaim = !(st.rec && st.rec.flags === 2); }).catch(() => { canClaim = true; }); }
+    }, 100);
+    globalThis.LUDO_TABLE = {
+      async start(me, what = {}) {
+        if (me && !O.player) { if (globalThis.SmaranProfile) globalThis.SmaranProfile.ensure(me).catch(() => {}); signedIn(asPlayer(me)); }
+        await ready;
+        on = true; queued = false; canClaim = false; relic = '';
+        if (online && !what.bots) return true; // a match this tab was already in goes on
+        if (what.bots) { reset(); paused = false; update(); return true; }
+        if (what.create) await create();
+        else if (what.join) await join(what.join);
+        else if (Number.isInteger(what.resume)) await resume(what.resume);
+        return !!online;
+      },
+      tap() { queued = true; },
+      async leave() {
+        const t = O.t, s = mine();
+        on = false; queued = false;
+        if (!online) { paused = true; return; }
+        if (t && s && !s.left && (t.phase === 'lobby' || t.phase === 'playing') && O.session) { try { await send([I.leave(O.session.publicKey, O.idx, O.match, O.seat)]); } catch (e) { /* the program frees the seat later */ } }
+        setQuery(''); leaveOnline(''); paused = true;
+      },
+      link: () => (O.idx === null ? '' : tableLink()),
+      // the relic for a win with all four home; the match reaches the leaderboard a moment after it ends
+      async claim(say) {
+        let row = -1;
+        for (let i = 0; i < 12 && row < 0; i++) { try { row = await relicBoardRow(O.player.publicKey); } catch (e) { await sleep(1000); } }
+        if (row < 0) throw new Error('Your win is still being recorded. Try again in a moment.');
+        const r = await relicClaim(row, say);
+        canClaim = false; relic = r ? relicName(r) : '';
+        return relic;
+      },
+      state() {
+        const t = online ? O.t : null, seat = online ? O.seat : 0;
+        return { online: !!online, phase: online ? (t ? t.phase : 'opening') : over ? 'finished' : 'playing', seat, busy: O.busy,
+          seconds: t && t.phase === 'lobby' && t.lobbyAt ? Math.max(0, Math.ceil(t.lobbyAt + LOBBY_WAIT - Date.now() / 1000)) : -1,
+          seats: [0, 1, 2, 3].map(p => ({ on: online ? !!(t && t.seats[p].seated && !t.seats[p].left) : true, key: t ? t.seats[p].key : '', name: names[p], pieces: pieces[p].slice(), last: lastRolls[p] || 0,
+            wait: waiting[p] || 0, rolling: !!(t && t.seats[p].pending) || (p === seat && online && O.rollSeq !== null), captures: captureCounts[p] })),
+          winner: online ? (t ? t.winner : null) : over ? pieces.findIndex(a => a.every(x => x === HOME_POS)) : null, bonus: seat === null ? 0 : bonus[seat],
+          claim: !!(online && O.claim && canClaim), relic, log: events[0] || '', msg: $('olMsg').textContent };
+      },
+    };
+  }
   // a reloaded tab keeps playing with its session key; an invite link shows that match
-  (async () => {
+  const ready = (async () => {
     const q = new URLSearchParams(location.search), stored = storedSession();
     try {
       if (stored) {

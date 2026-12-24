@@ -36,6 +36,14 @@ tours by van, sky and yacht. Here it runs on Smaran.
   or the built-in ones), drawn as SmaranWorld's boards. The 10 airships carry the ad titles in Svarga's own style.
   Scrolling ribbons and neon signs keep Svarga's own words. Only the owner changes ads, in the ads dashboard
   (`ads/`); the page's own ad studio is off.
+- **The Ludo table.** In Solstice Plaza, near where everyone arrives (also in the Menu). People sit on the stools as
+  their own avatars and play Ludo Freeflow there, with bots or each other. A player only taps to roll: the table, a
+  machine in the city's own style, moves the tokens. Three cameras: behind the player, through their eyes, and from
+  above; drag to turn, pinch to come closer (Space rolls and C changes the camera on a keyboard). Getting up during an
+  online match forfeits it, after a second tap. Everyone in the plaza sees the match that is on, and the sign beside the
+  table lists the five players with the most wins. The rules, bots, online tables and relics are the game page's own:
+  `../ludo-freeflow/?in=svarga` runs unseen in a small frame as the engine (`LUDO_TABLE`), and Svarga hands it the
+  signed-in player in memory only. A first relic won there shows the new home as soon as it is recorded.
 - **Other players.** Signed-in players see each other walk (as Svarga's own avatars, with their names) and can talk.
   Positions and chat lines live in room 1 and chat 1 of SmaranWorld's program (`programs/city`) on MagicBlock's public
   rollup, written with each player's own Smaran key at no cost. SmaranWorld uses room 0, so the two worlds stay apart.
