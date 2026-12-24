@@ -6,6 +6,8 @@
 [![Built on MagicBlock](https://img.shields.io/badge/Rollups-MagicBlock-b33a2b)](https://docs.magicblock.gg)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
+> <img src="launch/logo.svg" width="72" align="right" alt="Forever Arcade: a broken ladder">
+>
 > **Live on Solana mainnet since 21 December 2026:** [foreverarcade.ar.io](https://foreverarcade.ar.io), home of Ludo
 > Freeflow, SmaranWorld and Svarga. This repository is the source. Its own pages, on GitHub, run on Solana Devnet, where
 > the other apps are still being tested. The two networks have separate accounts.
