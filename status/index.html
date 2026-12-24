@@ -33,6 +33,9 @@
   button { font: 800 15px/1 inherit; font-family: inherit; border: 2.5px solid var(--ink); border-radius: 999px; background: #fffaf1; padding: 10px 16px; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
   #msg { color: var(--dim); font-size: 14px; }
   details summary { cursor: pointer; font-weight: 800; margin: 6px 0; }
+  #refillBox .tag { background: var(--red); }
+  .give { font-size: 22px; margin: 18px 0 6px; } #msg2 { color: var(--dim); font-size: 15px; }
+  #fundAddr { overflow-wrap: anywhere; } #fundAddr:empty::before { content: 'Reading the address…'; color: var(--dim); } #copyFund { flex: 1 1 140px; min-height: 48px; }
   .copy { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #fffaf1; border: 2.5px solid var(--ink); border-radius: 14px; padding: 10px 12px; }
   .copy code { flex: 1 1 220px; font-size: 14px; color: var(--ink); user-select: all; -webkit-user-select: all; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; color: var(--dim); }
@@ -44,6 +47,9 @@
   <h1>Fuel</h1>
   <p class="lead">Forever Arcade runs on SOL kept in its own accounts. Players never pay. Each time a game's results are saved from MagicBlock to Solana, about 0.0001 SOL comes out of the account being saved. Everything here is read just now from the chain, with no server in between.</p>
   <p id="msg" role="status" aria-live="polite">Reading the chain…</p>
+  <h2 class="give">Add fuel</h2>
+  <p id="msg2">Anyone can. Send only SOL, on Solana mainnet, to the save fund address below. When an account runs low, it is refilled from this fund. The fund can pay only the apps of this network.</p>
+  <div class="copy" style="margin-bottom:22px"><code id="fundAddr"></code><button id="copyFund" type="button" hidden>Copy address</button></div>
   <div class="grid">
     <section class="card t-fuel"><span class="tag">Saves paid for</span><div class="big" id="saves">…</div><p id="fuelNote"></p></section>
     <section class="card t-time"><span class="tag">How long</span><div class="big" id="days">…</div><p id="timeNote"></p></section>
@@ -55,8 +61,6 @@
       </details>
     </section>
   </div>
-  <p id="msg2" style="color:var(--dim);font-size:14px">Anyone can add fuel: send SOL on Solana mainnet to the save fund address below. When an account runs low, it is refilled from this fund. The fund can pay only the apps of this network.</p>
-  <div class="copy"><code id="fundAddr"></code><button id="copyFund" type="button" hidden>Copy address</button></div>
   <section id="refillBox" class="card wide" hidden style="margin-top:14px">
     <span class="tag">Refill</span>
     <p>Moves SOL from the save fund into any account with fewer than 10 saves left. Anyone with a Solana wallet in this browser (Phantom, Solflare, Backpack) can start it: your wallet pays only the small fees, and the fund pays the rest.</p>
