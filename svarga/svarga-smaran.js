@@ -994,7 +994,7 @@
     const ludoKey = (i) => W.PublicKey.findProgramAddressSync([enc.encode("lf-table"), Uint8Array.of(i)], LUDO)[0];
     const LUDO_KEYS = [0, 1, 2, 3, 4, 5, 6, 7, 255].map(ludoKey), SPOT = { x: 2.9, z: 11.5 }, TURN = -0.22;
     const TEAMS = ["Coral", "Azure", "Lagoon", "Amber"], TINT = ["#ff6b7d", "#5aa9ff", "#4fe0b0", "#ffc861"];
-    let tables = [], winners = [], ludoRead = false, table3 = null, seatAfter = null, waitingSeen = null, game = null;
+    let tables = [], winners = [], ludoRead = false, table3 = null, seatAfter = null, waitingSeen = null, game = null, autoRoll = false;
     const seatName = (key) => (key ? nameOf(key) || "A player" : "");
     function parseTable(d, idx) {
       if (!d || d.length !== 512 || dec.decode(d.slice(0, 8)) !== "LUDOFF01" || (d[9] !== 1 && d[9] !== 2)) return null;
@@ -1058,8 +1058,12 @@
 #ludoGame .gLow>*{pointer-events:auto}
 #ludoGame .gSay{margin:0;text-align:center;background:#081330d9;border:1px solid var(--border);border-radius:12px;padding:7px 14px;max-width:min(92vw,440px)}
 #ludoGame #ludoTap{width:118px;height:118px;border-radius:50%;padding:0;font-size:22px;letter-spacing:.04em;background:radial-gradient(circle at 50% 35%,#ffe2a0,#d9a441 62%,#9a6b22);color:#2a1c08;border:4px solid #f3cf83;box-shadow:0 9px 0 #6f4b16,0 16px 26px #0008;touch-action:none}
+#ludoGame #ludoTap b{display:block;font-size:34px;line-height:1}
+#ludoGame #ludoTap small{display:block;font-size:12px;letter-spacing:.05em;margin-top:4px}
 #ludoGame #ludoTap.down{transform:translateY(7px);box-shadow:0 2px 0 #6f4b16,0 6px 12px #0008}
 #ludoGame #ludoTap:disabled{filter:saturate(.35) brightness(.8)}
+#ludoGame .gPads{display:grid;grid-template-columns:88px auto 88px;align-items:center;gap:14px}
+#ludoGame .gPads button:last-child{padding:0;width:88px}
 #ludoGame [hidden]{display:none!important}
 #ludoEngine{position:fixed;left:0;bottom:0;width:2px;height:2px;border:0;opacity:.01;pointer-events:none}`;
     const ludoPanel = el("section", veil, null, "panel");
@@ -1114,13 +1118,16 @@
       const leave = el("button", row, "Get up"), view = el("button", row, "View: " + VIEWS[0]);
       const seats = el("div", top, null, "gSeats"), chips = TEAMS.map((t, i) => { const c = el("span", seats); c.style.setProperty("--c", TINT[i]); const n = el("span", c); n.style.cssText = "display:block;border:0;padding:0;background:none"; return { c, n, b: el("b", c) }; });
       const low = el("div", root, null, "gLow"), say = el("p", low, "Taking your seat\u2026", "gSay"); say.setAttribute("role", "status");
-      const act = el("button", low, "Invite friends", "go"), tap = el("button", low, "TAP"); tap.id = "ludoTap";
-      for (const b of [leave, view, act, tap]) b.type = "button";
+      const act = el("button", low, "Invite friends", "go"), pads = el("div", low, null, "gPads"); el("i", pads);
+      const tap = el("button", pads), face = el("b", tap, "TAP"), word = el("small", tap, "tap or hold"), auto = el("button", pads); tap.id = "ludoTap";
+      const showAuto = () => { auto.textContent = autoRoll ? "Auto on" : "Auto"; auto.className = autoRoll ? "go" : ""; auto.setAttribute("aria-pressed", String(autoRoll)); if (g.engine) g.engine.auto(autoRoll); };
+      auto.onclick = () => { autoRoll = !autoRoll; showAuto(); };
+      for (const b of [leave, view, act, tap, auto]) b.type = "button";
       act.hidden = true; tap.disabled = true;
       const frame = el("iframe", doc.body); frame.id = "ludoEngine"; frame.title = "Ludo rules"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true");
       const c = api.camera, g = { root, frame, engine: null, st: null, view: 0, az: 0, el: 0.66, zoom: 1, yaw: 0, pitch: 0, seat: 0, cam: null, at: null, tapAt: 0, note: "", noteUntil: 0,
         park: { x: c.position.x, y: c.position.y, z: c.position.z, q: c.quaternion.clone() } };
-      game = g;
+      game = g; showAuto();
       doc.body.classList.add("atLudo");
       // looking around: drag to turn, pinch or wheel to come closer
       const fingers = new Map(); let gap = 0;
@@ -1138,9 +1145,9 @@
       view.onclick = () => { g.view = (g.view + 1) % 3; g.az = g.yaw = g.pitch = 0; g.zoom = 1; view.textContent = "View: " + VIEWS[g.view]; };
       // rolling: every tap asks for one roll, and holding the button keeps asking
       let held = 0;
-      const press = () => { if (tap.disabled || !g.engine) return; g.engine.tap(); g.tapAt = performance.now(); tap.classList.add("down"); setTimeout(() => tap.classList.remove("down"), 90); if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_e) { /* not on every phone */ } } };
+      const press = () => { if (tap.disabled || !g.engine) return; g.engine.tap(); g.tapAt = performance.now(); tell(); tap.classList.add("down"); setTimeout(() => tap.classList.remove("down"), 90); if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_e) { /* not on every phone */ } } };
       const release = () => { clearInterval(held); held = 0; };
-      tap.onpointerdown = (e) => { e.preventDefault(); press(); release(); held = setInterval(press, 260); };
+      tap.onpointerdown = (e) => { e.preventDefault(); press(); release(); held = setInterval(press, 200); };
       tap.onpointerup = tap.onpointercancel = tap.onpointerleave = release;
       tap.oncontextmenu = (e) => e.preventDefault();
       const keys = (e) => {
@@ -1202,12 +1209,12 @@
         if (st.phase === "lobby") line = n < 2 ? "Your seat is ready. The match starts 30 seconds after one more player sits down." : st.seconds > 0 ? "Starts in " + st.seconds + " seconds" : "Starting\u2026";
         else if (st.phase === "finished") line = w === st.seat ? (st.claim ? "You win! Your relic is waiting." : "You win!") : w !== null && w >= 0 ? (st.online ? seatName(st.seats[w].key) : TEAMS[w]) + " wins this one." : "The match is over.";
         else if (st.phase === "opening") line = "Opening the table\u2026";
-        else if (m.rolling) line = "Rolling\u2026";
-        else if (m.wait) line = "You rolled " + m.wait + ". The table is moving.";
-        else line = m.pieces.every((v) => v < 0) ? (m.last ? "You rolled " + m.last + ". " : "") + "A 6 brings a token out. Keep tapping." : m.last ? "You rolled " + m.last + ". Tap again, nobody waits." : "Tap to roll. Nobody waits for a turn.";
+        else if (!m.last) line = "Tap or hold to roll, or switch on Auto. Nobody waits for a turn.";
+        else line = "You rolled " + m.last + (m.pieces.every((v) => v < 0) ? ". A 6 brings a token out." : m.last === 6 ? "!" : ""); // steady words: only the number changes
+        const shows = st.phase === "playing" && m.last ? String(m.last) : "TAP"; if (face.textContent !== shows) { face.textContent = shows; word.textContent = m.last ? "TAP" : "tap or hold"; } // the last roll, on the button itself
         if (g.note && Date.now() < g.noteUntil) line = g.note;
         if (say.textContent !== line) say.textContent = line;
-        tap.hidden = st.phase !== "playing"; tap.disabled = st.phase !== "playing" || st.seat === null;
+        pads.hidden = st.phase !== "playing"; tap.disabled = st.phase !== "playing" || st.seat === null;
         const label = st.phase === "lobby" ? "Invite friends" : st.phase === "finished" ? (st.claim ? "Claim my relic" : "Play again") : "";
         act.hidden = !label; if (label && act.textContent !== label) act.textContent = label;
       };
@@ -1221,7 +1228,7 @@
           const player = who && { name: who.name, publicKey: who.publicKey, get secretKey() { return who.secretKey; }, forget() {} };
           const ok = await T.start(player, what);
           if (game !== g) return;
-          g.engine = T;
+          g.engine = T; T.auto(autoRoll);
           if (!ok) { api.notify(T.state().msg || "That seat is taken. Try another table."); close(); return; }
           tell();
         } catch (e) { if (game === g) { api.notify("The table could not open. Check your connection and try again."); close(); } }
@@ -1298,7 +1305,7 @@
       // tokens: brass feet, so they look driven by the table and not by a hand
       const foot = new Cyl(0.034, 0.038, 0.016, 20), stem = new Cyl(0.014, 0.03, 0.06, 16), knob = new Ball(0.024, 16, 12);
       const tokens = TINT.map((_, p) => [0, 1, 2, 3].map((i) => { const o = new Group(); root.add(o); add(foot, mat(GOLD), 0, 0.008, 0, o); add(stem, mat(HEX[p]), 0, 0.044, 0, o); add(knob, mat(HEX[p]), 0, 0.085, 0, o); const [x, z] = spot(p, i, -1); o.position.set(x, Y, z); return { o, v: -1, goal: -1, t: 0, from: [x, z], to: [x, z] }; }));
-      // at each side: a stool, a brass button and a die in its cradle
+      // at each side: a stool, a die in its cradle on the left, and on the right a brass button, under the hand that presses it
       const SIDE = [[0, 1], [-1, 0], [0, -1], [1, 0]], faces = [1, 6, 2, 5, 3, 4]; // the die's px, nx, py, ny, pz, nz are set below
       const pips = (n) => { const c = doc.createElement("canvas"); c.width = c.height = 96; const g = c.getContext("2d"); g.fillStyle = "#fff4da"; g.fillRect(0, 0, 96, 96); g.fillStyle = "#1b2a4c"; const at = { 1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]], 5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]] }[n]; for (const [x, y] of at) { g.beginPath(); g.arc(24 + x * 24, 24 + y * 24, 10, 0, 7); g.fill(); } const t = new Texture(c); t.colorSpace = "srgb"; t.needsUpdate = true; return new Basic({ map: t }); };
       const dieFace = {}; for (const n of faces) dieFace[n] = pips(n);
@@ -1308,10 +1315,10 @@
         const s = new Group(); s.position.set(x * 1.3, 0, z * 1.3); s.rotation.y = Math.atan2(-x, -z); root.add(s); // +z looks at the table
         add(new Cyl(0.2, 0.24, 0.05, 28), mat(BRASS), 0, 0.07, 0, s); add(new Cyl(0.05, 0.07, 0.26, 14), mat(NAVY), 0, 0.2, 0, s);
         add(new Cyl(0.24, 0.2, 0.07, 28), mat(HEX[p]), 0, 0.345, 0, s); { const r = add(new Ring(0.235, 0.014, 8, 36), mat(GOLD), 0, 0.37, 0, s); r.rotation.x = Math.PI / 2; }
-        const pad = new Group(); pad.position.set(x * 0.835 - z * 0.13, 0.6, z * 0.835 + x * 0.13); root.add(pad);
+        const pad = new Group(); pad.position.set(x * 0.835 + z * 0.13, 0.6, z * 0.835 - x * 0.13); root.add(pad);
         add(new Cyl(0.085, 0.095, 0.03, 28), mat(GOLD), 0, 0.005, 0, pad);
         const cap = add(new Cyl(0.062, 0.068, 0.04, 24), lit(HEX[p]), 0, 0.035, 0, pad);
-        const cradle = new Group(); cradle.position.set(x * 0.835 + z * 0.14, 0.6, z * 0.835 - x * 0.14); root.add(cradle);
+        const cradle = new Group(); cradle.position.set(x * 0.835 - z * 0.14, 0.6, z * 0.835 + x * 0.14); root.add(cradle);
         add(new Cyl(0.1, 0.11, 0.025, 28), mat(GOLD), 0, 0.005, 0, cradle);
         const die = new Mesh(dieBox, dieMat); die.position.y = 0.075; cradle.add(die);
         return { x, z, s, cap, die, spin: 0, value: 0, press: 0, body: null, who: "", tag: el("span", tags) };
@@ -1352,6 +1359,7 @@
         return { mine: -1, online: true, seats: t ? t.seats : SIDE.map(() => ({ on: false, key: "", pieces: [-1, -1, -1, -1], last: 0 })) };
       }
       const looks = (key) => { const r = remotes.get(key); if (r) return r.avatar; let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % Math.max(1, api.avatars.length); };
+      globalThis.__ludoLag = () => { let n = 0; for (const row of tokens) for (const k of row) if (k.goal > k.v) n += k.goal - k.v; return n; };
       function update(dt, now) {
         const near = Math.hypot(api.camera.position.x - SPOT.x, api.camera.position.z - SPOT.z) < 80;
         root.visible = near; if (!near && !game) { for (const q of places) { q.tag.style.display = "none"; if (q.body) q.body.root.visible = false; } return; }
@@ -1373,12 +1381,12 @@
           }
           // the die turns while it is thrown, and lands on what was rolled
           const thrown = x.rolling || (x.last && x.last !== q.value) || (x.wait && !q.waited);
-          if (thrown && q.spin <= 0.05) { q.spin = 0.55; q.press = 1; }
+          if (thrown && q.spin <= 0.05) { q.spin = 0.18; q.press = 1; }
           if (x.rolling) q.spin = Math.max(q.spin, 0.3);
           q.waited = !!x.wait; q.value = x.last || q.value;
-          if (mine && game && now - game.tapAt < 90) q.press = 1;
-          q.spin = Math.max(0, q.spin - dt); q.press = Math.max(0, q.press - dt * 4.5);
-          if (q.spin > 0) { q.die.rotation.x += dt * 17; q.die.rotation.z += dt * 13; q.die.position.y = 0.075 + Math.sin(Math.min(1, q.spin / 0.55) * Math.PI) * 0.09; motion = 0.4; }
+          if (mine && game && now - game.tapAt < 90) { q.press = 1; if (!x.wait && q.spin <= 0.05) q.spin = 0.16; } // the die answers the finger at once
+          q.spin = Math.max(0, q.spin - dt); q.press = Math.max(0, q.press - dt * 7);
+          if (q.spin > 0) { q.die.rotation.x += dt * 26; q.die.rotation.z += dt * 21; q.die.position.y = 0.075 + Math.sin(Math.min(1, q.spin / 0.18) * Math.PI) * 0.09; motion = 0.4; }
           else { const l = LAND[q.value || 1]; q.die.rotation.set(l[0], 0, l[1]); q.die.position.y = 0.075; }
           q.cap.position.y = 0.035 - q.press * 0.018;
           // sitting: hips and knees bent, one hand by the button
@@ -1390,19 +1398,23 @@
             if (b.shade) b.shade.visible = false;
             if (P && P.l_hip) {
               for (const h of ["l_", "r_"]) { const k = h === "l_" ? 1 : -1; P[h + "hip"].rotation.set(-1.42, k * 0.12, 0); P[h + "knee"].rotation.set(1.42, 0, 0); P[h + "shoulder"].rotation.set(-0.62, k * -0.2, k * -1.3); P[h + "elbow"].rotation.set(0, k * -0.95, 0); }
-              P.r_shoulder.rotation.x = -0.75 - 0.22 * Math.sin(q.press * Math.PI); P.neck.rotation.x = 0.2;
+              P.l_shoulder.rotation.set(-0.3, -0.1, -1.36); P.l_elbow.rotation.set(0, -0.7, 0); // the left hand rests
+              P.r_shoulder.rotation.x = -0.8 + 0.2 * Math.sin(q.press * Math.PI); P.neck.rotation.x = 0.2;
             }
           }
           // tokens go square by square, carried by the table
           x.pieces.forEach((v, i) => {
             const k = tokens[p][i];
             k.goal = v; k.o.visible = x.on || !w.seats.some((y) => y.on);
-            if (k.t <= 0 && k.v !== k.goal) {
-              const next = k.goal < 0 || k.v < 0 || k.goal < k.v ? k.goal : k.v + 1;
-              k.home = next < 0; k.v = next; k.from = [k.o.position.x, k.o.position.z]; k.to = spot(p, i, next); k.t = 1;
-            }
-            if (k.t > 0) {
-              k.t = Math.max(0, k.t - dt / (k.home ? 0.45 : 0.13)); const e = 1 - k.t; motion = 0.4;
+            // however quick the rolls or slow the phone, a token reaches its square in about a fifth of a second
+            for (let left = dt; left > 0 && (k.t > 0 || k.v !== k.goal);) {
+              if (k.t <= 0) {
+                const next = k.goal < 0 || k.v < 0 || k.goal < k.v ? k.goal : k.v + 1, far = k.goal > k.v && k.v >= 0 ? k.goal - k.v : 1;
+                k.home = next < 0; k.each = k.home ? 0.26 : clampTo(0.2 / far, 0.02, 0.06);
+                k.v = next; k.from = [k.o.position.x, k.o.position.z]; k.to = spot(p, i, next); k.t = 1;
+              }
+              const use = Math.min(left, k.t * k.each); k.t -= use / k.each; left -= use; if (k.t < 1e-4) k.t = 0;
+              const e = 1 - k.t; motion = 0.4;
               k.o.position.set(k.from[0] + (k.to[0] - k.from[0]) * e, Y + (k.home ? Math.sin(e * Math.PI) * 0.16 : 0), k.from[1] + (k.to[1] - k.from[1]) * e);
             }
           });
@@ -1451,7 +1463,7 @@
       const drawCity = world.draw;
       let last = performance.now();
       world.draw = (using, t) => {
-        const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+        const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now;
         let through = using;
         try { update(dt, now); if (game) through = camera(dt); else fresh = true; name(through); } catch (e) { if (!world.ludoErr) { world.ludoErr = true; console.warn("Ludo table", e); } }
         const self = world.player && world.player.root, shown = self && self.visible;

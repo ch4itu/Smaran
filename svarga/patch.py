@@ -182,6 +182,13 @@ for pat, rep, n in [(r'function ([\w$]+)\(([\w$]+)=new Date,', r'function \1(\2=
         raise SystemExit(f'festival clock: expected {n} of {pat}')
     html = re.sub(pat, rep, html)
 
+# festivals show by themselves on their days, for everyone; a player can turn them off (the choice is kept as v 2, so an
+# "off" saved only because it used to be the starting value does not count)
+m = find(rf'({I})=({I})\.on===!0,', 'festivals: start on')
+once(m.group(0), f'{m.group(1)}={m.group(2)}.v!==2||{m.group(2)}.on!==!1,', 'festivals: start on')
+m = find(rf'JSON\.stringify\(\{{on:({I}),world:', 'festivals: saved choice')
+once(m.group(0), f'JSON.stringify({{v:2,on:{m.group(1)},world:', 'festivals: saved choice')
+
 # ---------------------------------------------------------------- the API for svarga-smaran.js
 # wearing a character (as the Wear button does), for the avatar a player keeps on the chain
 mw = find(r'"wear"\)\.onclick=\(\)=>\{(' + I + r')\((' + I + r'),(' + I + r')\),\2\.selected=\3', 'wear')
