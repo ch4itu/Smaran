@@ -50,7 +50,7 @@
 //!                      pages; the office stays its owner's
 //!  21 SaveOffices  ER   [anyone s, account w, magic program, magic context w, fee vault w]      idx, kind (7 or 8)
 //!                      as SaveVillas
-//!  22 SetPassport  ER   [player s, avatars w]     idx, avatar, stamps u32, deliveries u16, companions u8, beside u8
+//!  22 SetPassport  ER   [player s, avatars w (, Ludo leaderboard)]     idx, avatar, stamps u32, deliveries u16, companions u8, beside u8
 //!                      the player's city passport, in the spare bytes of their avatar entry: districts visited, parcels
 //!                      delivered, companions owned, and which one is beside them (0 none, else 1-3). Nothing is ever
 //!                      lost by it: stamps and companions add to what is there and deliveries keep the higher count, so
@@ -277,6 +277,12 @@ const A_PET: usize = 44; // u8, the companion beside the player: 0 none, else it
 const A_PASS: usize = 45; // u8, 1 once the player has a passport; 2 bytes left after it
 const POINTS_START: u32 = 25; // city points: a gift to begin with, then 5 a stamp and 20 a delivery
 const PET_COST: [u32; 3] = [25, 45, 65];
+const POINTS_LUDO_WIN: u32 = 30; // points are one balance: each online Ludo Freeflow win on its leaderboard adds these
+// the Ludo Freeflow leaderboard (programs/ludo): 16-byte header with rows used at 8, then rows of key 32 .. wins u16 at 48
+const LUDO_BOARD_SEED: &[u8] = b"lf-table";
+const LUDO_BOARD_IDX: u8 = 255;
+const LUDO_BOARD_MAGIC: &[u8; 8] = b"LFBOARD1";
+const LUDO_ROW: usize = 56;
 const _: () = assert!(A_PASS + 1 <= AVATAR);
 const AVATARS_PER: usize = 212;
 const AVATAR_KINDS: u8 = 32; // the room slot keeps the avatar in 5 bits
@@ -1144,29 +1150,56 @@ fn ix_set_avatar(c: &Ctx) -> Result<(), u32> {
 }
 
 /// Pure (tested on the host): the passport after an update: (stamps, deliveries, companions), or why it is refused.
-fn passport_next(old: (u32, u16, u8), new: (u32, u16, u8), beside: u8) -> Result<(u32, u16, u8), u32> {
+fn passport_next(old: (u32, u16, u8), new: (u32, u16, u8), beside: u8, ludo_wins: u16) -> Result<(u32, u16, u8), u32> {
     let stamps = old.0 | new.0;
     let done = if new.1 > old.1 { new.1 } else { old.1 };
     let pets = old.2 | new.2;
     if pets >> PET_COST.len() != 0 || beside as usize > PET_COST.len() || (beside > 0 && pets >> (beside - 1) & 1 == 0) {
         return Err(ERR_RANGE);
     }
-    let points = POINTS_START + 5 * stamps.count_ones() + 20 * done as u32;
+    let points = POINTS_START + 5 * stamps.count_ones() + 20 * done as u32 + POINTS_LUDO_WIN * ludo_wins as u32;
     let mut cost = 0;
     for (i, c) in PET_COST.iter().enumerate() {
         if pets >> i & 1 == 1 {
             cost += c;
         }
     }
-    if cost > points {
+    // checked when a companion is bought: one already owned stays, whatever the leaderboard says later
+    if pets != old.2 && cost > points {
         return Err(ERR_RANGE);
     }
     Ok((stamps, done, pets))
 }
 
+/// A player's wins on Ludo Freeflow's leaderboard (0 when they have no row). Pure, tested on the host.
+fn ludo_wins(b: &[u8], who: &[u8]) -> u16 {
+    if b.len() < 16 || &b[0..8] != LUDO_BOARD_MAGIC {
+        return 0;
+    }
+    let rows = (rd16(b, 8) as usize).min((b.len() - 16) / LUDO_ROW);
+    (0..rows).map(|r| 16 + r * LUDO_ROW).find(|&o| eq32(&b[o..o + 32], who)).map_or(0, |o| rd16(b, o + 48))
+}
+
+/// The wins to count for the signer: read from accs[2] when it is given, which must be the Ludo program's leaderboard.
+#[inline(never)]
+fn signer_ludo_wins(c: &Ctx) -> Result<u16, u32> {
+    if c.n < 3 {
+        return Ok(0);
+    }
+    let a = &c.accs[2];
+    let (key, _) = find_pda(&[LUDO_BOARD_SEED, &[LUDO_BOARD_IDX]], &NET_LUDO);
+    if !eq32(&key, a.key()) {
+        return Err(ERR_PDA);
+    }
+    if !eq32(a.owner(), &NET_LUDO) && !eq32(a.owner(), &DELEGATION_PROGRAM) {
+        return Err(ERR_OWNER);
+    }
+    Ok(ludo_wins(unsafe { core::slice::from_raw_parts(a.data, a.len()) }, c.accs[0].key()))
+}
+
 #[inline(never)]
 fn ix_set_passport(c: &Ctx) -> Result<(), u32> {
-    // [player s, avatars w]; data: tag, idx, avatar (used only for a first entry), stamps, deliveries, companions, beside
+    // [player s, avatars w (, Ludo leaderboard)]; data: tag, idx, avatar (used only for a first entry), stamps, deliveries, companions, beside
     if c.ix.len() != 11 {
         return Err(ERR_DATA);
     }
@@ -1184,7 +1217,7 @@ fn ix_set_passport(c: &Ctx) -> Result<(), u32> {
     let known = eq32(&t[o..o + 32], who);
     let old = if known { (rd32(t, o + A_STAMPS), rd16(t, o + A_DONE), t[o + A_PETS]) } else { (0, 0, 0) };
     let new = (rd32(c.ix, 3), rd16(c.ix, 7), c.ix[9]);
-    let next = passport_next(old, new, c.ix[10])?;
+    let next = passport_next(old, new, c.ix[10], signer_ludo_wins(c)?)?;
     if known && next == old && t[o + A_PET] == c.ix[10] && t[o + A_PASS] == 1 {
         return Ok(()); // nothing changed
     }
@@ -1875,16 +1908,36 @@ mod tests {
     #[test]
     fn a_passport_only_grows_and_companions_must_be_earned() {
         // two devices: stamps and companions add up, deliveries keep the higher count
-        assert_eq!(passport_next((0b0011, 2, 0b001), (0b0110, 1, 0), 0), Ok((0b0111, 2, 0b001)));
-        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b001), 1), Ok((0, 0, 0b001))); // Pip, with the first 25 points
-        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b010), 2), Err(ERR_RANGE)); // Orbit costs 45
-        assert_eq!(passport_next((0, 0, 0), (0b1111, 0, 0b010), 2), Ok((0b1111, 0, 0b010))); // 25 + 4 stamps
-        assert_eq!(passport_next((0, 0, 0b001), (0, 0, 0b010), 0), Err(ERR_RANGE)); // both cost 70
-        assert_eq!(passport_next((0, 6, 0), (0, 0, 0b111), 3), Ok((0, 6, 0b111))); // 145 of 135
-        assert_eq!(passport_next((0, 0, 0b001), (0, 0, 0), 2), Err(ERR_RANGE)); // a companion that isn't theirs
-        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b1000), 0), Err(ERR_RANGE));
-        assert_eq!(passport_next((0, 0, 0), (0, 0, 0), 4), Err(ERR_RANGE));
-        assert_eq!(passport_next((u32::MAX, u16::MAX, 7), (0, 0, 0), 0), Ok((u32::MAX, u16::MAX, 7)));
+        assert_eq!(passport_next((0b0011, 2, 0b001), (0b0110, 1, 0), 0, 0), Ok((0b0111, 2, 0b001)));
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b001), 1, 0), Ok((0, 0, 0b001))); // Pip, with the first 25 points
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b010), 2, 0), Err(ERR_RANGE)); // Orbit costs 45
+        assert_eq!(passport_next((0, 0, 0), (0b1111, 0, 0b010), 2, 0), Ok((0b1111, 0, 0b010))); // 25 + 4 stamps
+        assert_eq!(passport_next((0, 0, 0b001), (0, 0, 0b010), 0, 0), Err(ERR_RANGE)); // both cost 70
+        assert_eq!(passport_next((0, 6, 0), (0, 0, 0b111), 3, 0), Ok((0, 6, 0b111))); // 145 of 135
+        assert_eq!(passport_next((0, 0, 0b001), (0, 0, 0), 2, 0), Err(ERR_RANGE)); // a companion that isn't theirs
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b1000), 0, 0), Err(ERR_RANGE));
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0), 4, 0), Err(ERR_RANGE));
+        assert_eq!(passport_next((u32::MAX, u16::MAX, 7), (0, 0, 0), 0, 0), Ok((u32::MAX, u16::MAX, 7)));
+        // points are one balance: Ludo wins buy companions too
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b010), 2, 0), Err(ERR_RANGE));
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b010), 2, 1), Ok((0, 0, 0b010))); // 45 of 25 + 30
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b111), 3, 3), Err(ERR_RANGE)); // 135 of 115
+        assert_eq!(passport_next((0, 0, 0), (0, 0, 0b111), 3, 4), Ok((0, 0, 0b111)));
+        assert_eq!(passport_next((0, 0, 0b010), (1, 0, 0b010), 2, 0), Ok((1, 0, 0b010))); // owned: stays, and the rest is kept
+        assert_eq!(passport_next((0, 0, 0b010), (0, 0, 0b011), 1, 0), Err(ERR_RANGE));
+        let mut b = [0u8; 16 + 3 * LUDO_ROW];
+        b[0..8].copy_from_slice(LUDO_BOARD_MAGIC);
+        b[8] = 2;
+        for (r, w) in [(0usize, 7u8), (1, 9), (2, 5)] {
+            b[16 + r * LUDO_ROW] = r as u8 + 1;
+            b[16 + r * LUDO_ROW + 48] = w;
+        }
+        let who = |k: u8| { let mut x = [0u8; 32]; x[0] = k; x };
+        assert_eq!((ludo_wins(&b, &who(1)), ludo_wins(&b, &who(2)), ludo_wins(&b, &who(3)), ludo_wins(&b, &who(9))), (7, 9, 0, 0));
+        b[8] = 255; // more rows than the account holds: only those there are read
+        assert_eq!((ludo_wins(&b, &who(3)), ludo_wins(&b, &who(9))), (5, 0));
+        b[0] = 0;
+        assert_eq!(ludo_wins(&b, &who(1)), 0);
     }
     #[test]
     fn a_post_part_must_fit_its_slot() {
