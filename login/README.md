@@ -111,6 +111,7 @@ If your site sends the header `Cross-Origin-Opener-Policy: same-origin`, the bro
 | `Smaran.checkName(name)` | The stored form of a name (lower case). Throws if the name is not allowed. |
 | `Smaran.checkPassphrase(passphrase, name)` | `{ ok, errors }`, to check before calling `signUp`. |
 | `player.publicKey`, `player.secretKey` | The player's Solana address, and the usual 64-byte secret key. |
+| `Smaran.createAccount({ name, mount, replaces, go, classes })` | Sign-up from a name alone. The page makes a random password (24 letters and digits, about 138 bits), shows it in a card inside `mount` with Show and Copy, and asks the browser's password manager to save it. `replaces` is your own form, hidden while the card shows. Resolves with the player when the account is on Solana and the person has gone on. |
 | `player.sign(message)`, `player.keypair()`, `player.forget()` | Sign bytes or text, get a web3.js `Keypair`, sign out. |
 
 Names are 3 to 32 characters: a to z, 0 to 9, `_` or `-`. Passphrases need at least 16 characters and some variety, and cannot contain the name.

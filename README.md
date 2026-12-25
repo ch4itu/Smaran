@@ -205,13 +205,13 @@ Each app's README has its own "How MagicBlock is used" section.
 | Usual approach | Smaran |
 | --- | --- |
 | A wallet app or extension | A username and a password, in any modern browser, on a phone or a computer |
-| A seed phrase to write down | A password the person picks |
+| A seed phrase to write down | A strong password the page makes and the phone keeps |
 | A login on the app company's server | No login server: the encrypted key is saved to Solana and the sign-in page unlocks it locally |
 | One account per app | One account for every Smaran app |
 | A fee on every action | 0 SOL for people, for every action on the rollups |
 | Progress in one app's database | Relics and records on Solana, under the person's own key |
 
-**What Smaran is not:** a wallet (its accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs) or proof of a unique person (one person can make many usernames). There is no password change and no password reset: choose a password you will remember; a forgotten password means that account is lost and the person starts a new one. More: [what Smaran is, and what it is not](login/README.md#what-smaran-is-and-what-it-is-not).
+**What Smaran is not:** a wallet (its accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs) or proof of a unique person (one person can make many usernames). There is no password change and no password reset: let the phone save the password the page makes, or copy it somewhere safe; a lost password means that account is lost and the person starts a new one. More: [what Smaran is, and what it is not](login/README.md#what-smaran-is-and-what-it-is-not).
 
 ---
 
@@ -302,7 +302,7 @@ Everything else, including `smaran.js` for your own page: [login/README.md](logi
 ### Honest limits
 - **Young.** The mainnet apps opened on 21 December 2026. The Devnet apps are prototypes, and Devnet can be reset and erase test data.
 - **Not audited.** No outside security firm has reviewed the programs.
-- **No password change and no password reset.** Choose a password you will remember. The locked copy is public, so a weak password can be guessed offline. Smaran accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs.
+- **No password change and no password reset.** New accounts in Ludo Freeflow, SmaranWorld, Svarga and the sign-in window get a random password that the phone's password manager keeps. If it was neither saved nor copied, the account is lost. The locked copy is public, so a weak password chosen by hand can be guessed offline. Smaran accounts are for Smaran app sign-in only: never use them to store or transact funds, tokens, or NFTs.
 - **One person can make many usernames.** A login tied to a key is not proof of a unique person.
 - **Not cheat-proof.** A modified page can still play badly or skip recording a result.
 - **Our upgrade key** can still change the programs' rules until we give it up. This is the biggest thing people still have to trust us on.
