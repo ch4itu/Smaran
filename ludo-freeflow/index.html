@@ -257,6 +257,8 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .px-tabs button[aria-selected="true"] { background: var(--t-card); color: var(--t-ink); box-shadow: 0 1px 3px #0002; }
   #lfSignin .stack { display: grid; gap: 10px; margin-top: 18px; }
   #lfSignin .stack .px-btn { width: 100%; min-height: 48px; font-size: 16px; }
+  #lfSignin [hidden] { display: none; }
+  #lfResetNote { margin: 12px 0 0; }
   #lfSignin .alert { min-height: 1.3em; margin: 10px 0 0; font-size: 14px; color: var(--t-accent); }
   #lfSignin .px-note { font-size: 14px; color: var(--t-ink2); }
 
@@ -594,16 +596,16 @@ document.body.dataset.scr = 'home';
     <div class="px-tabs" role="tablist"><button id="lfTabIn" type="button" role="tab" aria-selected="true">Sign in</button><button id="lfTabNew" type="button" role="tab" aria-selected="false">Create account</button></div>
     <label class="px-label" for="lfName">Username</label>
     <input id="lfName" class="px-input" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" placeholder="Letters, digits, _ -">
-    <label class="px-label" for="lfPass">Password</label>
-    <input id="lfPass" class="px-input" type="password" autocomplete="current-password" required placeholder="16+ characters">
-    <div id="lfConfirmRow" hidden><label class="px-label" for="lfConfirm">Confirm password</label><input id="lfConfirm" class="px-input" type="password" autocomplete="new-password"></div>
-    <p id="lfResetNote" class="px-note" hidden>There is no password reset, so pick one you will remember. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.</p>
+    <div id="lfPassRow"><label class="px-label" for="lfPass">Password</label>
+    <input id="lfPass" class="px-input" type="password" autocomplete="current-password" required placeholder="Your saved password"></div>
+    <p id="lfResetNote" class="px-note" hidden>Just pick a name. A strong password is made for you and your phone keeps it, so there is nothing to remember. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.</p>
     <div class="stack">
       <button id="lfSubmit" class="px-btn go" type="submit">Sign in</button>
       <button id="lfCancel" class="px-btn" type="button">Not now</button>
     </div>
     <p class="alert" id="lfAlert" role="alert"></p>
   </form>
+  <div id="lfCard" hidden></div>
 </dialog>
 <script>
 'use strict';const cv=document.getElementById('board'),g=cv.getContext('2d'),S=50;
@@ -1444,8 +1446,11 @@ globalThis.Smaran = (() => {
     // every app gets the same rules: a password that is hard to guess, and the stronger lock
     let plain = String(name || '');
     try { plain = C.normalizeName(name); } catch (e) { /* createPlayer reports a bad name */ }
-    const strength = await checkStrength(passphrase, plain);
-    if (!strength.ok) throw new Error(strength.text);
+    // (a password made by makePassword() is random, so it needs no checker)
+    if (!made24.has(passphrase)) {
+      const strength = await checkStrength(passphrase, plain);
+      if (!strength.ok) throw new Error(strength.text);
+    }
     // the sign-up puzzle takes a little while, once: an app that shows no progress of its own gets a small bar
     const bar = typeof onProgress === 'function' ? null : proofBar();
     const report = typeof onProgress === 'function' ? onProgress : e => bar && bar.update(e);
@@ -1486,6 +1491,160 @@ globalThis.Smaran = (() => {
     };
   }
 
+  // ---------------------------------------------------------------- a password the phone makes and keeps
+  // A new password: 24 random letters and digits in groups of four (about 138 bits), without look-alikes (0 O o 1 l I),
+  // so it can also be copied by hand. Nobody can guess it from the public locked key.
+  const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const made24 = new Set(); // passwords made here, in this page's memory only
+  function makePassword() {
+    const limit = 256 - (256 % ALPHABET.length);
+    let out = '';
+    while (out.length < 24) for (const b of crypto.getRandomValues(new Uint8Array(48))) if (b < limit && out.length < 24) out += ALPHABET[b % ALPHABET.length];
+    out = out.match(/.{4}/g).join('-');
+    made24.add(out);
+    return out;
+  }
+  // Asks the browser's password manager to save it (Chrome, Edge, Samsung Internet: "Save password?"). Other browsers
+  // offer it by themselves when the card's form is sent. Where the page can ask, it can also read back what was saved.
+  const canAsk = () => typeof PasswordCredential === 'function' && !!navigator.credentials && isSecureContext && /^https?:$/.test(location.protocol);
+  async function askToSave(name, passphrase) {
+    if (!canAsk()) return false;
+    try { await navigator.credentials.store(new PasswordCredential({ id: name, name, password: passphrase })); return true; } catch (e) { return false; }
+  }
+  // Reads it back. The browser shows its own "Sign in as ..." the first time, and nothing at all when none is saved.
+  async function isSaved(name, passphrase) {
+    if (!canAsk()) return false;
+    try { const c = await navigator.credentials.get({ password: true, mediation: 'optional' }); return !!c && c.id === name && c.password === passphrase; } catch (e) { return false; }
+  }
+  // the browsers inside other apps (a link opened in Instagram or Facebook) often cannot save passwords
+  const insideApp = () => /Instagram|FBAN|FBAV|FB_IAB|Line\/|; wv\)/.test(navigator.userAgent || '');
+
+  // Creates an account from a name alone. The page makes the password; a card in `mount` shows it, has the phone keep it
+  // and offers Copy, while the name is being made. `replaces` (the page's own form, or a list) is hidden while the card shows.
+  // Resolves with the player once the account is on Solana and the person
+  // has gone on. `classes` are the page's own class names, so the card looks like the rest of the page.
+  // If the account may already exist when something fails, the card stays (with the password) until the person goes on.
+  const pendingMade = new Map(); // name -> its password, so a second try after a failure keeps the one already saved
+  let cardOpen = false;
+  async function createAccount({ name, mount, replaces = [], heading = '', go = 'Continue', classes = {}, kdf } = {}) {
+    if (!mount) throw new Error('Smaran.createAccount needs an element to show the password in.');
+    if (cardOpen) throw new Error('An account is already being made on this page.');
+    const plain = C.normalizeName(name);
+    cardOpen = true;
+    let card = null;
+    const behind = [].concat(replaces).map(e => [e, e.style.display]);
+    try {
+      // a taken name is found before a password is made, so the phone never keeps one that opens nothing
+      const found = await S.lookup(plain, where);
+      if (found.entry) throw new Error('That username is taken. Pick another one, or use Sign in if it is yours.');
+      const passphrase = pendingMade.get(plain) || makePassword();
+      pendingMade.set(plain, passphrase);
+      card = passwordCard({ name: plain, passphrase, mount, heading, go, classes });
+      for (const [e] of behind) e.style.display = 'none';
+      card.ask();
+      let sent = false;
+      try {
+        const me = await signUp({ name: plain, passphrase, kdf, onProgress: e => { if (e.phase === 'send' || e.phase === 'save') sent = true; card.progress(e); } });
+        await card.ready();
+        pendingMade.delete(plain); made24.delete(passphrase);
+        return me;
+      } catch (e) {
+        if (sent) await card.failed(e.message || String(e));
+        throw e;
+      }
+    } finally {
+      cardOpen = false;
+      if (card) card.close();
+      for (const [e, was] of behind) e.style.display = was;
+    }
+  }
+
+  function passwordCard({ name, passphrase, mount, heading, go, classes }) {
+    const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'phone' : 'browser';
+    const el = (tag, parent, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
+    const form = el('form');
+    form.dataset.smaranCard = '';
+    form.style.cssText = 'display:grid;gap:10px;margin-top:10px;text-align:left';
+    if (heading) el('h3', form, heading).style.margin = '0';
+    const intro = el('p', form, `Your ${phone} remembers your password, so you don't have to. If it asks to save it, say yes.`, classes.note);
+    intro.style.margin = '0';
+    const field = (label, id, value, auto, type) => {
+      const box = el('div', form), l = el('label', box, label, classes.label); l.htmlFor = id; l.style.cssText = 'display:block;margin:0 0 6px';
+      const i = el('input', box, '', classes.input);
+      i.id = id; i.name = auto === 'username' ? 'username' : 'password'; i.type = type; i.autocomplete = auto; i.value = value; i.readOnly = true;
+      i.style.cssText = 'width:100%;min-width:0;margin:0;box-sizing:border-box';
+      return i;
+    };
+    field('Username', 'smaranNewName', name, 'username', 'text');
+    const pass = field('Password, made for you', 'smaranNewPass', passphrase, 'new-password', 'password');
+    pass.style.fontFamily = 'ui-monospace, Menlo, Consolas, monospace';
+    pass.style.setProperty('font-size', 'min(14.5px, 3.6vw)', 'important'); // all 29 characters fit on a small phone
+    const row = el('div', form); row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px';
+    const show = el('button', row, 'Show', classes.button); show.type = 'button';
+    const copy = el('button', row, 'Copy', classes.button); copy.type = 'button';
+    for (const b of [show, copy]) b.style.minHeight = '44px';
+    const saved = el('p', form, '', classes.note); saved.setAttribute('role', 'status'); saved.style.margin = '0';
+    const line = el('p', form, 'Making your name…', classes.note); line.setAttribute('role', 'status'); line.style.margin = '0';
+    const track = el('div', form), fill = el('div', track);
+    track.style.cssText = 'height:6px;border-radius:3px;overflow:hidden;background:rgba(128,110,80,.28)';
+    fill.style.cssText = 'height:100%;width:0;background:currentColor;transition:width .2s';
+    const next = el('button', form, go, classes.go); next.type = 'submit'; next.style.minHeight = '48px'; next.style.width = '100%';
+    let ready = false; // the button waits, plainly dimmed, until the account is made
+    const setReady = v => { ready = v; next.setAttribute('aria-disabled', String(!v)); next.style.opacity = v ? '' : '.45'; };
+    setReady(false);
+    mount.replaceChildren(form); mount.hidden = false;
+
+    let state = 'new', asked = false, resolve; // state: new -> copied or saved
+    const goneOn = new Promise(res => { resolve = res; });
+    const note = () => {
+      if (state === 'copied') saved.textContent = 'Copied. Keep it somewhere safe: a note only you can read is fine.';
+      else saved.textContent = insideApp() ? 'This app\'s own browser may not save passwords. Copy it, or open this page in Chrome or Safari.' : `If your ${phone} didn't ask, copy it and keep it safe. Nobody can reset it.`;
+    };
+    note();
+    show.onclick = () => { const hide = pass.type === 'text'; pass.type = hide ? 'password' : 'text'; show.textContent = hide ? 'Show' : 'Hide'; };
+    copy.onclick = async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(passphrase); ok = true; } catch (e) {
+        pass.type = 'text'; show.textContent = 'Hide'; pass.focus(); pass.select();
+        try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      }
+      if (ok) { state = 'copied'; copy.textContent = 'Copied'; note(); setTimeout(() => { copy.textContent = 'Copy'; }, 2500); }
+      else saved.textContent = 'Copying is blocked here. Hold the password above to copy it, or write it down.';
+      asked = asked || !ok;
+      if (ready) next.textContent = go;
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (!ready) return;
+      // not copied: check that it really was saved, and where the page cannot see that, ask once
+      if (state === 'new' && !asked) {
+        ready = false;
+        if (await isSaved(name, passphrase)) state = 'saved';
+        ready = true;
+      }
+      if (state === 'new' && !asked) { asked = true; saved.textContent = `Did your ${phone} save it? If not, copy it now: a lost password cannot be reset.`; next.textContent = 'Yes, continue'; return; }
+      resolve();
+    };
+    // keys typed here never steer the game behind the card, and Back or Escape does not close it half way
+    form.addEventListener('keydown', e => e.stopPropagation());
+    const dialog = mount.closest('dialog'), stay = e => e.preventDefault();
+    if (dialog) dialog.addEventListener('cancel', stay);
+    return {
+      ask() { askToSave(name, passphrase); },
+      progress(e) {
+        if (e.phase === 'encrypt') line.textContent = 'Locking your key with your password…';
+        if (e.phase === 'proof' && e.total) {
+          line.textContent = (e.rush ? 'Many sign-ups right now, so this takes longer than usual. ' : '') + `Making your name: ${e.done || 0} of ${e.total}.` + (e.rush ? '' : ' Up to half a minute, once.');
+          fill.style.width = Math.round(90 * (e.done || 0) / e.total) + '%';
+        }
+        if (e.phase === 'send' || e.phase === 'save') { line.textContent = 'Saving your account…'; fill.style.width = '95%'; }
+      },
+      ready() { line.textContent = 'Your account is ready.'; fill.style.width = '100%'; setReady(true); return goneOn; },
+      failed(why) { line.textContent = why.replace(/[.\s]*$/, '. ') + 'Keep this password: your account may already be made, so try Sign in with it first.'; track.hidden = true; next.textContent = 'OK'; go = 'OK'; asked = true; setReady(true); return goneOn; },
+      close() { pass.value = ''; if (dialog) dialog.removeEventListener('cancel', stay); form.remove(); mount.hidden = true; }
+    };
+  }
+
   // Brings the same player back on any device: reads the locked copy and unlocks it in this browser.
   async function signIn({ name, passphrase } = {}) {
     const back = await S.restorePlayer({ name, password: passphrase, ...where });
@@ -1510,12 +1669,13 @@ globalThis.Smaran = (() => {
   }
 
   return Object.freeze({
-    version: '1.2.0',
+    version: '1.3.0',
     network: CFG.network || 'devnet',
     registry: S.PROGRAM_ID,
     rollup: where.erUrl,
     base: where.baseUrl,
     signUp,
+    createAccount, // a name alone: the page makes the password, the phone keeps it
     signIn,
     lookup,
     status,
@@ -5707,15 +5867,14 @@ globalThis.Smaran = (() => {
     $('lfTitle').textContent = value ? 'Create an account' : 'Sign in';
     $('lfTabIn').setAttribute('aria-selected', String(!value));
     $('lfTabNew').setAttribute('aria-selected', String(value));
-    $('lfConfirmRow').hidden = $('lfResetNote').hidden = !value;
-    $('lfConfirm').required = value;
-    $('lfConfirm').value = '';
+    $('lfResetNote').hidden = !value;
+    // a new account needs only a name: the page makes the password (Smaran.createAccount)
+    $('lfPassRow').hidden = value;
+    $('lfPass').required = !value;
     $('lfSubmit').textContent = value ? 'Create account' : 'Sign in';
-    $('lfPass').autocomplete = value ? 'new-password' : 'current-password';
-    $('lfPass').minLength = value ? 16 : 1;
   }
   // someone who has never signed in on this device most likely needs an account first
-  const knownHere = () => { try { return localStorage.getItem('smaran.ludo.known') === '1'; } catch (e) { return true; } };
+  const knownHere = () => { try { return localStorage.getItem('smaran.ludo.known') === '1' || !!localStorage.getItem('smaran-me'); } catch (e) { return true; } };
   function openSignIn() { setMode(!knownHere()); $('lfAlert').textContent = ''; $('lfSignin').showModal(); $('lfName').focus(); }
   // an action that needs a signed-in player: run it now, or after signing in
   const withSignIn = fn => { if (O.player) return fn(); pending = fn; openSignIn(); };
@@ -5723,25 +5882,21 @@ globalThis.Smaran = (() => {
   $('lfTabIn').onclick = () => { setMode(false); $('lfAlert').textContent = ''; };
   $('lfTabNew').onclick = () => { setMode(true); $('lfAlert').textContent = ''; };
   $('lfCancel').onclick = () => { pending = null; $('lfSignin').close(); };
-  $('lfSignin').addEventListener('close', () => { $('lfPass').value = ''; $('lfConfirm').value = ''; });
+  $('lfSignin').addEventListener('close', () => { $('lfPass').value = ''; });
   $('lfForm').onsubmit = async e => {
     e.preventDefault();
     const alert = $('lfAlert');
-    if (creating && $('lfPass').value !== $('lfConfirm').value) { alert.style.color = ''; alert.textContent = 'Passwords do not match.'; $('lfConfirm').focus(); return; }
     if (!globalThis.Smaran) { alert.style.color = ''; alert.textContent = 'Sign-in could not load. Check your connection and reload.'; return; }
     const credentials = { name: $('lfName').value.trim(), passphrase: $('lfPass').value };
-    $('lfPass').value = ''; $('lfConfirm').value = '';
+    $('lfPass').value = '';
     $('lfSubmit').disabled = $('lfTabIn').disabled = $('lfTabNew').disabled = true;
     alert.style.color = 'var(--px-ink-2)';
-    alert.textContent = creating ? 'Creating your account…' : 'Signing in…';
+    alert.textContent = creating ? 'Checking the name…' : 'Signing in…';
     try {
-      // sign-up makes the name with a short puzzle (it keeps bots out): say what is happening while it runs
-      const progress = e => {
-        if (e.phase === 'encrypt') alert.textContent = 'Locking your key with your password…';
-        if (e.phase === 'proof') alert.textContent = e.total ? (e.rush ? 'Many sign-ups right now, so this takes longer than usual. ' : '') + 'Making your name: ' + (e.done || 0) + ' of ' + e.total + '.' + (e.rush ? '' : ' Up to half a minute, once.') : 'Making your name…';
-        if (e.phase === 'send' || e.phase === 'save') alert.textContent = 'Saving your account…';
-      };
-      const me = creating ? await Smaran.signUp({ ...credentials, onProgress: progress }) : await Smaran.signIn(credentials);
+      // a new account: a card with the new password takes the form's place until the name is made
+      const me = creating
+        ? await Smaran.createAccount({ name: credentials.name, mount: $('lfCard'), replaces: $('lfForm'), heading: 'Your new account', go: 'Play', classes: { input: 'px-input', label: 'px-label', button: 'px-btn', go: 'px-btn go', note: 'px-note' } })
+        : await Smaran.signIn(credentials);
       try { localStorage.setItem('smaran.ludo.known', '1'); } catch (e) { /* private browsing */ }
       $('lfSignin').close();
       // the player's Smaran profile, made now if there is none, so a finished match has somewhere to go
