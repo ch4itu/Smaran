@@ -1123,6 +1123,16 @@ details p, details li { color: var(--muted); font-size: 14px; }
 #battingGuide .arrival-track {display:block;height:6px;background:#5a5247;overflow:hidden}
 #battingGuide .arrival-fill {display:block;height:100%;background:#ffd88a;transform-origin:left;transform:scaleX(0)}
 #battingGuide p {margin:.25rem 0;font-size:.84rem}
+.bodyView {position:relative;background:#1e1e1e;border:3px solid #1e1e1e;overflow:hidden}
+.bodyView video {display:block;width:100%;max-height:38vh;object-fit:contain;transform:scaleX(-1)}
+.bodyView canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+#home #btnBody {grid-column:1/-1}
+.bodyMoves {list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px;line-height:1.05}
+.bodyMoves li {padding:4px 6px;border:2px solid var(--px-ink)}
+.bodyMoves li.on {background:var(--px-gold)}
+#bodySmall {position:absolute;right:max(8px,env(safe-area-inset-right));top:96px;width:clamp(84px,14vw,150px);pointer-events:none}
+#bodySmall .bodyView video {max-height:none}
+#bodyState {display:block;padding:1px 5px;background:var(--px-ink);color:var(--px-paper);font:16px/1.1 var(--px-body)}
 </style><style data-source="arcade.css">
 /* Smaran arcade look, shared by every Smaran app.
    Fonts: Press Start 2P (headings, buttons, numbers) and VT323 (reading text), both under the SIL Open Font License 1.1
@@ -1584,6 +1594,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
       <button id="btnAi" class="primary" type="button">Bat vs AI</button>
       <button id="btnFriend" class="teal" type="button">Play a friend</button>
       <button id="btnFull" class="soft" type="button">Full match</button>
+      <button id="btnBody" class="soft" type="button">Bat with your camera</button>
     </div>
     <small hidden data-smaran-total="magic-over"></small><details class="more">
       <summary>More</summary>
@@ -1598,6 +1609,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
           <li>Six balls, two wickets. Bat vs AI needs no sign-up. To earn a relic, sign in before the match and hit one four or six in any match (Bat vs AI, Full match or a friend), win or lose, then claim it on the result screen. A guest's four or six cannot be claimed. A fair random draw by MagicBlock (VRF) picks which relic you get.</li>
           <li>You see each ball's pace, line and length, as a real batter would. Its variation (swing, spin or a slower ball) stays hidden from the batter and from anyone watching until the ball is played: it is kept on MagicBlock's private rollup, where only the bowler can read it. The Swing bar fills on the normal arrival time, so a slower ball arrives after it.</li>
           <li>Tap a shot as the ball reaches the bat: Defend, Drive, Cut, Pull, Loft or Leave. Keys: down defend, Space drive, left cut, right pull, up loft, L leave.</li>
+          <li>Bat with your camera: swing with your own arms, for real. Down is Drive, up is Loft, across to your right is Cut, across to your left is Pull, a soft push is Defend, and no swing is Leave. The shot buttons still work. The picture stays on your device: the game is sent only the shot, never the video.</li>
           <li>Your timing is judged by the game's program, not by your browser: within 60 ms is perfect, 130 ms good, 240 ms an edge, beyond that you miss.</li>
           <li>Each side bats one over. A tie goes to another Super Over. Full match vs AI: bat one over, then bowl one.</li>
         </ul>
@@ -1613,6 +1625,22 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
         <a href="https://github.com/ch4itu/Smaran" target="_blank" rel="noopener">Source code</a>
       </div>
     </details>
+  </div>
+</section>
+
+<section id="bodySetup" class="screen card-screen" hidden>
+  <div class="card">
+    <h2>Bat with your camera</h2>
+    <p class="muted" id="bodyHow">Prop up your phone or laptop and step back until your head and hips are in the picture. Clear some room around you. Hold a rolled-up newspaper if you like, nothing heavy.</p>
+    <div class="bodyView" id="bodyBigSlot" hidden></div>
+    <p id="bodyMsg" class="msg" role="status"></p>
+    <ul class="bodyMoves">
+      <li data-move="1"><b>Drive</b> swing down</li><li data-move="4"><b>Loft</b> swing up</li>
+      <li data-move="2"><b>Cut</b> across to your right</li><li data-move="3"><b>Pull</b> across to your left</li>
+      <li data-move="0"><b>Defend</b> soft push</li><li data-move="5"><b>Leave</b> stand still</li>
+    </ul>
+    <p class="muted">The picture never leaves your device. The game is sent only your shot.</p>
+    <div class="stack"><button id="bodyGo" class="primary" type="button">Turn on camera</button><button id="bodyOff" type="button" hidden>Turn off camera</button><button id="bodyBack" type="button">Back</button></div>
   </div>
 </section>
 
@@ -1689,6 +1717,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     </div>
     <div class="corner"><span id="ping" class="ping"></span><span id="matchCode">vs AI</span><button id="copyCode" type="button" aria-label="Copy match code">Copy</button><button id="btnSound" type="button" aria-pressed="true" aria-label="Sound">Sound</button><button id="btnConcede" type="button">Leave</button></div>
   </div>
+  <div id="bodySmall" hidden><div class="bodyView" id="bodySmallSlot"></div><span id="bodyState"></span></div>
   <div class="banner" id="banner" aria-live="polite"><div class="big"></div><div class="small"></div><div class="reveal"></div></div>
   <div class="dock">
     <div class="match-tools">
@@ -4718,7 +4747,8 @@ globalThis.SOScene = (() => {
     if (u <= 1) return u;
     if (d.uSt === undefined) d.uSt = uAtZ(d.p, 0.02); // level with the stumps
     const dt = t - d.arriveAt;
-    return dt <= LATE_MS ? 1 + (d.uSt - 1) * (dt / LATE_MS) : d.uSt + (dt - LATE_MS) / span;
+    const late = LATE_MS + (d.lag || 0); // a camera swing is known a moment after it was made
+    return dt <= late ? 1 + (d.uSt - 1) * (dt / late) : d.uSt + (dt - late) / span;
   }
   const glovesV = new THREE.Vector3(), glovesW = new THREE.Vector3();
   function keeperGloves(out) {
@@ -4739,7 +4769,7 @@ globalThis.SOScene = (() => {
     const stockHits = d.p.length <= 2 && d.p.line >= 1;
     if (d.nudge === undefined) d.nudge = !stockHits ? 0 : d.p.line === 1 ? -0.09 : d.p.line === 3 ? 0.09 : -0.14;
     // nothing played by the time a late shot could still count: the batter shoulders arms
-    if (d.batting && now > d.arriveAt + LATE_MS && (!batter.stroke || batter.stroke === 'lift')) swing('leave');
+    if (d.batting && now > d.arriveAt + LATE_MS + (d.lag || 0) && (!batter.stroke || batter.stroke === 'lift')) swing('leave');
     const nudge = d.nudge;
     const pt = k => { const v = deliveryPoint(d.p, k); if (nudge && k > 1) v.x += nudge * ease(Math.min(1, (k - 1) / ((d.uSt || 1.05) - 1))); return v; };
     if (d.uTake === undefined) {
@@ -4773,11 +4803,12 @@ globalThis.SOScene = (() => {
   // plans and plays a stroke against the ball in the air; returns the u (see deliveryPoint) where the ball should
   // stop for the bat, or null when this will clearly miss and the ball should carry on to the keeper.
   // remote: the result is already known (we are watching the other player bat), so just replay it quickly.
-  function strike(name, tap = performance.now(), remote = false) {
+  // madeAt: when the player really swung; earlier than tap only for a camera swing.
+  function strike(name, tap = performance.now(), remote = false, madeAt = tap) {
     const key = HIT_KEY[name], clip = BATTER[name];
     if (!key || !delivery || (batter.stroke && batter.stroke !== 'lift' && !(remote && batter.stroke === 'leave'))) { swing(name); return null; }
     // too early or late to reach it, or already in the keeper's gloves: swing at nothing, the ball carries on
-    if (!remote && (Math.abs(tap - delivery.arriveAt) > 240 || delivery.taken)) { swing(name); return null; }
+    if (!remote && (Math.abs(madeAt - delivery.arriveAt) > 240 || delivery.taken)) { swing(name); return null; }
     const HIT = HIT_MS[name], span = delivery.arriveAt - delivery.releaseAt;
     // the u at which the ball reaches the sweet spot's distance down the pitch
     const S = batter.group.localToWorld(sweetOf(BAT[key], new THREE.Vector3()));
@@ -5446,12 +5477,195 @@ globalThis.SOCompetition = (() => {
 })();
 
 </script>
+<script>/* so-body */
+// Bat with your camera. The camera picture stays in this page: a worker finds the body in it, this block finds
+// swings in the wrist positions, and the game only ever receives a shot number and the moment of the swing.
+globalThis.SOBody = (() => {
+  'use strict';
+  const FILES = 'camera/';
+  const DEFEND = 0, DRIVE = 1, CUT = 2, PULL = 3, LOFT = 4;
+  const SHOULDERS = [11, 12], WRISTS = [15, 16], HIPS = [23, 24];
+  const START = 2.2, STRONG = 5.5; // wrist speed in torso lengths per second: a swing begins, and a full swing
+  const SEEN = 0.35;               // how sure the tracker must be of a point
+  const LENS_MS = 40;              // a camera hands its picture over a little after the light reached it
+  const LAG_MIN = 120, LAG_MAX = 360;
+
+  // Feed it body points with the time each picture was taken; it returns { shot, at } once a swing has peaked.
+  // `at` is when the hands were fastest, which is when a bat meets the ball.
+  function createSwingFinder() {
+    let last = null, size = 0, swing = null, restUntil = 0;
+    const reset = () => { last = null; swing = null; };
+    function read(points, aspect) {
+      const ok = i => points[i] && points[i][2] >= SEEN;
+      if (!SHOULDERS.every(ok)) return null;
+      const at = i => [points[i][0] * aspect, points[i][1]];
+      const mid = pair => { const a = at(pair[0]), b = at(pair[1]); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+      const s = mid(SHOULDERS), a = at(11), b = at(12);
+      // side-on, the shoulders look narrow, so the torso is the better ruler whenever the hips are in view
+      const wide = Math.hypot(a[0] - b[0], a[1] - b[1]) * 1.4;
+      const tall = HIPS.every(ok) ? Math.hypot(s[0] - mid(HIPS)[0], s[1] - mid(HIPS)[1]) : 0;
+      const now = Math.max(wide, tall);
+      if (now < 0.05) return null; // too far away to follow
+      size = size ? size * 0.9 + now * 0.1 : now;
+      return { hands: WRISTS.map(i => ok(i) ? at(i) : null) };
+    }
+    function finish() {
+      const s = swing;
+      swing = null;
+      if (Math.hypot(s.dx, s.dy) < 0.35 || s.n < 2) return null; // a twitch or one bad reading
+      const strong = s.peak >= STRONG;
+      let shot;
+      if (Math.abs(s.dx) > 1.25 * Math.abs(s.dy)) shot = strong ? (s.dx < 0 ? CUT : PULL) : DEFEND; // the picture is not mirrored: the player's right is its left
+      else if (s.dy < 0) { if (!strong) return null; shot = LOFT; } // a gentle lift is only the backlift
+      else shot = strong ? DRIVE : DEFEND;
+      restUntil = s.end + 250;
+      return { shot, at: s.at, speed: s.peak };
+    }
+    function add(t, points, aspect) {
+      const body = points && read(points, aspect);
+      if (!body) { const out = swing ? finish() : null; last = null; return out; }
+      const prev = last;
+      last = { t, body };
+      if (!prev || t - prev.t > 200 || t <= prev.t) { swing = null; return null; }
+      const dt = (t - prev.t) / 1000;
+      let dx = 0, dy = 0, n = 0;
+      body.hands.forEach((h, i) => { const p = prev.body.hands[i]; if (h && p) { dx += h[0] - p[0]; dy += h[1] - p[1]; n++; } });
+      if (!n) return swing ? finish() : null;
+      dx /= n * size; dy /= n * size;
+      const speed = Math.hypot(dx, dy) / dt, mid = (t + prev.t) / 2;
+      if (speed > 40) { last = prev.t < t - 120 ? last : prev; return null; } // the tracker jumped, a body cannot
+      if (!swing) {
+        if (speed < START || t < restUntil) return null;
+        swing = begin(mid);
+      } else if (speed >= START && dx * swing.vx + dy * swing.vy < 0) { // turned back: the backlift ended and the real swing begins
+        const done = finish();
+        swing = begin(mid);
+        push(dx, dy, speed, mid, t);
+        return done;
+      }
+      const falling = speed < swing.peak * 0.8;
+      if (speed >= START) push(dx, dy, speed, mid, t);
+      if (falling || t - swing.from > 380) {
+        // the true peak lies between readings: take it from the readings on either side
+        const s = swing, d = s.before - 2 * s.peak + speed;
+        if (s.step && d < 0) s.at += Math.max(-0.5, Math.min(0.5, 0.5 * (s.before - speed) / d)) * s.step;
+        return finish();
+      }
+      return null;
+    }
+    const begin = from => ({ from, dx: 0, dy: 0, n: 0, vx: 0, vy: 0, peak: 0, at: 0, end: 0, before: 0, step: 0, prevSpeed: 0, prevMid: 0 });
+    function push(dx, dy, speed, mid, t) {
+      const s = swing;
+      if (speed > s.peak) { s.before = s.prevSpeed; s.step = s.prevMid ? mid - s.prevMid : 0; s.peak = speed; s.at = mid; }
+      s.prevSpeed = speed; s.prevMid = mid;
+      s.dx += dx; s.dy += dy; s.vx = dx; s.vy = dy; s.n++; s.end = t;
+    }
+    return { add, reset };
+  }
+
+  // How long after a swing the page can be sure to know about it. The game shows each ball this much sooner and
+  // sends each shot exactly this long after the swing, so slow or uneven tracking does not make a good swing late.
+  function lagFrom(delays, gaps) {
+    if (delays.length < 8) return 200;
+    const at = (list, q) => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * q)];
+    return Math.round(Math.max(LAG_MIN, Math.min(LAG_MAX, at(delays, 0.9) + 2.7 * at(gaps, 0.7) + 10)));
+  }
+
+  let stream = null, worker = null, on = false, waiting = false, finder = null, generation = 0, lastSeen = 0, lastTime = 0;
+  const delays = [], gaps = [], video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
+  const body = { onSwing: null, onPose: null, onLost: null };
+
+  function stop() {
+    generation++;
+    on = waiting = false;
+    if (stream) for (const t of stream.getTracks()) t.stop();
+    stream = null;
+    video.srcObject = null;
+    if (worker) worker.terminate();
+    worker = null;
+  }
+  function fail(text) { const was = on; stop(); if (was && body.onLost) body.onLost(text); }
+
+  async function start(status) {
+    if (on) return;
+    stop();
+    const mine = generation, still = () => { if (mine !== generation) throw new Error('Camera turned off.'); };
+    if (location.protocol === 'file:') throw new Error('The camera needs the game opened from its web address, not from a saved file.');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !HTMLVideoElement.prototype.requestVideoFrameCallback)
+      throw new Error('This browser cannot follow the camera. Use a current Chrome, Edge, Safari or Firefox.');
+    try {
+      status('Asking for the camera…');
+      const got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } } });
+      if (mine !== generation) { got.getTracks().forEach(t => t.stop()); still(); }
+      stream = got;
+      stream.getVideoTracks()[0].addEventListener('ended', () => { if (mine === generation) fail('The camera stopped.'); });
+      video.srcObject = stream;
+      await video.play();
+      still();
+      status('Loading the body tracker. About 15 MB, the first time only…');
+      worker = new Worker(new URL(FILES + 'worker.js', location.href));
+      await new Promise((ok, no) => {
+        worker.onerror = () => no(new Error('The body tracker could not load. Check your connection and try again.'));
+        worker.onmessage = ({ data }) => data.ready ? ok() : no(new Error('The body tracker could not start in this browser.'));
+      });
+      still();
+    } catch (e) {
+      if (mine === generation) stop();
+      if (e.name === 'NotAllowedError') throw new Error('The camera is blocked. Allow it for this page in your browser, then try again.');
+      if (e.name === 'NotFoundError') throw new Error('No camera was found.');
+      if (e.name === 'NotReadableError') throw new Error('Another app is using the camera. Close it and try again.');
+      throw e;
+    }
+    finder = createSwingFinder();
+    delays.length = gaps.length = 0;
+    lastTime = 0; lastSeen = 0;
+    on = true;
+    worker.onerror = () => { if (mine === generation) fail('The body tracker stopped.'); };
+    worker.onmessage = ({ data }) => {
+      if (mine !== generation) return;
+      waiting = false;
+      if (data.error) { fail('The body tracker stopped.'); return; }
+      const now = performance.now();
+      delays.push(now - data.time); if (delays.length > 60) delays.shift();
+      if (lastTime) { gaps.push(data.time - lastTime); if (gaps.length > 60) gaps.shift(); }
+      lastTime = data.time;
+      if (data.points) lastSeen = now;
+      const swing = finder.add(data.time, data.points, video.videoWidth / video.videoHeight);
+      if (body.onPose) body.onPose(data.points);
+      if (swing && body.onSwing) body.onSwing(swing.shot, swing.at);
+    };
+    video.requestVideoFrameCallback(function each(now, info) {
+      if (mine !== generation) return;
+      video.requestVideoFrameCallback(each);
+      if (waiting || document.hidden) return;
+      const t = performance.now(), told = info.captureTime;
+      const taken = (told > t - 400 && told <= t ? told : t - 30) - LENS_MS;
+      if (taken <= lastTime) return;
+      waiting = true;
+      const w = Math.min(320, video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth);
+      createImageBitmap(video, { resizeWidth: w, resizeHeight: h }).then(picture => {
+        if (mine !== generation) { picture.close(); return; }
+        worker.postMessage({ picture, time: taken }, [picture]);
+      }).catch(() => { waiting = false; });
+    });
+  }
+  Object.assign(body, { start, stop, video, createSwingFinder, lagFrom });
+  return Object.defineProperties(body, Object.getOwnPropertyDescriptors({
+    get on() { return on; },
+    get seen() { return on && performance.now() - lastSeen < 700; },
+    get rate() { return gaps.length ? Math.round(1000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length)) : 0; },
+    get lag() { return lagFrom(delays, gaps); },
+    get slow() { return delays.length >= 30 && lagFrom(delays, gaps) >= LAG_MAX; },
+  }));
+})();
+</script>
 <script>/* so-app */
 // Magic Over app: screens, sign-in, lobby, match loop and HUD.
 (() => {
   'use strict';
   const N = globalThis.SONet, V = globalThis.SOScene, S = globalThis.SabhaSol, C = globalThis.SabhaChainKey;
-  const SND = globalThis.SOSound, COMP = globalThis.SOCompetition;
+  const SND = globalThis.SOSound, COMP = globalThis.SOCompetition, B = globalThis.SOBody;
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const SHOT_NAMES = ['Defend', 'Drive', 'Cut', 'Pull', 'Loft', 'Leave'];
@@ -6025,17 +6239,20 @@ function createBattingGuide(root, playShot) {
   function startDelivery(session, s, r) {
     hidePads();
     V.resetStumps(); V.resetBat();
-    const up = r.batting ? N.clock.upMs : 0;
+    // With the camera on, the ball is shown sooner by the camera's delay and each shot is sent exactly that much
+    // after it was made, so a swing on time reaches the rollup on time, as a tap does.
+    const lag = r.batting && B.on ? B.lag : 0;
+    const up = r.batting ? N.clock.upMs + lag : 0;
     const releaseAt = N.timeOfSlot(s.release) - up;
     const arriveAt = N.timeOfSlot(s.release + N.FLIGHT[s.pace]) - up;
-    const live = session.live = { seq: s.seq, releaseAt, arriveAt, played: false, pace: s.pace, line: s.line, length: s.length, batting: r.batting };
+    const live = session.live = { seq: s.seq, releaseAt, arriveAt, played: false, pace: s.pace, line: s.line, length: s.length, batting: r.batting, lag };
     if (r.batting && vsAi(s)) battingGuide.start(live);
     else battingGuide.stop();
     if (r.batting) N.prepareShots(session.idx, s.seq).catch(() => {});
     dbg('delivery', { seq: s.seq, release: s.release, slotNow: N.slotNow(), releaseIn: releaseAt - performance.now(), arriveIn: arriveAt - performance.now(), upMs: N.clock.upMs });
     V.playBowler(releaseAt, s.pace);
     const p = { pace: s.pace, line: s.line, length: s.length };
-    V.setDelivery({ p, releaseAt, arriveAt, batting: r.batting });
+    V.setDelivery({ p, releaseAt, arriveAt, batting: r.batting, lag });
     // the ball flies until the bat meets it (freezeU, set by the stroke), or on into the keeper's gloves
     V.setBallDriver(now => V.liveBall(now, live.freezeU));
     V.ball.visible = false;
@@ -6052,27 +6269,32 @@ function createBattingGuide(root, playShot) {
       dbg('autoleave', { seq: s.seq, vsArrive: performance.now() - arriveAt });
       N.sendPreparedShot(session.idx, s.seq, 5).catch(e => dbg('autoleavefail', e.message)); // the deadline settle is the fallback
       kick(session);
-    }, Math.max(0, arriveAt + LAST_CHANCE_MS - performance.now()));
+    }, Math.max(0, arriveAt + lag + LAST_CHANCE_MS - performance.now()));
     const desc = `${PACES[s.pace]} · ${LENGTHS[s.length].toLowerCase()} · ${LINES[s.line].toLowerCase()}`;
     status(r.batting ? `${desc} · plus a hidden variation` : desc); // pace, line and length are public; swing, spin or a slower ball stays on the private rollup
     $('banner').className = 'banner';
     if (r.batting) showBatPad();
   }
-  function playShot(shot) {
+  function playShot(shot, madeAt = performance.now()) {
     const session = M;
     if (!session || !session.live || session.live.played || !session.live.batting) return;
     const now = performance.now();
-    if (now < session.live.releaseAt + 100) return;
+    if (madeAt < session.live.releaseAt + 100) return;
     session.live.played = true;
     battingGuide.stop(true);
     session.live.shot = shot;
-    if (shot <= 4) session.live.freezeU = V.strike(SWING_FOR[shot], now); // null when it will clearly miss
+    if (shot <= 4) session.live.freezeU = V.strike(SWING_FOR[shot], now, false, madeAt); // null when it will clearly miss
     else V.swing(SWING_FOR[shot], 240);
     document.querySelectorAll('#batPad [data-shot]').forEach(b => b.classList.toggle('picked', Number(b.dataset.shot) === shot));
     const t0 = performance.now();
-    dbg('tap', { seq: session.live.seq, slotNow: N.slotNow(), vsArrive: t0 - session.live.arriveAt });
-    N.sendPreparedShot(session.idx, session.live.seq, shot).then(() => dbg('sent', { ms: performance.now() - t0 })).catch(e => { dbg('sendfail', e.message); toast(e.message, 'bad'); });
-    kick(session);
+    dbg('tap', { seq: session.live.seq, slotNow: N.slotNow(), vsArrive: madeAt - session.live.arriveAt, lag: session.live.lag });
+    const { seq, lag } = session.live;
+    const send = () => {
+      N.sendPreparedShot(session.idx, seq, shot).then(() => dbg('sent', { ms: performance.now() - t0 })).catch(e => { dbg('sendfail', e.message); toast(e.message, 'bad'); });
+      kick(session);
+    };
+    const wait = madeAt + lag - performance.now();
+    if (wait > 1) setTimeout(send, wait); else send();
   }
   for (const b of document.querySelectorAll('#batPad [data-shot]')) b.onpointerdown = ev => { ev.preventDefault(); playShot(Number(b.dataset.shot)); };
   addEventListener('keydown', ev => {
@@ -6145,6 +6367,57 @@ function createBattingGuide(root, playShot) {
       V.setBallDriver(null); V.resetStumps(); V.resetBat(); V.resetBowler(); V.setCamera(matchCamera.value);
     }, hold);
   }
+
+  // ------------------------------------------------------------ batting with the camera
+  const bodyDots = document.createElement('canvas');
+  function bodyPlace(small) { $(small ? 'bodySmallSlot' : 'bodyBigSlot').append(B.video, bodyDots); }
+  function bodyScreen(text = '') {
+    $('bodyMsg').textContent = text;
+    $('bodyBigSlot').hidden = !B.on;
+    $('bodyHow').hidden = B.on; // on a phone the picture and the buttons need the room
+    $('bodyOff').hidden = !B.on;
+    $('bodyGo').textContent = B.on ? 'Bat vs AI' : 'Turn on camera';
+    $('btnBody').textContent = B.on ? 'Camera on' : 'Bat with your camera';
+    if (B.on) bodyPlace(false);
+  }
+  $('btnBody').onclick = () => { show('bodySetup'); bodyScreen(); };
+  $('bodyBack').onclick = () => show('home');
+  $('bodyOff').onclick = () => { B.stop(); bodyScreen('Camera off.'); };
+  $('bodyGo').onclick = async () => {
+    if (B.on) { show('home'); $('btnAi').click(); return; }
+    const b = $('bodyGo');
+    b.disabled = true;
+    try { await B.start(text => { $('bodyMsg').textContent = text; }); bodyScreen('Step back, then try a few swings.'); }
+    catch (e) { bodyScreen(e.message || String(e)); }
+    finally { b.disabled = false; }
+  };
+  B.onLost = text => { bodyScreen(text); $('bodySmall').hidden = true; toast(text + ' The shot buttons still work.', 'bad'); };
+  B.onPose = points => {
+    const inMatch = !$('match').hidden, small = inMatch && !(M && M.watching);
+    $('bodySmall').hidden = !small;
+    if (small !== (bodyDots.parentNode === $('bodySmallSlot'))) bodyPlace(small);
+    $('bodyState').textContent = B.seen ? 'Camera ready' : 'Step into view';
+    if (!inMatch && B.slow) $('bodyMsg').textContent = 'This device follows the camera slowly, so timing will be hard. More light helps, or use the shot buttons.';
+    const w = bodyDots.width = B.video.videoWidth, h = bodyDots.height = B.video.videoHeight, g = bodyDots.getContext('2d');
+    if (!points) return;
+    g.strokeStyle = '#e8a317'; g.fillStyle = '#fcf8ec'; g.lineWidth = Math.max(3, w / 110);
+    for (const [a, b] of [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24]]) {
+      if (points[a][2] < 0.35 || points[b][2] < 0.35) continue;
+      g.beginPath(); g.moveTo(points[a][0] * w, points[a][1] * h); g.lineTo(points[b][0] * w, points[b][1] * h); g.stroke();
+    }
+    for (const i of [15, 16]) if (points[i][2] >= 0.35) { g.beginPath(); g.arc(points[i][0] * w, points[i][1] * h, w / 45, 0, 7); g.fill(); }
+  };
+  let bodyMoveTimer = 0;
+  B.onSwing = (shot, at) => {
+    dbg('swing', { shot, vsArrive: M && M.live ? at - M.live.arriveAt : null, known: performance.now() - at });
+    if (!$('bodySetup').hidden) { // practice: show which shot that was
+      document.querySelectorAll('.bodyMoves li').forEach(li => li.classList.toggle('on', Number(li.dataset.move) === shot));
+      clearTimeout(bodyMoveTimer);
+      bodyMoveTimer = setTimeout(() => document.querySelectorAll('.bodyMoves li').forEach(li => li.classList.remove('on')), 900);
+    }
+    // lifting the bat as the bowler lets go is not a shot
+    if (M && M.live && at > M.live.arriveAt - (shot === 4 ? 200 : 300)) playShot(shot, at);
+  };
 
   // ------------------------------------------------------------ bowling
   const pick = { pace: 2, line: 1, length: 2, variation: 0 };
