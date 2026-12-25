@@ -64,6 +64,15 @@ Ways to play:
 - **Play a friend** (needs a player ID): create a match and share its code, or join an open one.
 - **Watch** (no sign-up): follow any live match from the home screen. The watching page only reads the table and sends nothing. It sees what the batter sees, so the hidden variation stays hidden until the ball is played.
 
+## Bat with your camera
+
+On the home screen, **Bat with your camera** lets a player swing with their own arms instead of tapping: down is Drive, up is Loft, across to your right is Cut, across to your left is Pull, a soft push is Defend, and no swing is Leave. It works in every mode, against the AI or a friend, and the shot buttons keep working beside it.
+
+- **Nothing leaves the device but the shot.** The picture is read on the player's own device by MediaPipe Pose, from files in `magic-over/camera/`. The game sends the same shot number a tap sends, never the video. The worker that reads the picture refuses to contact any address but its own files.
+- **Loaded only when asked for.** The tracker is about 15 MB and is fetched the first time a player turns the camera on. Players who tap never download it. It needs the game opened from its web address, not from a saved file.
+- **Fair timing without a program change.** The program judges a shot by when it reaches the rollup, and a camera knows about a swing only 0.1 to 0.35 seconds after it happens. So the page measures that delay, shows the ball sooner by that much, and sends each shot exactly that long after the swing. On Devnet, swings made on the ball were recorded 10 to 20 ms late, and taps 10 to 30 ms late.
+- **Limits.** The program cannot tell a real swing from a tap, so nothing earned this way is proof of a swing. Dim light, a slow phone or loose clothes make tracking worse. A friend on the other side is not told which way you are playing. Bowling is still by buttons.
+
 ## How it uses MagicBlock
 
 | Feature | Use in Magic Over |
@@ -99,6 +108,7 @@ The leaderboard refreshes every five seconds while it is open and catches up whe
 ## Files and building
 
 - `magic-over/index.html`: the whole game in one file. Open it in a modern browser with internet access, or serve it from any static host.
+- `magic-over/camera/`: the body tracker for batting with your camera, loaded only when a player turns it on. Keep it beside `index.html` when hosting the game.
 - `login/`: the sign-up for other apps: a sign-in window (`signin.html`, opened with `connect.js`) and one file (`smaran.js`, built from this page by `login/build.py`), with a [demo page](https://ch4itu.github.io/Smaran/login/) and a short guide.
 - `programs/`: source for the game, the player registry, the result register, relics (`programs/play`), Streaks (`programs/streaks`) and the save fund with its refill script (`programs/save-fund`), with a shared pinned build setup.
 - `ludo-freeflow/`: Ludo Freeflow in one file; its program is `programs/ludo`.

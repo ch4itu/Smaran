@@ -4,6 +4,12 @@ The Three.js and TweetNaCl bundles retain their submitted code. The Solana SDK a
 
 `login/smaran.js` contains the same Solana web3.js 1.98.4, hash-wasm, noble-ciphers and TweetNaCl code as `magic-over/index.html`, copied unchanged by `login/build.py`, under the licenses below.
 
+## MediaPipe Tasks Vision 0.10.21 and the Pose Landmarker (lite) model
+
+Files: `magic-over/camera/vision.js` (the package's `vision_bundle.cjs`, renamed, without its source map link), `vision_wasm_internal.js`, `vision_wasm_internal.wasm` and `pose_landmarker_lite.task` (float16, version 1), otherwise unchanged. Source: https://github.com/google-ai-edge/mediapipe. Apache License 2.0, full text in [magic-over/camera/LICENSE-mediapipe.txt](magic-over/camera/LICENSE-mediapipe.txt).
+
+This version is used on purpose: releases from 1.0.0 on send usage metrics to Google.
+
 ## Three.js r149
 
 Source: https://github.com/mrdoob/three.js/blob/r149/LICENSE
