@@ -44,10 +44,13 @@ tours by van, sky and yacht. Here it runs on Smaran.
   table lists the five players with the most wins. The rules, bots, online tables and relics are the game page's own:
   `../ludo-freeflow/?in=svarga` runs unseen in a small frame as the engine (`LUDO_TABLE`), and Svarga hands it the
   signed-in player in memory only. A first relic won there shows the new home as soon as it is recorded.
-- **The city passport.** District stamps, City Post deliveries and flying companions are kept with the player's account
+- **The city passport.** Places visited, City Post deliveries and flying companions are kept with the player's account
   (`programs/city`, `SetPassport`, in the spare bytes of their character's record), so they follow the player to any
-  device. What was earned before signing in is added on sign-in. City points are worked out from them (25 to begin with,
-  5 a stamp, 20 a delivery, less what the companions cost); they have no money value and can't be sent to anyone.
+  device. What was earned before signing in is added on sign-in.
+- **Points.** One balance for the city and the games: 25 to begin with, 5 for each new place, 20 for each delivery and
+  30 for each online Ludo Freeflow win, less what companions cost. The balance is worked out, never stored. Ludo wins
+  are read from Ludo's own leaderboard, by the page and by the program when a companion is bought. Places and deliveries
+  are reported by the player's browser. Points have no money value and can't be bought, sold or sent.
 - **Festivals.** Each festival shows in Solstice Plaza by itself on its days. A player can turn them off in the Menu.
 - **Other players.** Signed-in players see each other walk (as Svarga's own avatars, with their names) and can talk.
   Positions and chat lines live in room 1 and chat 1 of SmaranWorld's program (`programs/city`) on MagicBlock's public

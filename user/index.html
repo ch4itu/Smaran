@@ -4851,6 +4851,20 @@ globalThis.Smaran = (() => {
         }
         $('ludo').innerHTML = row ? stat(row.wins, 'wins') + stat(row.games, 'games') + stat(row.games ? Math.round(100 * row.wins / row.games) + '%' : '0%', 'won') + stat(row.captures, 'captures') : `<p class="note">${esc(who.name)} has not played an online game yet.</p>`;
         facts.row = row;
+        // points: one balance for Svarga and the games, worked out from what is on chain (programs/city, SetPassport)
+        if (CFG.cityProgram) {
+          const kb = new W.PublicKey(who.publicKey).toBytes(), [c] = await readMany([pda([enc('svarga-avatars'), Uint8Array.of(kb[0] % 4)], CFG.cityProgram)]).catch(() => []);
+          let pts = 30 * (row ? row.wins : 0), pass = false;
+          if (c && new TextDecoder().decode(c.data.slice(0, 8)) === 'SVAVATR1') {
+            const t = c.data, v = new DataView(t.buffer, t.byteOffset, t.byteLength);
+            for (let o = 32; o + 48 <= t.length; o += 48) {
+              if (!kb.every((b, i) => t[o + i] === b)) continue;
+              if (t[o + 45] === 1) { pass = true; let n = v.getUint32(o + 37, true), places = 0; for (; n; n &= n - 1) places++; pts += 5 * places + 20 * v.getUint16(o + 41, true) - [25, 45, 65].reduce((a, x, i) => a + ((t[o + 43] >> i) & 1 ? x : 0), 0); }
+              break;
+            }
+          }
+          if (pass || pts) { chips.unshift([pts + 25 + ' points', 'g']); showChips(); }
+        }
         if (row && row.wins) { chips.unshift([row.wins + (row.wins === 1 ? ' win' : ' wins'), '']); showChips(); }
       } catch (e) { $('ludo').innerHTML = '<p class="note bad">Ludo Freeflow could not be read just now.</p>'; }
     }

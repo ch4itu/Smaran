@@ -218,7 +218,7 @@
       const who = me;
       me = null; last = null;
       // the next person here starts their own passport; one not saved yet stays, under its owner's key, until they return
-      if (desk && passFor) { passFor = ""; if (JSON.stringify(packed(desk.get())) === passKept) desk.set({ stamps: [], done: 0, pets: [], pet: -1 }, ""); }
+      if (desk && passFor) { passFor = ""; if (JSON.stringify(packed(desk.get())) === passKept) desk.set({ stamps: [], done: 0, pets: [], pet: -1, won: 0 }, ""); }
       if (who) { try { send(who, ROOM, Uint8Array.of(3, ROOM_IDX)).catch(() => {}); } catch (_e) { /* already gone */ } who.forget(); }
       open.textContent = "Sign in"; open.title = "Smaran sign-in";
       talk.hidden = true; sayForm.hidden = true;
@@ -992,8 +992,10 @@
     // ---------------------------------------------------------------- the city passport
     // Districts visited, parcels delivered and flying companions, kept beside the character above (SetPassport). On
     // sign-in what the chain has and what this browser has are put together, so nothing earned before signing in, or on
-    // another device, is lost. What another player left in this browser is never taken.
+    // another device, is lost. What another player left in this browser is never taken. Points are one balance for the
+    // city and the games: online Ludo wins are read from Ludo Freeflow's leaderboard, by this page and by the program.
     const desk = globalThis.SVARGA_PASSPORT;
+    const LUDO_POINTS = 30, ludoWins = new Map();
     let passFor = "", passKept = "", passBusy = false, passNext = 0;
     const packed = (p) => ({ stamps: p.stamps.reduce((a, i) => (i >= 0 && i < 32 ? a | (1 << i) : a), 0) >>> 0, done: Math.min(65535, p.done), pets: p.pets.reduce((a, i) => a | (1 << i), 0), pet: p.pet + 1 });
     const bitsOf = (v) => Array.from({ length: 32 }, (_, i) => i).filter((i) => (v >>> i) & 1);
@@ -1003,10 +1005,19 @@
       const k = kept || { stamps: 0, done: 0, pets: 0, pet: 0 };
       const both = { stamps: (use.stamps | k.stamps) >>> 0, done: Math.max(use.done, k.done), pets: use.pets | k.pets, pet: mine || !kept ? use.pet : k.pet };
       const spent = (pets) => desk.cost.reduce((a, c, i) => a + ((pets >> i) & 1 ? c : 0), 0);
-      if (spent(both.pets) > 25 + 5 * bitsOf(both.stamps).length + 20 * both.done) both.pets = k.pets; // two first gifts can't both be spent
+      const won = ludoRead ? ludoWins.get(key) || 0 : mine ? here.won : 0;
+      if (spent(both.pets) > 25 + 5 * bitsOf(both.stamps).length + 20 * both.done + LUDO_POINTS * won) both.pets = k.pets; // two first gifts can't both be spent
       if (both.pet && !((both.pets >> (both.pet - 1)) & 1)) both.pet = 0;
-      desk.set({ stamps: bitsOf(both.stamps), done: both.done, pets: bitsOf(both.pets), pet: both.pet - 1 }, key);
+      desk.set({ stamps: bitsOf(both.stamps), done: both.done, pets: bitsOf(both.pets), pet: both.pet - 1, won }, key);
       passFor = key; passKept = kept ? JSON.stringify(kept) : ""; passNext = 0;
+    }
+    /** The player's Ludo wins, as the leaderboard has them now: a new win adds its points at once, and says so. */
+    function countLudo() {
+      if (!desk || !me || passFor !== me.publicKey) return;
+      const p = desk.get(), won = ludoWins.get(passFor) || 0;
+      if (won === p.won) return;
+      desk.set({ stamps: p.stamps, done: p.done, pets: p.pets, pet: p.pet, won }, passFor);
+      if (won > p.won) api.notify((won - p.won === 1 ? "Ludo win" : won - p.won + " Ludo wins") + " \u00b7 +" + LUDO_POINTS * (won - p.won) + " points");
     }
     setInterval(() => {
       if (!desk || !me || passFor !== me.publicKey || avatarFor !== me.publicKey || avatarAcct < 0 || passBusy || doc.hidden || Date.now() < passNext) return;
@@ -1015,7 +1026,7 @@
       const n = avatarAcct, ix = new Uint8Array(11), v = new DataView(ix.buffer), av = api.avatar();
       ix[0] = 22; ix[1] = n; ix[2] = av >= 0 && av < 32 ? av : 0; v.setUint32(3, p.stamps, true); v.setUint16(7, p.done, true); ix[9] = p.pets; ix[10] = p.pet;
       passBusy = true;
-      send(me, AV_ACCTS[n], ix)
+      send(me, AV_ACCTS[n], ix, [LUDO_KEYS[8]])
         .then(() => { passKept = now; passNext = Date.now() + 5000; if (!avatarUnsaved.has(n)) avatarUnsaved.set(n, chainNow()); })
         .catch(() => { hash = null; passNext = Date.now() + 60000; }) // it stays in this browser and is tried again
         .finally(() => { passBusy = false; });
@@ -1052,12 +1063,14 @@
         const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = [];
         for (let i = 0, n = v.getUint16(8, true); i < n && 72 + i * 56 <= b.length; i++) {
           const o = 16 + i * 56, wins = v.getUint16(o + 48, true);
+          if (wins) ludoWins.set(new W.PublicKey(b.slice(o, o + 32)).toBase58(), wins);
           if (wins) rows.push({ key: new W.PublicKey(b.slice(o, o + 32)).toBase58(), said: dec.decode(b.slice(o + 33, o + 33 + Math.min(15, b[o + 32]))), wins, games: v.getUint16(o + 50, true) });
         }
         winners = rows.sort((x, y) => y.wins - x.wins || x.games - y.games).slice(0, 5);
         for (const w of winners) verify(w.said, w.key);
       }
       ludoRead = true;
+      countLudo();
       // someone new is waiting for an opponent: tell the city once
       const open = tables.filter((t) => !t.playing && t.keys.length < 4 && !(me && t.keys.includes(me.publicKey)));
       if (waitingSeen && !game) { const t = open.find((x) => !waitingSeen.has(x.code)); if (t && api.panel?.() !== "ludoPanel") api.notify(seatName(t.keys[0]) + " is waiting for a game at the Ludo table in Solstice Plaza."); }
