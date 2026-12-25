@@ -35,7 +35,7 @@ Names belong to the players who registered them: nobody, the admin included, can
 
 ## Why an app would use Smaran
 
-1. **Lower costs.** No wallet, seed phrase or SOL at sign-up, and no monthly login bill. Hosted logins such as Privy charge by monthly active users: $299 a month for 500 to 2,499 ([privy.io/pricing](https://privy.io/pricing), 4 November 2026).
+1. **Lower costs.** No wallet, seed phrase or SOL at sign-up, and no monthly login bill. Hosted logins such as Privy charge by monthly active users: nothing below 500, then $299 a month for 500 to 2,499 ([privy.io/pricing](https://privy.io/pricing), 4 November 2026).
 2. **Players it did not pay for.** Players that other apps brought to the same registry sign in to it at no cost. An app pays only for the players it adds, so every app on a shared registry gains from the others.
 3. **Its own registry, if it wants one.** The code is MIT, so an app can run its own. Its players then do not carry over to apps on other registries, unless the kit learns to read more than one registry. Not built.
 
@@ -43,7 +43,7 @@ Other apps trust a shared registry more when its operator holds less control. Al
 
 ## Plan
 
-1. **Now:** Devnet, free, 420 places.
-2. **Mainnet:** about 0.38 SOL for the registry program and the first 140 places. Magic Over is the first app.
+1. **Done:** Devnet, 420 places.
+2. **Now:** mainnet since 21 December 2026, 420 places open. Ludo Freeflow, SmaranWorld and Svarga are the first apps, at [foreverarcade.ar.io](https://foreverarcade.ar.io).
 3. **More apps on the same registry,** each paying only for the players it adds.
 4. **Less control for us:** the upgrade key shared with partner apps or given up.

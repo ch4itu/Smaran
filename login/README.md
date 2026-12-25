@@ -4,7 +4,7 @@
 
 Smaran lets a player sign up for a Solana app with a username and a password. There is no wallet app, no seed phrase and no SOL to buy. The same username and password bring the same player back on any device, and in any app that uses Smaran. Smaran is Sanskrit for remembering: remembering a username and a password is all a player needs. (This guide, like the code, calls the password a passphrase: at least 16 characters.)
 
-It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternalbliss/), SmaranWorld, Ludo Freeflow and Smaran Streaks run (all five: [BLITZ.md](../BLITZ.md)), packaged two ways for other sites: a sign-in window on Smaran's own page, which returns the username, public key and approved signatures to the requesting site, and one file, `smaran.js`, that a page can load.
+It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternalbliss/), SmaranWorld, Ludo Freeflow and Smaran Streaks run (all the apps: [README.md](../README.md#proof-eight-working-apps-on-one-login)), packaged two ways for other sites: a sign-in window on Smaran's own page, which returns the username, public key and approved signatures to the requesting site, and one file, `smaran.js`, that a page can load.
 
 **Try it:** [ch4itu.github.io/Smaran/login](https://ch4itu.github.io/Smaran/login/). If you already use a Smaran app, sign in there with the same username and password and you get the same key.
 
@@ -12,7 +12,7 @@ It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternal
 
 <p align="center"><sub>The sign-in window, opened by a demo site (game.example) and stepping through sign-in and one signature.</sub></p>
 
-**Status:** working on Solana Devnet with MagicBlock's Ephemeral Rollup. Tested in fresh browsers with nothing saved, across Magic Over, EternalBliss, SmaranWorld, Ludo Freeflow and the Smaran page, and with the sign-in window opened by a site on another address (in a desktop browser; the window is not yet tested on a phone). Not on mainnet yet.
+**Status:** live on Solana mainnet since 21 December 2026 at [foreverarcade.ar.io](https://foreverarcade.ar.io), with MagicBlock's Ephemeral Rollup, for Ludo Freeflow, SmaranWorld and Svarga. The pages in this repository run on Solana Devnet, where the other apps are still being tested. The two networks have separate accounts. On Devnet it was tested in fresh browsers with nothing saved, across Magic Over, EternalBliss, SmaranWorld, Ludo Freeflow and the Smaran page, and with the sign-in window opened by a site on another address (in a desktop browser; the window is not yet tested on a phone).
 
 ## What Smaran is, and what it is not
 
@@ -22,13 +22,13 @@ It is the sign-up that [Magic Over](../MAGIC_OVER.md), [EternalBliss](../eternal
 
 **No password change and no password reset.** If a player forgets the passphrase, or ever wants a different one, they start a new account. Apps should treat the player key like a username they recognise, not like a bank account.
 
-**It is built to outlive the app.** The login is saved on Solana, not on any login server, and the sign-in page is open source, so anyone can keep and host a copy. If the app that made it shuts down, its players can still sign in with the same name and passphrase and get the same key back. Anyone can keep the registry saving without our key: a group whose save reserve runs low can be handed back to Solana, topped up from the [save fund](../programs/save-fund) (one address anyone can send SOL to) and delegated again, and a small script does it. Nothing is held for players, so there is nothing to withdraw. What it still depends on: Solana itself (this deployment is on Devnet, which can be reset, so this only holds once Smaran is on mainnet), MagicBlock's rollup for new sign-ups, and our upgrade key, which can still change the registry's rules.
+**It is built to outlive the app.** The login is saved on Solana, not on any login server, and the sign-in page is open source, so anyone can keep and host a copy. If the app that made it shuts down, its players can still sign in with the same name and passphrase and get the same key back. Anyone can keep the registry saving without our key: a group whose save reserve runs low can be handed back to Solana, topped up from the [save fund](../programs/save-fund) (one address anyone can send SOL to) and delegated again, and a small script does it. Nothing is held for players, so there is nothing to withdraw. What it still depends on: Solana itself (this holds for mainnet accounts; Devnet can be reset), MagicBlock's rollup for new sign-ups, and our upgrade key, which can still change the registry's rules.
 
 ## Who it is for, who pays, how long it lasts
 
 - **For people who will never touch crypto,** and for places where buying or holding it is banned, restricted, heavily taxed or legally unclear. Players use a username and a password in any browser, on a phone or a computer. They never buy, hold or send any coin or token, there is no KYC step, and nothing has cash value. This is a design note, not legal advice.
 - **Who pays.** Players pay nothing, ever. Whoever runs the apps pays the chain costs, mostly once as account deposits, to be covered by non-intrusive ads only: a sponsor's name on a stadium board or a village sign, never anything that interrupts play. There are no ads in this demo, and the plan is not proven yet. Anyone can also send SOL to the [save fund](../programs/save-fund), one address that can only pay for saving these apps' accounts to Solana. It is a gift, not an investment: nothing comes back.
-- **How long it lasts.** As long as Solana and MagicBlock run, once the save fund has SOL, someone runs its refill script (anyone can, with a little SOL for fees) and our upgrade key is given up, which we plan for mainnet. No server: the pages are static and open source, so anyone can host them. Logins are stored on Solana with their storage paid up front, so players can still sign in if we stop. Devnet can be reset, so lasting records need mainnet. Details: [Built to outlive us](../BLITZ.md#built-to-outlive-us).
+- **How long it lasts.** As long as Solana and MagicBlock run, once the save fund has SOL, someone runs its refill script (anyone can, with a little SOL for fees) and our upgrade key is given up, which we have not done yet. No server: the pages are static and open source, so anyone can host them. Logins are stored on Solana with their storage paid up front, so players can still sign in if we stop. Lasting records are the mainnet ones: Devnet can be reset. Details: [Built to outlive us](../BLITZ.md#built-to-outlive-us).
 
 ## How it works
 
@@ -142,7 +142,7 @@ Either way, the player has 0 SOL. It can sign zero-fee transactions on MagicBloc
 - **Names are first come, first served.** Anyone can take a name before you, and names are shared by every app on the registry.
 - **Bots can fill an open step, slowly.** The registry program itself limits each group to 10 new names per 10 minutes and 40 per day, by the rollup's clock, so a script cannot fill the registry in minutes. Changing the page does not get around it. A patient bot can still fill places over days, and because capacity opens one paid step at a time, it can only fill the step that is open. When a group is busy, sign-up says to try again in a few minutes.
 - **Sign-ups need MagicBlock's rollup.** If it is down, new sign-ups fail until it is back. Signing in still works from the copy saved on Solana.
-- **Devnet only today.** The registry address, the rollup and the network are fixed in `smaran.js`, and Devnet itself can be reset.
+- **Devnet unless told otherwise.** `smaran.js` uses the Devnet registry unless the page sets `globalThis.SMARAN_CONFIG` before loading it, as the mainnet pages do. Devnet and mainnet accounts are separate, and Devnet can be reset.
 - **Size and speed.** The file is about 560 KB, because the standard Solana web3.js library is inside. Sign-up takes a few seconds, and longer on older phones, because Argon2id is meant to be slow.
 
 ## How safe is a passphrase? (numbers)
