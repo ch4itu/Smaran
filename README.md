@@ -91,7 +91,7 @@ Smaran is Sanskrit for remembering: all a person needs is to remember a username
 ---
 **Note :** The account is not intended for storing or transacting any other funds or tokens.
 
-## Proof: Five Working Apps on One Login
+## Proof: Eight Working Apps on One Login
 
 ### 1. Magic Over: 3D cricket duel
 Bat against the computer or a friend. Hit a four or a six while signed in, win or lose, and claim a relic.
@@ -167,7 +167,7 @@ Four trending Solana long-tail tokens from CoinGecko race around a 3D Ludo board
 
 **Relics tie them together.** A relic is a record of something you did, like a medal. You earn it in Magic Over, it shows in EternalBliss and SmaranWorld, and you can give it to another player. It has no money value: no buying, no selling, no marketplace, no betting. More: [programs/play/README.md](programs/play/README.md).
 
-> **One username, one password, five apps. A relic earned in one shows in the others.**
+> **One username and one password for every app on the same network. A relic earned in one shows in EternalBliss and SmaranWorld too.**
 
 ---
 
