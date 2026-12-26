@@ -13,7 +13,7 @@ The public page (`index.html`) is the plain version for people new to all this: 
 
 **Wastelands** (Play, then Wastelands) is a second solo game in the same page: 18 maps, more mechs and weapons, and Hangar points kept in this browser (`yt-wastes-v2` in local storage, per pilot). It runs in the page itself, with no frame and no second page, and nothing in it is on chain: its mechs and weapons are not armory items, so `programs/armory` and `programs/yantram` are unchanged.
 
-In a room, **Empty seats** sets who plays the bases nobody has taken: bots, or players only. With players only, the empty bases sit the match out (no mech, no core, their turrets and outposts neutral) and the arena starts once pilots are on two sides.
+A room is for the 2 to 4 players who come: **Play online** lists the rooms with a pilot in them. In a room, **Empty seats** sets who plays the bases nobody has taken: players only (the default), or bots. With players only, the empty bases sit the match out (no mech, no core, their turrets and outposts neutral) and the arena starts once pilots are on two sides.
 
 ## What runs on chain
 

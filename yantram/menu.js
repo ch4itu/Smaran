@@ -193,7 +193,8 @@
 #ytHome .lo small{display:block;font-size:10px;letter-spacing:.1em;color:#a99d8a;font-weight:800}#ytHome .lo b{font-size:14px;color:#fff}
 #ytHome .on1{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;flex:1;overflow:auto}
 #ytHome .on1 .play{min-height:84px}
-@media (orientation:landscape) and (max-height:540px){#ytHome .on1{grid-template-columns:1fr 1.2fr;align-items:start}#ytHome .on1 .note,#ytHome .on1 .herr,#ytHome .on1 .ghost{grid-column:1/-1}#ytHome .on1 .play{min-height:150px}#ytHome .head p{font-size:13px}}
+#ytHome .rm{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #4a443a}#ytHome .rm:first-child{border-top:0;padding-top:0}#ytHome .rm span{min-width:0}#ytHome .rm b,#ytHome .rm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ytHome .rm small{color:#cdbfa6;font-size:12px;margin-top:2px}#ytHome .box .rm .second{width:auto;margin:0;flex:none;min-height:44px;padding:0 18px}#ytHome .rm i{flex:none;color:#cdbfa6;font-style:normal;font-size:13px}#ytHome #ytRooms .note{margin:0}
+@media (orientation:landscape) and (max-height:540px){#ytHome .on1{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#ytHome .on1 .rooms{grid-row:span 2}#ytHome .on1 .note,#ytHome .on1 .herr,#ytHome .on1 .ghost{grid-column:1/-1}#ytHome .on1 .play{min-height:150px}#ytHome .head p{font-size:13px}}
 #ytHome .or{text-align:center;font-size:12px;color:#a99d8a;margin:10px 0 6px;letter-spacing:.06em}
 #ytHome .code{display:flex;gap:8px}
 #ytHome .code input{flex:1;min-width:0;min-height:52px;border-radius:12px;border:1px solid #5a5246;background:#161411;color:#fff;font:900 22px/1 ui-monospace,monospace;letter-spacing:.25em;text-align:center;text-transform:uppercase}
@@ -887,10 +888,11 @@
   function onlineHTML() {
     const room = roomIdx() !== null, code = room && chain().state.w ? chain().state.w.code : '';
     return `<div class="scr"><div class="top"><button class="icon" data-act="home">‹ Back</button>${acctHTML()}</div>
-      <div class="head"><h2>Play online</h2><p>Up to 4 pilots in a room, on the Classic maps with your Classic gear. Wins here earn Classic win points. ${PLAIN ? 'You need an account: a name and a password, nothing else.' : 'You sign in with Smaran: a name and a password, no wallet.'}</p></div>
+      <div class="head"><h2>Play online</h2><p>2 to 4 pilots in a room, on the Classic maps with your Classic gear. Wins here earn Classic win points. ${PLAIN ? 'You need an account: a name and a password, nothing else.' : 'You sign in with Smaran: a name and a password, no wallet.'}</p></div>
       <div class="on1">
         ${room ? `<button class="play" data-act="toroom">BACK TO MY ROOM<small>Room ${esc(code)}</small></button>${leaveHTML()}` : `
         <button class="play" data-act="quick" ${driving ? 'disabled' : ''}>QUICK MATCH<small>Joins a room where a pilot is waiting, or opens one for you</small></button>
+        <div class="box rooms"><h3>OPEN ROOMS</h3><div id="ytRooms">${roomsHTML()}</div></div>
         <div class="box"><h3>PLAY WITH A FRIEND</h3>
           <button class="second" data-act="create" ${driving ? 'disabled' : ''}>CREATE A ROOM<small>You get a code to send your friend</small></button>
           <div class="or">or join your friend's room</div>
@@ -900,6 +902,22 @@
         ${PLAIN ? '' : '<button class="ghost sm" data-act="rawlobby">Direct room: connect to a friend with no server (advanced)</button>'}
       </div></div>`;
   }
+  // rooms with a pilot in them now, read every few seconds while this screen is up; null until the first read
+  let roomList = null, roomsBusy = false;
+  function roomsHTML() {
+    if (!roomList) return '<p class="note">Looking for rooms…</p>';
+    if (!roomList.length) return '<p class="note">No pilots waiting now. Create a room and send the code to a friend.</p>';
+    return roomList.map(r => `<div class="rm"><span><b>${esc(r.names.join(', '))}</b><small>${esc((MAPS[r.map] || [r.map])[0])} · ${r.mode === 'ffa4' ? '4 bases' : r.mode === 'coop' ? 'Together' : '1 vs 1'} · ${r.names.length} of ${r.max}${r.bots ? ' · bots fill in' : ''}</small></span>`
+      + (r.open ? `<button class="second" data-act="joinroom" data-v="${esc(r.code)}" ${driving ? 'disabled' : ''}>JOIN</button>` : `<i>${r.playing ? 'Playing' : 'Full'}</i>`) + '</div>').join('');
+  }
+  async function readRooms() {
+    if (roomsBusy || !chain()?.rooms) return;
+    roomsBusy = true;
+    try { roomList = await chain().rooms(); } catch { /* the next round reads again */ } finally { roomsBusy = false; }
+    const box = root.querySelector('#ytRooms'), html = roomsHTML();
+    if (box && box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+  }
+  setInterval(() => { if (screen === 'online' && root.classList.contains('on') && !document.hidden && !driving && roomIdx() === null) readRooms(); }, 3000);
   const setVal = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
   async function openLobby() {
     if (!lobbyEl()) await press(OPEN_ONLINE);
@@ -1015,7 +1033,8 @@
     try {
       if (act === 'play') { if (inRoom()) await start(); else { await toSetup(); screen = 'settings'; syncWastes(); } }
       else if (act === 'change') screen = 'step0';
-      else if (act === 'online') { onErr = ''; screen = 'online'; }
+      else if (act === 'online') { onErr = ''; screen = 'online'; readRooms(); }
+      else if (act === 'joinroom') { busy = false; await goOnline('join', v); if (roomIdx() === null) { screen = 'online'; readRooms(); } }
       else if (act === 'quick' || act === 'create') { busy = false; await goOnline(act); if (roomIdx() === null) screen = 'online'; }
       else if (act === 'toroom') { await openLobby(); }
       else if (act === 'leave') {
@@ -1300,7 +1319,7 @@ body [class*="border-cyan-500"],body [class*="border-emerald-500"]{border-color:
     syncLoadout();
     // the game's room list is not used: out of a room (left it, or it closed), the lobby gives way to Play online
     const lob = lobbyEl();
-    if (lob && !rawLobby && !driving && !busy && roomIdx() === null && globalThis.YT_NET && globalThis.YT_NET.role === 'none' && globalThis.YT_NET.connState !== 'connecting') { closeLobby(); screen = 'online'; }
+    if (lob && !rawLobby && !driving && !busy && roomIdx() === null && globalThis.YT_NET && globalThis.YT_NET.role === 'none' && globalThis.YT_NET.connState !== 'connecting') { closeLobby(); screen = globalThis.YT_AFTER || 'online'; globalThis.YT_AFTER = null; if (screen === 'online') readRooms(); }
     if (!lob && rawLobby) rawLobby = false;
     const atStart = !!(mainView() || setupView());
     const other = [...document.querySelectorAll('[data-yt-modal]')].some(m => !m.querySelector('[data-ss=solo],[data-ss=launch]') && m.getBoundingClientRect().height > 0);

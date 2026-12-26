@@ -580,7 +580,13 @@ export function MechVisual({
         />
       )}
       {showWorldLabels && callsignTex && (
-        <sprite position={[0, 7.1, 0]} scale={[4.4, 1.1, 1]}>
+        <sprite
+          onUpdate={(s: any) => {
+            // the name goes when the mech is down, as its HP bar does
+            s.onBeforeRender = () => { s.material.opacity = animRef.current.alive ? 1 : 0; };
+          }}
+          position={[0, 7.1, 0]}
+          scale={[4.4, 1.1, 1]}>
           <spriteMaterial map={callsignTex} transparent depthTest={false} toneMapped={false} />
         </sprite>
       )}
