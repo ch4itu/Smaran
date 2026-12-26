@@ -135,8 +135,8 @@ use physics::*;
 const TABLE_SEED: &[u8] = b"cr-table";
 const NTABLES: u8 = 8;
 const TABLE_SIZE: usize = 2048;
-const MAGIC: &[u8; 8] = b"CARROM02";
-const OLD_MAGIC: &[u8; 8] = b"CARROM01"; // tables of the first board size; Renew clears them
+const MAGIC: &[u8; 8] = b"CARROM03";
+const OLD_MAGIC: &[u8; 8] = b"CARROM02"; // tables of the 56 cm board; Renew clears them
 const T_IDX: usize = 8;
 const T_PHASE: usize = 9;
 const T_SEATED: usize = 10; // bit per seat

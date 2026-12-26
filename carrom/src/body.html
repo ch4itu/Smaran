@@ -1,11 +1,11 @@
 <main>
 <section id="home" class="scr">
-  <div class="hero"><canvas id="heroCv" width="600" height="600" aria-hidden="true"></canvas><h1>Carrom</h1><p>Flick, pocket, cover the queen.</p></div>
+  <div class="hero"><canvas id="heroCv" width="720" height="720" aria-hidden="true"></canvas><h1>Carrom</h1><p>Flick, pocket, cover the queen.</p></div>
   <div class="stack">
     <button class="btn go" id="hAi" type="button">Play the computer<small>Start now. No account needed.</small></button>
     <button class="btn" id="hOnline" type="button">Play online<small>Two players. A username and a password, nothing else.</small></button>
     <div class="row"><button class="btn" id="hTwo" type="button">Two players<small>On this phone</small></button><button class="btn" id="hDaily" type="button">Puzzle<small>A new one each day</small></button></div>
-    <div class="row"><button class="btn slim" id="hShelf" type="button">Strikers</button><button class="btn slim" id="hHelp" type="button">Rules</button><button class="btn slim" id="hSet" type="button">Settings</button></div>
+    <div class="row"><button class="btn slim" id="hShelf" type="button">Collection</button><button class="btn slim" id="hHelp" type="button">Rules</button><button class="btn slim" id="hSet" type="button">Settings</button></div>
   </div>
   <div class="who"><span id="whoText">Not signed in</span><button class="btn slim" id="whoBtn" type="button">Sign in</button></div>
   <p class="note" style="text-align:center;margin-top:14px"><a href="../index.html">All apps in Forever Arcade</a></p>
@@ -28,16 +28,17 @@
 </section>
 
 <section id="shelf" class="scr" hidden>
-  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>My strikers</h2></div>
-  <p class="note" style="margin-bottom:12px">Win them, then play with them. Nothing here can be bought. They all play the same.</p>
+  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>My collection</h2></div>
+  <div class="tabs" id="shelfTabs" role="tablist" style="margin:0 0 12px"><button type="button" role="tab" data-k="striker">Strikers</button><button type="button" role="tab" data-k="board">Boards</button><button type="button" role="tab" data-k="coins">Coins</button></div>
+  <p class="note" id="shelfNote" style="margin-bottom:12px"></p>
   <div class="shelf" id="shelfList"></div>
 </section>
 
 <section id="settings" class="scr" hidden>
   <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Settings</h2></div>
-  <div class="field"><b>Board</b><div class="pick" data-pick="board"><button data-v="0" type="button">Birch</button><button data-v="1" type="button">Teak</button><button data-v="2" type="button">Club green</button></div></div>
-  <div class="field"><b>Aiming guide</b><div class="pick two" data-pick="aim"><button data-v="3" type="button">All paths<small>Every rebound, as in carambole</small></button><button data-v="2" type="button">First hit<small>One rebound</small></button><button data-v="1" type="button">Short<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div></div>
+  <div class="field"><b>Aiming guide</b><div class="pick" data-pick="aim"><button data-v="2" type="button">Full<small>First hit, and which way the coin goes</small></button><button data-v="1" type="button">Line<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div></div>
   <div class="field"><b>Sound</b><div class="pick" data-pick="sound"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
+  <div class="field"><b>Evening sounds</b><div class="pick" data-pick="room"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
   <div class="field"><b>Vibration</b><div class="pick" data-pick="buzz"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
   <div class="field"><b>Screen</b><div class="pick" data-pick="theme"><button data-v="light" type="button">Light</button><button data-v="dark" type="button">Dark</button></div></div>
 </section>
@@ -45,7 +46,7 @@
 <section id="help" class="scr" hidden>
   <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>How to play</h2></div>
   <div class="card help">
-    <h3>Making a stroke</h3><ul><li>Slide the striker with the bar below the board.</li><li>Put a finger anywhere on the board and pull back, like a slingshot. Further back is harder. You can strike in any direction, backwards too.</li><li>The target button above the board sets the aiming guide, from all paths to none.</li><li>Let go to strike. Bring your finger back to where you started to cancel.</li><li>On a computer: arrow keys left and right move the striker, up and down turn the aim, W and S set the power, Space strikes.</li></ul>
+    <h3>Making a stroke</h3><ul><li>Slide the striker with the bar below the board.</li><li>Put a finger anywhere on the board and pull back, like a slingshot. Further back is harder. You can strike in any direction, backwards too.</li><li>The disc round the striker grows as you pull: that is your power. The line shows what you will hit first, and the yellow arrow which way that coin will go.</li><li>The target button above the board sets the aiming guide.</li><li>Every striker has its own force and aim. Win boards to open more strikers, boards and coins. Online, all strikers are equal.</li><li>Let go to strike. Bring your finger back to where you started to cancel.</li><li>On a computer: arrow keys left and right move the striker, up and down turn the aim, W and S set the power, Space strikes.</li></ul>
     <h3>The rules</h3><ul><li>White breaks. Pocket one of your own coins and you go again.</li><li>The red coin is the queen. After pocketing her, pocket one of your own in the same stroke or the next to cover her. If you don't, she returns.</li><li>Pocket the striker and it is a foul: what you pocketed comes back with one more coin, and your turn ends.</li><li>Pocket the other player's coin and it counts for them.</li><li>Your last coin comes back if the queen is not covered yet.</li><li>Clear all nine of your coins, with the queen covered, and you win the board.</li></ul>
     <h3>Points</h3><ul><li>One for each coin the other player still has, and 3 more if you covered the queen.</li></ul>
     <h3>Online</h3><ul><li>Sign in with a username and a password. No wallet, nothing to buy.</li><li>You have 45 seconds for each stroke. Miss three in a row and you lose the board.</li><li>Every stroke is worked out by a program on Solana, through MagicBlock. Your phone shows the same result, so nobody can change where a coin lands.</li><li>It is a social game: no stakes, no prizes in money.</li></ul>
@@ -53,6 +54,7 @@
 </section>
 
 <section id="game" hidden aria-label="Carrom board">
+  <canvas id="scene" aria-hidden="true"></canvas>
   <div class="bar"><button class="ico" id="gBack" type="button" aria-label="Leave the game"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="t" id="gTitle">Carrom</span><button class="ico" id="gAim" type="button" aria-label="Aiming guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button><button class="ico" id="gReplay" type="button" aria-label="Watch the last stroke again in slow motion"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6"/><path d="M4 5v6h6"/></svg></button><button class="ico" id="gTalk" type="button" aria-label="Say something" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button><button class="ico" id="gSound" type="button" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
   <div class="seat" id="seatTop"></div>
   <div class="board"><canvas id="cv" tabindex="0" aria-label="Carrom board. Pull back to aim, let go to strike."></canvas><div id="toast" role="status" aria-live="polite"></div><div id="wait" class="card" hidden><b id="wtT">Waiting for a player</b><p class="note" id="wtN">Send a friend the link, or wait here: anyone can take the seat.</p><button class="btn go" id="wtShare" type="button">Invite a friend</button><input id="wtLink" type="text" readonly hidden aria-label="Link to this table"></div></div>
@@ -64,7 +66,7 @@
 
 <dialog id="dEnd" aria-labelledby="endTitle"><h3 id="endTitle"></h3><p id="endText" class="note" style="font-size:16px"></p><div id="endPrize"></div><div class="stack"><button class="btn go" id="endAgain" type="button">Play again</button><button class="btn" id="endShare" type="button" hidden>Share</button><button class="btn" id="endHome" type="button">Back to the menu</button></div></dialog>
 <dialog id="dLeave" aria-labelledby="lvT"><h3 id="lvT">Leave this game?</h3><p class="note" id="lvText" style="font-size:16px"></p><div class="stack"><button class="btn go" id="lvStay" type="button">Keep playing</button><button class="btn" id="lvGo" type="button">Leave</button></div></dialog>
-<dialog id="dAim" aria-labelledby="amT"><h3 id="amT">Aiming guide</h3><div class="pick two" data-pick="aim" style="margin-top:12px"><button data-v="3" type="button">All paths<small>Every rebound, as in carambole</small></button><button data-v="2" type="button">First hit<small>One rebound</small></button><button data-v="1" type="button">Short<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div><div class="stack"><button class="btn go" id="amClose" type="button">Done</button></div></dialog>
+<dialog id="dAim" aria-labelledby="amT"><h3 id="amT">Aiming guide</h3><div class="pick" data-pick="aim" style="margin-top:12px"><button data-v="2" type="button">Full<small>First hit, and which way the coin goes</small></button><button data-v="1" type="button">Line<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div><div class="stack"><button class="btn go" id="amClose" type="button">Done</button></div></dialog>
 <dialog id="dTalk" aria-labelledby="tkT"><h3 id="tkT">Say something</h3><div class="emo" id="emo" style="margin-top:12px"></div><div class="stack"><button class="btn" id="tkClose" type="button">Close</button></div></dialog>
 <dialog id="dSign" aria-labelledby="sgT"><form id="sgForm"><h3 id="sgT">Sign in</h3><p class="note">One username and password for every app in Forever Arcade.</p>
   <div class="tabs" role="tablist"><button id="sgIn" type="button" role="tab" aria-selected="true">Sign in</button><button id="sgNew" type="button" role="tab" aria-selected="false">Create account</button></div>

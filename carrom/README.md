@@ -4,7 +4,8 @@ Two players, nine coins each, one queen. Against the computer (three levels), tw
 puzzle, and online with a Smaran username and password.
 
 - `src/sim.js`: physics and rules in whole numbers, the twin of `programs/carrom/src/physics.rs`.
-- `src/game.js`: the board, sounds, computer player, local games and strikers to win.
+- `src/art.js`: boards, coins, strikers and the room, all painted by code. `src/sound.js`: every sound, made by code.
+- `src/game.js`: the strokes, the aiming guide, the computer player, local games and what can be won.
 - `src/online.js`: tables on MagicBlock's public rollup, sign-in, leaderboard, rematch.
 - `node carrom/build.mjs` writes `carrom/index.html`, one self-contained page. Edit `src/`, never the built page.
 
@@ -17,16 +18,23 @@ the program's answer replaces it. There is no randomness and no server. There ar
 What it does not prevent: a player can use a program to choose their aim. Strikers won against the computer are kept in
 the browser, not on Solana. The online win count is on the leaderboard, on the rollup and saved to Solana.
 
-## Board size
+## Sizes
 
-The playing square is 56 cm with full-size coins, so that coins are easy to see on a phone. Strokes may go in any
-direction. Tables made for the first, 74 cm board (`CARROM01`) are cleared once by `Renew`, which the page asks for by
-itself after the program is updated. Until then the page says the online tables open soon.
+Everything keeps the real proportions: a 74 cm playing square, 3.18 cm coins, a 4.13 cm striker, 4.45 cm pockets and
+47 cm lines. Strokes may go in any direction. Tables made for the 56 cm board (`CARROM02`) are cleared once by `Renew`,
+which the page asks for by itself after the program is updated. Until then the page says the online tables open soon.
+
+## Strikers, boards and coins
+
+They are won, never bought, and kept in the browser. A striker has force (the top speed of a stroke) and aim (how far the
+guide shows the coin going). They count against the computer and for two players on one phone. In online matches and the
+daily puzzle every striker is the same. The guide shows the first hit and which way the coin and the striker part, with
+no rebounds.
 
 ## Checks
 
 ```
-cd programs/carrom && cargo build-bpf
+cd programs/carrom && cargo build-bpf      # needs sbpf-linker 0.3.0 (0.2.8 refuses opt-level "s")
 node programs/carrom/check/twin.mjs programs/target/bpfel-unknown-none/release/libcarrom.so 40   # needs litesvm@1, @solana/web3.js@1
 node carrom/build.mjs --check
 ```
