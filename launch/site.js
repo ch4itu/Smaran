@@ -24,6 +24,8 @@ const cfg = {
 };
 // Market Ludo, when the network has it. Its price relay watches one board, so it is off until one runs for this network.
 const MARKET = net.VEGAM && net.VEGAM !== 'none';
+// Carrom, its page and its card, ships only where its program is: a game still being tested stays off mainnet
+const CARROM = net.CARROM && net.CARROM !== 'none';
 // the front page lists only the apps this network has: without Market Ludo its card goes and Ludo Freeflow takes the wide place
 // the arcade's own icon (the broken ladder: logo.svg, and logo-tab.svg for small sizes) in every page's tab, instead of the gateway's: inline, so each page
 // still stands alone; favicon.ico and apple-touch-icon.png beside them for browsers that ask for the files
@@ -49,6 +51,11 @@ function homePage(html) {
   html = html.replace('NET_LABEL', MAINNET ? 'Solana mainnet' : `Test network: ${name}`);
   // Svarga's card only where Svarga is built (networks with relics and SmaranWorld)
   if (!WORLD) html = html.replace(/  <a class="stage"[\s\S]*?<\/a>\n/, '').replace('<a class="btn" href="svarga/">Walk in the city</a>', '');
+  if (!CARROM) {
+    const c = /    <a class="app t-carrom pic"[\s\S]*?<\/a>\n/;
+    if (!c.test(html)) throw new Error('front page: Carrom card not found');
+    html = html.replace(c, '').replace("  .t-carrom .tag { background: #8a4b2c; } .t-carrom .go { color: #8a4b2c; }\n", '').replace('.t-ludo.pic .show, .t-carrom.pic .show { aspect', '.t-ludo.pic .show { aspect').replace('.t-ludo.pic, .t-carrom.pic {', '.t-ludo.pic {').replace('.t-ludo.pic .show, .t-carrom.pic .show { border', '.t-ludo.pic .show { border').replace('.t-ludo.pic .txt, .t-carrom.pic .txt {', '.t-ludo.pic .txt {');
+  }
   if (MARKET) return html;
   const card = /    <a class="app t-market wide"[\s\S]*?<\/a>\n/;
   if (!card.test(html)) throw new Error('front page: Market Ludo card not found');
@@ -61,8 +68,7 @@ if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityPro
 // Billboards and banners: the ads program, when the network has one (the ads dashboard comes with it)
 const ADS = net.ADS && net.ADS !== 'none';
 if (ADS) cfg.adsProgram = net.ADS;
-// Carrom plays against the computer everywhere; its online tables open where the network has the program
-if (net.CARROM && net.CARROM !== 'none') cfg.carromProgram = net.CARROM;
+if (CARROM) cfg.carromProgram = net.CARROM;
 if (net.ADS_AUTHORITY && net.ADS_AUTHORITY !== 'none') cfg.siteOwner = net.ADS_AUTHORITY; // gives Svarga's offices
 for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 // The two addresses can be replaced in a browser through network/ (for developers, e.g. a node of their own): a saved
@@ -140,7 +146,7 @@ const files = [
   // the account showcase lists Devnet apps: mainnet ships only the sign-in window
   ...(MAINNET ? [] : [page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : [])]),
   page('ludo-freeflow/index.html', [...words, ...explorer]),
-  page('carrom/index.html', [...words, ...explorer]),
+  ...(CARROM ? [page('carrom/index.html', [...words, ...explorer])] : []),
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('svarga/index.html', [...words, ...explorer])] : []),
