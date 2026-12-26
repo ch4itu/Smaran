@@ -205,7 +205,7 @@ Each app's README has its own "How MagicBlock is used" section.
 | Usual approach | Smaran |
 | --- | --- |
 | A wallet app or extension | A username and a password, in any modern browser, on a phone or a computer |
-| A seed phrase to write down | A strong password the page makes and the phone keeps |
+| A seed phrase to write down | A strong password the page makes, for the phone to save or you to copy |
 | A login on the app company's server | No login server: the encrypted key is saved to Solana and the sign-in page unlocks it locally |
 | One account per app | One account for every Smaran app |
 | A fee on every action | 0 SOL for people, for every action on the rollups |
