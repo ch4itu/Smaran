@@ -359,6 +359,35 @@
     }
     const chainNow = () => Date.now() / 1000 + clockOffset;
     const remotes = new Map();
+    // Others are drawn a moment in the past, between two places they really sent, so they walk at their own steady pace
+    // instead of rushing to each new place and waiting there. The moment is just longer than the gap between their steps.
+    const LAG_MIN = 130, LAG_MAX = 450;
+    function trackAdd(a, t, x, y, z, h) {
+      const T = a.track, e = T[T.length - 1];
+      if (e && e.x === x && e.y === y && e.z === z && e.h === h) return;
+      if (e) {
+        const gap = t - e.t;
+        if (gap > LAG_MAX) T.push({ ...e, t: t - 100 }); // they stood still: the walk starts now
+        else {
+          a.gaps.push(gap); if (a.gaps.length > 12) a.gaps.shift();
+          // steps leave evenly but arrive a little early or late: lean on the usual gap
+          const usual = e.t + a.gaps.reduce((m, g) => m + g, 0) / a.gaps.length;
+          t = Math.max(e.t + 1, usual + (t - usual) * 0.35);
+        }
+      }
+      T.push({ t, x, y, z, h });
+      if (T.length > 40) T.shift();
+    }
+    function trackAt(a, now, dt) {
+      const T = a.track, want = Math.max(LAG_MIN, Math.min(LAG_MAX, Math.max(0, ...a.gaps) * 1.15));
+      a.lag += Math.max(-dt * 60, Math.min(dt * 250, want - a.lag)); // the moment itself changes slowly, so nobody jumps
+      const t = now - a.lag;
+      while (T.length > 2 && T[1].t <= t) T.shift();
+      const p = T[0], q = T[1];
+      if (!q || t <= p.t) return p;
+      const f = Math.min(1, (t - p.t) / (q.t - p.t || 1));
+      return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: p.z + (q.z - p.z) * f, h: p.h + Math.atan2(Math.sin(q.h - p.h), Math.cos(q.h - p.h)) * f };
+    }
     const tags = el("div"); tags.id = "smaranTags"; (doc.getElementById("pins") || doc.body.firstChild).after(tags);
     function applyRoom(data, slot) {
       if (slot !== undefined) { if (slot < lastSlot) return; lastSlot = slot; }
@@ -379,10 +408,10 @@
         if (!a) {
           const body = api.makeAvatar(avatar);
           body.root.position.set(x, y, z);
-          a = { key, avatar, body, tag: el("span", tags), x, y, z, heading, gx: x, gy: y, gz: z, gh: heading, walk: 0, run: 0, phase: 0, time: 0, say: null };
+          a = { key, avatar, body, tag: el("span", tags), x, y, z, heading, track: [], gaps: [], lag: 200, walk: 0, run: 0, phase: 0, time: 0, say: null };
           remotes.set(key, a);
         }
-        a.gx = x; a.gy = y; a.gz = z; a.gh = heading; a.moving = !!(d[o + 41] & 2);
+        trackAdd(a, performance.now(), x, y, z, heading);
         const nm = dec.decode(d.subarray(o + 43, o + 43 + Math.min(32, d[o + 42])));
         if (nm) { claimed.set(key, nm); verify(nm, key); }
       }
@@ -437,8 +466,12 @@
 
     // writing: the player's own key, nothing to pay on the rollup
     let hash = null, hashAt = 0, sending = false, last = null, lastAt = 0, lastSaid = 0;
+    // fetched again ahead of time, so a walk never stops to wait for it
+    let hashing = null;
     async function blockhash() {
-      if (!hash || Date.now() - hashAt > 20000) { hash = (await conn.getLatestBlockhash("confirmed")).blockhash; hashAt = Date.now(); }
+      const age = Date.now() - hashAt;
+      if (!hash || age > 10000) hashing ||= conn.getLatestBlockhash("confirmed").then((r) => { hash = r.blockhash; hashAt = Date.now(); }).finally(() => { hashing = null; });
+      if (!hash || age > 20000) await hashing; else hashing?.catch(() => {});
       return hash;
     }
     // the key pair is a copy taken before any await: signing out wipes the player's key right after
@@ -472,11 +505,13 @@
     // inside a building or on a trip to another place the camera is in that place's own scene, so its position means
     // nothing in the city: the player leaves the room there and comes back on return
     const inCity = () => { const c = api.current?.(); return !c || c === api.world; };
-    let away = false;
+    // a step goes out every tenth of a second without waiting for the one before to be answered. A browser keeps at most
+    // 6 requests to one server going and queues the rest, so on a slow line the steps are spaced to keep about 4 on the way.
+    let away = false, onWay = 0, trip = 300;
     setInterval(async () => {
       if (!me || sending || !roomOpen || doc.hidden) return;
       if (!inCity()) {
-        if (away) return;
+        if (away || onWay) return;
         sending = true;
         try { await send(me, ROOM, Uint8Array.of(3, ROOM_IDX)); away = true; last = null; } catch (_e) { hash = null; } finally { sending = false; }
         return;
@@ -485,10 +520,12 @@
       const s = here(), turned = last ? Math.abs(Math.atan2(Math.sin(s.h - last.h), Math.cos(s.h - last.h))) : 9;
       const moved = last ? Math.hypot(s.x - last.x, s.z - last.z, s.y - last.y) : 9;
       if (last && moved < 0.05 && turned < 0.06 && Date.now() - lastAt < 15000) return;
-      sending = true;
+      if (onWay >= 5 || Date.now() - lastAt < Math.max(95, trip / 4)) return;
       const who = me;
-      try { await send(who, ROOM, moveData(s, moved > 0.05)); if (who === me) { last = s; lastAt = Date.now(); } } catch (_e) { hash = null; } finally { sending = false; }
-    }, 200);
+      const at = Date.now();
+      onWay++; last = s; lastAt = at;
+      try { await send(who, ROOM, moveData(s, moved > 0.05)); trip += (Math.min(2000, Date.now() - at) - trip) * 0.2; } catch (_e) { hash = null; if (last === s) last = null; } finally { onWay--; }
+    }, 50);
     // talking
     const sayForm = el("form", hud, null, "glass"); sayForm.id = "smaranSay"; sayForm.hidden = true;
     const sayText = el("input", sayForm); sayText.maxLength = 80; sayText.placeholder = "Say something to everyone here"; sayText.setAttribute("aria-label", "Say something to everyone here"); sayText.autocomplete = "off";
@@ -1558,13 +1595,14 @@
       if (!remotes.size) return;
       tags.hidden = !inCity(); // the others walk in the city scene; their names would float over another place
       if (tags.hidden) return;
-      const seated = table3 && table3.seatedKeys(), cam = (game && table3 && table3.cam) || api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 6);
+      const seated = table3 && table3.seatedKeys(), cam = (game && table3 && table3.cam) || api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 25);
       const W2 = innerWidth, H2 = innerHeight;
       for (const a of remotes.values()) {
-        const px = a.x, pz = a.z;
-        if (Math.hypot(a.gx - a.x, a.gz - a.z, a.gy - a.y) > 30) { a.x = a.gx; a.y = a.gy; a.z = a.gz; } // a jump (tour, map): no slide
-        else { a.x += (a.gx - a.x) * k; a.y += (a.gy - a.y) * k; a.z += (a.gz - a.z) * k; }
-        a.heading += Math.atan2(Math.sin(a.gh - a.heading), Math.cos(a.gh - a.heading)) * k;
+        const px = a.x, pz = a.z, end = a.track[a.track.length - 1];
+        if (Math.hypot(end.x - a.x, end.z - a.z, end.y - a.y) > 30) { a.x = end.x; a.y = end.y; a.z = end.z; a.track = [end]; } // a jump (tour, map): no slide
+        const g = trackAt(a, now, dt);
+        a.x += (g.x - a.x) * k; a.y += (g.y - a.y) * k; a.z += (g.z - a.z) * k;
+        a.heading += Math.atan2(Math.sin(g.h - a.heading), Math.cos(g.h - a.heading)) * k;
         const step = Math.hypot(a.x - px, a.z - pz), speed = step / (dt || 1) * scale;
         a.walk += ((Math.min(1, speed / 1.01)) - a.walk) * (1 - Math.exp(-dt * 13));
         a.run += ((speed > 1.93 ? Math.min(1, (speed - 1.93) / 1.33) : 0) - a.run) * (1 - Math.exp(-dt * 10));
