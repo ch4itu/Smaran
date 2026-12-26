@@ -1,0 +1,73 @@
+<main>
+<section id="home" class="scr">
+  <div class="hero"><canvas id="heroCv" width="600" height="600" aria-hidden="true"></canvas><h1>Carrom</h1><p>Flick, pocket, cover the queen.</p></div>
+  <div class="stack">
+    <button class="btn go" id="hAi" type="button">Play the computer<small>Start now. No account needed.</small></button>
+    <button class="btn" id="hOnline" type="button">Play online<small>Two players. A username and a password, nothing else.</small></button>
+    <div class="row"><button class="btn" id="hTwo" type="button">Two players<small>On this phone</small></button><button class="btn" id="hDaily" type="button">Puzzle<small>A new one each day</small></button></div>
+    <div class="row"><button class="btn slim" id="hShelf" type="button">Strikers</button><button class="btn slim" id="hHelp" type="button">Rules</button><button class="btn slim" id="hSet" type="button">Settings</button></div>
+  </div>
+  <div class="who"><span id="whoText">Not signed in</span><button class="btn slim" id="whoBtn" type="button">Sign in</button></div>
+  <p class="note" style="text-align:center;margin-top:14px"><a href="../index.html">All apps in Forever Arcade</a></p>
+</section>
+
+<section id="setup" class="scr" hidden>
+  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="suTitle">Play the computer</h2></div>
+  <div class="field" id="suLevel"><b>How strong?</b><div class="pick" data-pick="level"><button data-v="0" type="button">Easy</button><button data-v="1" type="button">Good</button><button data-v="2" type="button">Master</button></div></div>
+  <div class="field"><b>How long?</b><div class="pick" data-pick="target"><button data-v="1" type="button">One board<small>About 5 minutes</small></button><button data-v="25" type="button">To 25 points<small>Several boards</small></button></div></div>
+  <button class="btn go" id="suGo" type="button">Start</button>
+</section>
+
+<section id="online" class="scr" hidden>
+  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Play online</h2><button class="btn slim" id="olSign" type="button">Sign in</button></div>
+  <div class="card" id="olInvite" hidden style="margin-bottom:12px"><b id="olInvText" style="display:block;font-size:19px;margin-bottom:10px"></b><button class="btn go" id="olInvGo" type="button">Take the seat</button></div>
+  <button class="btn go" id="olQuick" type="button">Find a game<small id="olQuickSub">Joins someone waiting, or opens a table for you.</small></button>
+  <p class="err" id="olMsg" role="status"></p>
+  <div class="tabs" role="tablist"><button id="olTabT" type="button" role="tab" aria-selected="true">Tables</button><button id="olTabB" type="button" role="tab" aria-selected="false">Leaderboard</button></div>
+  <div class="card" style="margin-top:10px"><div id="olTables"><p class="note">Reading the tables…</p></div><div id="olBoard" hidden></div></div>
+</section>
+
+<section id="shelf" class="scr" hidden>
+  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>My strikers</h2></div>
+  <p class="note" style="margin-bottom:12px">Win them, then play with them. Nothing here can be bought. They all play the same.</p>
+  <div class="shelf" id="shelfList"></div>
+</section>
+
+<section id="settings" class="scr" hidden>
+  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Settings</h2></div>
+  <div class="field"><b>Board</b><div class="pick" data-pick="board"><button data-v="0" type="button">Birch</button><button data-v="1" type="button">Teak</button><button data-v="2" type="button">Club green</button></div></div>
+  <div class="field"><b>Aiming line</b><div class="pick" data-pick="guide"><button data-v="1" type="button">Full</button><button data-v="0" type="button">Short</button></div></div>
+  <div class="field"><b>Sound</b><div class="pick" data-pick="sound"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
+  <div class="field"><b>Vibration</b><div class="pick" data-pick="buzz"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
+  <div class="field"><b>Screen</b><div class="pick" data-pick="theme"><button data-v="light" type="button">Light</button><button data-v="dark" type="button">Dark</button></div></div>
+</section>
+
+<section id="help" class="scr" hidden>
+  <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>How to play</h2></div>
+  <div class="card help">
+    <h3>Making a stroke</h3><ul><li>Slide the striker along your line.</li><li>Put a finger anywhere on the board and pull back, like a slingshot. Further back is harder.</li><li>Let go to strike. Bring your finger back to where you started to cancel.</li><li>On a computer: arrow keys left and right move the striker, up and down turn the aim, W and S set the power, Space strikes.</li></ul>
+    <h3>The rules</h3><ul><li>White breaks. Pocket one of your own coins and you go again.</li><li>The red coin is the queen. After pocketing her, pocket one of your own in the same stroke or the next to cover her. If you don't, she returns.</li><li>Pocket the striker and it is a foul: what you pocketed comes back with one more coin, and your turn ends.</li><li>Pocket the other player's coin and it counts for them.</li><li>Your last coin comes back if the queen is not covered yet.</li><li>Clear all nine of your coins, with the queen covered, and you win the board.</li></ul>
+    <h3>Points</h3><ul><li>One for each coin the other player still has, and 3 more if you covered the queen.</li></ul>
+    <h3>Online</h3><ul><li>Sign in with a username and a password. No wallet, nothing to buy.</li><li>You have 45 seconds for each stroke. Miss three in a row and you lose the board.</li><li>Every stroke is worked out by a program on Solana, through MagicBlock. Your phone shows the same result, so nobody can change where a coin lands.</li><li>It is a social game: no stakes, no prizes in money.</li></ul>
+  </div>
+</section>
+
+<section id="game" hidden aria-label="Carrom board">
+  <div class="bar"><button class="ico" id="gBack" type="button" aria-label="Leave the game"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="t" id="gTitle">Carrom</span><button class="ico" id="gReplay" type="button" aria-label="Watch the last stroke again in slow motion"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6"/><path d="M4 5v6h6"/></svg></button><button class="ico" id="gTalk" type="button" aria-label="Say something" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button><button class="ico" id="gSound" type="button" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
+  <div class="seat" id="seatTop"></div>
+  <div class="board"><canvas id="cv" tabindex="0" aria-label="Carrom board. Pull back to aim, let go to strike."></canvas><div id="toast" role="status" aria-live="polite"></div><div id="wait" class="card" hidden><b id="wtT">Waiting for a player</b><p class="note" id="wtN">Send a friend the link, or wait here: anyone can take the seat.</p><button class="btn go" id="wtShare" type="button">Invite a friend</button><input id="wtLink" type="text" readonly hidden aria-label="Link to this table"></div></div>
+  <div class="seat" id="seatMe"></div>
+  <div class="line off" id="line" role="slider" aria-label="Striker position" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span id="knob"></span><div id="pw"><i></i></div></div>
+  <p id="hint" role="status"></p>
+</section>
+</main>
+
+<dialog id="dEnd" aria-labelledby="endTitle"><h3 id="endTitle"></h3><p id="endText" class="note" style="font-size:16px"></p><div id="endPrize"></div><div class="stack"><button class="btn go" id="endAgain" type="button">Play again</button><button class="btn" id="endShare" type="button" hidden>Share</button><button class="btn" id="endHome" type="button">Back to the menu</button></div></dialog>
+<dialog id="dLeave" aria-labelledby="lvT"><h3 id="lvT">Leave this game?</h3><p class="note" id="lvText" style="font-size:16px"></p><div class="stack"><button class="btn go" id="lvStay" type="button">Keep playing</button><button class="btn" id="lvGo" type="button">Leave</button></div></dialog>
+<dialog id="dTalk" aria-labelledby="tkT"><h3 id="tkT">Say something</h3><div class="emo" id="emo" style="margin-top:12px"></div><div class="stack"><button class="btn" id="tkClose" type="button">Close</button></div></dialog>
+<dialog id="dSign" aria-labelledby="sgT"><form id="sgForm"><h3 id="sgT">Sign in</h3><p class="note">One username and password for every app in Forever Arcade.</p>
+  <div class="tabs" role="tablist"><button id="sgIn" type="button" role="tab" aria-selected="true">Sign in</button><button id="sgNew" type="button" role="tab" aria-selected="false">Create account</button></div>
+  <label for="sgName">Username</label><input id="sgName" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" placeholder="Letters, digits, _ -">
+  <label for="sgPass">Password</label><input id="sgPass" type="password" autocomplete="current-password" required placeholder="16 or more characters">
+  <div id="sgMore" hidden><label for="sgPass2">Password again</label><input id="sgPass2" type="password" autocomplete="new-password"><p class="note" style="margin-top:12px"><b>Save your password now.</b> Write it down, or let your browser keep it. Nobody can reset it, not even us. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.</p></div>
+  <p class="err" id="sgMsg" role="alert"></p><div class="stack" style="margin-top:4px"><button class="btn go" id="sgGo" type="submit">Sign in</button><button class="btn" id="sgNo" type="button">Not now</button></div></form></dialog>

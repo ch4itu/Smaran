@@ -61,6 +61,8 @@ if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityPro
 // Billboards and banners: the ads program, when the network has one (the ads dashboard comes with it)
 const ADS = net.ADS && net.ADS !== 'none';
 if (ADS) cfg.adsProgram = net.ADS;
+// Carrom plays against the computer everywhere; its online tables open where the network has the program
+if (net.CARROM && net.CARROM !== 'none') cfg.carromProgram = net.CARROM;
 if (net.ADS_AUTHORITY && net.ADS_AUTHORITY !== 'none') cfg.siteOwner = net.ADS_AUTHORITY; // gives Svarga's offices
 for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 // The two addresses can be replaced in a browser through network/ (for developers, e.g. a node of their own): a saved
@@ -138,6 +140,7 @@ const files = [
   // the account showcase lists Devnet apps: mainnet ships only the sign-in window
   ...(MAINNET ? [] : [page('login/index.html', MAINNET ? [['<li><b>Solana Devnet today:</b> a test network, which can be reset.</li>', '<li><b>Solana mainnet.</b></li>'], ...words, ...explorer] : [])]),
   page('ludo-freeflow/index.html', [...words, ...explorer]),
+  page('carrom/index.html', [...words, ...explorer]),
   ...(MARKET ? [page('market-ludo/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('svarga/index.html', [...words, ...explorer])] : []),

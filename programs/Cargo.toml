@@ -1,5 +1,5 @@
 [workspace]
-members = ["game", "registry", "leaderboard", "ludo", "city", "yantram", "yugam", "ads", "armory"]
+members = ["carrom", "game", "registry", "leaderboard", "ludo", "city", "yantram", "yugam", "ads", "armory"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -19,3 +19,7 @@ codegen-units = 1
 # level 2 makes the city program smaller than it was, so an update fits the space it already has on mainnet
 [profile.release.package.smaran_city]
 opt-level = 2
+
+# carrom checks every input itself; its physics runs hundreds of steps per stroke and needs the compute
+[profile.release.package.carrom]
+overflow-checks = false
