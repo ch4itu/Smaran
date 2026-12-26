@@ -108,3 +108,5 @@ tr.me td{font-weight:800;color:var(--accent)}
 .help h3{font-size:17px;margin:18px 0 6px}.help h3:first-child{margin-top:0}.help ul{margin:0;padding-left:20px}.help li{margin:5px 0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #wait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,86%);display:grid;gap:10px;text-align:center;box-shadow:0 16px 50px #0007}#wait b{font-size:20px}
+.pick.two{display:grid;grid-template-columns:1fr 1fr}
+html[data-theme=dark] .pots i.b{border-color:#c9b79a}html[data-theme=dark] .pots i.o{opacity:.6}

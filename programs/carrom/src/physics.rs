@@ -3,18 +3,18 @@
 // 1 cm = 65536 units. 1 tick = 1/1920 s. speed s = units/tick * 256. direction u is Q14.
 pub const N: usize = 20; // 0 = striker, 1 = queen, 2..19 coins
 pub const CM: i64 = 65536;
-pub const HALF: i64 = 37 * CM;
+pub const HALF: i64 = 28 * CM; // the board is smaller than a 37 cm one so that coins are easy to see on a phone
+pub const CORNER: i64 = 23 * CM; // no pocket reaches closer to the middle than this
 pub const RC: i64 = 104202;   // 1.59 cm
 pub const RS: i64 = 135332;   // 2.065 cm
 pub const PC: i64 = HALF - 145818; // pocket centre
 pub const PR2: i64 = 145818 * 145818;
 pub const STEP: i64 = 65536;  // no disc moves more than 1 cm per step
-pub const DEC: i64 = 319;     // friction: about 70 cm/s2
-pub const LINE_Y: i64 = 1664614; // the striker line, 25.4 cm from the centre
-pub const LINE_X: i64 = 22*CM;   // and how far along it the striker may stand
-pub const S_MIN: i64 = 262144;   // 30 cm/s
-pub const S_MAX: i64 = 3495253;  // 400 cm/s
-pub const FORWARD: i64 = 1428;   // aim at least 5 degrees off the line (Q14)
+pub const DEC: i64 = 241;     // friction: about 53 cm/s2
+pub const LINE_Y: i64 = 1258291; // the striker line, 19.2 cm from the centre
+pub const LINE_X: i64 = 1087898; // and how far along it the striker may stand, 16.6 cm
+pub const S_MIN: i64 = 196608;   // 22 cm/s
+pub const S_MAX: i64 = 2645057;  // 303 cm/s
 #[inline(always)] fn isqrt(n: u64, start: u64) -> u64 { // start >= root
     let mut r = start; if r == 0 { return 0 }
     loop { let q = (r + n / r) >> 1; if q >= r { return r } r = q; }
@@ -49,11 +49,11 @@ impl Sim {
         self.d[0].x=PARK; i=0; while i<N { self.d[i].ax=self.d[i].x; self.d[i].ay=self.d[i].y; i+=1 }
         self.dirty=(1<<N)-1;
     }
-    /// 0: a legal stroke, 1: off the line, out of range or not forward, 2: a coin stands there
+    /// 0: a legal stroke in any direction, 1: off the line or out of range, 2: a coin stands there
     pub fn check(&self,seat:usize,x:i64,ux:i64,uy:i64,s:i64)->u8 {
-        let fwd= if seat==0 {uy} else {-uy}; if abs(ux)>16400||abs(uy)>16400 {return 1}
+        if abs(ux)>16400||abs(uy)>16400 {return 1}
         let n=ux*ux+uy*uy-16384*16384;
-        if abs(x)>LINE_X || s<S_MIN || s>S_MAX || fwd<FORWARD || abs(n)>40000 {return 1}
+        if abs(x)>LINE_X || s<S_MIN || s>S_MAX || abs(n)>40000 {return 1}
         let y= if seat==0 {-LINE_Y} else {LINE_Y};
         if self.clear(x,y,RS+RC) {0} else {2}
     }
@@ -130,9 +130,9 @@ impl Sim {
                     let ns= if s>dv {s-dv} else {0}; d.s=ns;
                     d.t+=(s<<k)+512; if d.t>LIM {dirty|=bit}
                     let lim=HALF-if i==0 {RS} else {RC};
-                    if ((x+lim) as u64)>(2*lim) as u64 || ((y+lim) as u64)>(2*lim) as u64 || (abs(x)>30*CM && abs(y)>30*CM) {
+                    if ((x+lim) as u64)>(2*lim) as u64 || ((y+lim) as u64)>(2*lim) as u64 || (abs(x)>CORNER && abs(y)>CORNER) {
                         let (ax,ay)=(abs(x),abs(y));
-                        if ax>30*CM && ay>30*CM && (ax-PC)*(ax-PC)+(ay-PC)*(ay-PC)<PR2 {
+                        if ax>CORNER && ay>CORNER && (ax-PC)*(ax-PC)+(ay-PC)*(ay-PC)<PR2 {
                             self.alive&=!(bit as u32); d.s=0; d.x=PARK+100*CM*i as i64; d.y=0; dirty|=bit; i+=1; bit<<=1; continue;
                         }
                         if ax>lim||ay>lim {

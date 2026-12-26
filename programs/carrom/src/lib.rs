@@ -29,6 +29,7 @@
 //!  12 SaveBoard  [anyone s, board w, magic program, magic context w, ER fee vault w]
 //!  13 Emote      idx, match u32, seat, code                 14 Ping    idx, match u32, seat (a lobby still waiting)
 //!  15 Rematch    idx, match u32, seat                       both seats: a new match on the same table
+//!  16 Renew     [anyone s, table w] idx                     clears a table made for an older board size, once
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
 use solana_compiler_builtins as _;
@@ -134,7 +135,8 @@ use physics::*;
 const TABLE_SEED: &[u8] = b"cr-table";
 const NTABLES: u8 = 8;
 const TABLE_SIZE: usize = 2048;
-const MAGIC: &[u8; 8] = b"CARROM01";
+const MAGIC: &[u8; 8] = b"CARROM02";
+const OLD_MAGIC: &[u8; 8] = b"CARROM01"; // tables of the first board size; Renew clears them
 const T_IDX: usize = 8;
 const T_PHASE: usize = 9;
 const T_SEATED: usize = 10; // bit per seat
@@ -203,7 +205,7 @@ const ERR_TAG: u32 = 11;
 const ERR_RANGE: u32 = 12;
 const ERR_TURN: u32 = 13;
 const ERR_MATCH: u32 = 14;
-const ERR_SHOT: u32 = 15; // striker off its line, too fast or slow, or not aimed forward
+const ERR_SHOT: u32 = 15; // striker off its line, too fast or slow
 const ERR_BLOCKED: u32 = 16; // a coin is where the striker would stand
 const ERR_SEATED: u32 = 18;
 const ERR_TABLE_BUSY: u32 = 21;
@@ -544,7 +546,7 @@ struct Ctx<'a> {
 }
 
 /// accs[1] must be the table PDA for `idx`, owned by this program and initialised.
-fn table(c: &Ctx, idx: u8) -> Result<&'static mut [u8], u32> {
+fn table_any(c: &Ctx, idx: u8) -> Result<&'static mut [u8], u32> {
     if c.n < 2 || idx >= NTABLES {
         return Err(ERR_ACCOUNTS);
     }
@@ -558,10 +560,39 @@ fn table(c: &Ctx, idx: u8) -> Result<&'static mut [u8], u32> {
         return Err(ERR_OWNER);
     }
     let t = unsafe { core::slice::from_raw_parts_mut(a.data, a.len()) };
-    if t.len() != TABLE_SIZE || &t[0..8] != MAGIC || t[T_IDX] != idx {
+    if t.len() != TABLE_SIZE || t[T_IDX] != idx {
         return Err(ERR_DATA);
     }
     Ok(t)
+}
+
+fn table(c: &Ctx, idx: u8) -> Result<&'static mut [u8], u32> {
+    let t = table_any(c, idx)?;
+    if &t[0..8] != MAGIC {
+        return Err(ERR_DATA);
+    }
+    Ok(t)
+}
+
+/// A new board size makes boards in play meaningless: the table starts over, once. Its match number goes on.
+#[inline(never)]
+fn ix_renew(c: &Ctx) -> Result<(), u32> {
+    if c.ix.len() != 2 {
+        return Err(ERR_DATA);
+    }
+    let t = table_any(c, c.ix[1])?;
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    if &t[0..8] != OLD_MAGIC {
+        return Err(ERR_UNCHANGED);
+    }
+    let keep = rd32(t, T_MATCH);
+    reset_table(t);
+    wr32(t, T_MATCH, keep);
+    t[0..8].copy_from_slice(MAGIC);
+    log("carrom: renewed");
+    Ok(())
 }
 
 /// The signer's own seat in the current match. `at` is where the 4-byte match id starts in the instruction data;
@@ -1239,6 +1270,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             10 => ix_record(&c),
             12 => ix_save_board(&c),
             13 | 14 | 15 => ix_small(&c),
+            16 => ix_renew(&c),
             _ => Err(ERR_TAG),
         }
     };
