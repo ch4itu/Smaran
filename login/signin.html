@@ -93,7 +93,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
   .go:disabled { opacity: 0.6; cursor: wait; }
   .msg { min-height: 26px; margin: 12px 0 0; color: var(--px-ink-2); }
   .msg.bad { color: var(--px-red); }
-  #card button:not(.go) { padding: 11px 8px; font-family: var(--px-head); font-size: 10px; text-transform: uppercase; border: 4px solid var(--px-ink); border-radius: 0; background: var(--px-paper); color: var(--px-ink); box-shadow: 4px 4px 0 var(--px-ink); cursor: pointer; }
+  #strength.weak { color: var(--px-red); }
   .note { margin: 12px 0 0; color: var(--px-ink-2); }
   .box { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; padding: 8px 10px; background: var(--px-paper-2); border: 4px solid var(--px-ink); font: 20px/1.2 var(--px-body); }
   .row { display: flex; gap: 12px; margin-top: 16px; }
@@ -121,18 +121,18 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
       <button role="tab" id="tabIn" aria-selected="true">Sign in</button>
       <button role="tab" id="tabNew" aria-selected="false">Create account</button>
     </div>
-    <form id="fields">
     <label for="name">Username</label>
-    <input id="name" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Letters, digits, _ or -">
-    <div id="passRow">
-      <label for="pass">Password</label>
-      <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Your saved password">
+    <input id="name" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Letters, digits, _ or -">
+    <label for="pass">Password</label>
+    <input id="pass" type="password" autocomplete="current-password" placeholder="At least 16 characters">
+    <div id="confirmRow" hidden>
+      <label for="confirm">Confirm password</label>
+      <input id="confirm" type="password" autocomplete="new-password">
     </div>
-    <button class="go" id="go" type="submit">Sign in</button>
-    </form>
-    <div id="card" hidden></div>
+    <p class="note" id="strength" aria-live="polite" hidden></p>
+    <button class="go" id="go">Sign in</button>
     <p class="msg" id="msg" role="status"></p>
-    <p class="note" id="newNote" hidden>Just pick a name. A strong password is made for you. Save it when your phone asks, or copy it: it opens your account on any device. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.</p>
+    <p class="note" id="newNote" hidden><b>Save your password now.</b> Write it down, or let your browser keep it. Nobody can reset it, not even us. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.</p>
     <p class="note" id="formNote"></p>
   </section>
 
@@ -915,11 +915,8 @@ globalThis.Smaran = (() => {
     // every app gets the same rules: a password that is hard to guess, and the stronger lock
     let plain = String(name || '');
     try { plain = C.normalizeName(name); } catch (e) { /* createPlayer reports a bad name */ }
-    // (a password made by makePassword() is random, so it needs no checker)
-    if (!made24.has(passphrase)) {
-      const strength = await checkStrength(passphrase, plain);
-      if (!strength.ok) throw new Error(strength.text);
-    }
+    const strength = await checkStrength(passphrase, plain);
+    if (!strength.ok) throw new Error(strength.text);
     // the sign-up puzzle takes a little while, once: an app that shows no progress of its own gets a small bar
     const bar = typeof onProgress === 'function' ? null : proofBar();
     const report = typeof onProgress === 'function' ? onProgress : e => bar && bar.update(e);
@@ -960,165 +957,6 @@ globalThis.Smaran = (() => {
     };
   }
 
-  // ---------------------------------------------------------------- a password the phone makes and keeps
-  // A new password: 24 random letters and digits in groups of four (about 138 bits), without look-alikes (0 O o 1 l I),
-  // so it can also be copied by hand. Nobody can guess it from the public locked key.
-  const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const made24 = new Set(); // passwords made here, in this page's memory only
-  function makePassword() {
-    const limit = 256 - (256 % ALPHABET.length);
-    let out = '';
-    while (out.length < 24) for (const b of crypto.getRandomValues(new Uint8Array(48))) if (b < limit && out.length < 24) out += ALPHABET[b % ALPHABET.length];
-    out = out.match(/.{4}/g).join('-');
-    made24.add(out);
-    return out;
-  }
-  // Asks the browser's password manager to save it (Chrome, Edge, Samsung Internet: "Save password?"). Other browsers
-  // offer it by themselves when the card's form is sent. Where the page can ask, it can also read back what was saved.
-  const canAsk = () => typeof PasswordCredential === 'function' && !!navigator.credentials && isSecureContext && /^https?:$/.test(location.protocol);
-  async function askToSave(name, passphrase) {
-    if (!canAsk()) return false;
-    try { await navigator.credentials.store(new PasswordCredential({ id: name, name, password: passphrase })); return true; } catch (e) { return false; }
-  }
-  // Reads it back. The browser shows its own "Sign in as ..." the first time, and nothing at all when none is saved.
-  async function isSaved(name, passphrase) {
-    if (!canAsk()) return false;
-    try { const c = await navigator.credentials.get({ password: true, mediation: 'optional' }); return !!c && c.id === name && c.password === passphrase; } catch (e) { return false; }
-  }
-  // the browsers inside other apps (a link opened in Instagram or Facebook) often cannot save passwords
-  const insideApp = () => /Instagram|FBAN|FBAV|FB_IAB|Line\/|; wv\)/.test(navigator.userAgent || '');
-
-  // Creates an account from a name alone. The page makes the password; a card in `mount` shows it, has the phone keep it
-  // and offers Copy, while the name is being made. `replaces` (the page's own form, or a list) is hidden while the card shows.
-  // Resolves with the player once the account is on Solana and the person
-  // has gone on. `classes` are the page's own class names, so the card looks like the rest of the page.
-  // If the account may already exist when something fails, the card stays (with the password) until the person goes on.
-  const pendingMade = new Map(); // name -> its password, so a second try after a failure keeps the one already saved
-  let cardOpen = false;
-  async function createAccount({ name, mount, replaces = [], heading = '', go = 'Continue', classes = {}, kdf } = {}) {
-    if (!mount) throw new Error('Smaran.createAccount needs an element to show the password in.');
-    if (cardOpen) throw new Error('An account is already being made on this page.');
-    const plain = C.normalizeName(name);
-    cardOpen = true;
-    let card = null;
-    const behind = [].concat(replaces).map(e => [e, e.style.display]);
-    try {
-      // a taken name is found before a password is made, so the phone never keeps one that opens nothing
-      const found = await S.lookup(plain, where);
-      if (found.entry) throw new Error('That username is taken. Pick another one, or use Sign in if it is yours.');
-      const passphrase = pendingMade.get(plain) || makePassword();
-      pendingMade.set(plain, passphrase);
-      card = passwordCard({ name: plain, passphrase, mount, heading, go, classes });
-      for (const [e] of behind) e.style.display = 'none';
-      card.ask();
-      let sent = false;
-      try {
-        const me = await signUp({ name: plain, passphrase, kdf, onProgress: e => { if (e.phase === 'send' || e.phase === 'save') sent = true; card.progress(e); } });
-        await card.ready();
-        pendingMade.delete(plain); made24.delete(passphrase);
-        return me;
-      } catch (e) {
-        if (sent) await card.failed(e.message || String(e));
-        throw e;
-      }
-    } finally {
-      cardOpen = false;
-      if (card) card.close();
-      for (const [e, was] of behind) e.style.display = was;
-    }
-  }
-
-  function passwordCard({ name, passphrase, mount, heading, go, classes }) {
-    const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'phone' : 'browser';
-    const el = (tag, parent, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
-    const form = el('form');
-    form.dataset.smaranCard = '';
-    form.style.cssText = 'display:grid;gap:10px;margin-top:10px;text-align:left';
-    if (heading) el('h3', form, heading).style.margin = '0';
-    const intro = el('p', form, `This password opens your account on any device. If your ${phone} asks to save it, say yes.`, classes.note);
-    intro.style.margin = '0';
-    const field = (label, id, value, auto, type) => {
-      const box = el('div', form), l = el('label', box, label, classes.label); l.htmlFor = id; l.style.cssText = 'display:block;margin:0 0 6px';
-      const i = el('input', box, '', classes.input);
-      i.id = id; i.name = auto === 'username' ? 'username' : 'password'; i.type = type; i.autocomplete = auto; i.value = value; i.readOnly = true;
-      i.style.cssText = 'width:100%;min-width:0;margin:0;box-sizing:border-box';
-      return i;
-    };
-    field('Username', 'smaranNewName', name, 'username', 'text');
-    const pass = field('Password, made for you', 'smaranNewPass', passphrase, 'new-password', 'password');
-    pass.style.fontFamily = 'ui-monospace, Menlo, Consolas, monospace';
-    pass.style.setProperty('font-size', 'min(14.5px, 3.6vw)', 'important'); // all 29 characters fit on a small phone
-    const row = el('div', form); row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px';
-    const show = el('button', row, 'Show', classes.button); show.type = 'button';
-    const copy = el('button', row, 'Copy', classes.button); copy.type = 'button';
-    for (const b of [show, copy]) b.style.minHeight = '44px';
-    const saved = el('p', form, '', classes.note); saved.setAttribute('role', 'status'); saved.style.margin = '0';
-    const line = el('p', form, 'Making your name…', classes.note); line.setAttribute('role', 'status'); line.style.margin = '0';
-    const track = el('div', form), fill = el('div', track);
-    track.style.cssText = 'height:6px;border-radius:3px;overflow:hidden;background:rgba(128,110,80,.28)';
-    fill.style.cssText = 'height:100%;width:0;background:currentColor;transition:width .2s';
-    const next = el('button', form, go, classes.go); next.type = 'submit'; next.style.minHeight = '48px'; next.style.width = '100%';
-    let ready = false; // the button waits, plainly dimmed, until the account is made
-    const setReady = v => { ready = v; next.setAttribute('aria-disabled', String(!v)); next.style.opacity = v ? '' : '.45'; };
-    setReady(false);
-    mount.replaceChildren(form); mount.hidden = false;
-
-    let state = 'new', asked = false, resolve; // state: new -> copied or saved, or lost: the browser says it kept nothing
-    const goneOn = new Promise(res => { resolve = res; });
-    const note = () => {
-      if (state === 'copied') saved.textContent = 'Copied. Keep it somewhere safe: a note only you can read is fine.';
-      else if (state === 'lost') saved.textContent = 'This browser did not save your password. Copy it and keep it safe: a lost password cannot be reset.';
-      else saved.textContent = insideApp() ? 'This app\'s own browser may not save passwords. Copy it, or open this page in Chrome or Safari.' : `If your ${phone} didn't ask, copy it and keep it safe. Nobody can reset it.`;
-    };
-    note();
-    show.onclick = () => { const hide = pass.type === 'text'; pass.type = hide ? 'password' : 'text'; show.textContent = hide ? 'Show' : 'Hide'; };
-    copy.onclick = async () => {
-      let ok = false;
-      try { await navigator.clipboard.writeText(passphrase); ok = true; } catch (e) {
-        pass.type = 'text'; show.textContent = 'Hide'; pass.focus(); pass.select();
-        try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
-      }
-      if (ok) { state = 'copied'; copy.textContent = 'Copied'; note(); saved.style.fontWeight = ''; setTimeout(() => { copy.textContent = 'Copy'; }, 2500); }
-      else saved.textContent = 'Copying is blocked here. Hold the password above to copy it, or write it down.';
-      asked = asked || !ok;
-      if (ready) next.textContent = go;
-    };
-    form.onsubmit = async e => {
-      e.preventDefault();
-      if (!ready) return;
-      // not copied: check that it really was saved, and where the page cannot see that, ask once
-      if (state === 'new' && !asked) {
-        ready = false;
-        if (await isSaved(name, passphrase)) state = 'saved';
-        // a browser with saving switched off says nothing at all, and only reading it back shows that
-        else if (canAsk()) { state = 'lost'; note(); saved.style.fontWeight = '700'; next.textContent = 'Copy the password'; }
-        ready = true;
-        if (state === 'lost') return;
-      }
-      if (state === 'lost') { await copy.onclick(); if (state === 'lost') { state = 'new'; next.textContent = go; } return; } // copying blocked: they were told to write it down
-      if (state === 'new' && !asked) { asked = true; saved.textContent = `Did your ${phone} save it? If not, copy it now: a lost password cannot be reset.`; next.textContent = 'Yes, continue'; return; }
-      resolve();
-    };
-    // keys typed here never steer the game behind the card, and Back or Escape does not close it half way
-    form.addEventListener('keydown', e => e.stopPropagation());
-    const dialog = mount.closest('dialog'), stay = e => e.preventDefault();
-    if (dialog) dialog.addEventListener('cancel', stay);
-    return {
-      ask() { askToSave(name, passphrase); },
-      progress(e) {
-        if (e.phase === 'encrypt') line.textContent = 'Locking your key with your password…';
-        if (e.phase === 'proof' && e.total) {
-          line.textContent = (e.rush ? 'Many sign-ups right now, so this takes longer than usual. ' : '') + `Making your name: ${e.done || 0} of ${e.total}.` + (e.rush ? '' : ' Up to half a minute, once.');
-          fill.style.width = Math.round(90 * (e.done || 0) / e.total) + '%';
-        }
-        if (e.phase === 'send' || e.phase === 'save') { line.textContent = 'Saving your account…'; fill.style.width = '95%'; }
-      },
-      ready() { line.textContent = 'Your account is ready.'; fill.style.width = '100%'; setReady(true); return goneOn; },
-      failed(why) { line.textContent = why.replace(/[.\s]*$/, '. ') + 'Keep this password: your account may already be made, so try Sign in with it first.'; track.hidden = true; next.textContent = 'OK'; go = 'OK'; asked = true; setReady(true); return goneOn; },
-      close() { pass.value = ''; if (dialog) dialog.removeEventListener('cancel', stay); form.remove(); mount.hidden = true; }
-    };
-  }
-
   // Brings the same player back on any device: reads the locked copy and unlocks it in this browser.
   async function signIn({ name, passphrase } = {}) {
     const back = await S.restorePlayer({ name, password: passphrase, ...where });
@@ -1143,13 +981,12 @@ globalThis.Smaran = (() => {
   }
 
   return Object.freeze({
-    version: '1.3.0',
+    version: '1.2.0',
     network: CFG.network || 'devnet',
     registry: S.PROGRAM_ID,
     rollup: where.erUrl,
     base: where.baseUrl,
     signUp,
-    createAccount, // a name alone: the page makes the password, the phone keeps it
     signIn,
     lookup,
     status,
@@ -1211,40 +1048,94 @@ globalThis.Smaran = (() => {
   // ------------------------------------------------------------ sign in
   const say = (text, kind = '') => { $('msg').textContent = text; $('msg').className = 'msg ' + kind; };
 
+  // Password strength for new accounts: zxcvbn-ts (strength.js, next to this page), loaded only when someone opens
+  // Create account. The locked key is public, so a guessable password can be cracked offline whatever else we do.
+  // MIN_GUESSES_LOG10 12: about a trillion guesses, each one a full Argon2 run at the setting below.
+  const MIN_GUESSES_LOG10 = 12;
+  let strengthLoad = null;
+  function loadStrength() {
+    if (globalThis.SmaranStrength) return Promise.resolve(globalThis.SmaranStrength);
+    if (!strengthLoad) strengthLoad = new Promise((res, rej) => {
+      const el = document.createElement('script');
+      el.src = new URL('strength.js', location.href).href;
+      el.onload = () => (globalThis.SmaranStrength ? res(globalThis.SmaranStrength) : rej(new Error('missing')));
+      el.onerror = () => { strengthLoad = null; rej(new Error('The password checker could not load. Check your connection and try again.')); };
+      document.head.appendChild(el);
+    });
+    return strengthLoad;
+  }
+  function rateStrength(pass, name) {
+    const r = globalThis.SmaranStrength.check(pass, [name, 'smaran', 'sabha', 'magicblock', 'solana']);
+    const hint = r.warning || r.suggestions[0] || '';
+    if (r.guessesLog10 < MIN_GUESSES_LOG10) return { ok: false, text: 'Too easy to guess. ' + (hint || 'Add another word or two that are not about you.') };
+    return { ok: true, text: r.guessesLog10 < 14 ? 'Good enough. A few more words make it stronger.' : 'Strong.' };
+  }
+  let strengthTimer = 0;
+  $('pass').addEventListener('input', () => {
+    if (mode !== 'new') return;
+    clearTimeout(strengthTimer);
+    strengthTimer = setTimeout(async () => {
+      const pass = $('pass').value, el = $('strength');
+      if (!pass) { el.textContent = ''; el.hidden = true; return; }
+      try { await loadStrength(); } catch (e) { return; }
+      if ($('pass').value !== pass || mode !== 'new') return;
+      let name = '';
+      try { name = Smaran.checkName($('name').value); } catch (e) { /* not a valid name yet */ }
+      const r = rateStrength(pass, name);
+      el.textContent = 'Password strength: ' + r.text;
+      el.className = 'note' + (r.ok ? '' : ' weak');
+      el.hidden = false;
+    }, 200);
+  });
+  // The Argon2 setting for new accounts: 128 MiB and 6 passes; a phone that runs out of memory uses 64 MiB and 12
+  // passes (about the same time). It is stored in the locked key, so sign-in on any device reads it from there.
+  const NEW_KDF = [{ memoryKiB: 131072, iterations: 6, parallelism: 1 }, { memoryKiB: 65536, iterations: 12, parallelism: 1 }];
   function setMode(m) {
     mode = m;
     $('tabIn').setAttribute('aria-selected', String(m === 'in'));
     $('tabNew').setAttribute('aria-selected', String(m === 'new'));
-    // a new account needs only a name: the page makes the password (Smaran.createAccount)
-    $('passRow').hidden = m === 'new';
+    $('confirmRow').hidden = m !== 'new';
     $('newNote').hidden = m !== 'new';
+    $('strength').hidden = m !== 'new' || !$('strength').textContent;
+    if (m === 'new') loadStrength().catch(() => {});
+    $('pass').autocomplete = m === 'new' ? 'new-password' : 'current-password';
     $('go').textContent = m === 'new' ? 'Create account' : 'Sign in';
     $('title').textContent = m === 'new' ? 'Create an account' : 'Sign in';
     say('');
   }
   $('tabIn').onclick = () => setMode('in');
   $('tabNew').onclick = () => setMode('new');
-  let busy = false;
-  $('fields').onsubmit = async e => {
-    e.preventDefault();
-    if (ended || player || busy) return;
+  for (const id of ['name', 'pass', 'confirm']) $(id).onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+
+  $('go').onclick = async () => {
+    if (ended || player) return;
     const name = $('name').value, pass = $('pass').value;
     let normalized;
     try { normalized = Smaran.checkName(name); } catch (e) { return say(e.message, 'bad'); }
-    busy = true;
+    if (mode === 'new') {
+      if (pass !== $('confirm').value) return say('Passwords do not match.', 'bad');
+      const check = Smaran.checkPassphrase(pass, normalized);
+      if (!check.ok) return say('Password: ' + check.errors.join('; ') + '.', 'bad');
+      try { await loadStrength(); } catch (e) { return say(e.message, 'bad'); }
+      const strong = rateStrength(pass, normalized);
+      if (!strong.ok) return say('Password: ' + strong.text, 'bad');
+    }
     $('go').disabled = true;
     try {
       let p;
       if (mode === 'new') {
-        say('Checking the name…');
-        const made = Smaran.createAccount({ name: normalized, mount: $('card'), replaces: [$('fields'), $('tabIn').parentNode, $('newNote')], classes: { go: 'go', note: 'note' } });
-        const clear = setInterval(() => { if (!$('card').hidden) { say(''); clearInterval(clear); } }, 100);
-        try { p = await made; } finally { clearInterval(clear); }
+        say('Locking your key with your password…');
+        p = await Smaran.signUp({ name: normalized, passphrase: pass, kdf: NEW_KDF, onProgress: e => {
+          if (e.phase === 'encrypt') say('Locking your key with your password…');
+          if (e.phase === 'proof') say(e.total ? (e.rush ? `Many sign-ups right now, so this takes longer than usual: up to ${Math.ceil((1 << e.rush) / 2)} minute${(1 << e.rush) > 2 ? 's' : ''}. You can also come back in ten minutes. ` : '') + `Making your name: ${e.done || 0} of ${e.total}.` + (e.rush ? '' : ' Up to half a minute, once. This keeps bots from taking many names.') : 'Making your name…');
+          if (e.phase === 'send') say('Saving your account on the rollup…');
+          if (e.phase === 'save') say('Saving your account to Solana…');
+        } });
       } else {
         say('Signing in…');
         p = await Smaran.signIn({ name: normalized, passphrase: pass });
       }
-      $('pass').value = '';
+      $('pass').value = ''; $('confirm').value = '';
       if (ended) return p.forget();
       player = p;
       say('');
@@ -1257,7 +1148,6 @@ globalThis.Smaran = (() => {
     } catch (e) {
       say(e.message || String(e), 'bad');
     } finally {
-      busy = false;
       $('go').disabled = false;
     }
   };
