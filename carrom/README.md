@@ -30,7 +30,8 @@ after any change to either: they must stay equal to the last bit.
 
 ## Opening the online tables
 
-Until the program is on a network, the page there says "Online tables open soon" and everything else works.
+Carrom is on Devnet for testing. `launch/site.js` leaves it out of the mainnet site while `CARROM` is `none` in
+`launch/mainnet.json`. Put it there only after the Devnet game has been played and approved on real phones.
 
 1. Build (`cargo build-bpf`, with `--features mainnet` for mainnet) and deploy `libcarrom.so`.
 2. Put the program address in `launch/<network>.json` as `CARROM` (for Devnet also in `src/online.js`, then build).
