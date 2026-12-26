@@ -98,6 +98,23 @@ PATCHES = [
     # the arena creator can change mode, map, AI fill and AI level in the lobby (sent to the rollup as Configure)
     ('let zt=(0,ut.useRef)(Ze);', 'let zt=(0,ut.useRef)(Ze);globalThis.YT_MP=zt;'),
     ('let jn=(0,ut.useRef)(ht);', 'let jn=(0,ut.useRef)(ht);globalThis.YT_FILL=jn;'),
+    # a room is for the players who come, 2 to 4 of them: bots only when the room's creator asks for them
+    ('[Ze,Ke]=(0,ut.useState)("ffa4"),[ht,Bt]=(0,ut.useState)(!0)', '[Ze,Ke]=(0,ut.useState)("ffa4"),[ht,Bt]=(0,ut.useState)(!1)'),
+    # mechs are drawn along the arena's own clock (onchain.js YT_SMOOTH), not pulled to each update as it arrives
+    ('let ee=Math.min(1,e*18),Wt=(Q,U)=>{', 'let ee=Math.min(1,e*18),yE=ee,Wt=(Q,yU)=>{let U=globalThis.YT_SMOOTH&&YT_SMOOTH(yU)||yU,ee=U===yU?yE:1;'),
+    # the result of an online match (stats.online, from onchain.js): no AI level, and the way back to the rooms
+    ('t?"VICTORY \\u2014 ENEMY BASE CONQUERED":"DEFEAT \\u2014 YOUR BLUE BASE LOST"', 'i.online?t?"YOU WON":"YOU LOST":t?"VICTORY \\u2014 ENEMY BASE CONQUERED":"DEFEAT \\u2014 YOUR BLUE BASE LOST"'),
+    ('children:[b.name.toUpperCase()," \\xB7 ",C.label," ",C.subtitle," \\xB7 ",zg(i.matchTime)', 'children:[b.name.toUpperCase()," \\xB7 ",i.online?"ONLINE":C.label+" "+C.subtitle," \\xB7 ",zg(i.matchTime)'),
+    ('children:["BEST CLEARED: ",a>0?`LV. ${a}`:"NONE"]', 'children:i.online?null:["BEST CLEARED: ",a>0?`LV. ${a}`:"NONE"]'),
+    ('children:"YOUR BLUE HQ"', 'children:i.online?"YOUR BASE":"YOUR BLUE HQ"'),
+    ('children:i.gameMode==="open_war"?"RIVAL HQs":"RED HQ"', 'children:i.online?i.online.foe:i.gameMode==="open_war"?"RIVAL HQs":"RED HQ"'),
+    ('children:"YOU / BLU"', 'children:i.online?"YOU":"YOU / BLU"'),
+    ('children:"A9 / RED"', 'children:i.online?i.online.foe:"A9 / RED"'),
+    ('children:[t&&n<10&&(0,lt.jsxs)("button"', 'children:[t&&n<10&&!i.online&&(0,lt.jsxs)("button"'),
+    ('${!t||n>=10?"sm:col-span-2 bg-cyan-400', '${i.online||!t||n>=10?"sm:col-span-2 bg-cyan-400'),
+    ('t?"REMATCH":`RETRY LV. ${n}`', 'i.online?"PLAY ONLINE AGAIN":t?"REMATCH":`RETRY LV. ${n}`'),
+    ('onClick:()=>{Te.playCrispClick(),c()},className:"min-h-[46px] bg-slate-800 hover:bg-slate-700 border border-slate-500', 'onClick:()=>{Te.playCrispClick(),i.online&&(globalThis.YT_AFTER="home"),c()},className:"min-h-[46px] bg-slate-800 hover:bg-slate-700 border border-slate-500'),
+    ('(0,lt.jsx)(Ph,{size:15}),"ZONE SELECT"]', '(0,lt.jsx)(Ph,{size:15}),i.online?"MAIN MENU":"ZONE SELECT"]'),
     ('disabled:!me,onClick:()=>{Te.playCrispClick(),te(ue)}', 'disabled:!(me||globalThis.YT_OWNER),onClick:()=>{Te.playCrispClick(),te(ue)}'),
     ('disabled:!me,onClick:()=>{Te.playCrispClick(),Y(Dt=>({...Dt,mapId:ue}', 'disabled:!(me||globalThis.YT_OWNER),onClick:()=>{Te.playCrispClick(),Y(Dt=>({...Dt,mapId:ue}'),
     ('me&&(0,Ce.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-1.5 text-[10px]"',

@@ -912,3 +912,37 @@ fn orbital_strike_lands_on_the_locked_foe_then_two_aftershocks() {
     assert!(w.units[0].hp < after_beam, "the aftershocks hit too");
     assert_eq!(blue_shots(&w, 7), 0);
 }
+
+/// a mech does not walk through a standing mech or a tank: it stops at their side, slides round, and never shoves them
+#[test]
+fn mechs_do_not_walk_through_each_other() {
+    let (mut w, _) = playing(0, 0);
+    w.flags = 0;
+    for u in w.units.iter_mut() { u.alive = 0; }
+    let (cx, cz) = (w.mechs[0].x, w.mechs[0].z);
+    // a clear spot: step from it straight at the other mech
+    let run = |w: &mut World, off: i32| -> (i32, i32) {
+        w.mechs[0].x = cx; w.mechs[0].z = cz; w.mechs[0].y = 0;
+        w.mechs[1].x = cx + off; w.mechs[1].z = cz - 8 * M; w.mechs[1].alive = 1; w.mechs[1].y = 0;
+        let mut near = i32::MAX;
+        for _ in 0..40 {
+            w.mechs[0].vx = 0; w.mechs[0].vz = -20 * M;
+            w.mech_move(0, 50);
+            near = near.min(dist(w.mechs[0].x - w.mechs[1].x, w.mechs[0].z - w.mechs[1].z));
+        }
+        assert_eq!((w.mechs[1].x, w.mechs[1].z), (cx + off, cz - 8 * M), "the standing mech is not moved");
+        (near, w.mechs[0].z)
+    };
+    let (near, _) = run(&mut w, 0);
+    assert!(near >= 2 * 122 - 4, "head on, it stops at the body: {near}");
+    let (near, z) = run(&mut w, M);
+    assert!(near >= 2 * 122 - 4 && z < cz - 10 * M, "off centre, it slides round and goes on: {near} {z}");
+    // over the top in a jump
+    w.mechs[1].x = cx; w.mechs[1].z = cz - 2 * M; w.mechs[0].x = cx; w.mechs[0].z = cz; w.mechs[0].y = 4 * M; w.mechs[0].vy = 0; w.mechs[0].vx = 0; w.mechs[0].vz = -20 * M;
+    w.mech_move(0, 50);
+    assert_eq!(w.mechs[0].z, cz - M);
+    // two mechs inside each other can always part
+    w.mechs[0].y = 0; w.mechs[0].vy = 0; w.mechs[0].x = cx; w.mechs[0].z = cz; w.mechs[1].x = cx; w.mechs[1].z = cz - 10; w.mechs[0].vz = 20 * M; w.mechs[0].vx = 0;
+    for _ in 0..6 { w.mechs[0].vz = 20 * M; w.mechs[0].vx = 0; w.mech_move(0, 50); }
+    assert!(w.mechs[0].z > cz + 3 * M);
+}

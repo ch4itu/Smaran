@@ -863,6 +863,36 @@ impl World {
         let bl: &[Obst] = self.map().blocks;
         (0..bl.len().min(NBLOCKS)).find(|&i| self.blocks[i].alive == 1 && (x - bl[i].x).abs() < bl[i].hw + r && (z - bl[i].z).abs() < bl[i].hd + r)
     }
+    /// a mover coming from (ox, oz) may not walk into a standing mech or a tank on the ground: it stops at their side
+    /// and slides round it. Only the mover gives way, so nobody can be shoved. False: it could not move at all.
+    fn bump(&self, mech: Option<usize>, unit: Option<usize>, ox: i32, oz: i32, x: &mut i32, z: &mut i32, r: i32, y: i32, walker: bool) -> bool {
+        for k in 0..NF + NUNITS {
+            let (bx, bz, br) = if k < NF {
+                let m = &self.mechs[k];
+                if mech == Some(k) || m.alive == 0 || (m.y - y).abs() > 3 * M { continue; }
+                (m.x, m.z, if m.mode == 0 { MECH_R } else { HOVER_R })
+            } else {
+                let u = &self.units[k - NF];
+                if unit.is_some() || u.alive == 0 || u.dying_ms > 0 || u.exit_ms > 0 || UNIT[u.kind as usize].7 || y > 2 * M { continue; }
+                (u.x, u.z, UNIT[u.kind as usize].9)
+            };
+            if (*x - bx).abs() >= r + br || (*z - bz).abs() >= r + br { continue; }
+            let (d, was) = (dist(*x - bx, *z - bz), dist(ox - bx, oz - bz));
+            // already closer than that (one was let in, or changed shape): it may leave, not go deeper
+            let keep = (r + br).min(was);
+            if d >= keep { continue; }
+            let l = d.max(1);
+            let (nx, nz) = (bx + ((*x - bx) * keep).dv(l), bz + ((*z - bz) * keep).dv(l));
+            if d == 0 || self.blocked(nx, nz, r, walker) {
+                *x = ox;
+                *z = oz;
+                return false;
+            }
+            *x = nx;
+            *z = nz;
+        }
+        true
+    }
     /// moves (x, z) by (dx, dz) sliding along whatever blocks it
     fn slide(&self, x: &mut i32, z: &mut i32, dx: i32, dz: i32, r: i32, walker: bool) -> bool {
         if !self.blocked(*x + dx, *z + dz, r, walker) {
@@ -1063,13 +1093,14 @@ impl World {
         self.mech_move(f, dt);
     }
 
-    fn mech_move(&mut self, f: usize, dt: i32) {
+    pub(crate) fn mech_move(&mut self, f: usize, dt: i32) {
         let (mut x, mut z, vx, vz, walker) = {
             let m = &self.mechs[f];
             (m.x, m.z, m.vx, m.vz, m.mode == 0)
         };
         let (dx, dz) = ((vx * dt).dv(1000), (vz * dt).dv(1000));
-        let moved = self.slide(&mut x, &mut z, dx, dz, if walker { MECH_R } else { HOVER_R }, walker);
+        let (ox, oz, r) = (x, z, if walker { MECH_R } else { HOVER_R });
+        let moved = self.slide(&mut x, &mut z, dx, dz, r, walker) && self.bump(Some(f), None, ox, oz, &mut x, &mut z, r, self.mechs[f].y, walker);
         let m = &mut self.mechs[f];
         if !moved {
             m.vx = (m.vx).dv(4);
@@ -1907,6 +1938,8 @@ impl World {
                     let (sx, sz) = ((-vz * dt).dv(1000), (vx * dt).dv(1000));
                     self.slide(&mut x, &mut z, sx, sz, spec.9, true);
                 }
+                let (ox, oz) = (self.units[i].x, self.units[i].z);
+                self.bump(None, Some(i), ox, oz, &mut x, &mut z, spec.9, 0, true);
             }
             let u = &mut self.units[i];
             u.x = x;

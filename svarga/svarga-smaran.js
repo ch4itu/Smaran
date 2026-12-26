@@ -1616,7 +1616,7 @@
         a.body.pose(a.time, a.phase, a.walk, 0, 0, a.run);
         // the name tag
         const p = r.position.clone();
-        p.y += 1.5 / scale;
+        p.y += 2 / scale; // just over the head: Svarga's people are 1.87 m tall
         const far = p.distanceTo(cam.position) > 70;
         p.project(cam);
         const name = nameOf(a.key) || "Visitor";

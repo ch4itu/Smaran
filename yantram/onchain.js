@@ -109,8 +109,14 @@
     return w;
   }
   async function readAll() {
-    const infos = await conn.getMultipleAccountsInfo(arenas, 'confirmed');
-    return infos.map((a, i) => a && parse(a.data, i)).filter(Boolean);
+    const { context, value: infos } = await conn.getMultipleAccountsInfoAndContext(arenas, 'confirmed');
+    const now = context.slot >>> 0;
+    return infos.map((a, i) => a && parse(a.data, i)).filter(Boolean).map(w => {
+      // a pilot silent for a minute (SEAT_QUIET) has gone: the program lets anyone take the seat, or the whole room
+      for (const s of w.seats) if (s.seated && ((now - s.inputSlot) >>> 0) > 6000) s.seated = false;
+      if (!w.seats.some(s => s.seated)) w.live = false;
+      return w;
+    });
   }
   async function readOne(idx) { const r = await conn.getAccountInfoAndContext(arenas[idx], 'confirmed'); const w = r.value && parse(r.value.data, idx); if (w) w.slot = r.context.slot; return w; }
 
@@ -546,7 +552,7 @@
   function mechSnap(m) {
     return { x: r2(m.x * MPU), y: r2(m.y * MPU), z: r2(m.z * MPU), vx: r1(m.vx * MPU), vz: r1(m.vz * MPU), by: r2(m.body * RAD), ty: r2(m.torso * RAD), ap: r2(m.pitch * RAD),
       tt: r2(m.transform / 1000), br: 0, hp: Math.ceil(m.armor / 100), mhp: Math.ceil(m.maxArmor / 100), al: m.alive ? 1 : 0, fr: m.firing ? 1 : 0, bst: m.nitroOn ? 1 : 0,
-      wat: 0, rb: !m.alive && m.respawnMs < 1200 ? 1 : 0, ss: r2(Math.max(0, m.shieldMs) / 1000), rc: 0, hf: r2(Math.max(0, m.hitMs) / 220) };
+      wat: 0, rb: !m.alive && m.respawnMs > 0 && m.respawnMs < 1200 ? 1 : 0, ss: r2(Math.max(0, m.shieldMs) / 1000), rc: 0, hf: r2(Math.max(0, m.hitMs) / 220) };
   }
   // is faction f jammed by an enemy radar jammer, or jamming others?
   function jamState(w, f) {
@@ -664,12 +670,16 @@
   // the result screen's numbers, from the arena's own tallies (the screen compares blue with red)
   function matchEnd(w) {
     const me = sideOf(w, S.faction), fa = w.factions, st = w.stats;
-    const foe = me === 0 ? 1 : 0;
+    // against several, the screen compares you with the winner, or with the one who hit hardest when you won
+    const foe = w.mode !== 1 ? (me === 0 ? 1 : 0) : w.winner < 4 && w.winner !== me ? w.winner
+      : [0, 1, 2, 3].filter(f => f !== me && (w.flags & 1 || w.seats[f].seated || w.seats[f].left)).sort((x, y) => w.stats[y].damage - w.stats[x].damage)[0] ?? (me === 0 ? 1 : 0);
+    const called = f => (w.seats[f].seated || w.seats[f].left) && w.seats[f].name ? w.seats[f].name.toUpperCase() : D().Rn[FACTIONS[f]].name;
     const a = st[me], b = st[foe];
-    const coreTotal = w.mode === 1 ? 3 : 1;
+    const inPlay = [0, 1, 2, 3].filter(f => w.flags & 1 || w.seats[f].seated || w.seats[f].left);
+    const coreTotal = w.mode === 1 ? Math.max(1, inPlay.length - 1) : 1;
     const stats = { gameMode: w.mode === 1 ? 'open_war' : 'assault', enemyCoresDestroyed: fa[me].coresTaken, enemyCoresTotal: coreTotal, matchTime: w.matchMs / 1000,
       rivalTakedowns: fa[me].kills, playerDeaths: fa[me].deaths, unitsDeployed: a.deployed.reduce((x, y) => x + y, 0), structuresCaptured: a.turretsClaimed + a.outposts,
-      outcomeReason: 'CORE BREACHED',
+      outcomeReason: w.winner < 4 ? `${called(w.winner)} WINS` : 'CORE BREACHED', online: { foe: called(foe) },
       bluePointsEarned: fa[me].earned, bluePointsSpent: fa[me].spent, redPointsEarned: fa[foe].earned, redPointsSpent: fa[foe].spent,
       blueTanksDestroyed: a.killed[0], blueTanksDeployed: a.deployed[0], redTanksDestroyed: b.killed[0], redTanksDeployed: b.deployed[0],
       blueGunshipsDestroyed: a.killed[1], blueGunshipsDeployed: a.deployed[1], redGunshipsDestroyed: b.killed[1], redGunshipsDeployed: b.deployed[1],
@@ -738,6 +748,42 @@
   let lastKey = '';
   // the lobby is re-sent only when something in it changed (re-sending the same state would undo a click in flight)
   const roomKey = w => `${w.phase}:${w.mode}:${w.map}:${w.ai}:${w.flags}:${w.seats.map(s => `${s.seated}${s.ready}${s.name}${s.loadout}`).join('|')}:${w.phase === PH.COUNTDOWN ? Math.ceil(w.phaseMs / 1000) : ''}`;
+  // Smooth mechs: each update carries the arena's own clock, so the page draws mechs a moment behind it, between two
+  // updates, at the pace the arena moved them. Updates that arrive early or late no longer show as a stutter.
+  const LERP = ['x', 'y', 'z', 'ap', 'tt', 'br'], TURN = ['by', 'ty'];
+  const film = { epoch: -1, frames: [], late: [], lag: 90, at: 0, t: 0 };
+  function filmAdd(w, snap) {
+    const now = performance.now(), last = film.frames[film.frames.length - 1];
+    if (film.epoch !== w.epoch || (last && w.matchMs < last.t - 1000)) Object.assign(film, { epoch: w.epoch, frames: [], late: [], lag: 90, t: 0 });
+    if (last && film.frames.length && w.matchMs <= last.t) { if (w.matchMs === last.t) last.mechs = snap.mechs; return; }
+    film.frames.push({ t: w.matchMs, mechs: snap.mechs });
+    if (film.frames.length > 30) film.frames.shift();
+    film.late.push(now - w.matchMs);
+    if (film.late.length > 60) film.late.shift();
+  }
+  globalThis.YT_SMOOTH = u => {
+    const k = u.k, F = film.frames;
+    if (!k || F.length < 2) return null;
+    const now = performance.now();
+    if (now !== film.at) {
+      const dt = Math.min(100, now - film.at); film.at = now;
+      const sorted = [...film.late].sort((a, b) => a - b), base = sorted[0], spread = sorted[Math.floor((sorted.length - 1) * 0.95)] - base;
+      const want = Math.max(60, Math.min(300, spread + 30));
+      film.lag += Math.max(-dt * 0.03, Math.min(dt * 0.15, want - film.lag));
+      const goal = now - base - film.lag;
+      film.t = Math.abs(goal - film.t) > 400 ? goal : film.t + dt + Math.max(-dt * 0.1, Math.min(dt * 0.1, goal - film.t - dt));
+    }
+    let i = F.length - 1;
+    while (i > 0 && F[i].t > film.t) i--;
+    const p = F[i].mechs[k], q = (F[i + 1] || F[i]).mechs[k];
+    if (!p || !q || p.al !== q.al || Math.hypot(q.x - p.x, q.z - p.z) > 22) return { ...u, ...pick(q || u) };
+    const f = F[i + 1] ? Math.max(0, Math.min(1, (film.t - F[i].t) / (F[i + 1].t - F[i].t))) : 1, o = { ...u };
+    for (const n of LERP) o[n] = p[n] + (q[n] - p[n]) * f;
+    for (const n of TURN) o[n] = p[n] + Math.atan2(Math.sin(q[n] - p[n]), Math.cos(q[n] - p[n])) * f;
+    return o;
+  };
+  const pick = m => Object.fromEntries([...LERP, ...TURN].map(n => [n, m[n]]));
+  function sendSnap(w) { const s = snapOf(w); for (const k in s.mechs) s.mechs[k].k = k; filmAdd(w, s); deliver({ type: 'snap', data: s }); }
   function onArena(w) {
     if (!w || S.idx === null || w.idx !== S.idx) return;
     const t = net();
@@ -753,9 +799,9 @@
         t.emitState('connected', 'Players only: waiting for another player to join. Or switch Empty seats to Bots play them.');
     }
     if ((w.phase === PH.PLAYING || w.phase === PH.FINALE || w.phase === PH.ENDED) && !S.sentStart) { S.sentStart = true; deliver({ type: 'start_match', roomState: roomState(w) }); }
-    if (S.sentStart && (w.phase === PH.PLAYING || w.phase === PH.FINALE)) { deliver({ type: 'snap', data: snapOf(w) }); effects(w); roster.show(w); } else roster.hide();
+    if (S.sentStart && (w.phase === PH.PLAYING || w.phase === PH.FINALE)) { sendSnap(w); effects(w); roster.show(w); } else roster.hide();
     // the result goes out as the finale starts, so the page shows the arena's numbers (not its own) when the finale ends
-    if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && S.sentStart && !S.sentEnd) { S.sentEnd = true; if (w.phase === PH.ENDED) deliver({ type: 'snap', data: snapOf(w) }); S.endAt = Date.now(); }
+    if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && S.sentStart && !S.sentEnd) { S.sentEnd = true; if (w.phase === PH.ENDED) sendSnap(w); S.endAt = Date.now(); }
     if (S.sentEnd && !S.endDone && (w.phase === PH.ENDED || Date.now() - S.endAt > 2400)) { S.endDone = true; matchEnd(w); }
     // a core fell: send the result to the pilots' profiles (once per match from this page; failures are retried once)
     if ((w.phase === PH.FINALE || w.phase === PH.ENDED) && w.winner < 4 && S.recorded !== w.epoch) {
@@ -868,6 +914,14 @@
       t.emitRooms();
     } catch (e) { if (t._role === 'none') t.emitState('idle', say('The MagicBlock rollup did not answer. Retrying…', 'The game did not answer. Retrying…')); }
   }
+  // the rooms with a pilot in them now, those with a free seat first: for the Play online screen and Quick match
+  async function rooms() {
+    return (await readAll()).filter(w => w.live && w.code).map(w => {
+      const seats = seatsFor(w), names = seats.filter(f => w.seats[f].seated).map(f => w.seats[f].name || 'Pilot');
+      return { code: w.code, names, max: seats.length, map: MAPS[w.map], mode: MODES[w.mode], bots: !!(w.flags & 1), playing: w.phase !== PH.LOBBY,
+        open: w.phase === PH.LOBBY && names.length > 0 && names.length < seats.length };
+    }).sort((a, b) => b.open - a.open || b.names.length - a.names.length);
+  }
   function becomeGuest(t, w, f) {
     Object.assign(S, { idx: w.idx, epoch: w.epoch, faction: f, sentStart: false, sentEnd: false, endDone: false, lastLoadout: '', seq: 0, lastConfig: '', lastData: null,
       prevUnits: new Map(), prevMechs: [], prevProps: [], prevBlocks: [], prevBlasts: new Set() });
@@ -930,7 +984,7 @@
       const fail = msg => { this.emitState('error', msg, msg); throw new Error(msg); };
       if (!w) fail(`Arena ${code} is not open.`);
       const mine = P.player.publicKey, seats = seatsFor(w);
-      const order = [...seats.filter(f => w.seats[f].smaran === mine), ...seats.filter(f => !w.seats[f].seated && w.factions[sideOf(w, f)].coreAlive)];
+      const order = [...seats.filter(f => w.seats[f].smaran === mine), ...seats.filter(f => !w.seats[f].seated && (w.phase === PH.LOBBY || w.factions[sideOf(w, f)].coreAlive))];
       if (!order.length) fail(`Arena ${code} is full.`);
       S.session = W.Keypair.generate();
       const lo = loadoutBytes(matchCfg().loadout);
@@ -962,6 +1016,6 @@
   globalThis.YantramChain = Object.freeze({ program: CFG.program, arenas: arenas.map(a => a.toBase58()), readAll, readOne, parse, snapOf, signIn: needSignIn, signOut,
     onAccount: f => { accountFns.add(f); return () => accountFns.delete(f); },
     // rooms someone can walk into now: open, still in the lobby, a pilot waiting and a seat free (Quick match)
-    openRooms: async () => (await readAll()).filter(w => w.live && w.phase === PH.LOBBY && w.code && seatsFor(w).some(f => w.seats[f].seated) && seatsFor(w).some(f => !w.seats[f].seated)).map(w => w.code),
+    openRooms: async () => (await rooms()).filter(r => r.open).map(r => r.code), rooms,
     recordAgain: () => S.w && recordResults(S.w), armory: Armory, wastes: Wastes, get player() { return P.player; }, get state() { return S; } });
 })();
