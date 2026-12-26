@@ -156,6 +156,11 @@ Keep up to three habits, one check-in a day. It shows the same login works for e
 | **Read more** | [programs/streaks/README.md](programs/streaks/README.md) |
 | **Uses MagicBlock** | Check-ins on the public rollup, saved to Solana at most once an hour |
 
+### Carrom
+The Indian board game: against the computer, on one phone, a daily puzzle, or online on MagicBlock's rollup, where a program
+works out every stroke in whole numbers. [Play](https://ch4itu.github.io/Smaran/carrom/) · [carrom/README.md](carrom/README.md).
+Online tables open once its program is deployed.
+
 ### 8. Market Ludo: Ludo moved by live prices, with no money
 Four trending Solana long-tail tokens from CoinGecko race around a 3D Ludo board, moved by their live prices. Pick the one you think climbs most. Points for the top 3, no stakes and no payouts.
 
