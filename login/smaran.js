@@ -883,7 +883,7 @@ globalThis.Smaran = (() => {
     form.dataset.smaranCard = '';
     form.style.cssText = 'display:grid;gap:10px;margin-top:10px;text-align:left';
     if (heading) el('h3', form, heading).style.margin = '0';
-    const intro = el('p', form, `Your ${phone} remembers your password, so you don't have to. If it asks to save it, say yes.`, classes.note);
+    const intro = el('p', form, `This password opens your account on any device. If your ${phone} asks to save it, say yes.`, classes.note);
     intro.style.margin = '0';
     const field = (label, id, value, auto, type) => {
       const box = el('div', form), l = el('label', box, label, classes.label); l.htmlFor = id; l.style.cssText = 'display:block;margin:0 0 6px';
@@ -911,10 +911,11 @@ globalThis.Smaran = (() => {
     setReady(false);
     mount.replaceChildren(form); mount.hidden = false;
 
-    let state = 'new', asked = false, resolve; // state: new -> copied or saved
+    let state = 'new', asked = false, resolve; // state: new -> copied or saved, or lost: the browser says it kept nothing
     const goneOn = new Promise(res => { resolve = res; });
     const note = () => {
       if (state === 'copied') saved.textContent = 'Copied. Keep it somewhere safe: a note only you can read is fine.';
+      else if (state === 'lost') saved.textContent = 'This browser did not save your password. Copy it and keep it safe: a lost password cannot be reset.';
       else saved.textContent = insideApp() ? 'This app\'s own browser may not save passwords. Copy it, or open this page in Chrome or Safari.' : `If your ${phone} didn't ask, copy it and keep it safe. Nobody can reset it.`;
     };
     note();
@@ -925,7 +926,7 @@ globalThis.Smaran = (() => {
         pass.type = 'text'; show.textContent = 'Hide'; pass.focus(); pass.select();
         try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
       }
-      if (ok) { state = 'copied'; copy.textContent = 'Copied'; note(); setTimeout(() => { copy.textContent = 'Copy'; }, 2500); }
+      if (ok) { state = 'copied'; copy.textContent = 'Copied'; note(); saved.style.fontWeight = ''; setTimeout(() => { copy.textContent = 'Copy'; }, 2500); }
       else saved.textContent = 'Copying is blocked here. Hold the password above to copy it, or write it down.';
       asked = asked || !ok;
       if (ready) next.textContent = go;
@@ -937,8 +938,12 @@ globalThis.Smaran = (() => {
       if (state === 'new' && !asked) {
         ready = false;
         if (await isSaved(name, passphrase)) state = 'saved';
+        // a browser with saving switched off says nothing at all, and only reading it back shows that
+        else if (canAsk()) { state = 'lost'; note(); saved.style.fontWeight = '700'; next.textContent = 'Copy the password'; }
         ready = true;
+        if (state === 'lost') return;
       }
+      if (state === 'lost') { await copy.onclick(); if (state === 'lost') { state = 'new'; next.textContent = go; } return; } // copying blocked: they were told to write it down
       if (state === 'new' && !asked) { asked = true; saved.textContent = `Did your ${phone} save it? If not, copy it now: a lost password cannot be reset.`; next.textContent = 'Yes, continue'; return; }
       resolve();
     };

@@ -143,7 +143,7 @@
       const name = field("Username", "name", "text", "username", "Letters, digits, _ or -");
       // a new account needs only a name: the page makes the password (Smaran.createAccount)
       const pass = creating ? null : field("Password", "passphrase", "password", "current-password", "Your saved password");
-      if (creating) el("p", form, "Just pick a name. A strong password is made for you and your phone keeps it, so there is nothing to remember. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.", "kNote");
+      if (creating) el("p", form, "Just pick a name. A strong password is made for you. Save it when your phone asks, or copy it: it opens your account on any device. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.", "kNote");
       const go = el("button", form, creating ? "Create account" : "Sign in", "primary");
       go.type = "submit";
       const status = el("p", form, message, "kNote");
