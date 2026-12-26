@@ -2,7 +2,7 @@
 // online stroke with the Rust version; this one animates it and runs the games against the computer or on one phone.
 // They must stay equal to the last bit (programs/carrom/check/twin.mjs). Plain numbers only: everything stays under 2^53.
 const Carrom=(()=>{'use strict';
-const N=20,CM=65536,HALF=28*CM,CORNER=23*CM,RC=104202,RS=135332,PR=145818,PC=HALF-PR,PR2=PR*PR,STEP=65536,DEC=241,LINE_Y=1258291,LINE_X=1087898,S_MIN=196608,S_MAX=2645057,PARK=1000*CM;
+const N=20,CM=65536,HALF=37*CM,CORNER=30*CM,RC=104202,RS=135332,PR=145818,PC=HALF-PR,PR2=PR*PR,STEP=65536,DEC=319,LINE_Y=1664614,LINE_X=22*CM,S_MIN=262144,S_MAX=3495253,PARK=1000*CM;
 const fl=(a,b)=>Math.floor(a/b),Q=16384,sd=(a,b)=>{const r=Math.trunc(a/b);return r===0?0:r};
 const isq=(n,r)=>{if(!r)return 0;for(;;){const q=fl(r+fl(n,r),2);if(q>=r)return r;r=q}};
 const D=2*RC+2,H=180485,E=D+D/2;

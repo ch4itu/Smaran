@@ -3,18 +3,18 @@
 // 1 cm = 65536 units. 1 tick = 1/1920 s. speed s = units/tick * 256. direction u is Q14.
 pub const N: usize = 20; // 0 = striker, 1 = queen, 2..19 coins
 pub const CM: i64 = 65536;
-pub const HALF: i64 = 28 * CM; // the board is smaller than a 37 cm one so that coins are easy to see on a phone
-pub const CORNER: i64 = 23 * CM; // no pocket reaches closer to the middle than this
+pub const HALF: i64 = 37 * CM; // a full 74 cm board, with coins, striker and pockets in their real sizes
+pub const CORNER: i64 = 30 * CM; // no pocket reaches closer to the middle than this
 pub const RC: i64 = 104202;   // 1.59 cm
 pub const RS: i64 = 135332;   // 2.065 cm
 pub const PC: i64 = HALF - 145818; // pocket centre
 pub const PR2: i64 = 145818 * 145818;
 pub const STEP: i64 = 65536;  // no disc moves more than 1 cm per step
-pub const DEC: i64 = 241;     // friction: about 53 cm/s2
-pub const LINE_Y: i64 = 1258291; // the striker line, 19.2 cm from the centre
-pub const LINE_X: i64 = 1087898; // and how far along it the striker may stand, 16.6 cm
-pub const S_MIN: i64 = 196608;   // 22 cm/s
-pub const S_MAX: i64 = 2645057;  // 303 cm/s
+pub const DEC: i64 = 319;     // friction: about 70 cm/s2
+pub const LINE_Y: i64 = 1664614; // the striker line, 25.4 cm from the centre
+pub const LINE_X: i64 = 22 * CM;   // and how far along it the striker may stand
+pub const S_MIN: i64 = 262144;   // 30 cm/s
+pub const S_MAX: i64 = 3495253;  // 400 cm/s
 #[inline(always)] fn isqrt(n: u64, start: u64) -> u64 { // start >= root
     let mut r = start; if r == 0 { return 0 }
     loop { let q = (r + n / r) >> 1; if q >= r { return r } r = q; }
