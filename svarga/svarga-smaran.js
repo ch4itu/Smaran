@@ -119,9 +119,8 @@
     close.type = "button"; close.setAttribute("aria-label", "Close sign-in"); close.onclick = () => api.close();
     const body = el("div", panel); body.id = "smaranBody";
 
-    let creating = false, version = 0, making = false; // making: the new password is on screen, so the panel keeps it
+    let creating = false, version = 0;
     function renderSignedOut(message = "") {
-      if (making) return;
       title.textContent = creating ? "Create an account" : "Sign in";
       body.replaceChildren();
       el("p", body, "One username and password for every Smaran app. No wallet. No seed phrase. No crypto to buy.", "kNote");
@@ -141,29 +140,24 @@
         return i;
       };
       const name = field("Username", "name", "text", "username", "Letters, digits, _ or -");
-      // a new account needs only a name: the page makes the password (Smaran.createAccount)
-      const pass = creating ? null : field("Password", "passphrase", "password", "current-password", "Your saved password");
-      if (creating) el("p", form, "Just pick a name. A strong password is made for you. Save it when your phone asks, or copy it: it opens your account on any device. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name.", "kNote");
+      const pass = field("Password", "passphrase", "password", creating ? "new-password" : "current-password", "At least 16 characters");
+      const again = creating ? field("Confirm password", "confirm", "password", "new-password") : null;
+      if (creating) { const note = el("p", form, "", "kNote"); el("b", note, "Save your password now."); note.append(" Write it down, or let your browser keep it. Nobody can reset it, not even us. This account is only for signing in: never send money, tokens or NFTs to it. Your name is public and stays for good: don't use your real name."); }
       const go = el("button", form, creating ? "Create account" : "Sign in", "primary");
       go.type = "submit";
       const status = el("p", form, message, "kNote");
       status.setAttribute("role", "status");
-      const newCard = el("div", body, null, "giveForm"); newCard.hidden = true;
       form.onsubmit = async (event) => {
         event.preventDefault();
-        const current = ++version, credentials = { name: name.value, passphrase: pass ? pass.value : "" };
-        if (pass) pass.value = "";
+        if (again && pass.value !== again.value) { status.textContent = "The passwords do not match."; again.focus(); return; }
+        const current = ++version, credentials = { name: name.value, passphrase: pass.value };
+        pass.value = ""; if (again) again.value = "";
         go.disabled = true;
-        status.textContent = creating ? "Checking the name\u2026" : "Signing in\u2026";
+        status.textContent = creating ? "Creating your account\u2026" : "Signing in\u2026";
         try {
           const S = globalThis.Smaran;
           if (!S) throw new Error("Sign-in could not start on this page.");
-          let signed;
-          if (creating) {
-            making = true;
-            try { signed = await S.createAccount({ name: credentials.name, mount: newCard, replaces: [form, tabs], go: "Enter Svarga", classes: { note: "kNote", go: "primary" } }); }
-            finally { making = false; }
-          } else signed = await S.signIn(credentials);
+          const signed = creating ? await S.signUp(credentials) : await S.signIn(credentials);
           if (current !== version) { signed.forget(); return; }
           join(signed);
           api.close();
@@ -203,7 +197,6 @@
       const out = el("button", row, "Sign out"); out.type = "button"; out.onclick = () => { signOut(); renderSignedOut(); };
     }
     open.onclick = () => {
-      if (making) { api.show("smaranPanel"); return; }
       seatAfter = null;
       me ? renderSignedIn() : renderSignedOut();
       api.show("smaranPanel");
