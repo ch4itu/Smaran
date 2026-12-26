@@ -45,8 +45,8 @@ for (let g = 0; g < games; g++) {
       let best = null;
       for (let k = 0; k < (n > 25 ? 40 : 6); k++) {
         const x = Math.round((R() * 2 - 1) * C.LINE_X), ids = []; for (let i = 1; i < 20; i++) if (m.alive >> i & 1 && (i === 1 || mine >> i & 1)) ids.push(i);
-        const c = ids[Math.floor(R() * ids.length)], fwd = turn ? sy > m.y[c] : m.y[c] > sy,
-          an = fwd && R() < .85 ? Math.atan2(m.y[c] - sy, m.x[c] - x) + (R() - .5) * .12 : (turn ? -1 : 1) * (.1 + R() * (Math.PI - .2)); // a coin behind the line needs a rebound
+        const c = ids[Math.floor(R() * ids.length)],
+          an = R() < .85 ? Math.atan2(m.y[c] - sy, m.x[c] - x) + (R() - .5) * .12 : R() * Math.PI * 2; // any direction, backwards too
         const t = [x, Math.round(Math.cos(an) * 16384), Math.round(Math.sin(an) * 16384), Math.round(C.S_MIN + R() * (C.S_MAX - C.S_MIN))];
         if (m.check(turn, ...t)) continue; const c2 = m.copy(); c2.strike(turn, ...t); c2.run(); const pot = m.alive & ~c2.alive, v = C.count(pot & mine) * 2 + (pot & 2 ? 1 : 0) - (c2.alive & 1 ? 0 : 3) + R() * .1;
         if (!best || v > best.v) best = { v, t };
@@ -56,7 +56,7 @@ for (let g = 0; g < games; g++) {
     if (g === 0 && n === 0) {
       must('strike out of turn', strike(turn ? sa : sb, 1 - turn, s.shot, a), 13); must('a stranger', strike(X, turn, s.shot, a), 6);
       must('wrong stroke number', strike(sess, turn, s.shot + 1, a), 7); must('too fast', strike(sess, turn, s.shot, [a[0], a[1], a[2], C.S_MAX + 1]), 15);
-      must('off the line', strike(sess, turn, s.shot, [C.LINE_X + 1, a[1], a[2], a[3]]), 15); must('backwards', strike(sess, turn, s.shot, [a[0], a[1], -a[2], a[3]]), 15);
+      must('off the line', strike(sess, turn, s.shot, [C.LINE_X + 1, a[1], a[2], a[3]]), 15);
       must('not a unit direction', strike(sess, turn, s.shot, [a[0], a[1] * 2, a[2] * 2, a[3]]), 15); must('early time call', send(turn ? sa : sb, [6, 0, u32(s.match), 1 - turn, u32(s.shot)]), 25);
       must('early record', send(X, [10, 0, u32(s.match)], [{ pubkey: BOARD, isSigner: false, isWritable: true }]), 5);
     }

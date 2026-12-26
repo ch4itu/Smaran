@@ -17,6 +17,12 @@ the program's answer replaces it. There is no randomness and no server. There ar
 What it does not prevent: a player can use a program to choose their aim. Strikers won against the computer are kept in
 the browser, not on Solana. The online win count is on the leaderboard, on the rollup and saved to Solana.
 
+## Board size
+
+The playing square is 56 cm with full-size coins, so that coins are easy to see on a phone. Strokes may go in any
+direction. Tables made for the first, 74 cm board (`CARROM01`) are cleared once by `Renew`, which the page asks for by
+itself after the program is updated. Until then the page says the online tables open soon.
+
 ## Checks
 
 ```
