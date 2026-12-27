@@ -29,6 +29,12 @@ all a tenth larger than real, so they keep their proportions to each other and a
 in any direction. Tables made for the earlier size (`CARROM03`) are cleared once by `Renew`,
 which the page asks for by itself after the program is updated. Until then the page says the online tables open soon.
 
+## Seeing the other player
+
+Each page tells the table where its striker is and how it aims (instruction `Aim`, at most five times a second), and every
+four seconds that it is open. The other page draws it, and says when nobody has been heard for 11 seconds. The rules never
+use it. After 45 seconds either page may pass the turn, so a locked phone cannot stop a match.
+
 ## Strikers, boards and coins
 
 They are won, never bought, and kept in the browser. A striker has force (the top speed of a stroke) and aim (how far the

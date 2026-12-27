@@ -76,7 +76,17 @@ for (let g = 0; g < games; g++) {
   must('emote', send(sa, [13, 0, u32(s.match), 0, 3])); must('rematch a', send(sa, [15, 0, u32(s.match), 0])); must('rematch b', send(sb, [15, 0, u32(s.match), 1]));
 }
 s = st(); const slow = s.turn, other = 1 - slow, O = other ? sb : sa; let clock = vm.getClock(), shot = s.shot;
+{ // the live aim: shown, never used; and the slow player's own page may pass the turn
+  clock.unixTimestamp += 5n; vm.setClock(clock);
+  const i16 = v => { const b = Buffer.alloc(2); b.writeInt16LE(v); return b; }, on = 1 - other, son = on ? sb : sa, aim = (who, seat, n, x) => send(who, [17, 0, u32(s.match), seat, u32(n), i32(x), i16(16384), i16(-5), i16(700)]);
+  must('aim', aim(son, on, shot, 12345)); let d = st().d; if (d.readUInt32LE(456) !== shot || d.readInt32LE(460) !== 12345 || d.readInt16LE(464) !== 16384 || d.readUInt16LE(468) !== 700 || d.readUInt32LE(472 + 4 * on) !== Number(clock.unixTimestamp)) { console.log('FAIL aim bytes'); process.exit(1); }
+  must('present', aim(other ? sb : sa, other, shot, 999)); d = st().d; if (d.readInt32LE(460) !== 12345 || !d.readUInt32LE(472 + 4 * other)) { console.log('FAIL the waiting player changed the aim'); process.exit(1); }
+  must('aim by a stranger', aim(X, on, shot, 1), 6); must('aim for another match', send(son, [17, 0, u32(s.match + 1), on, u32(shot), i32(0), i16(0), i16(0), i16(0)]), 14);
+  must('slow player passes too early', send(son, [6, 0, u32(s.match), on, u32(shot)]), 25);
+}
 for (let i = 0; i < 1; i++) { clock.unixTimestamp += 46n; vm.setClock(clock); must('time call', send(O, [6, 0, u32(s.match), other, u32(shot)])); }
+{ const q = st(); if (q.turn !== other) { console.log('FAIL the turn did not pass'); process.exit(1); } clock.unixTimestamp += 46n; vm.setClock(clock);
+  must('own time call', send(O, [6, 0, u32(q.match), other, u32(q.shot)])); if (st().turn !== slow) { console.log('FAIL own time call'); process.exit(1); } }
 must('leave', send(O, [7, 0, u32(s.match), other])); if (st().winner !== slow) { console.log('FAIL leave winner'); process.exit(1); }
 const b = Buffer.from(vm.getAccount(BOARD).data); cus.sort((x, y) => x - y);
 console.log(`ok: ${games} games, ${strokes} strokes equal (white won ${wins[0]}, black ${wins[1]}); outcomes seen ${seen.toString(2)}`);
