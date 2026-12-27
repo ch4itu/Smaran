@@ -1,4 +1,4 @@
-//! Carrom: two players, one board, as a MagicBlock Ephemeral Rollup program.
+//! Carrom: two or four players, one board, as a MagicBlock Ephemeral Rollup program.
 //!
 //! The program runs the whole shot itself. A player sends only where the striker stands, its direction and its speed;
 //! physics.rs moves all 20 discs in whole numbers until they stop, and rules() decides what counts. carrom/src/sim.js
@@ -14,6 +14,12 @@
 //! colour counts for its owner. Nobody can finish before the queen is covered: the last coin comes back. First to
 //! clear a colour with the queen covered wins. 45 seconds without a stroke may be called by either player's page; three
 //! in a row lose the board, and so does one whose page is closed.
+//!
+//! Tables 8 to 11 have four chairs. Chairs 0 and 2 are one team, 1 and 3 the other; the turn goes round 0, 1, 2, 3. The
+//! coins are always kept as the player on turn sees them, so every stroke there is from the bottom line, and the board is
+//! turned a quarter when the turn passes. Coins, queen and coins owed belong to the team (queen and owed are kept under
+//! chairs 0 and 1). When a player leaves, the partner plays that chair's turns too, from their own
+//! side; a team with nobody left loses.
 //!
 //! Table PDA ["cr-table", idx], idx < NTABLES. Instructions (first data byte), signer first, table second:
 //!   0 InitTable  base [payer s w, table w, system]                                       idx, lamports u64
@@ -32,6 +38,7 @@
 //!  16 Renew     [anyone s, table w] idx                     clears a table made for an older board size, once
 //!  17 Aim       idx, match u32, seat, shot u32, x i32, ux i16, uy i16, pull u16 (0: only placing the striker). Shown to
 //!               the other player, never used by the rules. Also says that this seat's page is open.
+//!  18 Sit       four chairs: idx, match u32, seat, session 32, name_len, name. A free chair, or another one than now
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
 use solana_compiler_builtins as _;
@@ -135,8 +142,10 @@ use physics::*;
 
 // ---------------------------------------------------------------- layout
 const TABLE_SEED: &[u8] = b"cr-table";
-const NTABLES: u8 = 8;
+const NTABLES: u8 = 12;
+const FOUR_FROM: u8 = 8; // tables from here on have four chairs
 const TABLE_SIZE: usize = 2048;
+const TABLE4_SIZE: usize = 2304;
 const MAGIC: &[u8; 8] = b"CARROM04";
 const OLD_MAGIC: &[u8; 8] = b"CARROM03"; // tables with the smaller coins; Renew clears them
 const T_IDX: usize = 8;
@@ -174,6 +183,9 @@ const T_BEFORE_ALIVE: usize = 448; // u32
 const T_AIM: usize = 456; // shot u32, x i32, ux i16, uy i16, pull u16: what the player on turn is doing now
 const T_SEEN: usize = 472; // 2 x u32 unix seconds: when each seat's page last said it is open
 const T_SIM: usize = 512;
+const T_SEATS4: usize = 2048; // four chairs only: chairs 2 and 3
+const T_SLOT: usize = 2256; // whose turn it is by the round, even when the partner plays it
+const T_SEEN4: usize = 2260;
 const NAME_MAX: usize = 15;
 
 const PH_FREE: u8 = 0;
@@ -184,6 +196,7 @@ const PH_FINISHED: u8 = 3;
 const TURN_SECONDS: i64 = 45;
 const MAX_MISSES: u8 = 3;
 const FINISH_HOLD: i64 = 20;
+const CHAIR_STALE: i64 = 70; // four chairs: a waiting player whose page stopped pinging gives up the chair
 const LOBBY_ABANDON: i64 = 120; // a lobby whose page stopped pinging
 const ABANDON: i64 = 600;
 const QUIT: i64 = 30; // a missed turn with that page silent this long: the player has left, and the other wins
@@ -455,7 +468,39 @@ fn rent_minimum(len: usize) -> u64 {
 
 // ---------------------------------------------------------------- state helpers
 fn seat_at(seat: usize) -> usize {
-    T_SEATS + seat * SEAT
+    if seat < 2 { T_SEATS + seat * SEAT } else { T_SEATS4 + (seat - 2) * SEAT }
+}
+fn seen_at(seat: usize) -> usize {
+    if seat < 2 { T_SEEN + 4 * seat } else { T_SEEN4 + 4 * (seat - 2) }
+}
+fn table_size(idx: u8) -> usize {
+    if idx < FOUR_FROM { TABLE_SIZE } else { TABLE4_SIZE }
+}
+fn four(t: &[u8]) -> bool {
+    t[T_IDX] >= FOUR_FROM
+}
+fn chairs(t: &[u8]) -> usize {
+    if four(t) { 4 } else { 2 }
+}
+/// Left the match.
+fn gone(t: &[u8], seat: usize) -> bool {
+    t[seat_at(seat) + K_FLAGS] & 2 != 0
+}
+/// Four chairs: the round comes to `slot`; the partner plays it if nobody is there. The board turns to the player.
+fn turn_to(t: &mut [u8], slot: usize) {
+    let to = if gone(t, slot) { slot ^ 2 } else { slot };
+    let from = t[T_TURN] as usize;
+    sim(t).turned((to + 4 - from) & 3);
+    t[T_SLOT] = slot as u8;
+    t[T_TURN] = to as u8;
+}
+fn pass(t: &mut [u8]) {
+    if four(t) {
+        let next = (t[T_SLOT] as usize + 1) & 3;
+        turn_to(t, next);
+    } else {
+        t[T_TURN] = 1 - t[T_TURN];
+    }
 }
 fn wr_i32(d: &mut [u8], o: usize, v: i64) {
     d[o..o + 4].copy_from_slice(&(v as i32).to_le_bytes());
@@ -477,8 +522,12 @@ fn reset_table(t: &mut [u8]) {
 }
 fn begin(t: &mut [u8], now: i64) {
     t[T_PHASE] = PH_PLAYING;
-    t[T_FIRST] = (rd32(t, T_MATCH) & 1) as u8;
-    t[T_TURN] = t[T_FIRST];
+    let first = rd32(t, T_MATCH) as usize & (chairs(t) - 1);
+    t[T_FIRST] = first as u8;
+    t[T_TURN] = first as u8;
+    if four(t) {
+        t[T_SLOT] = first as u8;
+    }
     t[T_LAST_SEAT] = 255;
     wr32(t, T_TURN_AT, now as u32);
     sim(t).rack();
@@ -490,13 +539,13 @@ fn reclaimable(t: &[u8], now: i64) -> bool {
         PH_FINISHED => idle >= FINISH_HOLD,
         PH_LOBBY => idle >= LOBBY_ABANDON,
         _ => {
-            let seen = rd32(t, T_SEEN).max(rd32(t, T_SEEN + 4)) as i64;
+            let seen = (0..chairs(t)).map(|s| rd32(t, seen_at(s))).max().unwrap_or(0) as i64;
             idle >= ABANDON || idle >= AWAY && now - seen >= AWAY
         }
     }
 }
 fn seat_of(t: &[u8], key: &[u8]) -> Option<usize> {
-    (0..2).find(|&s| t[seat_at(s) + K_FLAGS] & 1 != 0 && eq32(&t[seat_at(s) + K_KEY..seat_at(s) + K_KEY + 32], key))
+    (0..chairs(t)).find(|&s| t[seat_at(s) + K_FLAGS] & 1 != 0 && eq32(&t[seat_at(s) + K_KEY..seat_at(s) + K_KEY + 32], key))
 }
 fn plays_for(t: &[u8], seat: usize, key: &[u8]) -> bool {
     let o = seat_at(seat);
@@ -524,11 +573,12 @@ fn simulate(t: &mut [u8]) {
     }
     t[T_RUNNING] = 0;
     let p = t[T_LAST_SEAT] as usize;
-    let mut st = State { queen: t[T_QUEEN], owed: t[seat_at(p) + K_OWED], white: p == t[T_FIRST] as usize, seat: p as u8 };
+    let team = p & 1;
+    let mut st = State { queen: t[T_QUEEN], owed: t[seat_at(team) + K_OWED], white: team == t[T_FIRST] as usize & 1, seat: team as u8 };
     let before = rd32(t, T_BEFORE_ALIVE);
     let out = rules(m, before, &mut st);
     t[T_QUEEN] = st.queen;
-    t[seat_at(p) + K_OWED] = st.owed;
+    t[seat_at(team) + K_OWED] = st.owed;
     if out.result & R_FOUL != 0 {
         t[seat_at(p) + K_FOULS] = t[seat_at(p) + K_FOULS].saturating_add(1);
     }
@@ -539,7 +589,10 @@ fn simulate(t: &mut [u8]) {
     if out.winner < 2 {
         finish(t, out.winner as usize);
     } else if out.result & R_AGAIN == 0 {
-        t[T_TURN] = 1 - p as u8;
+        pass(t);
+    } else if gone(t, p) {
+        let slot = t[T_SLOT] as usize; // left while the coins were rolling: the partner goes on
+        turn_to(t, slot);
     }
     let now = now_unix();
     wr32(t, T_TURN_AT, now as u32);
@@ -569,7 +622,7 @@ fn table_any(c: &Ctx, idx: u8) -> Result<&'static mut [u8], u32> {
         return Err(ERR_OWNER);
     }
     let t = unsafe { core::slice::from_raw_parts_mut(a.data, a.len()) };
-    if t.len() != TABLE_SIZE || t[T_IDX] != idx {
+    if t.len() != table_size(idx) || t[T_IDX] != idx {
         return Err(ERR_DATA);
     }
     Ok(t)
@@ -614,7 +667,7 @@ fn own_seat(c: &Ctx, t: &[u8], at: usize) -> Result<usize, u32> {
         return Err(ERR_MATCH);
     }
     let seat = c.ix[at + 4] as usize;
-    if seat >= 2 || t[seat_at(seat) + K_FLAGS] & 1 == 0 || !plays_for(t, seat, c.accs[0].key()) {
+    if seat >= chairs(t) || t[seat_at(seat) + K_FLAGS] & 1 == 0 || !plays_for(t, seat, c.accs[0].key()) {
         return Err(ERR_SEAT);
     }
     Ok(seat)
@@ -648,7 +701,7 @@ fn ix_init_table(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_PDA);
     }
     let bump_b = [bump];
-    let size = if idx == BOARD_IDX { BOARD_SIZE } else { TABLE_SIZE };
+    let size = if idx == BOARD_IDX { BOARD_SIZE } else { table_size(idx) };
     let mut data = [0u8; 52];
     data[4..12].copy_from_slice(&ix[2..10]);
     data[12..20].copy_from_slice(&(size as u64).to_le_bytes());
@@ -779,6 +832,9 @@ fn ix_create(c: &Ctx) -> Result<(), u32> {
     who[..32].copy_from_slice(c.accs[0].key());
     who[32..].copy_from_slice(&c.ix[2..34]);
     take_seat(t, 0, &who, name);
+    if four(t) {
+        wr32(t, seen_at(0), now as u32);
+    }
     log("carrom: match created");
     Ok(())
 }
@@ -794,7 +850,7 @@ fn ix_join(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SIGNER);
     }
     let name = name_of(c.ix, 38)?;
-    if t[T_PHASE] != PH_LOBBY {
+    if t[T_PHASE] != PH_LOBBY || four(t) {
         return Err(ERR_PHASE);
     }
     if rd32(c.ix, 2) != rd32(t, T_MATCH) {
@@ -840,7 +896,8 @@ fn ix_strike(c: &Ctx) -> Result<(), u32> {
     }
     let (x, ux, uy, s) = (rd_i32(ix, 11), rd_i32(ix, 15), rd_i32(ix, 19), rd_i32(ix, 23));
     let m = sim(t);
-    match m.check(seat, x, ux, uy, s) {
+    let side = if four(t) { 0 } else { seat };
+    match m.check(side, x, ux, uy, s) {
         0 => {}
         1 => return Err(ERR_SHOT),
         _ => return Err(ERR_BLOCKED),
@@ -854,7 +911,7 @@ fn ix_strike(c: &Ctx) -> Result<(), u32> {
     t[T_LAST_SEAT] = seat as u8;
     t[seat_at(seat) + K_MISSES] = 0;
     wr32(t, T_SHOT, shot + 1);
-    m.strike(seat, x, ux, uy, s);
+    m.strike(side, x, ux, uy, s);
     simulate(t);
     log("carrom: stroke");
     Ok(())
@@ -900,31 +957,32 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SEQ);
     }
     let slow = t[T_TURN] as usize;
-    let seat = 1 - slow;
+    let team = slow & 1;
     let now = now_unix();
     if now < rd32(t, T_TURN_AT) as i64 + TURN_SECONDS {
         return Err(ERR_TOO_EARLY);
     }
-    wr32(t, T_SEEN + 4 * caller, now as u32);
-    let seen = rd32(t, T_SEEN + 4 * slow) as i64; // 0: a page from before Aim, which never says it is open
+    wr32(t, seen_at(caller), now as u32);
+    let seen = rd32(t, seen_at(slow)) as i64; // 0: a page from before Aim, which never says it is open
     let quit = seen != 0 && now - seen >= QUIT;
     let shot = rd32(t, T_SHOT);
     wr32(t, T_SHOT, shot + 1);
     t[seat_at(slow) + K_MISSES] += 1;
-    if t[T_QUEEN] == 2 + slow as u8 {
+    if t[T_QUEEN] == 2 + team as u8 {
         sim(t).put_back(1);
         t[T_QUEEN] = 255;
     }
     t[T_LAST_SEAT] = 255;
     wr32(t, T_RESULT, R_TIMEOUT);
     wr32(t, T_POTTED, 0);
-    if quit {
+    let out = quit || t[seat_at(slow) + K_MISSES] >= MAX_MISSES;
+    if quit || out && four(t) {
         t[seat_at(slow) + K_FLAGS] |= 2;
     }
-    if quit || t[seat_at(slow) + K_MISSES] >= MAX_MISSES {
-        finish(t, seat);
+    if out && (!four(t) || gone(t, slow ^ 2)) {
+        finish(t, 1 - team);
     } else {
-        t[T_TURN] = seat as u8;
+        pass(t);
     }
     wr32(t, T_TURN_AT, now as u32);
     wr64(t, T_ACTIVE, now as u64);
@@ -944,7 +1002,7 @@ fn ix_aim(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_PHASE);
     }
     let seat = own_seat(c, t, 2)?;
-    wr32(t, T_SEEN + 4 * seat, now_unix() as u32);
+    wr32(t, seen_at(seat), now_unix() as u32);
     if t[T_TURN] as usize == seat && t[T_RUNNING] == 0 && rd32(ix, 7) == rd32(t, T_SHOT) {
         t[T_AIM..T_AIM + 14].copy_from_slice(&ix[7..21]);
     }
@@ -960,6 +1018,7 @@ fn ix_leave(c: &Ctx) -> Result<(), u32> {
     let t = table(c, c.ix[1])?;
     let seat = own_seat(c, t, 2)?;
     match t[T_PHASE] {
+        PH_LOBBY if four(t) && t[T_SEATED] != 1 << seat => clear_seat(t, seat),
         PH_LOBBY => {
             let keep = rd32(t, T_MATCH);
             reset_table(t);
@@ -967,8 +1026,19 @@ fn ix_leave(c: &Ctx) -> Result<(), u32> {
         }
         PH_PLAYING => {
             t[seat_at(seat) + K_FLAGS] |= 2;
-            t[T_RUNNING] = 0;
-            finish(t, 1 - seat);
+            if !four(t) || gone(t, seat ^ 2) {
+                t[T_RUNNING] = 0;
+                finish(t, 1 - (seat & 1));
+            } else if t[T_RUNNING] == 0 && t[T_TURN] as usize == seat {
+                // the partner plays this turn; a new stroke number tells every page
+                let (slot, shot) = (t[T_SLOT] as usize, rd32(t, T_SHOT));
+                turn_to(t, slot);
+                wr32(t, T_SHOT, shot + 1);
+                t[T_LAST_SEAT] = 255;
+                wr32(t, T_RESULT, 0);
+                wr32(t, T_POTTED, 0);
+                wr32(t, T_TURN_AT, now_unix() as u32);
+            }
         }
         PH_FINISHED => t[seat_at(seat) + K_FLAGS] |= 2, // no rematch
         _ => return Err(ERR_PHASE),
@@ -1002,11 +1072,13 @@ fn ix_small(c: &Ctx) -> Result<(), u32> {
                 return Err(ERR_PHASE);
             }
             wr64(t, T_ACTIVE, now as u64);
+            wr32(t, seen_at(seat), now as u32);
         }
         _ => {
             // the finished match must be on the leaderboard first, because a new match replaces it
-            let (a, b) = (seat_at(0) + K_FLAGS, seat_at(1) + K_FLAGS);
-            if t[T_PHASE] != PH_FINISHED || (t[a] | t[b]) & 2 != 0 {
+            // everyone must still be here, and want it
+            let n = chairs(t);
+            if t[T_PHASE] != PH_FINISHED || (0..n).any(|s| gone(t, s)) {
                 return Err(ERR_PHASE);
             }
             if t[seat_at(t[T_WINNER] as usize) + K_FLAGS] & F_COUNTED == 0 {
@@ -1014,18 +1086,18 @@ fn ix_small(c: &Ctx) -> Result<(), u32> {
             }
             t[o + K_FLAGS] |= F_REMATCH;
             wr64(t, T_ACTIVE, now as u64);
-            if t[a] & t[b] & F_REMATCH != 0 {
+            if (0..n).all(|s| t[seat_at(s) + K_FLAGS] & F_REMATCH != 0) {
                 let next = rd32(t, T_MATCH).wrapping_add(1);
-                let mut who = [[0u8; 80]; 2];
-                for s in 0..2 {
+                let mut who = [[0u8; 80]; 4];
+                for s in 0..n {
                     who[s].copy_from_slice(&t[seat_at(s)..seat_at(s) + 80]);
                 }
                 reset_table(t);
-                for s in 0..2 {
+                for s in 0..n {
                     t[seat_at(s)..seat_at(s) + 80].copy_from_slice(&who[s]);
                     t[seat_at(s) + K_FLAGS] = 1;
                 }
-                t[T_SEATED] = 3;
+                t[T_SEATED] = (1u8 << n) - 1;
                 wr32(t, T_MATCH, next);
                 wr64(t, T_CREATED, now as u64);
                 wr64(t, T_ACTIVE, now as u64);
@@ -1034,6 +1106,53 @@ fn ix_small(c: &Ctx) -> Result<(), u32> {
             }
         }
     }
+    Ok(())
+}
+
+fn clear_seat(t: &mut [u8], seat: usize) {
+    let o = seat_at(seat);
+    t[o..o + SEAT].fill(0);
+    t[T_SEATED] &= !(1 << seat);
+    wr32(t, seen_at(seat), 0);
+}
+
+/// Four chairs: take a free chair in the lobby, or move to one. The match begins when all four are taken.
+#[inline(never)]
+fn ix_sit(c: &Ctx) -> Result<(), u32> {
+    // [smaran key s, table w]; idx, match u32, seat, session 32, name_len, name
+    if c.ix.len() < 40 {
+        return Err(ERR_DATA);
+    }
+    let t = table(c, c.ix[1])?;
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let name = name_of(c.ix, 39)?;
+    if t[T_PHASE] != PH_LOBBY || !four(t) {
+        return Err(ERR_PHASE);
+    }
+    if rd32(c.ix, 2) != rd32(t, T_MATCH) {
+        return Err(ERR_MATCH);
+    }
+    let seat = c.ix[6] as usize;
+    let now = now_unix();
+    if seat >= 4 || t[T_SEATED] >> seat & 1 != 0 && now - (rd32(t, seen_at(seat)) as i64) < CHAIR_STALE {
+        return Err(ERR_TABLE_BUSY);
+    }
+    if let Some(old) = seat_of(t, c.accs[0].key()) {
+        clear_seat(t, old);
+    }
+    clear_seat(t, seat);
+    let mut who = [0u8; 64];
+    who[..32].copy_from_slice(c.accs[0].key());
+    who[32..].copy_from_slice(&c.ix[7..39]);
+    take_seat(t, seat, &who, name);
+    wr32(t, seen_at(seat), now as u32);
+    wr64(t, T_ACTIVE, now as u64);
+    if t[T_SEATED] == 15 {
+        begin(t, now);
+    }
+    log("carrom: sat down");
     Ok(())
 }
 
@@ -1163,13 +1282,13 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_BOARD);
     }
     let alive = sim(t).alive;
-    for s in 0..2 {
+    for s in 0..chairs(t) {
         let o = seat_at(s);
         if t[o + K_FLAGS] & 1 == 0 {
             continue;
         }
-        let won = s == w;
-        let mask = if s == t[T_FIRST] as usize { WHITE } else { BLACK };
+        let won = s & 1 == w && !gone(t, s);
+        let mask = if s & 1 == t[T_FIRST] as usize & 1 { WHITE } else { BLACK };
         let coins = 9 - (alive & mask).count_ones() as u16;
         let used = rd16(b, 8) as usize;
         let mut row = (0..used).find(|&r| eq32(&b[16 + r * ROW..16 + r * ROW + 32], &t[o + K_KEY..o + K_KEY + 32]));
@@ -1199,7 +1318,7 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
             }
             wr16(b, ro + 50, rd16(b, ro + 50).saturating_add(1));
             wr16(b, ro + 52, rd16(b, ro + 52).saturating_add(coins));
-            wr16(b, ro + 54, rd16(b, ro + 54).saturating_add((t[T_QUEEN] as usize == s) as u16));
+            wr16(b, ro + 54, rd16(b, ro + 54).saturating_add((t[T_QUEEN] as usize == s & 1) as u16));
         }
     }
     wr32(b, 12, rd32(b, 12).wrapping_add(1));
@@ -1304,6 +1423,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             13 | 14 | 15 => ix_small(&c),
             16 => ix_renew(&c),
             17 => ix_aim(&c),
+            18 => ix_sit(&c),
             _ => Err(ERR_TAG),
         }
     };

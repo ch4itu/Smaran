@@ -15,10 +15,12 @@ const own=s=>G.rule==='points'?WHITE|BLACK:s===G.first?WHITE:BLACK,left=s=>C.cou
 // Four at one board: chairs 0 to 3 go round to the right and partners sit opposite, so G.turn (whose coins) is chair % 2.
 // The board is always kept as the striking chair sees it: when the turn passes the coins are turned a quarter, so every
 // stroke is from the bottom line. G.at is the chair the coins are turned to, G.viewA what the people see.
-const four=()=>G.mode==='four',side=()=>four()?0:G.turn,bot=c=>G.bots.includes(c),QT=Math.PI/2;
-function face(jump){let b=G.bottom;if(!bot(G.chair))b=G.bottom=G.chair;G.wantA=(G.at-b)*QT;if(jump)G.viewA=G.wantA;else while(Math.abs(G.viewA-G.wantA)>Math.PI+.01)G.viewA+=G.viewA<G.wantA?2*Math.PI:-2*Math.PI}
+const four=()=>G.mode==='four'||G.mode==='online'&&!!G.quad,side=()=>four()?0:G.turn,bot=c=>G.bots.includes(c),QT=Math.PI/2;
+function face(jump){let b=G.bottom;if(G.mode!=='online'&&!bot(G.chair))b=G.bottom=G.chair;G.wantA=(G.at-b)*QT;if(jump)G.viewA=G.wantA;else while(Math.abs(G.viewA-G.wantA)>Math.PI+.01)G.viewA+=G.viewA<G.wantA?2*Math.PI:-2*Math.PI}
+// online the table says whose turn it is and has turned the coins already
+function seated(c){G.viewA+=(c-G.at)*QT;G.at=G.chair=c;G.turn=c%2;face()}
 function pass(){const m=G.m;for(let i=1;i<N;i++)if(m.alive>>i&1){const x=m.x[i];m.x[i]=m.y[i];m.y[i]=-x}G.chair=G.at=(G.chair+1)%4;G.turn=G.chair%2;G.viewA+=QT}
-const human=()=>four()?!bot(G.chair):G.mode==='two'||G.mode==='daily'||(G.turn===me()&&!(G.online&&G.online.watching));
+const human=()=>G.mode==='online'&&G.quad?G.online.seat===G.chair:four()?!bot(G.chair):G.mode==='two'||G.mode==='daily'||(G.turn===me()&&!(G.online&&G.online.watching));
 function size(){if($('game').hidden)return;const vw=document.documentElement.clientWidth,vh=innerHeight,wide=vw>=900&&vh>=560,flat=!wide&&vw>vh&&vh<560;const b=Math.floor(wide?Math.min(vw-360,vh-28,820):flat?Math.min(vh-16,vw-240):Math.min(vw-6,vh-272,640));$('game').style.setProperty('--b',Math.max(240,b)+'px');const d=Math.min(devicePixelRatio||1,2.5),n=Math.round(Math.max(240,b)*d);if(n!==px||!layer){px=n;cv.width=cv.height=px;K=px/SPAN/CM;paintAll()}dirty=true}
 function paintAll(){layer=paintBoard(px,set.board);const c=Math.ceil(2*RC*K*PAD),z=Math.ceil(2*RS*K*PAD),d=n=>paintCoin(c*2,n,set.coins);spr={w:d('w'),b:d('b'),q:d('q'),s:STRIKERS.map(()=>null),sz:z*2};
  // the lamp over the board: a warm middle and darker corners, laid over the discs too
@@ -26,7 +28,7 @@ function paintAll(){layer=paintBoard(px,set.board);const c=Math.ceil(2*RC*K*PAD)
  const R=$('scene'),q=[Math.min(900,innerWidth),Math.min(1200,innerHeight)];const im=paintRoom(q[0],q[1],set.board);R.width=q[0];R.height=q[1];R.getContext('2d').drawImage(im,0,0);dirty=true}
 const strikerSprite=i=>spr.s[i]||(spr.s[i]=paintStriker(spr.sz,i));
 const toPx=(x,y)=>{const a=G.viewA,c=Math.cos(a),s=Math.sin(a);return[px/2+(x*c-y*s)*K,px/2-(x*s+y*c)*K]};
-const strikerOf=s=>G.mode==='online'?(s===G.online.seat?set.striker:oppStriker):four()?bot(G.chair)?[1,3,9][G.level]:set.striker:G.mode==='ai'&&s===1?[1,3,9][G.level]:set.striker;
+const strikerOf=s=>G.mode==='online'?((G.quad?G.chair:s)===G.online.seat?set.striker:oppStriker):four()?bot(G.chair)?[1,3,9][G.level]:set.striker:G.mode==='ai'&&s===1?[1,3,9][G.level]:set.striker;
 function put(img,x,y,r,z=1,al=1){const[a,b]=toPx(x,y),q=r*K*z*PAD;g.globalAlpha=al;g.drawImage(img,a-q,b-q,2*q,2*q);g.globalAlpha=1}
 // A soft shadow, drawn once: dark where the disc meets the wood, fading outwards. The higher the disc, the further and wider.
 let shadow=null;function shade(x,y,r,lift=1,al=1){if(!shadow){shadow=document.createElement('canvas');shadow.width=shadow.height=128;const c=shadow.getContext('2d'),q=c.createRadialGradient(64,64,0,64,64,64);for(const[o,a]of[[0,.72],[.6,.68],[.72,.5],[.84,.22],[.93,.06],[1,0]])q.addColorStop(o,`rgba(28,11,3,${a})`);c.fillStyle=q;c.fillRect(0,0,128,128)}
@@ -135,7 +137,7 @@ async function stroke(x,ux,uy,s){
  const on=!(out.result&R.AGAIN);if(on&&!four())G.turn=1-seat;G.phase='wait';ui();await sleep(out.result&(R.FOUL|R.QUEEN_BACK|R.EARLY|R.PENDING|R.COVERED)?900:250);if(id!==G.id)return true;if(on&&four()){drops=[];pass()}next(on);return true}
 function returned(was,is){let n=0;for(let i=1;i<N;i++)if(is>>i&1&&!(was>>i&1))drops.push({i,t0:performance.now()+120*n++})}
 let toastT=0;function toast(a,b,ms=1500){const t=$('toast');t.innerHTML=esc(a)+(b?'<small>'+esc(b)+'</small>':'');t.classList.remove('on');void t.offsetWidth;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms)}
-function tell(seat,potted,r,gain=0){const you=human()||G.turn===me(),mine=C.count(potted&own(seat)),name=four()?G.chairs[G.chair]:G.names[seat],they=four()?name!=='You':G.mode!=='two'&&seat!==me();
+function tell(seat,potted,r,gain=0){const you=human()||G.turn===me(),mine=C.count(potted&own(seat)),name=four()?G.chairs[G.mode==='online'?G.said:G.chair]:G.names[seat],they=four()?name!=='You':G.mode!=='two'&&seat!==me();
  if(r&R.TIMEOUT)return toast('Time',''),snd.foul();
  if(r&R.FOUL){snd.foul();return toast('Foul',(they?name+' pocketed':'You pocketed')+' the striker'+(G.rule==='points'?'. '+Games.FINE+' points go.':r&R.PAID?'. A coin comes back.':'. One coin is owed.'),1900)}
  if(r&R.EARLY){snd.foul();return toast('Not yet','The queen must be covered before the last coin.',2200)}
@@ -213,7 +215,7 @@ async function share(text,url,btn){try{if(navigator.share){await navigator.share
 
 // ------------------------------------------------------------------ what is around the board
 // in a game for four: who is playing and with whom
-const pair=s=>{const id=G.mode==='online'?G.self:G.me;if(!four())return id&&G.names[s]==='You'?esc(id)+'<small>you</small>':esc(G.names[s]||'');return G.turn===s&&!G.over?esc(G.chairs[G.chair])+'<small>with '+esc(G.chairs[(G.chair+2)%4].replace('You','you'))+'</small>':esc(G.chairs[s]+', '+G.chairs[s+2].replace('Your','your'))};
+const pair=s=>{const id=G.mode==='online'?G.self:G.me;if(!four())return id&&G.names[s]==='You'?esc(id)+'<small>you</small>':esc(G.names[s]||'');if(G.mode==='online'){const c=G.turn===s&&!G.over?G.chair:G.online.seat%2===s&&!G.online.watching?G.online.seat:s,o=(c+2)%4,me=G.online.seat,nm=q=>q===me&&G.self?G.self:G.chairs[q],a=G.chairs[c]?c:o,z=a===c?o:c;return esc(nm(a)||'')+(a===me||G.chairs[z]?'<small>'+(a===me?'you':'')+(a===me&&G.chairs[z]?', ':'')+(G.chairs[z]?'with '+esc(z===me?'you':nm(z)):'')+'</small>':'')}return G.turn===s&&!G.over?esc(G.chairs[G.chair])+'<small>with '+esc(G.chairs[(G.chair+2)%4].replace('You','you'))+'</small>':esc(G.chairs[s]+', '+G.chairs[s+2].replace('Your','your'))};
 function seatHtml(s){if(G.rule==='points'){let d='';for(let i=1;i<N;i++)if(G.got[s]>>i&1&&i>1)d+='<i class="'+(WHITE>>i&1?'w':'b')+'"></i>';if(G.got[s]&2||G.queen===2+s)d+='<i class="q'+(G.queen===2+s?' wait':'')+'"></i>';return'<span class="nm">'+pair(s)+'</span><span class="pots many" role="img" aria-label="'+C.count(G.got[s])+' pocketed">'+d+'</span><span class="score">'+G.pts[s]+'<small> of '+Games.TARGET+'</small></span>'}
  const w=s===G.first,n=9-left(s),q=G.rule==='disc'?'':G.queen===s?'<i class="q" title="Queen covered"></i>':G.queen===2+s?'<i class="q wait" title="Queen to cover"></i>':'';let dots='';for(let i=0;i<9;i++)dots+='<i class="'+(i<n?(w?'w':'b'):'o')+'"></i>';
  return'<span class="nm">'+pair(s)+'<small>'+(w?'white':'black')+(G.owed[s]?' · owes '+G.owed[s]:'')+'</small></span><span class="pots" role="img" aria-label="'+n+' of 9 pocketed'+(G.queen===s&&G.rule!=='disc'?', queen covered':'')+'">'+dots+q+'</span>'+(G.target===25&&G.mode!=='online'?'<span class="score">'+G.score[s]+'</span>':'')+(G.mode==='online'?'<span class="clock" data-clock="'+s+'"><b></b></span>':'')}
@@ -264,5 +266,5 @@ addEventListener('resize',()=>{size();knob()});document.addEventListener('visibi
 $('gAim').onclick=()=>$('dAim').showModal();$('amClose').onclick=()=>{$('dAim').close();dirty=true};
 for(const b of $('shelfTabs').children)b.onclick=()=>{shelfTab=b.dataset.k;shelf()};
 save();
-return{C,$,G,set,save,store,award,won,snd,buzz,toast,tell,esc,sleep,screen,size,place,ui,knob,newBoard,record,playFrames,returned,confetti,showPrizes,prizeHtml,share,quit,plan,STRIKERS,oneMore,isPlaying:()=>!!playing,view(v,now){G.view=v;if(now)G.viewA=v*Math.PI},setOpp(i){oppStriker=i},own}})();
+return{seated,quickStart(){set.rule='classic';start('ai')},C,$,G,set,save,store,award,won,snd,buzz,toast,tell,esc,sleep,screen,size,place,ui,knob,newBoard,record,playFrames,returned,confetti,showPrizes,prizeHtml,share,quit,plan,STRIKERS,oneMore,isPlaying:()=>!!playing,view(v,now){G.view=v;if(now)G.viewA=v*Math.PI},setOpp(i){oppStriker=i},own}})();
 CR.screen('home');
