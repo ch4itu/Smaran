@@ -6,6 +6,8 @@ puzzle, and online with a Smaran username and password.
 - `src/sim.js`: physics and rules in whole numbers, the twin of `programs/carrom/src/physics.rs`.
 - `src/art.js`: boards, coins, strikers and the room, all painted by code. `src/sound.js`: every sound, made by code.
 - `src/game.js`: the strokes, the aiming guide, the computer player, local games and what can be won.
+- `src/games.js`: the points game (black 10, white 20, queen 50, first to 160) and disc pool (no queen). Only in the page:
+  against the computer and for two on one phone. Online and the daily puzzle are always classic.
 - `src/online.js`: tables on MagicBlock's public rollup, sign-in, leaderboard, rematch.
 - `node carrom/build.mjs` writes `carrom/index.html`, one self-contained page. Edit `src/`, never the built page.
 

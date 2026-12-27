@@ -7,6 +7,7 @@ const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta nam
 ${r('src/style.css')}</style></head><body>
 ${r('src/body.html')}
 ${js('sim.js',r('src/sim.js'))}
+${js('games.js',r('src/games.js'))}
 ${js('art.js',r('src/art.js'))}
 ${js('sound.js',r('src/sound.js'))}
 ${js('game.js',r('src/game.js'))}
