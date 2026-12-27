@@ -63,15 +63,21 @@ function draw(now){
 // rebound of the striker and of the coins it moves, and where they stop. Online matches stay at 2, the same for both.
 const heat=p=>p<.5?`rgb(${mix(255,255,p*2)|0},${mix(236,186,p*2)|0},${mix(190,70,p*2)|0})`:`rgb(${mix(255,232,p*2-1)|0},${mix(186,72,p*2-1)|0},${mix(70,40,p*2-1)|0})`;
 const power10=()=>G.mode==='online'||G.mode==='daily'?10:strikerForce(),sightOf=()=>G.mode==='online'||G.mode==='daily'||four()&&bot(G.chair)?7:G.mode==='ai'&&G.turn===1?7:STRIKERS[set.striker][7],strikerForce=()=>STRIKERS[set.striker][6];
-// The other look: an ivory arrow that grows and warms to maroon with the pull, ivory diamonds like the ones inlaid in the
-// frame ahead of it, and a thin string back to the finger, as on a bow. The diamonds show the direction only. With "all paths" chosen the paths are drawn too.
-function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),L=rs*(2+4.6*p),w=rs*.25,h=rs*.74,at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p);
- // the pull: a string from both sides of the striker to where the finger is, tighter and thicker with more power
- const back=px*(.05+.25*p);g.beginPath();g.moveTo(...at(0,rs));g.lineTo(...at(-back,0));g.lineTo(...at(0,-rs));g.lineCap=g.lineJoin='round';g.strokeStyle='#2a150955';g.lineWidth=(3+3.5*p)*u;g.stroke();g.strokeStyle='#f6e3b4';g.lineWidth=(1.2+1.6*p)*u;g.stroke();disc(g,...at(-back,0),rs*.2,'#7c2f1c');
- const gem=(d,q,c)=>{g.beginPath();for(const[e,f]of[[q,0],[0,q*.62],[-q,0],[0,-q*.62]])g.lineTo(...at(d+e,f));g.closePath();g.fillStyle=c;g.fill()};
- if(lv>2)paths();else if(lv)for(let d=L+rs*.8;d<L+far;d+=rs*.72){const q=1-(d-L)/(far+1);gem(d,rs*(.13+.16*q)+1.8*u,'#1408026a');gem(d,rs*(.13+.16*q),'#fff6df')}
- const G1=g.createLinearGradient(...at(rs*.9,0),...at(L,0));G1.addColorStop(0,'#fff0c4');G1.addColorStop(1,`rgb(${mix(255,150,p)|0},${mix(214,26,p)|0},${mix(120,28,p)|0})`);
- g.beginPath();for(const[d,s]of[[rs*1.05,-w*.6],[L-h*1.5,-w],[L-h*1.8,-h*.66],[L,0],[L-h*1.8,h*.66],[L-h*1.5,w],[rs*1.05,w*.6]])g.lineTo(...at(d,s));g.closePath();g.lineJoin='round';g.strokeStyle='#2a1509b0';g.lineWidth=4*u;g.stroke();g.fillStyle=G1;g.fill();g.strokeStyle='#ffe9b8aa';g.lineWidth=1*u;g.stroke()}
+// The other look: a glass arrow whose colour is the power. It leaves the striker peacock green; a middling pull ends in
+// sapphire and only a hard one in ruby. Diamonds, like
+// the ones inlaid in the frame, run ahead in the colour of the tip and show the direction only. A string goes back to
+// the finger, as on a bow. With "all paths" chosen the paths are drawn too.
+const JEWEL=[[0,18,138,92],[.3,14,124,120],[.55,30,78,168],[.75,112,44,130],[1,196,28,40]];
+const jewel=(t,a=1,w=0)=>{t=clamp(t,0,1);let k=1;while(k<JEWEL.length-1&&JEWEL[k][0]<t)k++;const A=JEWEL[k-1],B=JEWEL[k],u=(t-A[0])/(B[0]-A[0]);return`rgba(${[1,2,3].map(i=>Math.round(mix(mix(A[i],B[i],u),255,w))).join()},${a})`};
+function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),A0=rs*1.05,L=rs*(2.1+4.9*p),w=rs*(.27+.1*p),h=rs*(.78+.16*p),at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p),tip=clamp(p/.88,0,1);
+ const back=px*(.05+.25*p);g.beginPath();g.moveTo(...at(0,rs));g.lineTo(...at(-back,0));g.lineTo(...at(0,-rs));g.lineCap=g.lineJoin='round';g.strokeStyle='#2a150955';g.lineWidth=(3+3.5*p)*u;g.stroke();g.strokeStyle=jewel(tip,.85,.62);g.lineWidth=(1.2+1.6*p)*u;g.stroke();disc(g,...at(-back,0),rs*.22,jewel(tip,.9));
+ const gem=(d,q,c)=>{g.beginPath();for(const[e,f]of[[q,0],[0,q*.66],[-q,0],[0,-q*.66]])g.lineTo(...at(d+e,f));g.closePath();g.fillStyle=c;g.fill()};
+ if(lv>2)paths();else if(lv){const step=rs*.78,run=calm?0:performance.now()/520%1;for(let d=L+rs*.45+step*run;d<L+far;d+=step){const q=1-(d-L)/(far+1),a=Math.min(1,(d-L-rs*.4)/(rs*.5)+.15)*Math.min(1,q*2.2),r=rs*(.15+.18*q);gem(d,r+2.2*u,`rgba(255,246,223,${.92*a})`);gem(d,r,jewel(tip,.95*a))}}
+ const body=()=>{g.beginPath();for(const[d,f]of[[A0,-w*.42],[L-h*1.35,-w],[L-h*1.62,-h*.72],[L,0],[L-h*1.62,h*.72],[L-h*1.35,w],[A0,w*.42]])g.lineTo(...at(d,f));g.closePath()},lin=(a,k)=>{const q=g.createLinearGradient(...at(A0,0),...at(L,0));for(let i=0;i<=6;i++){const t=i/6;q.addColorStop(t,jewel(Math.min(1,t/.72)*tip,a*(.45+.55*t),k))}return q};
+ g.save();g.translate(rs*.1,rs*.18);body();g.fillStyle='#1c0b0338';g.fill();g.restore();
+ body();g.lineJoin='round';g.strokeStyle='#fff3d6d9';g.lineWidth=3.2*u;g.stroke();g.fillStyle=lin(.8,0);g.fill();
+ // the light along one side of the glass
+ g.beginPath();for(const[d,f]of[[A0,-w*.3],[L-h*1.35,-w*.72],[L-h*1.35,-w*.18],[A0,-w*.05]])g.lineTo(...at(d,f));g.closePath();g.fillStyle='#ffffff52';g.fill()}
 // What the other player is doing, eased between the messages
 function farAim(){const f=G.far;if(!f||G.phase!=='aim'||human())return;const e=.24,dx=f.x-G.x;if(Math.abs(dx)>20){G.x+=dx*e;dirty=true}else G.x=f.x;if(!f.p){if(G.aim){G.aim=null;dirty=true}return}
  if(!G.aim){G.aim={ux:f.ux,uy:f.uy,p:f.p*.5};dirty=true;return}const a=G.aim;let ux=mix(a.ux,f.ux,e),uy=mix(a.uy,f.uy,e);const l=Math.hypot(ux,uy);if(l<.05){ux=f.ux;uy=f.uy}else{ux/=l;uy/=l}const p=mix(a.p,f.p,e);if(Math.abs(p-a.p)+Math.abs(ux-a.ux)+Math.abs(uy-a.uy)>.0006){G.aim={ux,uy,p};dirty=true}}
