@@ -8,6 +8,8 @@ puzzle, and online with a Smaran username and password.
 - `src/game.js`: the strokes, the aiming guide, the computer player, local games and what can be won.
 - `src/games.js`: the points game (black 10, white 20, queen 50, first to 160) and disc pool (no queen). Only in the page:
   against the computer and for two on one phone. Online and the daily puzzle are always classic.
+- Four players in pairs on one phone, any seat taken by the computer: in `src/game.js`. The coins are turned a quarter when
+  the turn passes, so every stroke is from the bottom line and `sim.js` needs no side lines.
 - `src/online.js`: tables on MagicBlock's public rollup, sign-in, leaderboard, rematch.
 - `node carrom/build.mjs` writes `carrom/index.html`, one self-contained page. Edit `src/`, never the built page.
 
