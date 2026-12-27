@@ -2,10 +2,10 @@
 // online stroke with the Rust version; this one animates it and runs the games against the computer or on one phone.
 // They must stay equal to the last bit (programs/carrom/check/twin.mjs). Plain numbers only: everything stays under 2^53.
 const Carrom=(()=>{'use strict';
-const N=20,CM=65536,HALF=37*CM,CORNER=30*CM,RC=104202,RS=135332,PR=145818,PC=HALF-PR,PR2=PR*PR,STEP=65536,DEC=319,LINE_Y=1664614,LINE_X=22*CM,S_MIN=262144,S_MAX=3495253,PARK=1000*CM;
+const N=20,CM=65536,HALF=37*CM,CORNER=30*CM,RC=114688,RS=148767,PR=160563,PC=HALF-PR,PR2=PR*PR,STEP=65536,DEC=319,LINE_Y=1664614,LINE_X=22*CM,S_MIN=262144,S_MAX=3495253,PARK=1000*CM;
 const fl=(a,b)=>Math.floor(a/b),Q=16384,sd=(a,b)=>{const r=Math.trunc(a/b);return r===0?0:r};
 const isq=(n,r)=>{if(!r)return 0;for(;;){const q=fl(r+fl(n,r),2);if(q>=r)return r;r=q}};
-const D=2*RC+2,H=180485,E=D+D/2;
+const D=2*RC+2,H=198648,E=D+D/2;
 const P=[[0,0],[D,0],[-D,0],[D/2,H],[-D/2,H],[D/2,-H],[-D/2,-H],[2*D,0],[-2*D,0],[D,2*H],[-D,2*H],[D,-2*H],[-D,-2*H],[0,2*H],[0,-2*H],[E,H],[-E,H],[E,-H],[-E,-H]];
 const bits=(...a)=>a.reduce((m,i)=>m|1<<i,0),WHITE=bits(2,5,7,8,9,10,11,12,13),BLACK=bits(3,4,6,14,15,16,17,18,19);
 const count=m=>{let n=0;for(;m;m&=m-1)n++;return n};

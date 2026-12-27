@@ -36,8 +36,8 @@ function paintBoard(px,kind){
   if(W.top==='marble')for(let i=0;i<16;i++){let x=(r()*2-1)*h,y=-h;g.globalAlpha=.1+r()*.16;g.strokeStyle=r()<.6?W.grain:'#f4f1e6';g.lineWidth=(.1+r()*.35)*k;g.beginPath();g.moveTo(x,y);while(y<h){x+=(r()-.42)*9*k;y+=(2+r()*6)*k;g.lineTo(x,y)}g.stroke()}}
  g.globalAlpha=1;const L=W.line,red=W.red;
  // the striker's lines, 47 cm long, on all four sides, and the corner arrows
- for(let i=0;i<4;i++){g.save();g.rotate(i*Math.PI/2);const x=21.9*k,y0=23.81*k,y1=26.99*k,m=25.4*k;g.strokeStyle=L;g.lineWidth=.42*k;g.beginPath();g.moveTo(-x,y1);g.lineTo(x,y1);g.stroke();g.lineWidth=.17*k;g.beginPath();g.moveTo(-x,y0);g.lineTo(x,y0);g.stroke();
-  for(const s of[-1,1]){disc(g,s*x,m,1.59*k,kind===undefined?W.a:W.a);ring(g,s*x,m,1.5*k,.18*k,L);disc(g,s*x,m,1.08*k,red+'cc')}
+ for(let i=0;i<4;i++){g.save();g.rotate(i*Math.PI/2);const x=21.9*k,y0=23.65*k,y1=27.15*k,m=25.4*k;g.strokeStyle=L;g.lineWidth=.42*k;g.beginPath();g.moveTo(-x,y1);g.lineTo(x,y1);g.stroke();g.lineWidth=.17*k;g.beginPath();g.moveTo(-x,y0);g.lineTo(x,y0);g.stroke();
+  for(const s of[-1,1]){disc(g,s*x,m,1.75*k,kind===undefined?W.a:W.a);ring(g,s*x,m,1.66*k,.18*k,L);disc(g,s*x,m,1.2*k,red+'cc')}
   g.rotate(Math.PI/4);g.strokeStyle=g.fillStyle=L;g.lineWidth=.17*k;g.beginPath();g.moveTo(0,17.5*k);g.lineTo(0,43.4*k);g.stroke();g.beginPath();g.moveTo(0,44.8*k);g.lineTo(-.8*k,42.6*k);g.lineTo(.8*k,42.6*k);g.fill();
   g.beginPath();g.arc(0,20.6*k,3.17*k,Math.PI*.62,Math.PI*2.38);g.stroke();for(const s of[-1,1]){const a=s>0?Math.PI*.38:Math.PI*.62,X=Math.cos(a)*3.17*k,Y=20.6*k+Math.sin(a)*3.17*k;g.beginPath();g.moveTo(X+s*.1*k,Y+.8*k);g.lineTo(X-s*.6*k,Y-.4*k);g.lineTo(X+s*.7*k,Y-.34*k);g.fill()}g.restore()}
  centre(g,k,W);
@@ -45,11 +45,11 @@ function paintBoard(px,kind){
  for(let i=0;i<4;i++){g.save();g.rotate(i*Math.PI/2);const s=g.createLinearGradient(0,-h,0,-h+2.6*k);s.addColorStop(0,i===0||i===3?'#00000070':'#00000033');s.addColorStop(1,'#0000');g.fillStyle=s;g.fillRect(-h,-h,2*h,2.6*k);g.restore()}
  g.restore();
  // pockets: a brass rim, a dark well and the net
- for(const sx of[-1,1])for(const sy of[-1,1]){const x=sx*34.775*k,y=sy*34.775*k,p=2.225*k;disc(g,x,y,p*1.24,'#0005');disc(g,x,y,p*1.17,W.frame[1]);gr=g.createLinearGradient(x-p,y-p,x+p,y+p);gr.addColorStop(0,'#f3d894');gr.addColorStop(.5,'#a87a34');gr.addColorStop(1,'#5b3c12');ring(g,x,y,p*1.08,.36*k,gr);
+ for(const sx of[-1,1])for(const sy of[-1,1]){const x=sx*34.55*k,y=sy*34.55*k,p=2.45*k;disc(g,x,y,p*1.24,'#0005');disc(g,x,y,p*1.17,W.frame[1]);gr=g.createLinearGradient(x-p,y-p,x+p,y+p);gr.addColorStop(0,'#f3d894');gr.addColorStop(.5,'#a87a34');gr.addColorStop(1,'#5b3c12');ring(g,x,y,p*1.08,.36*k,gr);
   gr=g.createRadialGradient(x+p*.2,y+p*.3,p*.1,x,y,p);gr.addColorStop(0,'#33261d');gr.addColorStop(.75,'#120c08');gr.addColorStop(1,'#000');disc(g,x,y,p,gr);g.save();g.beginPath();g.arc(x,y,p,0,7);g.clip();g.strokeStyle='#e2cfa52e';g.lineWidth=.1*k;for(let i=-5;i<6;i++){g.beginPath();g.moveTo(x+i*.62*k-p,y-p);g.quadraticCurveTo(x+i*.4*k,y+.6*k,x+i*.62*k+p,y+p);g.moveTo(x+i*.62*k+p,y-p);g.quadraticCurveTo(x+i*.4*k,y+.6*k,x+i*.62*k-p,y+p);g.stroke()}
   ring(g,x-.25*k,y-.35*k,p*1.05,.8*k,'#000a');g.restore()}
  g.strokeStyle=W.in+'99';g.lineWidth=.14*k;g.strokeRect(-h-.12*k,-h-.12*k,2*h+.24*k,2*h+.24*k);return c}
-function centre(g,k,W){const L=W.line,red=W.red,I=W.in;ring(g,0,0,8.5*k,.36*k,L);ring(g,0,0,7.75*k,.12*k,L);const f=(c,a=1)=>{g.fillStyle=g.strokeStyle=c;g.globalAlpha=a};g.lineWidth=.14*k;
+function centre(g,k,W){const L=W.line,red=W.red,I=W.in;ring(g,0,0,9.2*k,.36*k,L);ring(g,0,0,8.5*k,.12*k,L);const f=(c,a=1)=>{g.fillStyle=g.strokeStyle=c;g.globalAlpha=a};g.lineWidth=.14*k;
  if(W.mid==='petals')turns(g,8,i=>{f(i%2?red:L,.85);leaf(g,1.8*k,7.3*k,3.4*k)});
  if(W.mid==='star'){f(red,.85);star(g,8,7.3*k,3.2*k);g.fill();f(I,.9);star(g,8,4.4*k,2.3*k);g.fill();f(L);star(g,8,7.3*k,3.2*k);g.stroke()}
  if(W.mid==='compass'){turns(g,8,i=>{const R=(i%2?5:7.3)*k;f(i%2?L:red,.9);g.beginPath();g.moveTo(0,-R);g.lineTo(-1.1*k,-1.6*k);g.lineTo(0,-1.2*k);g.fill();f(i%2?L:I,.8);g.beginPath();g.moveTo(0,-R);g.lineTo(1.1*k,-1.6*k);g.lineTo(0,-1.2*k);g.fill()});g.globalAlpha=1;ring(g,0,0,5.9*k,.1*k,L)}
@@ -58,7 +58,7 @@ function centre(g,k,W){const L=W.line,red=W.red,I=W.in;ring(g,0,0,8.5*k,.36*k,L)
  if(W.mid==='waves')for(let q=1;q<5;q++){f(q%2?L:red,.8);g.lineWidth=.3*k;g.beginPath();for(let a=0;a<=240;a++){const t=a/240*2*Math.PI,R=(1.9+q*1.2+.32*Math.sin(t*(6+2*q)))*k;g.lineTo(Math.cos(t)*R,Math.sin(t)*R)}g.stroke()}
  if(W.mid==='inlay'){turns(g,6,()=>{f(red,.8);leaf(g,2*k,6*k,2.8*k);f(L,.75);g.save();g.rotate(Math.PI/6);leaf(g,2.6*k,7.2*k,1.4*k);disc(g,0,-5.4*k,.5*k,I);g.restore()})}
  if(W.mid==='mandala'){turns(g,16,i=>{f(I,i%2?.8:.45);leaf(g,4*k,7.4*k,1.6*k)});turns(g,8,()=>{f(red,.9);leaf(g,1.7*k,4.4*k,2.2*k)});turns(g,24,()=>{disc(g,0,-4.2*k,.16*k,I)})}
- g.globalAlpha=1;disc(g,0,0,1.6*k,red);ring(g,0,0,1.6*k,.2*k,L)}
+ g.globalAlpha=1;disc(g,0,0,1.75*k,red);ring(g,0,0,1.75*k,.2*k,L)}
 
 // Coins. Light ones carry a dark rim and dark ones a pale rim, so both stand clear of every board.
 const COINS=[

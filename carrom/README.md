@@ -20,16 +20,17 @@ the browser, not on Solana. The online win count is on the leaderboard, on the r
 
 ## Sizes
 
-Everything keeps the real proportions: a 74 cm playing square, 3.18 cm coins, a 4.13 cm striker, 4.45 cm pockets and
-47 cm lines. Strokes may go in any direction. Tables made for the 56 cm board (`CARROM02`) are cleared once by `Renew`,
+A 74 cm playing square with 47 cm lines, as on a real board. Coins (3.5 cm), striker (4.54 cm) and pockets (4.9 cm) are
+all a tenth larger than real, so they keep their proportions to each other and are easy to see on a phone. Strokes may go
+in any direction. Tables made for the earlier size (`CARROM03`) are cleared once by `Renew`,
 which the page asks for by itself after the program is updated. Until then the page says the online tables open soon.
 
 ## Strikers, boards and coins
 
 They are won, never bought, and kept in the browser. A striker has force (the top speed of a stroke) and aim (how far the
 guide shows the coin going). They count against the computer and for two players on one phone. In online matches and the
-daily puzzle every striker is the same. The guide shows the first hit and which way the coin and the striker part, with
-no rebounds.
+daily puzzle every striker is the same. The guide has four settings: off, line, full (first hit and which way the coin and the
+striker part) and all paths (every rebound). Online matches go up to full, the same for both players.
 
 ## Checks
 
