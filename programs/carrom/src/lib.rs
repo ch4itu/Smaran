@@ -13,7 +13,7 @@
 //! pocketed in that stroke come back with one more (owed if you have none), and the turn passes. A coin of the other
 //! colour counts for its owner. Nobody can finish before the queen is covered: the last coin comes back. First to
 //! clear a colour with the queen covered wins. 45 seconds without a stroke may be called by either player's page; three
-//! in a row lose the board.
+//! in a row lose the board, and so does one whose page is closed.
 //!
 //! Table PDA ["cr-table", idx], idx < NTABLES. Instructions (first data byte), signer first, table second:
 //!   0 InitTable  base [payer s w, table w, system]                                       idx, lamports u64
@@ -186,6 +186,8 @@ const MAX_MISSES: u8 = 3;
 const FINISH_HOLD: i64 = 20;
 const LOBBY_ABANDON: i64 = 120; // a lobby whose page stopped pinging
 const ABANDON: i64 = 600;
+const QUIT: i64 = 30; // a missed turn with that page silent this long: the player has left, and the other wins
+const AWAY: i64 = 90; // a match whose two pages have both been silent this long; an open page passes the turn at 45
 const F_COUNTED: u8 = 4;
 const F_REMATCH: u8 = 8;
 const EMOTES: u8 = 12;
@@ -487,7 +489,10 @@ fn reclaimable(t: &[u8], now: i64) -> bool {
         PH_FREE => true,
         PH_FINISHED => idle >= FINISH_HOLD,
         PH_LOBBY => idle >= LOBBY_ABANDON,
-        _ => idle >= ABANDON,
+        _ => {
+            let seen = rd32(t, T_SEEN).max(rd32(t, T_SEEN + 4)) as i64;
+            idle >= ABANDON || idle >= AWAY && now - seen >= AWAY
+        }
     }
 }
 fn seat_of(t: &[u8], key: &[u8]) -> Option<usize> {
@@ -887,7 +892,7 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
     if t[T_PHASE] != PH_PLAYING {
         return Err(ERR_PHASE);
     }
-    own_seat(c, t, 2)?;
+    let caller = own_seat(c, t, 2)?;
     if t[T_RUNNING] != 0 {
         return Err(ERR_BUSY);
     }
@@ -900,6 +905,9 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
     if now < rd32(t, T_TURN_AT) as i64 + TURN_SECONDS {
         return Err(ERR_TOO_EARLY);
     }
+    wr32(t, T_SEEN + 4 * caller, now as u32);
+    let seen = rd32(t, T_SEEN + 4 * slow) as i64; // 0: a page from before Aim, which never says it is open
+    let quit = seen != 0 && now - seen >= QUIT;
     let shot = rd32(t, T_SHOT);
     wr32(t, T_SHOT, shot + 1);
     t[seat_at(slow) + K_MISSES] += 1;
@@ -910,7 +918,10 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
     t[T_LAST_SEAT] = 255;
     wr32(t, T_RESULT, R_TIMEOUT);
     wr32(t, T_POTTED, 0);
-    if t[seat_at(slow) + K_MISSES] >= MAX_MISSES {
+    if quit {
+        t[seat_at(slow) + K_FLAGS] |= 2;
+    }
+    if quit || t[seat_at(slow) + K_MISSES] >= MAX_MISSES {
         finish(t, seat);
     } else {
         t[T_TURN] = seat as u8;

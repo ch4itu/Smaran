@@ -84,9 +84,19 @@ s = st(); const slow = s.turn, other = 1 - slow, O = other ? sb : sa; let clock 
   must('aim by a stranger', aim(X, on, shot, 1), 6); must('aim for another match', send(son, [17, 0, u32(s.match + 1), on, u32(shot), i32(0), i16(0), i16(0), i16(0)]), 14);
   must('slow player passes too early', send(son, [6, 0, u32(s.match), on, u32(shot)]), 25);
 }
-for (let i = 0; i < 1; i++) { clock.unixTimestamp += 46n; vm.setClock(clock); must('time call', send(O, [6, 0, u32(s.match), other, u32(shot)])); }
+const page = (who, seat) => send(who, [17, 0, u32(s.match), seat, u32(shot), i32(0), ...[0, 0, 0].map(() => Buffer.alloc(2))]);
+if (process.argv.includes('--quit')) { // the player on turn closed the page: one missed turn, the other wins and is counted
+  clock.unixTimestamp += 46n; vm.setClock(clock); must('time call', send(O, [6, 0, u32(s.match), other, u32(shot)])); const q = st();
+  if (q.phase !== 3 || q.winner !== other) { console.log('FAIL quitting', q.phase, q.winner); process.exit(1); }
+  must('record after quitting', send(O, [10, 0, u32(s.match)], [{ pubkey: BOARD, isSigner: false, isWritable: true }])); console.log('ok: closing the page loses, and the win is counted'); process.exit(0);
+}
+for (let i = 0; i < 1; i++) { clock.unixTimestamp += 20n; vm.setClock(clock); must('still there', page(slow ? sb : sa, slow)); clock.unixTimestamp += 26n; vm.setClock(clock); must('time call', send(O, [6, 0, u32(s.match), other, u32(shot)])); }
 { const q = st(); if (q.turn !== other) { console.log('FAIL the turn did not pass'); process.exit(1); } clock.unixTimestamp += 46n; vm.setClock(clock);
   must('own time call', send(O, [6, 0, u32(q.match), other, u32(q.shot)])); if (st().turn !== slow) { console.log('FAIL own time call'); process.exit(1); } }
+{ // both pages silent: the table can be taken after 90 seconds, not while either page is heard
+  const take = () => send(X, [2, 0, X.publicKey.toBytes(), ...nm('x')]), here = (who, seat) => send(who, [17, 0, u32(st().match), seat, u32(0), i32(0), ...[0, 0, 0].map(() => Buffer.alloc(2))]);
+  clock.unixTimestamp += 60n; vm.setClock(clock); must('one page is heard', here(sa, 0)); clock.unixTimestamp += 60n; vm.setClock(clock); must('taken while a player is there', take(), 21);
+  if (process.argv.includes('--away')) { clock.unixTimestamp += 31n; vm.setClock(clock); must('taken when both have left', take()); console.log('ok: a table both players left is open again'); process.exit(0); } }
 must('leave', send(O, [7, 0, u32(s.match), other])); if (st().winner !== slow) { console.log('FAIL leave winner'); process.exit(1); }
 const b = Buffer.from(vm.getAccount(BOARD).data); cus.sort((x, y) => x - y);
 console.log(`ok: ${games} games, ${strokes} strokes equal (white won ${wins[0]}, black ${wins[1]}); outcomes seen ${seen.toString(2)}`);
