@@ -19,7 +19,7 @@ h1,h2,h3,p{margin:0}
 .btn.slim{min-height:44px;width:auto;padding:8px 14px;font-size:15px}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .row{display:flex;gap:10px}.row>*{flex:1 1 0;min-width:0}
-.stack{display:grid;gap:10px}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.stack .btn{overflow-wrap:anywhere}.row>.btn.slim{padding-left:6px;padding-right:6px}.tabs>*{min-width:0;overflow-wrap:anywhere}
 .note{font-size:14px;color:var(--ink2)}
 /* home */
 .hero{position:relative;text-align:center;padding:6px 0 16px}

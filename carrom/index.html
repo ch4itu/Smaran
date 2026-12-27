@@ -22,7 +22,7 @@ h1,h2,h3,p{margin:0}
 .btn.slim{min-height:44px;width:auto;padding:8px 14px;font-size:15px}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .row{display:flex;gap:10px}.row>*{flex:1 1 0;min-width:0}
-.stack{display:grid;gap:10px}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.stack .btn{overflow-wrap:anywhere}.row>.btn.slim{padding-left:6px;padding-right:6px}.tabs>*{min-width:0;overflow-wrap:anywhere}
 .note{font-size:14px;color:var(--ink2)}
 /* home */
 .hero{position:relative;text-align:center;padding:6px 0 16px}
@@ -453,7 +453,7 @@ const four=()=>G.mode==='four',side=()=>four()?0:G.turn,bot=c=>G.bots.includes(c
 function face(jump){let b=G.bottom;if(!bot(G.chair))b=G.bottom=G.chair;G.wantA=(G.at-b)*QT;if(jump)G.viewA=G.wantA;else while(Math.abs(G.viewA-G.wantA)>Math.PI+.01)G.viewA+=G.viewA<G.wantA?2*Math.PI:-2*Math.PI}
 function pass(){const m=G.m;for(let i=1;i<N;i++)if(m.alive>>i&1){const x=m.x[i];m.x[i]=m.y[i];m.y[i]=-x}G.chair=G.at=(G.chair+1)%4;G.turn=G.chair%2;G.viewA+=QT}
 const human=()=>four()?!bot(G.chair):G.mode==='two'||G.mode==='daily'||(G.turn===me()&&!(G.online&&G.online.watching));
-function size(){if($('game').hidden)return;const vw=document.documentElement.clientWidth,vh=innerHeight,wide=vw>=900&&vh>=560,flat=!wide&&vw>vh&&vh<560;const b=Math.floor(wide?Math.min(vw-360,vh-28,820):flat?Math.min(vh-16,vw-240):Math.min(vw-6,vh-222,640));$('game').style.setProperty('--b',Math.max(240,b)+'px');const d=Math.min(devicePixelRatio||1,2.5),n=Math.round(Math.max(240,b)*d);if(n!==px||!layer){px=n;cv.width=cv.height=px;K=px/SPAN/CM;paintAll()}dirty=true}
+function size(){if($('game').hidden)return;const vw=document.documentElement.clientWidth,vh=innerHeight,wide=vw>=900&&vh>=560,flat=!wide&&vw>vh&&vh<560;const b=Math.floor(wide?Math.min(vw-360,vh-28,820):flat?Math.min(vh-16,vw-240):Math.min(vw-6,vh-272,640));$('game').style.setProperty('--b',Math.max(240,b)+'px');const d=Math.min(devicePixelRatio||1,2.5),n=Math.round(Math.max(240,b)*d);if(n!==px||!layer){px=n;cv.width=cv.height=px;K=px/SPAN/CM;paintAll()}dirty=true}
 function paintAll(){layer=paintBoard(px,set.board);const c=Math.ceil(2*RC*K*PAD),z=Math.ceil(2*RS*K*PAD),d=n=>paintCoin(c*2,n,set.coins);spr={w:d('w'),b:d('b'),q:d('q'),s:STRIKERS.map(()=>null),sz:z*2};
  // the lamp over the board: a warm middle and darker corners, laid over the discs too
  shadeC=document.createElement('canvas');shadeC.width=shadeC.height=px;const h=shadeC.getContext('2d'),l=h.createRadialGradient(px*.46,px*.4,px*.1,px/2,px/2,px*.78);l.addColorStop(0,'#fff1cf1f');l.addColorStop(.5,'#0000');l.addColorStop(1,'#10060255');h.fillStyle=l;h.beginPath();h.roundRect(0,0,px,px,2.6*px/SPAN);h.fill();
