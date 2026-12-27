@@ -359,7 +359,7 @@ This repo moved here from [ch4itu/MagicOver](https://github.com/ch4itu/MagicOver
 
 ## License
 
-Project code: [MIT](LICENSE). Bundled libraries: [third-party notices](THIRD_PARTY_NOTICES.md).
+Project code: [MIT](LICENSE). Bundled libraries, fonts, music, pictures and models are not covered by it: [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ---
 
