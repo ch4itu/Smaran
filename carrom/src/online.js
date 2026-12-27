@@ -137,7 +137,7 @@ $('wtSeats').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled||O
 const link=()=>location.origin&&location.origin!=='null'?location.origin+location.pathname+'?t='+O.idx+'&m='+O.match:'';
 $('wtShare').onclick=async()=>{if(!await CR.share('Play carroms with me',link(),$('wtShare'))){$('wtLink').hidden=false;$('wtLink').value=link();$('wtLink').select()}};
 async function leave(sure){const t=O.t,s=O.seat;if(t&&s!==null&&!sure&&t.phase==='playing'){$('lvText').textContent=t.four&&here(t.seats[s^2])?t.seats[s^2].name+' will play your turns too.':t.four?'The other team wins if you leave now.':'The other player wins if you leave now.';$('lvGo').onclick=()=>{$('dLeave').close();leave(true)};$('dLeave').showModal();return}
- const ses=O.session,i=O.idx,m=O.match;if(t&&s!==null&&ses&&t.phase!=='free')send([ix(ses.publicKey,i,cat(7,i,n32(m),s))],ses).catch(()=>{});out('')}
+ const ses=O.session,i=O.idx,m=O.match;if(t&&s!==null&&ses&&t.phase!=='free')O.leaving=send([ix(ses.publicKey,i,cat(7,i,n32(m),s))],ses).catch(()=>{});out('')}
 function out(note){clearInterval(O.timer);if(O.sub!==null)conn.removeAccountChangeListener(O.sub).catch(()=>{});Object.assign(O,{sub:null,t:null,idx:null,seat:null,session:null});try{sessionStorage.removeItem(STORE)}catch(e){}$('wait').hidden=true;$('gTalk').hidden=true;for(const d of['dEnd','dLeave','dTalk'])if($(d).open)$(d).close();query('');G.id++;G.online=null;G.mode=null;G.phase='off';CR.screen('online');say(note||'')}
 let poll=null;CR.onScreen=s=>{clearInterval(poll);if(s==='online'){if(closed)shut();else{tab(false);poll=setInterval(()=>$('olTables').hidden?0:tables(),4000)}}};
 $('hOnline').onclick=()=>CR.screen('online');
@@ -156,10 +156,11 @@ $('sgForm').onsubmit=async e=>{e.preventDefault();const m=$('sgMsg'),note=t=>{m.
  catch(x){bad(x.message||String(x))}finally{for(const b of['sgGo','sgIn','sgNew'])$(b).disabled=false}};
 addEventListener('pagehide',()=>{if(O.player){O.player.forget();O.player=null}});addEventListener('pageshow',e=>{if(e.persisted)shown()});
 
-// the table in Svarga opens this page over the city, with the player signed in there: start(player, what) and closed(note)
+// the table in Svarga opens this page over the city, with the player signed in there: start(player, what) and closed(note, leaving).
+// leaving settles when the table has been told; the frame must live until then
 if(new URLSearchParams(location.search).get('in')==='svarga'&&parent!==window){const on=CR.onScreen;let live=false;const T=globalThis.CARROMS_TABLE={closed:null,async start(player,what){O.player=player;shown();if(what.ai){CR.quickStart();live=true;return''}CR.screen('online');
   try{if(what.watch!==undefined){O.session=null;enter(await readOne(what.watch),null)}else if(what.join!==undefined)await join(what.join);else await quick(!!what.four)}catch(e){return e.message||'That did not work. Try again.'}live=true;return''}};
- CR.onScreen=s=>{on(s);if(live&&(s==='home'||s==='online')){live=false;setTimeout(()=>T.closed&&T.closed($('olMsg').textContent),0)}}}
+ CR.onScreen=s=>{on(s);if(live&&(s==='home'||s==='online')){live=false;setTimeout(()=>T.closed&&T.closed($('olMsg').textContent,O.leaving),0)}}}
 
 // a link to a table, or a page that was reloaded in the middle of a match
 (async()=>{const q=new URLSearchParams(location.search),i=q.get('t'),m=+q.get('m');if(closed||!/^(\d|1[01])$/.test(i||''))return;CR.screen('online');try{const t=await readOne(+i),k=kept();if(!t||t.match!==m){query('');return say('That match is over. Pick a table or find a new game.')}
