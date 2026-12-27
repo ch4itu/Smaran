@@ -99,6 +99,12 @@ The program stores x and y as u32 and a facing of 0 to 7. Svarga packs a 3D posi
 | y | 19-31 | height of the feet as (y + 128) x 8 |
 | facing | | heading / 32 |
 
+## The Carroms table
+
+In Solstice Plaza, beside the Ludo table. People at the online tables of `carrom/` sit on its stools as their own avatars,
+and the coins lie as they lie in the match (read from the rollup). Sitting down opens the game over the city. It is there
+only where the network has the Carrom program (`carromProgram` in the config; Devnet has it by default).
+
 ## Tests
 
 ```

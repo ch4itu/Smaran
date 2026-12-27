@@ -56,7 +56,7 @@ Most people stop here                The same login works in every Smaran app
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │ APPS        Magic Over · EternalBliss · SmaranWorld              │
-│             Ludo Freeflow · Carrom · Yantram · Yugam             │
+│             Ludo Freeflow · Carroms · Yantram · Yugam            │
 │             Smaran Streaks · yours                               │
 └──────────────────────────────────────────────────────────────────┘
                                  │ one username and password
@@ -156,7 +156,7 @@ Keep up to three habits, one check-in a day. It shows the same login works for e
 | **Read more** | [programs/streaks/README.md](programs/streaks/README.md) |
 | **Uses MagicBlock** | Check-ins on the public rollup, saved to Solana at most once an hour |
 
-### Carrom
+### Carroms
 The Indian board game: against the computer, on one phone, a daily puzzle, or online on MagicBlock's rollup, where a program
 works out every stroke in whole numbers. [Play](https://ch4itu.github.io/Smaran/carrom/) · [carrom/README.md](carrom/README.md).
 On Solana Devnet, being tested; not on mainnet.

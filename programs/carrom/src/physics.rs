@@ -57,6 +57,11 @@ impl Sim {
         let y= if seat==0 {-LINE_Y} else {LINE_Y};
         if self.clear(x,y,RS+RC) {0} else {2}
     }
+    /// The board as the next chair sees it: `k` quarter turns. Only at rest, with the striker off the board.
+    pub fn turned(&mut self,k:usize) {
+        let mut n=0; while n<k { let mut i=1; while i<N { if self.alive>>i&1!=0 { let d=&mut self.d[i]; let x=d.x; d.x=d.y; d.y= -x; d.ax=d.x; d.ay=d.y } i+=1 } n+=1 }
+        if k>0 { self.dirty=(1<<N)-1; }
+    }
     fn clear(&self,x:i64,y:i64,sum:i64)->bool {
         let mut i=1; while i<N { if self.alive>>i&1!=0 { let dx=self.d[i].x-x; let dy=self.d[i].y-y; if dx*dx+dy*dy<sum*sum {return false} } i+=1 }
         true

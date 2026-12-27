@@ -1,4 +1,4 @@
-# Carrom
+# Carroms
 
 Two players, nine coins each, one queen. Against the computer (three levels), two players on one phone, a daily
 puzzle, and online with a Smaran username and password.
@@ -37,6 +37,20 @@ use it. After 45 seconds either page may pass the turn, so a locked phone cannot
 turns in a row lose the board. One missed turn is enough when that player's page is closed: it counts as leaving, and the
 other player wins. When both pages have been silent for 90 seconds, the match is dropped without a winner and
 anyone may take the table.
+
+## Four players online
+
+Tables 9 to 12 have four chairs. Partners sit opposite and share a colour; the turn goes round to the right. The game begins
+when all four chairs are taken, and until then a player can move to another chair. The table keeps the coins as the player
+on turn sees them, so the program turns the board a quarter when the turn passes, exactly as the page does for four people
+on one phone. If a player leaves, or misses three turns, their partner plays both turns. A team with nobody left loses.
+`programs/carrom/check/four.mjs` plays whole matches through the program and `src/sim.js`. `TABLES=8-11 node
+programs/carrom/setup.js <network.json> <key>` makes these tables on a network that has the others already.
+
+## In Svarga
+
+`svarga/` has a carrom table in Solstice Plaza. It opens this page over the city as `?in=svarga` and calls
+`CARROMS_TABLE.start(player, what)` in `src/online.js`, so the player is signed in already.
 
 ## Strikers, boards and coins
 

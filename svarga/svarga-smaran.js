@@ -162,6 +162,7 @@
           join(signed);
           api.close();
           if (seatAfter) { const what = seatAfter; seatAfter = null; sit(what); }
+          else if (carroms) carroms.signedIn();
         } catch (error) {
           if (current !== version) return;
           const m = error instanceof Error ? error.message : "";
@@ -197,7 +198,7 @@
       const out = el("button", row, "Sign out"); out.type = "button"; out.onclick = () => { signOut(); renderSignedOut(); };
     }
     open.onclick = () => {
-      seatAfter = null;
+      seatAfter = null; if (carroms) carroms.drop();
       me ? renderSignedIn() : renderSignedOut();
       api.show("smaranPanel");
     };
@@ -1119,18 +1120,18 @@
     const shownTable = () => tables.find((t) => t.playing) || tables[0] || null;
 
     el("style", doc.head).textContent = `
-#ludoPanel{max-width:460px}
-#ludoBody{padding:6px var(--pad) var(--pad);display:grid;gap:10px}
-#ludoBody p{margin:0}
-#ludoBody button{min-height:46px;border-radius:12px;border:1px solid var(--border);background:#b7cdf413;color:#edf6ff;font-size:15px;padding:8px 14px}
-#ludoBody button.primary{background:var(--aqua);color:#112836;font-weight:700}
-#ludoBody .lRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:15px}
-#ludoBody .lRow span{min-width:0;overflow-wrap:anywhere}
-#ludoBody h3{margin:6px 0 0;font-size:15px}
-#ludoSit b,#ludoSit small{display:block;font:inherit}#ludoSit small{font-size:12.5px;font-weight:600;opacity:.85;margin-top:1px}#ludoSit [hidden],#ludoSit[hidden]{display:none}
-#ludoSit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 22px!important;position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
-@media(min-width:700px){#ludoSit{bottom:calc(var(--bottom) + 84px)}}
-.clean #ludoSit{opacity:0;visibility:hidden}
+#ludoPanel,#carromPanel{max-width:460px}
+.tableBody{padding:6px var(--pad) var(--pad);display:grid;gap:10px}
+.tableBody p{margin:0}
+.tableBody button{min-height:46px;border-radius:12px;border:1px solid var(--border);background:#b7cdf413;color:#edf6ff;font-size:15px;padding:8px 14px}
+.tableBody button.primary{background:var(--aqua);color:#112836;font-weight:700}
+.tableBody .lRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:15px}
+.tableBody .lRow span{min-width:0;overflow-wrap:anywhere}
+.tableBody h3{margin:6px 0 0;font-size:15px}
+.tableSit b,.tableSit small{display:block;font:inherit}.tableSit small{font-size:12.5px;font-weight:600;opacity:.85;margin-top:1px}.tableSit [hidden],.tableSit[hidden]{display:none}
+.tableSit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 22px!important;position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
+@media(min-width:700px){.tableSit{bottom:calc(var(--bottom) + 84px)}}
+.clean .tableSit{opacity:0;visibility:hidden}
 .atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
 #ludoGame{position:fixed;inset:0;z-index:40;touch-action:none;user-select:none;-webkit-user-select:none;color:#f2f6ff;font:500 15px/1.35 Space,system-ui,sans-serif}
 #ludoGame button{font:inherit;font-weight:700;color:#edf6ff;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:#081330d9}
@@ -1160,7 +1161,7 @@
     el("h2", lh, "The Ludo table").id = "ludoTitle";
     const lx = el("button", lh, "\u00D7", "close");
     lx.type = "button"; lx.setAttribute("aria-label", "Close"); lx.onclick = () => api.close();
-    const ludoBody = el("div", ludoPanel); ludoBody.id = "ludoBody";
+    const ludoBody = el("div", ludoPanel); ludoBody.id = "ludoBody"; ludoBody.className = "tableBody";
     let ludoShown = "";
     function renderLudo() {
       const now = JSON.stringify([ludoRead, !!me, tables.map((t) => [t.code, t.playing, t.keys.map(seatName)]), winners.map((w) => [seatName(w.key), w.wins])]);
@@ -1326,7 +1327,7 @@
 
     // ---------------------------------------------------------------- the table: a machine in the city's own style
     const sitBtn = el("button", hud); el("b", sitBtn, "Sit at the Ludo table"); const sitGoal = el("small", sitBtn, "Win online and a home here is yours");
-    sitBtn.id = "ludoSit"; sitBtn.type = "button"; sitBtn.hidden = true; sitBtn.onclick = openLudo;
+    sitBtn.id = "ludoSit"; sitBtn.className = "tableSit"; sitBtn.type = "button"; sitBtn.hidden = true; sitBtn.onclick = openLudo;
     function buildTable() {
       const world = api.world, scene = world && world.scene;
       if (!scene || !scene.traverse || !world.dark || !world.draw) return null;
@@ -1561,13 +1562,218 @@
       return { paint, seatedKeys, cam };
     }
     try { table3 = buildTable(); } catch (e) { console.warn("Ludo table", e); }
+    // ---------------------------------------------------------------- the Carroms table in Solstice Plaza
+    // A carrom board on a wooden table. People at its online tables sit on the stools as their own avatars, and the coins
+    // lie as they lie in the match, read from MagicBlock's rollup. Sitting down opens the game itself (carrom/) over the
+    // city, signed in as here. Only where the network has the Carrom program.
+    const CARROM_ID = CFG.carromProgram || (CFG.network && CFG.network !== "devnet" ? null : "Fr5Yk7anvb8uk44YuKYqUg21c9yNhTKtsWKepNiqwHX");
+    const carroms = CARROM_ID ? (() => {
+      const PROGRAM = new W.PublicKey(CARROM_ID), TABLES = 12, AT = { x: -3.6, z: 10.4 }, FACE = 0.3, CM = 65536;
+      const KEYS = [...Array(TABLES).keys(), 255].map((i) => W.PublicKey.findProgramAddressSync([enc.encode("cr-table"), Uint8Array.of(i)], PROGRAM)[0]);
+      let list = [], best = [], read = false, model = null, over = null, after = null;
+      function parse(d, idx) {
+        const four = idx >= 8;
+        if (!d || d.length !== (four ? 2304 : 2048) || dec.decode(d.slice(0, 8)) !== "CARROM04" || (d[9] !== 1 && d[9] !== 2)) return null;
+        const v = new DataView(d.buffer, d.byteOffset, d.byteLength), now = Date.now() / 1000, idle = now - Number(v.getBigInt64(24, true)), playing = d[9] === 2;
+        const seats = (four ? [0, 1, 2, 3] : [0, 1]).map((n) => {
+          const o = n < 2 ? 40 + 104 * n : 2048 + 104 * (n - 2), on = (d[o + 80] & 3) === 1, key = on ? new W.PublicKey(d.slice(o, o + 32)).toBase58() : "";
+          if (on) verify(dec.decode(d.slice(o + 65, o + 65 + Math.min(15, d[o + 64]))), key);
+          return { on, key, seen: v.getUint32(n < 2 ? 472 + 4 * n : 2252 + 4 * n, true) };
+        });
+        // left behind: the program gives this table away
+        if (playing ? idle >= 604 || Math.min(idle, now - Math.max(...seats.map((s) => s.seen))) >= 94 : idle >= 124) return null;
+        const keys = seats.filter((s) => s.on).map((s) => s.key);
+        if (!keys.length) return null;
+        // coins as they lie on the wood: at a table for four they are kept as the player on turn sees them
+        const turn = d[36], alive = v.getUint32(512 + 1440, true), a = four ? turn * Math.PI / 2 : 0, c = Math.cos(a), s = Math.sin(a), coins = [], put = (x, y) => [(x * c - y * s) / CM, (x * s + y * c) / CM];
+        for (let i = 1; i < 20; i++) coins.push(alive >> i & 1 ? put(Number(v.getBigInt64(512 + 72 * i, true)), Number(v.getBigInt64(520 + 72 * i, true))) : null);
+        const aimed = v.getUint32(456, true) === v.getUint32(32, true) ? v.getInt32(460, true) : 0;
+        return { idx, four, playing, seats, keys, coins, turn, striker: playing ? put(aimed, !four && turn === 1 ? 25.4 * CM : -25.4 * CM) : null, code: idx + "-" + v.getUint32(12, true) };
+      }
+      async function look() {
+        const r = await conn.getMultipleAccountsInfo(KEYS);
+        list = r.slice(0, TABLES).map((a, i) => parse(a && a.data, i)).filter(Boolean);
+        const b = r[TABLES] && r[TABLES].data;
+        if (b && dec.decode(b.slice(0, 8)) === "CRBOARD1") {
+          const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = [];
+          for (let i = 0, n = v.getUint16(8, true); i < n && 72 + i * 56 <= b.length; i++) { const o = 16 + i * 56, wins = v.getUint16(o + 48, true); if (wins) rows.push({ key: new W.PublicKey(b.slice(o, o + 32)).toBase58(), said: dec.decode(b.slice(o + 33, o + 33 + Math.min(15, b[o + 32]))), wins, games: v.getUint16(o + 50, true) }); }
+          best = rows.sort((x, y) => y.wins - x.wins || x.games - y.games).slice(0, 5);
+          for (const w of best) verify(w.said, w.key);
+        }
+        read = true;
+        if (model) model.paint();
+        if (!panel.hidden && !veil.hidden) render();
+      }
+      const shown = () => list.find((t) => t.playing) || list[0] || null; // the match the plaza sees
+
+      const style = doc.createElement("style");
+      style.textContent = "#carromFrame{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:60;background:#1c110b}#carromWait{position:fixed;inset:0;z-index:61;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;background:#1c110b;color:#f8ecd6;font:600 17px/1.4 Space,system-ui,sans-serif;padding:20px}#carromWait button{font:inherit;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid #f8ecd666;background:none;color:inherit}";
+      doc.head.append(style);
+      const panel = el("section", veil, null, "panel tablePanel"); panel.id = "carromPanel"; panel.hidden = true;
+      panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); panel.setAttribute("aria-labelledby", "carromTitle");
+      const head = el("div", panel, null, "panelhead"); el("h2", head, "The Carroms table").id = "carromTitle";
+      const x = el("button", head, "\u00D7", "close"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = () => api.close();
+      const body = el("div", panel, null, "tableBody"); let was = "";
+      function render() {
+        const now = JSON.stringify([read, !!me, list.map((t) => [t.code, t.playing, t.keys.map(seatName)]), best.map((w) => [seatName(w.key), w.wins])]);
+        if (now === was && body.firstChild) return;
+        was = now; body.replaceChildren();
+        const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
+        el("p", body, "Flick, pocket, cover the queen. Win boards to open new boards, coins and strikers.", "kNote");
+        button(body, "Play the computer", () => sit({ ai: true }), "primary");
+        button(body, me ? "Two players" : "Sign in to play with others", () => online({}));
+        if (me) button(body, "Four players, two teams", () => online({ four: true }));
+        if (!read) el("p", body, "Looking at the tables\u2026", "kNote");
+        if (list.length) {
+          el("h3", body, "Playing now");
+          for (const t of list) {
+            const row = el("div", body, null, "lRow"), mine = !!me && t.keys.includes(me.publicKey);
+            el("span", row, t.keys.map(seatName).join(", ") + (t.playing ? " \u00B7 playing" : t.four ? " \u00B7 waiting, " + t.keys.length + " of 4" : " \u00B7 waiting"));
+            if (mine) button(row, "Continue", () => online({}));
+            else if (t.playing) button(row, "Watch", () => sit({ watch: t.idx }));
+            else button(row, "Sit down", () => online({ join: t.idx }));
+          }
+        }
+        if (best.length) { el("h3", body, "Most wins"); best.forEach((w, i) => { const row = el("div", body, null, "lRow"); el("span", row, (i + 1) + ". " + seatName(w.key)); el("span", row, w.wins + (w.wins === 1 ? " win" : " wins")); }); }
+      }
+      function open() { if (over || game) return; render(); api.show("carromPanel"); look().catch(() => {}); }
+      function online(what) {
+        if (me) { sit(what); return; }
+        after = what; api.close(); renderSignedOut("Sign in or create an account, and your seat is next."); api.show("smaranPanel");
+      }
+      // the game over the city; the city rests meanwhile
+      function sit(what) {
+        if (over || game) return;
+        api.close();
+        const frame = el("iframe", doc.body), wait = el("div", doc.body), who = me; frame.id = "carromFrame"; frame.title = "Carroms"; frame.allow = "fullscreen; web-share; clipboard-write"; wait.id = "carromWait";
+        el("span", wait, what.ai ? "Setting the coins\u2026" : "Taking your seat\u2026").setAttribute("role", "status");
+        const stop = el("button", wait, "Back to the city"); stop.type = "button";
+        const close = (note) => { if (over !== frame) return; over = null; frame.remove(); wait.remove(); if (note) api.notify(note); look().catch(() => {}); };
+        over = frame; stop.onclick = () => close();
+        frame.onload = async () => {
+          frame.onload = null;
+          try {
+            const T = frame.contentWindow.CARROMS_TABLE;
+            T.closed = close;
+            // forgetting this copy leaves the player signed in to Svarga
+            const player = who && { name: who.name, publicKey: who.publicKey, forget() {}, async signTransaction(tx) { const sk = Uint8Array.from(who.secretKey); try { tx.partialSign(frame.contentWindow.solanaWeb3.Keypair.fromSecretKey(sk)); } finally { sk.fill(0); } return tx; } };
+            const bad = await T.start(player, what);
+            if (over !== frame) return;
+            if (bad) close(bad); else { wait.remove(); frame.focus(); }
+          } catch (e) { close("The table could not open. Check your connection and try again."); }
+        };
+        frame.src = "../carrom/?in=svarga";
+      }
+
+      const sitButton = el("button", hud); el("b", sitButton, "Sit at the Carroms table"); el("small", sitButton, "Alone, with a friend, or four in teams");
+      sitButton.className = "tableSit"; sitButton.type = "button"; sitButton.hidden = true; sitButton.onclick = open;
+
+      function build() {
+        const world = api.world, scene = world && world.scene;
+        if (!scene || !scene.traverse || !world.dark || !world.draw) return null;
+        const got = {};
+        scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; const g = o.geometry, m = o.material; if (g && !got[g.type]) got[g.type] = g.constructor; if (m && !Array.isArray(m) && !got[m.type]) got[m.type] = m.constructor; if (!got.Mesh && g && g.type === "BoxGeometry") got.Mesh = o.constructor; });
+        const { Mesh, BoxGeometry: Box, CylinderGeometry: Cyl, PlaneGeometry: Plane, TorusGeometry: Ring, MeshLambertMaterial: Lambert, MeshBasicMaterial: Basic } = got, Texture = Object.getPrototypeOf(world.dark.constructor);
+        if (!Mesh || !Box || !Cyl || !Plane || !Ring || !Lambert || !Basic || typeof Texture !== "function") return null;
+        const Group = Object.getPrototypeOf(Mesh), WOOD = 0x5a2f1a, DARK = 0x2f180d, GOLD = 0xd9a441, paints = {};
+        const mat = (c) => paints[c] || (paints[c] = new Lambert({ color: c, emissive: c, emissiveIntensity: 0.2 }));
+        const root = new Group(); root.position.set(AT.x, 0.02, AT.z); root.rotation.y = FACE;
+        const add = (geo, m, px, py, pz, to) => { const o = new Mesh(geo, m); o.position.set(px, py, pz); (to || root).add(o); return o; };
+        const picture = (w, h, px, py) => { const c = doc.createElement("canvas"); c.width = px; c.height = py; const t = new Texture(c); t.colorSpace = "srgb"; return { g: c.getContext("2d"), t, o: new Mesh(new Plane(w, h), new Basic({ map: t })) }; };
+        // a rug, a turned leg on a cross foot, and the board in its frame
+        add(new Cyl(1.72, 1.76, 0.03, 48), mat(0x6d2a22), 0, 0.01, 0); { const r = add(new Ring(1.6, 0.02, 8, 56), mat(GOLD), 0, 0.03, 0); r.rotation.x = Math.PI / 2; }
+        for (const a of [0, Math.PI / 2]) add(new Box(1.1, 0.07, 0.13), mat(DARK), 0, 0.06, 0).rotation.y = a + Math.PI / 4;
+        add(new Cyl(0.12, 0.17, 0.4, 20), mat(WOOD), 0, 0.28, 0); add(new Cyl(0.2, 0.12, 0.08, 20), mat(GOLD), 0, 0.5, 0);
+        const SIDE = 1.2, IN = SIDE / 74, FRAME = 0.075, TOP = 0.6; // IN: world units for a centimetre of the board
+        add(new Box(SIDE + 0.02, 0.05, SIDE + 0.02), mat(DARK), 0, TOP - 0.035, 0);
+        for (const [sx, sz, w, d] of [[0, 1, SIDE + 2 * FRAME, FRAME], [0, -1, SIDE + 2 * FRAME, FRAME], [1, 0, FRAME, SIDE], [-1, 0, FRAME, SIDE]]) add(new Box(w, 0.085, d), mat(WOOD), sx * (SIDE + FRAME) / 2, TOP - 0.012, sz * (SIDE + FRAME) / 2);
+        const wood = picture(SIDE, SIDE, 740, 740); if (!wood.g) return null;
+        {
+          const g = wood.g, C = (v) => 370 + v * 10, ring = (px, py, r, w, c) => { g.beginPath(); g.arc(C(px), C(py), r * 10, 0, 7); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }, dot = (px, py, r, c) => { g.beginPath(); g.arc(C(px), C(py), r * 10, 0, 7); g.fillStyle = c; g.fill(); }, line = (a, b, c, d, w) => { g.beginPath(); g.moveTo(C(a), C(b)); g.lineTo(C(c), C(d)); g.lineWidth = w; g.strokeStyle = "#2a150a"; g.stroke(); };
+          g.fillStyle = "#d8a760"; g.fillRect(0, 0, 740, 740);
+          for (let i = 0; i < 150; i++) { g.fillStyle = i % 2 ? "#b9803b1c" : "#f3cf921c"; g.fillRect((i * 97) % 740, 0, 1 + (i * 7) % 5, 740); }
+          for (let k = 0; k < 4; k++) { g.save(); g.translate(370, 370); g.rotate(k * Math.PI / 2); g.translate(-370, -370); line(-22, 27, 22, 27, 4); line(-22, 23.8, 22, 23.8, 2); for (const e of [-1, 1]) { dot(e * 22, 25.4, 1.6, "#b5462f"); ring(e * 22, 25.4, 1.6, 2, "#2a150a"); } line(10, 10, 28, 28, 2.5); g.restore(); }
+          ring(0, 0, 8.4, 4, "#2a150a"); ring(0, 0, 7.7, 1.5, "#2a150a"); for (let k = 0; k < 8; k++) { g.save(); g.translate(370, 370); g.rotate(k * Math.PI / 4); g.fillStyle = k % 2 ? "#b5462f" : "#3a2113"; g.beginPath(); g.ellipse(0, -38, 13, 26, 0, 0, 7); g.fill(); g.restore(); } dot(0, 0, 1.5, "#b5462f");
+          for (const a of [-1, 1]) for (const b of [-1, 1]) { dot(a * 34.55, b * 34.55, 2.6, "#120904"); ring(a * 34.55, b * 34.55, 2.6, 3, "#c89a4a"); }
+          wood.t.needsUpdate = true; wood.o.material.color.setScalar(0.95); wood.o.rotation.x = -Math.PI / 2; wood.o.position.y = TOP; root.add(wood.o);
+        }
+        // the coins and the striker, a little thicker than real so that they can be seen from the plaza
+        const disc = new Cyl(1.75 * IN, 1.75 * IN, 0.016, 24), rim = new Cyl(1.1 * IN, 1.1 * IN, 0.018, 20), WHITE = new Set([2, 5, 7, 8, 9, 10, 11, 12, 13]), D = 3.51, H = 3.04;
+        const RACK = [[0, 0], [D, 0], [-D, 0], [D / 2, H], [-D / 2, H], [D / 2, -H], [-D / 2, -H], [2 * D, 0], [-2 * D, 0], [D, 2 * H], [-D, 2 * H], [D, -2 * H], [-D, -2 * H], [0, 2 * H], [0, -2 * H], [1.5 * D, H], [-1.5 * D, H], [1.5 * D, -H], [-1.5 * D, -H]];
+        const coins = RACK.map((p, k) => { const i = k + 1, o = new Group(), c = i === 1 ? 0xc3262e : WHITE.has(i) ? 0xf0e2c2 : 0x2b1d16; add(disc, mat(c), 0, 0, 0, o); add(rim, mat(i === 1 ? 0xf6d9a0 : WHITE.has(i) ? 0xd2bd92 : 0x4b372b), 0, 0, 0, o); o.position.set(p[0] * IN, TOP + 0.009, -p[1] * IN); root.add(o); return o; });
+        const striker = new Group(); add(new Cyl(2.27 * IN, 2.27 * IN, 0.02, 28), mat(0xfbf4e2), 0, 0, 0, striker); add(new Cyl(1.2 * IN, 1.2 * IN, 0.022, 24), mat(0xb5462f), 0, 0, 0, striker); striker.position.set(0, TOP + 0.011, 25.4 * IN); root.add(striker);
+        // chair 0 sits at +z and the turn goes round to the right, as in the game
+        const CHAIR = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([px, pz]) => {
+          const s = new Group(); s.position.set(px * 1.24, 0, pz * 1.24); s.rotation.y = Math.atan2(-px, -pz); root.add(s);
+          add(new Cyl(0.2, 0.23, 0.05, 24), mat(DARK), 0, 0.06, 0, s); add(new Cyl(0.05, 0.07, 0.26, 14), mat(WOOD), 0, 0.2, 0, s); add(new Cyl(0.24, 0.2, 0.07, 28), mat(0x9c3a2c), 0, 0.345, 0, s);
+          return { x: px, z: pz, s, body: null, who: "", tag: el("span", tags) };
+        });
+        for (const q of CHAIR) q.tag.style.display = "none";
+        // the sign
+        const board = new Group(); board.position.set(0, 0, -2.05); root.add(board);
+        for (const px of [-1.12, 1.12]) add(new Cyl(0.04, 0.05, 2, 12), mat(WOOD), px, 1, 0, board);
+        add(new Box(2.5, 1.62, 0.07), mat(WOOD), 0, 1.75, 0, board);
+        const sign = picture(2.36, 1.48, 768, 482); sign.o.position.set(0, 1.75, 0.04); board.add(sign.o); let wrote = "";
+        function paint() {
+          const t = shown(), line = !t ? "Sit down and play" : t.playing ? (t.four ? "Four are playing" : "A match is on") : seatName(t.keys[0]) + " is waiting for you", now = line + JSON.stringify(best.map((w) => [seatName(w.key), w.wins]));
+          if (now === wrote) return; wrote = now;
+          const g = sign.g, F = "Space,system-ui,sans-serif"; g.fillStyle = "#2a160c"; g.fillRect(0, 0, 768, 482); g.strokeStyle = "#d9a441"; g.lineWidth = 5; g.strokeRect(14, 14, 740, 454);
+          g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = "#ffd98a"; g.font = "700 62px " + F; g.fillText("CARROMS", 42, 92, 684); g.fillStyle = "#f3b59a"; g.font = "600 35px " + F; g.fillText(line, 42, 142, 684);
+          g.fillStyle = "#fff4da"; g.font = "600 36px " + F; if (!best.length) { g.fillText("No winners yet.", 42, 232, 684); g.fillText("Your name could be the first.", 42, 284, 684); }
+          best.forEach((w, i) => { const y = 214 + i * 53; g.textAlign = "left"; g.fillStyle = i ? "#e6cfa8" : "#ffd98a"; g.fillText(i + 1 + "  " + seatName(w.key), 42, y, 480); g.textAlign = "right"; g.fillText(w.wins + (w.wins === 1 ? " win" : " wins"), 726, y); });
+          sign.t.needsUpdate = true;
+        }
+        paint(); scene.add(root); root.updateMatrixWorld(true);
+        const looks = (key) => { const r = remotes.get(key); if (r) return r.avatar; let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % Math.max(1, api.avatars.length); };
+        const chairOf = (t, n) => (t.four ? n : n * 2), sitting = () => { const t = shown(), r = [null, null, null, null]; if (t) t.seats.forEach((s, n) => { if (s.on) r[chairOf(t, n)] = s.key; }); return r; };
+        function update(dt, now, using) {
+          const far = Math.hypot(api.camera.position.x - AT.x, api.camera.position.z - AT.z) > 80; root.visible = !far;
+          const t = shown(), who = far ? [] : sitting(), k = 1 - Math.exp(-dt * 7);
+          if (!far) {
+            coins.forEach((o, i) => { const p = t && t.playing ? t.coins[i] : RACK[i]; o.visible = !!p; if (p) { o.position.x += (p[0] * IN - o.position.x) * k; o.position.z += (-p[1] * IN - o.position.z) * k; } });
+            const p = (t && t.striker) || [0, -25.4]; striker.position.x += (p[0] * IN - striker.position.x) * k; striker.position.z += (-p[1] * IN - striker.position.z) * k;
+          }
+          CHAIR.forEach((q, n) => {
+            const key = who[n] || "", id = key && key + (me && key === me.publicKey ? api.avatar() : looks(key));
+            if (q.who !== id) {
+              if (q.body) { q.body.remove(); q.body = null; } q.who = id;
+              if (key) { q.body = api.makeAvatar(me && key === me.publicKey ? api.avatar() : looks(key)); const c = Math.cos(FACE), s = Math.sin(FACE), sx = q.x * 1.24, sz = q.z * 1.24; q.body.root.position.set(AT.x + sx * c + sz * s, 0, AT.z - sx * s + sz * c); q.body.root.rotation.y = q.s.rotation.y + FACE; }
+            }
+            if (!q.body) { q.tag.style.display = "none"; return; }
+            const b = q.body, P = b.parts, plays = t && t.playing && chairOf(t, t.turn) === n; b.pose(now / 1000 + n * 1.7); b.root.position.y = -0.2; if (b.shade) b.shade.visible = false;
+            if (P && P.l_hip) { for (const h of ["l_", "r_"]) { const w = h === "l_" ? 1 : -1; P[h + "hip"].rotation.set(-1.42, w * 0.12, 0); P[h + "knee"].rotation.set(1.42, 0, 0); P[h + "shoulder"].rotation.set(-0.3, w * -0.1, w * -1.36); P[h + "elbow"].rotation.set(0, w * -0.7, 0); } if (plays) { P.r_shoulder.rotation.set(-0.85, 0.2, 1.3); P.r_elbow.rotation.set(0, 0.95, 0); } P.neck.rotation.x = 0.22; }
+            const at = b.root.position.clone(); at.y = 1.32; const away = at.distanceTo(using.position) > 40; at.project(using);
+            if (tags.hidden || game || over || away || at.z > 1 || Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) { q.tag.style.display = "none"; return; }
+            q.tag.style.display = ""; const text = seatName(key); if (q.tag.textContent !== text) q.tag.textContent = text;
+            q.tag.style.transform = `translate(${((at.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+          });
+        }
+        const drawCity = world.draw; let last = performance.now(), failed = false;
+        world.draw = (using, t) => { if (over) { last = performance.now(); return; } const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { update(dt, now, using); } catch (e) { if (!failed) { failed = true; console.warn("Carroms table", e); } } drawCity(using, t); };
+        return { paint, keys: () => new Set(sitting().filter(Boolean)) };
+      }
+      try { model = build(); } catch (e) { console.warn("Carroms table", e); }
+      // the button near the table, and nobody walks through it. Says how far the table is, so only the nearer one asks
+      function near(c) {
+        if (!model) return Infinity;
+        const dx = c.x - AT.x, dz = c.z - AT.z, far = Math.hypot(dx, dz), low = Math.abs(c.y - api.eye) < 0.8;
+        if (!game && low && far < 1.75 && inCity()) { const k = 1.75 / (far || 1); c.x = AT.x + (far ? dx * k : 1.75); c.z = AT.z + dz * k; }
+        return low ? far : Infinity;
+      }
+      look().catch(() => {}); let tick = 0;
+      setInterval(() => { if (doc.hidden || over || !inCity()) return; const c = api.camera && api.camera.position; if (c && model && Math.hypot(c.x - AT.x, c.z - AT.z) < 30 && list.some((t) => t.playing) || ++tick % 8 === 0) look().catch(() => {}); }, 1500);
+      return { near, button: sitButton, open, keys: () => (model ? model.keys() : new Set()), signedIn() { const w = after; after = null; if (w) sit(w); return !!w; }, drop() { after = null; }, busy: () => !!over, state: () => ({ list, best, model: !!model }) };
+    })() : null;
+
     // near the table the button shows; and nobody walks through it
     function nearTable() {
       const c = api.camera && api.camera.position;
+      const other = c && carroms ? carroms.near(c) : Infinity, ludoFar = c ? Math.hypot(c.x - SPOT.x, c.z - SPOT.z) : Infinity;
+      if (carroms) carroms.button.hidden = !(other < 12 && (other < ludoFar || !table3) && inCity() && veil.hidden && !game && !carroms.busy());
       if (!c || !table3) return;
       const dx = c.x - SPOT.x, dz = c.z - SPOT.z, far = Math.hypot(dx, dz), low = Math.abs(c.y - api.eye) < 0.8;
       sitGoal.hidden = !!(me && api.registry.mine()); // someone with a home has already won it
-      sitBtn.hidden = !(low && far < 12 && inCity() && veil.hidden && !game);
+      sitBtn.hidden = !(low && far < 12 && far <= other && !(carroms && carroms.busy()) && inCity() && veil.hidden && !game);
       if (!game && low && far < 1.75 && inCity()) { const k = 1.75 / (far || 1); c.x = SPOT.x + (far ? dx * k : 1.75); c.z = SPOT.z + dz * k; }
     }
     readLudo().catch(() => {});
@@ -1588,7 +1794,7 @@
       if (!remotes.size) return;
       tags.hidden = !inCity(); // the others walk in the city scene; their names would float over another place
       if (tags.hidden) return;
-      const seated = table3 && table3.seatedKeys(), cam = (game && table3 && table3.cam) || api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 25);
+      const seated = new Set([...(table3 ? table3.seatedKeys() : []), ...(carroms ? carroms.keys() : [])]), cam = (game && table3 && table3.cam) || api.world.renderCamera || api.camera, scale = api.scale, k = 1 - Math.exp(-dt * 25);
       const W2 = innerWidth, H2 = innerHeight;
       for (const a of remotes.values()) {
         const px = a.x, pz = a.z, end = a.track[a.track.length - 1];
@@ -1629,7 +1835,7 @@
     Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
     globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
-      villas: () => onChain.size, openLudo, readVillas, offices: () => given.size, readOffices });
+      villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 
   // ---------------------------------------------------------------- a link to a home, and a first-visit welcome

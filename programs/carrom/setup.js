@@ -1,5 +1,5 @@
 'use strict';
-// Makes Carrom's 8 tables and its leaderboard on Solana and delegates them to MagicBlock's public rollup.
+// Makes Carrom's tables (0-7 for two, 8-11 for four; TABLES=8-11 makes only those) and its leaderboard on Solana and delegates them to MagicBlock's public rollup.
 // Safe to run again: steps already done are skipped. Any funded key can run it (the program makes the same accounts
 // for everyone); its only power is to pay.
 //
@@ -11,13 +11,13 @@ const [file, keyFile] = process.argv.slice(2), DRY = process.argv.includes('--dr
 const net = JSON.parse(fs.readFileSync(file, 'utf8')), payer = W.Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, 'utf8'))));
 const PROGRAM = new W.PublicKey(net.CARROM), DLP = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
 const base = new W.Connection(net.baseUrl || 'https://api.devnet.solana.com', 'confirmed'), er = new W.Connection(net.erUrl || 'https://devnet-as.magicblock.app', 'confirmed');
-const TABLES = 8, TABLE = 2048, BOARD = 16 + 160 * 56, RESERVE = Number(process.env.BOARD_RESERVE || 25_000_000); // 25 saves at 0.001 SOL
+const FOUR_FROM = 8, WANT = String(process.env.TABLES || '0-11').split('-').map(Number), TABLE = 2048, TABLE4 = 2304, BOARD = 16 + 160 * 56, RESERVE = Number(process.env.BOARD_RESERVE || 25_000_000); // 25 saves at 0.001 SOL
 const pda = (s, p) => W.PublicKey.findProgramAddressSync(s, p)[0], k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable }), sleep = ms => new Promise(r => setTimeout(r, ms));
 const send = async (label, ix) => { if (DRY) return console.log('would send', label); console.log(label, await W.sendAndConfirmTransaction(base, new W.Transaction().add(ix), [payer], { commitment: 'confirmed' })); };
 (async () => {
   let cost = 0;
-  for (const idx of [...Array(TABLES).keys(), 255]) {
-    const acc = pda([Buffer.from('cr-table'), Buffer.of(idx)], PROGRAM), size = idx === 255 ? BOARD : TABLE, name = idx === 255 ? 'leaderboard' : 'table ' + idx;
+  for (const idx of [...Array(12).keys()].filter(i => i >= WANT[0] && i <= WANT[1]).concat(255)) {
+    const acc = pda([Buffer.from('cr-table'), Buffer.of(idx)], PROGRAM), size = idx === 255 ? BOARD : idx >= FOUR_FROM ? TABLE4 : TABLE, name = idx === 255 ? 'leaderboard' : 'table ' + idx;
     let info = await base.getAccountInfo(acc);
     if (!info) {
       const lamports = await base.getMinimumBalanceForRentExemption(size) + (idx === 255 ? RESERVE : 0); cost += lamports;

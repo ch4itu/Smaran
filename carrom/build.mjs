@@ -1,7 +1,7 @@
 // Builds carrom/index.html, one self-contained page, from carrom/src and login/smaran.js: node carrom/build.mjs [--check]
 import fs from 'node:fs';import path from 'node:path';import{fileURLToPath}from'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url)),r=f=>fs.readFileSync(path.join(here,f),'utf8'),js=(n,s)=>`<script data-source="${n}">\n${s}</script>`;
-const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Carrom</title><meta name="description" content="Carrom against the computer, on one phone, or online with a username and a password."><meta name="theme-color" content="#f3ede3">
+const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Carroms</title><meta name="description" content="Carroms against the computer, on one phone, or online with a username and a password."><meta name="theme-color" content="#f3ede3">
 <script>try{document.documentElement.dataset.theme=(JSON.parse(localStorage.getItem('smaran.carrom.set'))||{}).theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
 ${r('src/style.css')}</style></head><body>
