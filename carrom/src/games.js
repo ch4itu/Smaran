@@ -11,8 +11,8 @@ function points(m,before,st){const p=st.seat,potted=(before|1)&~m.alive,coins=po
  else{if(coins){st.pts[p]+=worth(coins);st.got[p]|=coins;r|=R.AGAIN}
   if(q||pending){if(coins||!(m.alive&ALL))take();else if(q){st.queen=2+p;r|=R.AGAIN|R.PENDING}else back()}}
  let winner=255;if(st.pts[p]>=TARGET)winner=p;else if(!m.alive)winner=st.pts[0]===st.pts[1]?(st.queen<2?st.queen:p):st.pts[0]>st.pts[1]?0:1;return{potted,result:r,winner}}
-// Disc pool: classic without the queen. rules() is told she is covered, so the last coin may go at once.
+// No queen: classic without her. rules() is told she is covered, so the last coin may go at once.
 const disc=(m,before,st)=>{st.queen=0;return C.rules(m,before,st)};
-return{TARGET,FINE,ALL,worth,NAME:{classic:'Classic',points:'Points game',disc:'Disc pool'},
+return{TARGET,FINE,ALL,worth,NAME:{classic:'Classic',points:'Points game',disc:'No queen'},
  play:(rule,m,before,st)=>rule==='points'?points(m,before,st):rule==='disc'?disc(m,before,st):C.rules(m,before,st),
  set(rule,m){if(rule==='disc'){m.alive&=~2;m.x[1]=C.PARK+100*C.CM;m.y[1]=0}}}})();
