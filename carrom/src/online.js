@@ -49,7 +49,7 @@ function load(t){G.far=null;G.self=t.seats[O.seat]?t.seats[O.seat].name:'';G.m=t
 function apply(t){if(t.idx!==O.idx||G.mode!=='online')return;if(t.slot!==undefined){if(t.slot<O.slot)return;O.slot=t.slot}
  if(t.match!==O.match){const me=!watching()&&t.seats.findIndex(s=>s.session===O.session.publicKey.toBase58());if(t.phase==='playing'&&me===O.seat&&me!==false&&t.match===O.match+1){O.match=t.match;O.ended=false;O.anim=false;if($('dEnd').open)$('dEnd').close();CR.newBoard(t.first);G.strokes=0;O.t=t;keep();query('?t='+t.idx+'&m='+t.match);fresh(t);begin(t);return}return out('That match is over.')}
  if(O.seat!==null&&t.seats[O.seat].seated&&t.seats[O.seat].session!==O.session.publicKey.toBase58()){O.seat=null;O.session=null;$('gTalk').hidden=true;toast('You are playing on another device','Watching here.',2500)}
- const p=O.t;O.t=t;$('wait').hidden=t.phase!=='lobby';if(t.phase==='lobby'){G.names=['You',''];CR.ui();return}
+ const p=O.t;O.t=t;$('wait').hidden=t.phase!=='lobby';if(t.phase==='lobby'){G.names=['You',''];G.self=t.seats[O.seat]?t.seats[O.seat].name:'';CR.ui();return}
  if(p&&p.phase==='lobby'&&t.phase==='playing'){fresh(t);begin(t)}
  t.seats.forEach((s,i)=>{if(s.emotes!==O.emotes[i]){O.emotes[i]=s.emotes;bubble(i,s.emote)}});
  t.seen.forEach((q,i)=>{if(q!==O.seen[i]){O.seen[i]=q;O.heard[i]=Date.now()}});
@@ -136,7 +136,7 @@ let making=false,then=null;const known=()=>{try{return localStorage.getItem('sma
 const withSign=fn=>{if(O.player)return fn();then=fn;openSign()};
 function mode(v){making=v;$('sgT').textContent=v?'Create an account':'Sign in';$('sgIn').setAttribute('aria-selected',!v);$('sgNew').setAttribute('aria-selected',v);$('sgMore').hidden=!v;$('sgPass2').required=v;$('sgPass2').value='';$('sgGo').textContent=v?'Create account':'Sign in';$('sgPass').autocomplete=v?'new-password':'current-password';$('sgPass').minLength=v?16:1;$('sgMsg').textContent=''}
 function openSign(){mode(!known());$('dSign').showModal();$('sgName').focus()}
-function shown(){const n=O.player&&O.player.name;$('whoText').textContent=n?'Signed in as '+n:'Not signed in';$('whoBtn').textContent=$('olSign').textContent=n?'Sign out':'Sign in'}
+function shown(){const n=O.player&&O.player.name;G.me=n||'';$('whoText').textContent=n?'Signed in as '+n:'Not signed in';$('whoBtn').textContent=$('olSign').textContent=n?'Sign out':'Sign in'}
 const press=()=>{if(O.player){O.player.forget();O.player=null;shown();return}then=null;openSign()};$('whoBtn').onclick=$('olSign').onclick=press;$('sgIn').onclick=()=>mode(false);$('sgNew').onclick=()=>mode(true);$('sgNo').onclick=()=>{then=null;$('dSign').close()};$('dSign').addEventListener('close',()=>{$('sgPass').value=$('sgPass2').value=''});
 $('sgForm').onsubmit=async e=>{e.preventDefault();const m=$('sgMsg'),note=t=>{m.style.color='var(--ink2)';m.textContent=t},bad=t=>{m.style.color='';m.textContent=t};if(making&&$('sgPass').value!==$('sgPass2').value)return bad('The passwords do not match.');const c={name:$('sgName').value.trim(),passphrase:$('sgPass').value};$('sgPass').value=$('sgPass2').value='';for(const b of['sgGo','sgIn','sgNew'])$(b).disabled=true;note(making?'Creating your account…':'Signing in…');
  try{const onProgress=p=>{if(p.phase==='encrypt')note('Locking your key with your password…');if(p.phase==='proof')note(p.total?(p.rush?'Many sign-ups right now, so this takes longer than usual. ':'')+'Making your name: '+(p.done||0)+' of '+p.total+'.'+(p.rush?'':' Up to half a minute, once.'):'Making your name…');if(p.phase==='send'||p.phase==='save')note('Saving your account…')};
