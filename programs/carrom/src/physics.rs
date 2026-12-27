@@ -5,10 +5,10 @@ pub const N: usize = 20; // 0 = striker, 1 = queen, 2..19 coins
 pub const CM: i64 = 65536;
 pub const HALF: i64 = 37 * CM; // a full 74 cm board, with coins, striker and pockets in their real sizes
 pub const CORNER: i64 = 30 * CM; // no pocket reaches closer to the middle than this
-pub const RC: i64 = 104202;   // 1.59 cm
-pub const RS: i64 = 135332;   // 2.065 cm
-pub const PC: i64 = HALF - 145818; // pocket centre
-pub const PR2: i64 = 145818 * 145818;
+pub const RC: i64 = 114688;   // 1.75 cm: coins, striker and pockets are a tenth larger than real, to be easy to see on a phone
+pub const RS: i64 = 148767;   // 2.27 cm
+pub const PC: i64 = HALF - 160563; // pocket centre
+pub const PR2: i64 = 160563 * 160563;
 pub const STEP: i64 = 65536;  // no disc moves more than 1 cm per step
 pub const DEC: i64 = 319;     // friction: about 70 cm/s2
 pub const LINE_Y: i64 = 1664614; // the striker line, 25.4 cm from the centre
@@ -36,7 +36,7 @@ static DB:[u8;32]=[0,1,28,2,29,14,24,3,30,22,20,15,25,17,4,8,31,27,13,23,21,19,1
     d.s=s; if s>0 { d.ux=sdiv(vx<<14,s); d.uy=sdiv(vy<<14,s); }
 }
 pub const PARK:i64=1000*CM;
-const D:i64=2*RC+2; const H:i64=180485;
+const D:i64=2*RC+2; const H:i64=198648;
 pub static P:[(i64,i64);19]=[(0,0),(D,0),(-D,0),(D/2,H),(-D/2,H),(D/2,-H),(-D/2,-H),(2*D,0),(-2*D,0),(D,2*H),(-D,2*H),(D,-2*H),(-D,-2*H),(0,2*H),(0,-2*H),(D+D/2,H),(-D-D/2,H),(D+D/2,-H),(-D-D/2,-H)];
 /// coins alternate round the queen: discs 1 queen, 2 5 7-13 white, 3 4 6 14-19 black
 pub const WHITE:u32=1<<2|1<<5|1<<7|1<<8|1<<9|1<<10|1<<11|1<<12|1<<13;
