@@ -57,19 +57,21 @@ function draw(now){
  else if(G.phase==='aim'||G.phase==='show'){const y=side()?LINE_Y:-LINE_Y,ok=G.m.clear(G.x,y,RS+RC);if(G.aim&&ok)guide(y);if(G.phase==='aim'&&!G.aim&&human()){const[a,b]=toPx(G.x,y),p=calm?.5:(Math.sin(now/260)+1)/2;ring(g,a,b,RS*K*(1.2+.14*p),2.6*px/800,`rgba(255,226,160,${.45+.45*p})`)}shade(G.x,y,RS,1.4);put(strikerSprite(strikerOf(G.turn)),G.x,y,RS,1,ok?1:.45);if(!ok){const[a,b]=toPx(G.x,y);ring(g,a,b,RS*K*1.1,3*px/800,'#c5281c')}}
  for(const p of dust){const t=(now-p.t0)/p.life;if(t>=1||t<0)continue;g.globalAlpha=1-t;g.fillStyle=p.c;const s=p.s*px;if(p.o){g.beginPath();g.arc((p.x+p.vx*t)*px,(p.y+p.vy*t)*px,s*(.5+t),0,7);g.fill();continue}g.save();g.translate(p.x*px+p.vx*t*px,p.y*px+p.vy*t*px+.35*t*t*px*p.gr);g.rotate(p.a+t*p.w);g.fillRect(-s/2,-s/4,s,s/2);g.restore()}
  g.globalAlpha=1;dust=dust.filter(p=>now-p.t0<p.life);g.drawImage(shadeC,0,0);g.restore()}
-// Aiming, as on a carrom pool table. A disc round the striker grows with the pull and an arrow shows where it will go. A
+// Aiming. A disc round the striker grows with the pull and an arrow shows where it will go. A
 // line runs to the first thing the striker meets, a ring shows where it will be then, and two short lines show which way
 // the coin and the striker part. aim: 0 disc and arrow only, 1 no parting lines, 2 all of it, 3 also every
 // rebound of the striker and of the coins it moves, and where they stop. Online matches stay at 2, the same for both.
 const heat=p=>p<.5?`rgb(${mix(255,255,p*2)|0},${mix(236,186,p*2)|0},${mix(190,70,p*2)|0})`:`rgb(${mix(255,232,p*2-1)|0},${mix(186,72,p*2-1)|0},${mix(70,40,p*2-1)|0})`;
 const power10=()=>G.mode==='online'||G.mode==='daily'?10:strikerForce(),sightOf=()=>G.mode==='online'||G.mode==='daily'||four()&&bot(G.chair)?7:G.mode==='ai'&&G.turn===1?7:STRIKERS[set.striker][7],strikerForce=()=>STRIKERS[set.striker][6];
-// The other look, as on carrom pool tables: an arrow that grows and reddens with the pull, white dots ahead of it and dark
-// dots back to the finger. The dots show the direction only. With "all paths" chosen the paths are drawn too.
-function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),L=rs*(2+4.6*p),w=rs*.2,h=rs*.62,at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p);
- g.globalAlpha=.13;disc(g,sx,sy,rs*(1.8+5.4*p),'#1a0c04');const back=px*(.05+.25*p);for(let d=rs*1.5;d<back;d+=rs*.62){g.globalAlpha=.6*(1-d/back)+.2;disc(g,sx-dx*d,sy-dy*d,rs*.15,'#2a1509')}g.globalAlpha=1;
- if(lv>2)paths();else if(lv)for(let d=L+rs*.75,n=0;d<L+far;d+=rs*.56,n++){const q=1-(d-L)/(far+1),[a,b]=at(d,0);disc(g,a,b,rs*(.07+.13*q)+1.6*u,'#1408025a');disc(g,a,b,rs*(.07+.13*q),'#fffdf4')}
- const G1=g.createLinearGradient(...at(rs*.9,0),...at(L,0));G1.addColorStop(0,'#ffd34d');G1.addColorStop(1,p<.5?`rgb(255,${200-150*p|0},60)`:`rgb(${mix(250,214,p*2-1)|0},${mix(125,34,p*2-1)|0},30)`);
- g.beginPath();for(const[d,s]of[[rs*.95,-w*.55],[L-h*1.3,-w],[L-h*1.5,-h*.72],[L,0],[L-h*1.5,h*.72],[L-h*1.3,w],[rs*.95,w*.55]])g.lineTo(...at(d,s));g.closePath();g.lineJoin='round';g.strokeStyle='#3a120890';g.lineWidth=4*u;g.stroke();g.fillStyle=G1;g.fill()}
+// The other look: an ivory arrow that grows and warms to maroon with the pull, ivory diamonds like the ones inlaid in the
+// frame ahead of it, and a thin string back to the finger, as on a bow. The diamonds show the direction only. With "all paths" chosen the paths are drawn too.
+function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),L=rs*(2+4.6*p),w=rs*.25,h=rs*.74,at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p);
+ // the pull: a string from both sides of the striker to where the finger is, tighter and thicker with more power
+ const back=px*(.05+.25*p);g.beginPath();g.moveTo(...at(0,rs));g.lineTo(...at(-back,0));g.lineTo(...at(0,-rs));g.lineCap=g.lineJoin='round';g.strokeStyle='#2a150955';g.lineWidth=(3+3.5*p)*u;g.stroke();g.strokeStyle='#f6e3b4';g.lineWidth=(1.2+1.6*p)*u;g.stroke();disc(g,...at(-back,0),rs*.2,'#7c2f1c');
+ const gem=(d,q,c)=>{g.beginPath();for(const[e,f]of[[q,0],[0,q*.62],[-q,0],[0,-q*.62]])g.lineTo(...at(d+e,f));g.closePath();g.fillStyle=c;g.fill()};
+ if(lv>2)paths();else if(lv)for(let d=L+rs*.8;d<L+far;d+=rs*.72){const q=1-(d-L)/(far+1);gem(d,rs*(.13+.16*q)+1.8*u,'#1408026a');gem(d,rs*(.13+.16*q),'#fff6df')}
+ const G1=g.createLinearGradient(...at(rs*.9,0),...at(L,0));G1.addColorStop(0,'#fff0c4');G1.addColorStop(1,`rgb(${mix(255,150,p)|0},${mix(214,26,p)|0},${mix(120,28,p)|0})`);
+ g.beginPath();for(const[d,s]of[[rs*1.05,-w*.6],[L-h*1.5,-w],[L-h*1.8,-h*.66],[L,0],[L-h*1.8,h*.66],[L-h*1.5,w],[rs*1.05,w*.6]])g.lineTo(...at(d,s));g.closePath();g.lineJoin='round';g.strokeStyle='#2a1509b0';g.lineWidth=4*u;g.stroke();g.fillStyle=G1;g.fill();g.strokeStyle='#ffe9b8aa';g.lineWidth=1*u;g.stroke()}
 // What the other player is doing, eased between the messages
 function farAim(){const f=G.far;if(!f||G.phase!=='aim'||human())return;const e=.24,dx=f.x-G.x;if(Math.abs(dx)>20){G.x+=dx*e;dirty=true}else G.x=f.x;if(!f.p){if(G.aim){G.aim=null;dirty=true}return}
  if(!G.aim){G.aim={ux:f.ux,uy:f.uy,p:f.p*.5};dirty=true;return}const a=G.aim;let ux=mix(a.ux,f.ux,e),uy=mix(a.uy,f.uy,e);const l=Math.hypot(ux,uy);if(l<.05){ux=f.ux;uy=f.uy}else{ux/=l;uy/=l}const p=mix(a.p,f.p,e);if(Math.abs(p-a.p)+Math.abs(ux-a.ux)+Math.abs(uy-a.uy)>.0006){G.aim={ux,uy,p};dirty=true}}
