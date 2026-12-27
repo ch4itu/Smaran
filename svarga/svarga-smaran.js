@@ -1570,7 +1570,7 @@
     const carroms = CARROM_ID ? (() => {
       const PROGRAM = new W.PublicKey(CARROM_ID), TABLES = 12, AT = { x: -3.6, z: 10.4 }, FACE = 0.3, CM = 65536;
       const KEYS = [...Array(TABLES).keys(), 255].map((i) => W.PublicKey.findProgramAddressSync([enc.encode("cr-table"), Uint8Array.of(i)], PROGRAM)[0]);
-      let list = [], best = [], read = false, model = null, over = null, after = null;
+      let list = [], best = [], read = false, model = null, over = null, after = null, going = null;
       function parse(d, idx) {
         const four = idx >= 8;
         if (!d || d.length !== (four ? 2304 : 2048) || dec.decode(d.slice(0, 8)) !== "CARROM04" || (d[9] !== 1 && d[9] !== 2)) return null;
@@ -1648,7 +1648,8 @@
         const frame = el("iframe", doc.body), wait = el("div", doc.body), who = me; frame.id = "carromFrame"; frame.title = "Carroms"; frame.allow = "fullscreen; web-share; clipboard-write"; wait.id = "carromWait";
         el("span", wait, what.ai ? "Setting the coins\u2026" : "Taking your seat\u2026").setAttribute("role", "status");
         const stop = el("button", wait, "Back to the city"); stop.type = "button";
-        const close = (note) => { if (over !== frame) return; over = null; frame.remove(); wait.remove(); if (note) api.notify(note); look().catch(() => {}); };
+        // the game's page stays, unseen, until the table has been told that the player left
+        const close = (note, leaving) => { if (over !== frame) return; over = null; frame.style.display = "none"; wait.remove(); if (note) api.notify(note); const mine = Promise.race([Promise.resolve(leaving).catch(() => {}), new Promise((r) => setTimeout(r, 8000))]).then(() => { frame.remove(); if (going === mine) going = null; look().catch(() => {}); }); going = mine; };
         over = frame; stop.onclick = () => close();
         frame.onload = async () => {
           frame.onload = null;
@@ -1657,6 +1658,8 @@
             T.closed = close;
             // forgetting this copy leaves the player signed in to Svarga
             const player = who && { name: who.name, publicKey: who.publicKey, forget() {}, async signTransaction(tx) { const sk = Uint8Array.from(who.secretKey); try { tx.partialSign(frame.contentWindow.solanaWeb3.Keypair.fromSecretKey(sk)); } finally { sk.fill(0); } return tx; } };
+            if (going) await going;
+            if (over !== frame) return;
             const bad = await T.start(player, what);
             if (over !== frame) return;
             if (bad) close(bad); else { wait.remove(); frame.focus(); }
