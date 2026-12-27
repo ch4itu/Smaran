@@ -56,7 +56,7 @@ Most people stop here                The same login works in every Smaran app
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │ APPS        Magic Over · EternalBliss · SmaranWorld              │
-│             Ludo Freeflow · Yantram · Yugam        │
+│             Ludo Freeflow · Carrom · Yantram · Yugam             │
 │             Smaran Streaks · yours                               │
 └──────────────────────────────────────────────────────────────────┘
                                  │ one username and password
