@@ -33,7 +33,10 @@ which the page asks for by itself after the program is updated. Until then the p
 
 Each page tells the table where its striker is and how it aims (instruction `Aim`, at most five times a second), and every
 four seconds that it is open. The other page draws it, and says when nobody has been heard for 11 seconds. The rules never
-use it. After 45 seconds either page may pass the turn, so a locked phone cannot stop a match.
+use it. After 45 seconds either page may pass the turn, so a locked phone cannot stop a match. Three missed
+turns in a row lose the board. One missed turn is enough when that player's page is closed: it counts as leaving, and the
+other player wins. When both pages have been silent for 90 seconds, the match is dropped without a winner and
+anyone may take the table.
 
 ## Strikers, boards and coins
 
