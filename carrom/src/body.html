@@ -3,8 +3,9 @@
   <div class="hero"><canvas id="heroCv" width="720" height="720" aria-hidden="true"></canvas><h1>Carrom</h1><p>Flick, pocket, cover the queen.</p></div>
   <div class="stack">
     <button class="btn go" id="hAi" type="button">Play the computer<small>Start now. No account needed.</small></button>
-    <button class="btn" id="hOnline" type="button">Play online<small>Two players. A username and a password, nothing else.</small></button>
-    <div class="row"><button class="btn" id="hTwo" type="button">Two players<small>On this phone</small></button><button class="btn" id="hDaily" type="button">Puzzle<small>A new one each day</small></button></div>
+    <button class="btn" id="hOnline" type="button">Play online<small>Two players, with a username and password</small></button>
+    <div class="row"><button class="btn" id="hTwo" type="button">Two players<small>On this phone</small></button><button class="btn" id="hFour" type="button">Four players<small>In two pairs</small></button></div>
+    <button class="btn" id="hDaily" type="button">Puzzle<small>A new one each day</small></button>
     <div class="row"><button class="btn slim" id="hShelf" type="button">Collection</button><button class="btn slim" id="hHelp" type="button">Rules</button><button class="btn slim" id="hSet" type="button">Settings</button></div>
   </div>
   <div class="who"><span id="whoText">Not signed in</span><button class="btn slim" id="whoBtn" type="button">Sign in</button></div>
@@ -14,6 +15,7 @@
 <section id="setup" class="scr" hidden>
   <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="suTitle">Play the computer</h2></div>
   <div class="field"><b>Which game?</b><div class="pick" data-pick="rule"><button data-v="classic" type="button">Classic</button><button data-v="points" type="button">Points</button><button data-v="disc" type="button">Disc pool</button></div><p class="note" id="suHow" role="status"></p></div>
+  <div class="field" id="suPeople" hidden><b>How many people?</b><div class="pick" data-pick="people"><button data-v="1" type="button">1</button><button data-v="2" type="button">2</button><button data-v="3" type="button">3</button><button data-v="4" type="button">4</button></div><p class="note" id="suWho" role="status"></p></div>
   <div class="field" id="suLevel"><b>How strong?</b><div class="pick" data-pick="level"><button data-v="0" type="button">Easy</button><button data-v="1" type="button">Good</button><button data-v="2" type="button">Master</button></div></div>
   <div class="field" id="suLong"><b>How long?</b><div class="pick" data-pick="target"><button data-v="1" type="button">One board<small>About 5 minutes</small></button><button data-v="25" type="button">To 25 points<small>Several boards</small></button></div></div>
   <button class="btn go" id="suGo" type="button">Start</button>
@@ -51,6 +53,7 @@
     <h3>Classic</h3><ul><li>White breaks. Pocket one of your own coins and you go again.</li><li>The red coin is the queen. After pocketing her, pocket one of your own in the same stroke or the next to cover her. If you don't, she returns.</li><li>Pocket the striker and it is a foul: what you pocketed comes back with one more coin, and your turn ends.</li><li>Pocket the other player's coin and it counts for them.</li><li>Your last coin comes back if the queen is not covered yet.</li><li>Clear all nine of your coins, with the queen covered, and you win the board.</li></ul>
     <h3>Points game</h3><ul><li>Any coin counts for whoever pockets it: black 10, white 20.</li><li>The queen is 50, once you cover her with any coin.</li><li>Pocket the striker and that stroke's coins come back, 10 of your points go and your turn ends.</li><li>First to 160 points wins.</li></ul>
     <h3>Disc pool</h3><ul><li>Like classic, without the queen. Clear your nine coins first and you win.</li></ul>
+    <h3>Four players</h3><ul><li>Partners sit opposite each other and share one colour, or their points.</li><li>The turn goes round to the right, and the board turns to face whoever plays. The computer can take empty seats.</li><li>Whoever pockets the queen covers her, in the same stroke or the next.</li></ul>
     <h3>Score in classic and disc pool</h3><ul><li>One for each coin the other player still has, and 3 more in classic if you covered the queen.</li></ul>
     <h3>Online</h3><ul><li>Sign in with a username and a password. No wallet, nothing to buy.</li><li>You have 45 seconds for each stroke. Miss three in a row and you lose the board.</li><li>Every stroke is worked out by a program on Solana, through MagicBlock. Your phone shows the same result, so nobody can change where a coin lands.</li><li>It is a social game: no stakes, no prizes in money.</li></ul>
   </div>
