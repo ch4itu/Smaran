@@ -19,7 +19,7 @@ h1,h2,h3,p{margin:0}
 .btn.slim{min-height:44px;width:auto;padding:8px 14px;font-size:15px}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .row{display:flex;gap:10px}.row>*{flex:1 1 0;min-width:0}
-.stack{display:grid;gap:10px}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.stack .btn{overflow-wrap:anywhere}.row>.btn.slim{padding-left:6px;padding-right:6px}.tabs>*{min-width:0;overflow-wrap:anywhere}
 .note{font-size:14px;color:var(--ink2)}
 /* home */
 .hero{position:relative;text-align:center;padding:6px 0 16px}
@@ -122,3 +122,4 @@ html[data-theme=dark] .pots i.b{border-color:#c9b79a}html[data-theme=dark] .pots
 #suPeople .pick{flex-wrap:nowrap}#suPeople .pick button{flex:1 1 0}
 .clock{--c:var(--gold);margin:-4px 0;width:40px;height:40px;min-width:40px;border-radius:50%;display:none;place-items:center;text-align:center;background:conic-gradient(var(--c) calc(var(--p,100)*1%),var(--line) 0)}.clock.on{display:grid}.clock b{display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:var(--card);background:#1c110b;color:#fff6e4;font-size:15px;line-height:1}
 .clock.low{--c:#e2452c}.clock.low b{color:#ffb9a6}@media (prefers-reduced-motion:no-preference){.clock.on.low{animation:hurry 1s infinite}}@keyframes hurry{50%{transform:scale(1.14)}}
+@media (max-width:520px){.bar:has(#gTalk:not([hidden])) .t{visibility:hidden}}
