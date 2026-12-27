@@ -14,11 +14,12 @@ const n32=(...v)=>{const b=new DataView(new ArrayBuffer(4*v.length));v.forEach((
 const cat=(...a)=>{const p=a.map(x=>typeof x==='number'?Uint8Array.of(x):x),o=new Uint8Array(p.reduce((n,x)=>n+x.length,0));let k=0;for(const x of p){o.set(x,k);k+=x.length}return o};
 const nameB=n=>{let b=enc.encode(n);while(b.length>15){n=n.slice(0,-1);b=enc.encode(n)}return cat(b.length,b)};
 const ix=(p,idx,data,more=[])=>new W.TransactionInstruction({programId:PROGRAM,keys:[{pubkey:p,isSigner:true,isWritable:true},{pubkey:idx===255?BOARD:keys[idx],isSigner:false,isWritable:true},...more],data});
-const O={player:null,session:null,idx:null,match:0,seat:null,t:null,slot:0,shown:0,anim:false,sub:null,timer:null,busy:false,since:0,emotes:[0,0]};
+const O={player:null,session:null,idx:null,match:0,seat:null,t:null,slot:0,shown:0,anim:false,sub:null,timer:null,busy:false,since:0,emotes:[0,0],seen:[0,0],heard:[0,0]};
 
 function parse(d,idx){if(d.length!==2048||dec.decode(d.slice(0,8))!=='CARROM04')return null;const v=new DataView(d.buffer,d.byteOffset,d.byteLength);
  const seats=[0,1].map(s=>{const o=40+104*s;return{key:new W.PublicKey(d.slice(o,o+32)).toBase58(),session:new W.PublicKey(d.slice(o+32,o+64)).toBase58(),name:dec.decode(d.slice(o+65,o+65+Math.min(15,d[o+64]))),seated:!!(d[o+80]&1),left:!!(d[o+80]&2),counted:!!(d[o+80]&4),again:!!(d[o+80]&8),owed:d[o+81],misses:d[o+82],fouls:d[o+83],emote:d[o+84],emotes:d[o+85]}});
  return{idx,phase:['free','lobby','playing','finished'][d[9]],winner:d[11]<2?d[11]:null,match:v.getUint32(12,true),active:Number(v.getBigInt64(24,true)),shot:v.getUint32(32,true),turn:d[36],first:d[37],queen:d[38],running:!!d[39],seats,last:[0,1,2,3].map(i=>v.getInt32(248+4*i,true)),potted:v.getUint32(264,true),result:v.getUint32(268,true),lastSeat:d[276],turnAt:v.getUint32(280,true),hash:v.getUint32(284,true),
+  aim:{shot:v.getUint32(456,true),x:v.getInt32(460,true),ux:v.getInt16(464,true)/16384,uy:v.getInt16(466,true)/16384,p:v.getUint16(468,true)/1000},seen:[v.getUint32(472,true),v.getUint32(476,true)],
   before(){const m=new C.Sim();for(let i=0;i<20;i++){m.x[i]=v.getInt32(288+8*i,true);m.y[i]=v.getInt32(292+8*i,true)}m.alive=v.getUint32(448,true);return m},
   now(){const m=new C.Sim();for(let i=0;i<20;i++){m.x[i]=Number(v.getBigInt64(512+72*i,true));m.y[i]=Number(v.getBigInt64(520+72*i,true))}m.alive=v.getUint32(512+1440,true);return m}}}
 const readAll=async()=>(await conn.getMultipleAccountsInfo(keys)).map((a,i)=>a&&a.owner.equals(PROGRAM)?parse(a.data,i):null);
@@ -34,21 +35,25 @@ const say=(t,bad)=>{$('olMsg').textContent=t||'';$('olMsg').style.color=bad?'':'
 // ------------------------------------------------------------------ at the table
 const watching=()=>O.seat===null,mineTurn=()=>O.t&&O.t.phase==='playing'&&O.t.turn===O.seat;
 const hooks={get seat(){return O.seat},get watching(){return watching()},strike,leave,after:()=>pump(),
- hint(){const t=O.t;if(!t)return'Connecting…';if(t.phase!=='playing')return'';if(watching())return'You are watching.';if(G.phase==='run')return'';return t.turn===O.seat?(G.queen===2+O.seat?'Cover the queen: pocket one of yours.':'Your turn.'):G.names[t.turn]+' is aiming…'}};
+ hint(){const t=O.t;if(!t)return'Connecting…';if(t.phase!=='playing')return'';if(watching())return'You are watching.';if(G.phase==='run')return'';return t.turn===O.seat?(G.queen===2+O.seat?'Cover the queen: pocket one of yours.':'Your turn.'):doing(t)}};
+// from the other page's messages: aiming, thinking, or not there. heard is 0 until a page has said anything at all
+function doing(t){const s=t.turn,n=G.names[s],q=O.heard[s];if(q&&Date.now()-q>11000)return n+' is not on the page. The turn passes when the time is up.';return n+(G.aim||!q?' is aiming…':' is thinking…')}
 const STORE='smaran.carrom.seat';
 function keep(){try{sessionStorage.setItem(STORE,JSON.stringify({i:O.idx,m:O.match,k:Array.from(O.session.secretKey)}))}catch(e){}}
 function kept(){try{const j=JSON.parse(sessionStorage.getItem(STORE));return j&&{...j,kp:W.Keypair.fromSecretKey(Uint8Array.from(j.k))}}catch(e){return null}}
 const query=q=>{try{history.replaceState(null,'',location.pathname+(q||''))}catch(e){}};
 function enter(t,seat){Object.assign(O,{idx:t.idx,match:t.match,seat,t:null,slot:0,anim:false,ended:false});Object.assign(G,{mode:'online',rule:'classic',online:hooks,target:1,score:[0,0],prizes:[]});CR.view(seat===1?1:0,true);CR.newBoard(t.first);G.phase='wait';$('gTalk').hidden=seat===null;CR.screen('game');query('?t='+t.idx+'&m='+t.match);if(seat!==null)keep();
  fresh(t);if(O.sub!==null)conn.removeAccountChangeListener(O.sub).catch(()=>{});O.sub=conn.onAccountChange(keys[t.idx],(a,c)=>{const q=parse(a.data,t.idx);if(q){q.slot=c.slot;apply(q)}},'confirmed');clearInterval(O.timer);let n=0;O.timer=setInterval(()=>{clock();if(++n%3===0)readOne(O.idx).then(q=>q&&apply(q)).catch(()=>{});if(n%50===0&&O.t&&O.t.phase==='lobby'&&!watching())send([ix(O.session.publicKey,O.idx,cat(14,O.idx,n32(O.match),O.seat))]).catch(()=>{})},500);apply(t)}
-function fresh(t){O.shown=t.shot;O.since=Math.max(Date.now()-40000,Math.min(Date.now(),t.turnAt*1000));O.emotes=t.seats.map(s=>s.emotes);if(t.phase!=='lobby')load(t)}
-function load(t){G.m=t.now();G.queen=t.queen;G.owed=t.seats.map(s=>s.owed);G.fouls=t.seats.map(s=>s.fouls);G.first=t.first;const was=G.turn,ph=G.phase;G.turn=t.turn;G.names=t.seats.map((s,i)=>i===O.seat?'You':s.name||'Player');G.aim=null;G.phase=t.phase==='playing'&&!t.running?'aim':'wait';if(was!==t.turn||ph==='run'||ph==='wait')CR.place(0);CR.ui()}
+function fresh(t){G.far=null;O.seen=t.seen.slice();O.heard=[0,0];O.shown=t.shot;O.since=Math.max(Date.now()-40000,Math.min(Date.now(),t.turnAt*1000));O.emotes=t.seats.map(s=>s.emotes);if(t.phase!=='lobby')load(t)}
+function load(t){G.far=null;G.m=t.now();G.queen=t.queen;G.owed=t.seats.map(s=>s.owed);G.fouls=t.seats.map(s=>s.fouls);G.first=t.first;const was=G.turn,ph=G.phase;G.turn=t.turn;G.names=t.seats.map((s,i)=>i===O.seat?'You':s.name||'Player');G.aim=null;G.phase=t.phase==='playing'&&!t.running?'aim':'wait';if(was!==t.turn||ph==='run'||ph==='wait')CR.place(0);CR.ui()}
 function apply(t){if(t.idx!==O.idx||G.mode!=='online')return;if(t.slot!==undefined){if(t.slot<O.slot)return;O.slot=t.slot}
  if(t.match!==O.match){const me=!watching()&&t.seats.findIndex(s=>s.session===O.session.publicKey.toBase58());if(t.phase==='playing'&&me===O.seat&&me!==false&&t.match===O.match+1){O.match=t.match;O.ended=false;O.anim=false;if($('dEnd').open)$('dEnd').close();CR.newBoard(t.first);G.strokes=0;O.t=t;keep();query('?t='+t.idx+'&m='+t.match);fresh(t);begin(t);return}return out('That match is over.')}
  if(O.seat!==null&&t.seats[O.seat].seated&&t.seats[O.seat].session!==O.session.publicKey.toBase58()){O.seat=null;O.session=null;$('gTalk').hidden=true;toast('You are playing on another device','Watching here.',2500)}
  const p=O.t;O.t=t;$('wait').hidden=t.phase!=='lobby';if(t.phase==='lobby'){G.names=['You',''];CR.ui();return}
  if(p&&p.phase==='lobby'&&t.phase==='playing'){fresh(t);begin(t)}
  t.seats.forEach((s,i)=>{if(s.emotes!==O.emotes[i]){O.emotes[i]=s.emotes;bubble(i,s.emote)}});
+ t.seen.forEach((q,i)=>{if(q!==O.seen[i]){O.seen[i]=q;O.heard[i]=Date.now()}});
+ if(t.phase==='playing'&&t.turn!==O.seat&&!t.running&&!O.anim&&t.shot===O.shown&&t.aim.shot===t.shot&&O.heard[t.turn]){G.far=t.aim;CR.ui()}
  if($('dEnd').open)endButtons();pump()}
 function begin(t){load(t);CR.snd.turn();CR.buzz(40);toast(t.turn===O.seat?'You break':G.names[t.turn]+' breaks',watching()?'':t.first===O.seat?'You are white':'You are black',1900)}
 let settling=0;
@@ -63,8 +68,18 @@ async function strike(s){if(O.anim||!mineTurn()||O.t.shot!==O.shown)return;const
  for(let k=0;k<20&&!(O.t.match===O.match&&O.t.shot>shot&&!O.t.running);k++){const q=await readOne(O.idx).catch(()=>null);if(id!==G.id)return;if(q&&q.slot>=O.slot){O.slot=q.slot;O.t=q}if(err&&O.t.shot===shot)break;if(q&&q.running&&k%4===0)await send([ix(O.session.publicKey,O.idx,cat(4,O.idx,n32(O.match)))]).catch(()=>{});if(!(O.t.shot>shot))await sleep(250)}
  if(id!==G.id)return;O.anim=false;if(O.t.shot>shot&&O.t.match===O.match)return O.t.shot===shot+1?show(O.t):(load(O.t),O.shown=O.t.shot,finish(O.t));load(O.t);toast('Not sent',err?err.message:'Try the stroke again.',2400)}
 let anonKey=null;const anon=()=>anonKey||(anonKey=W.Keypair.generate());
-let timeAt=0;function clock(){const t=O.t;for(const el of document.querySelectorAll('[data-clock]')){const s=+el.dataset.clock,on=t&&t.phase==='playing'&&t.turn===s&&!O.anim,l=Math.max(0,Math.ceil(TURN-(Date.now()-O.since)/1000));el.textContent=on?l:'';el.classList.toggle('low',l<=10);if(on&&s===O.seat&&l<=5&&l>0&&el.dataset.l!==String(l)){CR.snd.tick()}el.dataset.l=l}
- if(t&&t.phase==='playing'&&!watching()&&!O.anim&&!t.running&&t.turn!==O.seat&&Date.now()-O.since>(TURN+2)*1000&&Date.now()-timeAt>4000){timeAt=Date.now();send([ix(O.session.publicKey,O.idx,cat(6,O.idx,n32(O.match),O.seat,n32(t.shot)))]).then(()=>readOne(O.idx)).then(q=>q&&apply(q)).catch(()=>{})}}
+// Tell the other player what this hand is doing: at most five messages a second while something moves, and one every four
+// seconds to say that the page is open. They cost nothing on the rollup and nothing waits for them. A program that does not
+// know them yet simply refuses, and the game goes on without.
+let told='',toldAt=0,telling=false,hash=null,hashAt=0,many=0;
+async function tellAim(){const t=O.t;if(telling||!t||t.phase!=='playing'||watching()||!O.session||document.hidden)return;const mine=t.turn===O.seat&&G.phase==='aim'&&!O.anim,a=mine&&G.aim,q=n=>Math.round(n),key=mine?[t.shot,G.x,a?q(a.ux*400):0,a?q(a.uy*400):0,a?q(a.p*60):0].join():'';
+ const now=Date.now();if(now-toldAt<(key!==told&&mine?190:4000))return;telling=true;told=key;toldAt=now;try{if(!hash||now-hashAt>15000){hash=(await conn.getLatestBlockhash('confirmed')).blockhash;hashAt=now}
+  const d=new Uint8Array(21),v=new DataView(d.buffer);d[0]=17;d[1]=O.idx;v.setUint32(2,O.match,true);d[6]=O.seat;v.setUint32(7,t.shot,true);v.setInt32(11,q(G.x),true);if(a){v.setInt16(15,q(a.ux*16384),true);v.setInt16(17,q(a.uy*16384),true);v.setUint16(19,Math.max(1,q(a.p*1000)),true)}
+  const tx=new W.Transaction().add(W.ComputeBudgetProgram.setComputeUnitLimit({units:20000+(many=(many+1)%5000)}),ix(O.session.publicKey,O.idx,d));tx.feePayer=O.session.publicKey;tx.recentBlockhash=hash;tx.sign(O.session);await conn.sendRawTransaction(tx.serialize(),{skipPreflight:true})}catch(e){hash=null}finally{telling=false}}
+setInterval(()=>{if(G.mode==='online')tellAim()},60);
+let timeAt=0,rang='';function clock(){const t=O.t;for(const el of document.querySelectorAll('[data-clock]')){const s=+el.dataset.clock,on=t&&t.phase==='playing'&&t.turn===s&&!O.anim,f=Math.max(0,TURN-(Date.now()-O.since)/1000),l=Math.ceil(f);el.classList.toggle('on',!!on);el.firstChild.textContent=on?l:'';el.style.setProperty('--p',(f/TURN*100).toFixed(1));el.classList.toggle('low',l<=10);if(on&&s===O.seat&&l<=5&&l>0&&el.dataset.l!==String(l)){CR.snd.tick()}if(on&&s===O.seat&&(l===10||l===5)&&rang!==t.shot+':'+l){rang=t.shot+':'+l;CR.buzz(l===5?[40,60,40]:60)}el.dataset.l=l}
+ if(t&&t.phase==='playing'&&!mineTurn()&&G.phase==='aim'&&$('hint').textContent!==hooks.hint())$('hint').textContent=hooks.hint();
+ if(t&&t.phase==='playing'&&!watching()&&!O.anim&&!t.running&&Date.now()-O.since>(TURN+(t.turn===O.seat?4:2))*1000&&Date.now()-timeAt>4000){timeAt=Date.now();send([ix(O.session.publicKey,O.idx,cat(6,O.idx,n32(O.match),O.seat,n32(t.shot)))]).then(()=>readOne(O.idx)).then(q=>q&&apply(q)).catch(()=>{})}}
 // ------------------------------------------------------------------ the end, the leaderboard, playing again
 async function finish(t){if(t.phase!=='finished'||O.ended)return;O.ended=true;G.over=true;G.phase='off';CR.ui();const w=t.winner,won=w===O.seat,l=1-w,gone=t.seats[l].left,id=G.id;const pts=C.count(G.m.alive&CR.own(l))+(t.queen===w?3:0);
  if(won){CR.oneMore();CR.award(8);CR.snd.win();CR.confetti();CR.buzz([30,50,80])}else CR.snd.lose();

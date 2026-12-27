@@ -12,7 +12,7 @@
 //! your own in the same stroke or the next; otherwise she returns. Pocketing the striker is a foul: the coins you
 //! pocketed in that stroke come back with one more (owed if you have none), and the turn passes. A coin of the other
 //! colour counts for its owner. Nobody can finish before the queen is covered: the last coin comes back. First to
-//! clear a colour with the queen covered wins. 45 seconds without a stroke may be called by the other player; three
+//! clear a colour with the queen covered wins. 45 seconds without a stroke may be called by either player's page; three
 //! in a row lose the board.
 //!
 //! Table PDA ["cr-table", idx], idx < NTABLES. Instructions (first data byte), signer first, table second:
@@ -30,6 +30,8 @@
 //!  13 Emote      idx, match u32, seat, code                 14 Ping    idx, match u32, seat (a lobby still waiting)
 //!  15 Rematch    idx, match u32, seat                       both seats: a new match on the same table
 //!  16 Renew     [anyone s, table w] idx                     clears a table made for an older board size, once
+//!  17 Aim       idx, match u32, seat, shot u32, x i32, ux i16, uy i16, pull u16 (0: only placing the striker). Shown to
+//!               the other player, never used by the rules. Also says that this seat's page is open.
 //!  MagicBlock undelegate callback (8-byte discriminator)
 #![cfg_attr(target_arch = "bpf", no_std)]
 use solana_compiler_builtins as _;
@@ -169,6 +171,8 @@ const T_TURN_AT: usize = 280; // u32 unix seconds
 const T_HASH: usize = 284; // u32: physics hash of the resting board before rules put coins back
 const T_BEFORE: usize = 288; // 20 x (x i32, y i32): the board before the last stroke
 const T_BEFORE_ALIVE: usize = 448; // u32
+const T_AIM: usize = 456; // shot u32, x i32, ux i16, uy i16, pull u16: what the player on turn is doing now
+const T_SEEN: usize = 472; // 2 x u32 unix seconds: when each seat's page last said it is open
 const T_SIM: usize = 512;
 const NAME_MAX: usize = 15;
 
@@ -875,7 +879,7 @@ fn ix_settle(c: &Ctx) -> Result<(), u32> {
 /// The other player calls time.
 #[inline(never)]
 fn ix_timeout(c: &Ctx) -> Result<(), u32> {
-    // [player s, table w]; idx, match u32, seat, shot u32
+    // [player s, table w]; idx, match u32, seat, shot u32. Either seat may call it, so a locked phone cannot stop a match
     if c.ix.len() != 11 {
         return Err(ERR_DATA);
     }
@@ -883,7 +887,7 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
     if t[T_PHASE] != PH_PLAYING {
         return Err(ERR_PHASE);
     }
-    let seat = own_seat(c, t, 2)?;
+    own_seat(c, t, 2)?;
     if t[T_RUNNING] != 0 {
         return Err(ERR_BUSY);
     }
@@ -891,9 +895,7 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SEQ);
     }
     let slow = t[T_TURN] as usize;
-    if slow == seat {
-        return Err(ERR_TURN);
-    }
+    let seat = 1 - slow;
     let now = now_unix();
     if now < rd32(t, T_TURN_AT) as i64 + TURN_SECONDS {
         return Err(ERR_TOO_EARLY);
@@ -916,6 +918,25 @@ fn ix_timeout(c: &Ctx) -> Result<(), u32> {
     wr32(t, T_TURN_AT, now as u32);
     wr64(t, T_ACTIVE, now as u64);
     log("carrom: time");
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_aim(c: &Ctx) -> Result<(), u32> {
+    // [player s, table w]; idx, match u32, seat, shot u32, x i32, ux i16, uy i16, pull u16
+    let ix = c.ix;
+    if ix.len() != 21 {
+        return Err(ERR_DATA);
+    }
+    let t = table(c, ix[1])?;
+    if t[T_PHASE] != PH_PLAYING {
+        return Err(ERR_PHASE);
+    }
+    let seat = own_seat(c, t, 2)?;
+    wr32(t, T_SEEN + 4 * seat, now_unix() as u32);
+    if t[T_TURN] as usize == seat && t[T_RUNNING] == 0 && rd32(ix, 7) == rd32(t, T_SHOT) {
+        t[T_AIM..T_AIM + 14].copy_from_slice(&ix[7..21]);
+    }
     Ok(())
 }
 
@@ -1271,6 +1292,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             12 => ix_save_board(&c),
             13 | 14 | 15 => ix_small(&c),
             16 => ix_renew(&c),
+            17 => ix_aim(&c),
             _ => Err(ERR_TAG),
         }
     };

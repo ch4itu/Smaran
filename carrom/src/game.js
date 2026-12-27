@@ -2,7 +2,7 @@
 const CR=(()=>{'use strict';
 const C=Carrom,{N,CM,RC,RS,HALF,PC,LINE_Y,LINE_X,S_MIN,S_MAX,WHITE,BLACK,R}=C,$=id=>document.getElementById(id),TICK=1/1920,{SPAN,PAD,BOARDS,COINS,STRIKERS,disc,ring,rng,paintBoard,paintCoin,paintStriker,paintRoom}=Art,{snd}=Sound;
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('smaran.carrom.'+k));localStorage.setItem('smaran.carrom.'+k,JSON.stringify(v))}catch(e){return null}};
-const set=Object.assign({rule:'classic',people:4,level:1,target:1,board:0,coins:0,aim:2,sound:1,evening:0,buzz:1,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',striker:0},store('set')||{});const aimLevel=()=>G.mode==='online'?Math.min(2,set.aim):set.aim;Sound.when(()=>!!set.sound);const audio=Sound.ready;
+const set=Object.assign({rule:'classic',people:4,level:1,target:1,board:0,coins:0,aim:2,look:0,sound:1,evening:0,buzz:1,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',striker:0},store('set')||{});const aimLevel=()=>G.mode==='online'?Math.min(2,set.aim):set.aim;Sound.when(()=>!!set.sound);const audio=Sound.ready;
 const mix=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),sleep=ms=>new Promise(r=>setTimeout(r,ms)),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz=p=>{if(set.buzz&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}};
@@ -50,9 +50,20 @@ function draw(now){
 // rebound of the striker and of the coins it moves, and where they stop. Online matches stay at 2, the same for both.
 const heat=p=>p<.5?`rgb(${mix(255,255,p*2)|0},${mix(236,186,p*2)|0},${mix(190,70,p*2)|0})`:`rgb(${mix(255,232,p*2-1)|0},${mix(186,72,p*2-1)|0},${mix(70,40,p*2-1)|0})`;
 const power10=()=>G.mode==='online'||G.mode==='daily'?10:strikerForce(),sightOf=()=>G.mode==='online'||G.mode==='daily'||four()&&bot(G.chair)?7:G.mode==='ai'&&G.turn===1?7:STRIKERS[set.striker][7],strikerForce=()=>STRIKERS[set.striker][6];
+// The other look, as on carrom pool tables: an arrow that grows and reddens with the pull, white dots ahead of it and dark
+// dots back to the finger. The dots show the direction only. With "all paths" chosen the paths are drawn too.
+function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),L=rs*(2+4.6*p),w=rs*.2,h=rs*.62,at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p);
+ g.globalAlpha=.13;disc(g,sx,sy,rs*(1.8+5.4*p),'#1a0c04');const back=px*(.05+.25*p);for(let d=rs*1.5;d<back;d+=rs*.62){g.globalAlpha=.6*(1-d/back)+.2;disc(g,sx-dx*d,sy-dy*d,rs*.15,'#2a1509')}g.globalAlpha=1;
+ if(lv>2)paths();else if(lv)for(let d=L+rs*.75,n=0;d<L+far;d+=rs*.56,n++){const q=1-(d-L)/(far+1),[a,b]=at(d,0);disc(g,a,b,rs*(.07+.13*q)+1.6*u,'#1408025a');disc(g,a,b,rs*(.07+.13*q),'#fffdf4')}
+ const G1=g.createLinearGradient(...at(rs*.9,0),...at(L,0));G1.addColorStop(0,'#ffd34d');G1.addColorStop(1,p<.5?`rgb(255,${200-150*p|0},60)`:`rgb(${mix(250,214,p*2-1)|0},${mix(125,34,p*2-1)|0},30)`);
+ g.beginPath();for(const[d,s]of[[rs*.95,-w*.55],[L-h*1.3,-w],[L-h*1.5,-h*.72],[L,0],[L-h*1.5,h*.72],[L-h*1.3,w],[rs*.95,w*.55]])g.lineTo(...at(d,s));g.closePath();g.lineJoin='round';g.strokeStyle='#3a120890';g.lineWidth=4*u;g.stroke();g.fillStyle=G1;g.fill()}
+// What the other player is doing, eased between the messages
+function farAim(){const f=G.far;if(!f||G.phase!=='aim'||human())return;const e=.24,dx=f.x-G.x;if(Math.abs(dx)>20){G.x+=dx*e;dirty=true}else G.x=f.x;if(!f.p){if(G.aim){G.aim=null;dirty=true}return}
+ if(!G.aim){G.aim={ux:f.ux,uy:f.uy,p:f.p*.5};dirty=true;return}const a=G.aim;let ux=mix(a.ux,f.ux,e),uy=mix(a.uy,f.uy,e);const l=Math.hypot(ux,uy);if(l<.05){ux=f.ux;uy=f.uy}else{ux/=l;uy/=l}const p=mix(a.p,f.p,e);if(Math.abs(p-a.p)+Math.abs(ux-a.ux)+Math.abs(uy-a.uy)>.0006){G.aim={ux,uy,p};dirty=true}}
 function guide(y){
  const{ux,uy,p}=G.aim,u=px/800,[sx,sy]=toPx(G.x,y),[tx,ty]=toPx(G.x+ux*CM,y+uy*CM),l=Math.hypot(tx-sx,ty-sy)||1,dx=(tx-sx)/l,dy=(ty-sy)/l,rs=RS*K,R=rs*(1.5+3.6*p),c=heat(p);
  const line=(x0,y0,x1,y1,col,w)=>{for(const[s,q]of[['#1408027a',w+3],[col,w]]){g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.strokeStyle=s;g.lineWidth=q*u;g.lineCap='round';g.stroke()}},head=(x,y,vx,vy,s,col)=>{g.beginPath();g.moveTo(x+vx*s,y+vy*s);g.lineTo(x-vy*s*.62,y+vx*s*.62);g.lineTo(x+vy*s*.62,y-vx*s*.62);g.closePath();g.fillStyle=col;g.strokeStyle='#1408027a';g.lineWidth=2*u;g.stroke();g.fill()};
+ if(+set.look)return arrow(sx,sy,dx,dy,p,rs,u);
  // the pull: a filled disc, a tail behind the striker and an arrow ahead of it
  g.globalAlpha=.2;disc(g,sx,sy,R,c);g.globalAlpha=.95;ring(g,sx,sy,R,3.4*u,c);g.globalAlpha=.8;g.beginPath();g.moveTo(sx-dy*rs*.72,sy+dx*rs*.72);g.lineTo(sx-dx*R,sy-dy*R);g.lineTo(sx+dy*rs*.72,sy-dx*rs*.72);g.closePath();g.fillStyle=c;g.fill();g.globalAlpha=1;
  let best=1e12,hit=0;const lim=HALF-RS;for(const[v,q]of[[ux,G.x],[uy,y]])if(Math.abs(v)>1e-6){const t=(Math.sign(v)*lim-q)/v;if(t<best)best=t}
@@ -77,13 +88,15 @@ function paths(){const{T,pot,first,alive}=foresee(),u=px/800,far=t=>t&&t.length>
  for(const[i,q]of pot){const[a,b]=toPx((q&1?1:-1)*PC,(q&2?1:-1)*PC);ring(g,a,b,C.PR*K*1.25,5*u,i?'#ffd36b':'#ff4b33')}}
 let playing=null;
 function loop(now){requestAnimationFrame(loop);if($('game').hidden||!layer)return;const want=four()?G.wantA:G.view*Math.PI;if(Math.abs(G.viewA-want)>.001){G.viewA=calm?want:G.viewA+(want-G.viewA)*.14;dirty=true}else if(G.viewA!==want){G.viewA=want;dirty=true}
- if(playing)playing(now);if(dirty||playing||shake||flash.length||falls.length||drops.length||dust.length||(G.phase==='aim'&&!calm)){dirty=false;draw(now)}}
+ farAim();if(playing)playing(now);if(dirty||playing||shake||flash.length||falls.length||drops.length||dust.length||(G.phase==='aim'&&!calm)){dirty=false;draw(now)}}
 requestAnimationFrame(loop);
 // plays a stroke that has been worked out: frames are the discs after every physics step
 // a puff of boric powder where discs meet
 function chalk(x,y,q){if(calm)return;const[a,b]=toPx(x,y),t=performance.now(),n=3+q*12|0;for(let i=0;i<n;i++){const d=Math.random()*7,v=(.012+Math.random()*.05)*(.5+q);dust.push({t0:t,life:260+Math.random()*320,x:a/px,y:b/px,vx:Math.cos(d)*v,vy:Math.sin(d)*v,s:.004+Math.random()*.006,c:'#fff8e666',o:1})}}
 function playFrames(rec,slow=1){return new Promise(done=>{const id=G.id,t0=performance.now();let k=0,e=0;const F=rec.frames;let fell=0;
- playing=now=>{if(id!==G.id){playing=null;frame=null;return done(false)}const t=(now-t0)/1000/slow;while(k<F.length-2&&F[k+1].t<=t)k++;
+ // a page in the background draws nothing: finish the stroke by the clock, so that its turn timer goes on
+ const run=()=>{if(playing===step)step(performance.now())};setTimeout(run,F.at(-1).t*1000*slow+500);
+ const step=playing=now=>{if(id!==G.id){playing=null;frame=null;return done(false)}const t=(now-t0)/1000/slow;while(k<F.length-2&&F[k+1].t<=t)k++;
   while(e<rec.ev.length&&rec.ev[e].t<=t){const v=rec.ev[e++],q=v.v/S_MAX;if(v.k==='hit'){snd.clack(Math.sqrt(q)*1.1,!v.i);if(!v.i&&q>.25)buzz(8);if(q>.16)chalk(v.x,v.y,q);if(q>.42&&!calm)shake=Math.max(shake,9*q)}else if(v.k==='wall'){snd.wall(Math.sqrt(q)*.85);if(q>.2)chalk(v.x,v.y,q*.7)}else{snd.pot();buzz(v.i?22:[30,40,30]);fell|=1<<v.i;{const[a,b]=toPx((v.j&1?1:-1)*PC,(v.j&2?1:-1)*PC);flash.push({x:a,y:b,t0:now})}falls.push({i:v.i,sk:rec.sk,x:v.x,y:v.y,px:(v.j&1?1:-1)*PC,py:(v.j&2?1:-1)*PC,t0:now})}}
   const A=F[k],B=F[Math.min(k+1,F.length-1)],u=B.t>A.t?clamp((t-A.t)/(B.t-A.t),0,1):1;frame={x:A.x.map((q,i)=>B.alive>>i&1?mix(q,B.x[i],u):q),y:A.y.map((q,i)=>B.alive>>i&1?mix(q,B.y[i],u):q),alive:A.alive&~fell,sk:rec.sk,tail:[]};
   const P=F[Math.max(0,k-3)];for(let i=0;i<N;i++)if(frame.alive>>i&1&&P.alive>>i&1){const vx=frame.x[i]-P.x[i],vy=frame.y[i]-P.y[i],v=Math.hypot(vx,vy);if(t<=P.t)continue;const sp=v/(t-P.t)/CM;if(sp>110&&!calm)for(let q=1;q<4;q++)frame.tail.push([frame.x[i]-vx/v*q*sp/400*3*CM,frame.y[i]-vy/v*q*sp/400*3*CM,i?RC:RS,.17-.045*q])}
@@ -182,7 +195,7 @@ async function share(text,url,btn){try{if(navigator.share){await navigator.share
 const pair=s=>{if(!four())return esc(G.names[s]||'');return G.turn===s&&!G.over?esc(G.chairs[G.chair])+'<small>with '+esc(G.chairs[(G.chair+2)%4].replace('You','you'))+'</small>':esc(G.chairs[s]+', '+G.chairs[s+2].replace('Your','your'))};
 function seatHtml(s){if(G.rule==='points'){let d='';for(let i=1;i<N;i++)if(G.got[s]>>i&1&&i>1)d+='<i class="'+(WHITE>>i&1?'w':'b')+'"></i>';if(G.got[s]&2||G.queen===2+s)d+='<i class="q'+(G.queen===2+s?' wait':'')+'"></i>';return'<span class="nm">'+pair(s)+'</span><span class="pots many" role="img" aria-label="'+C.count(G.got[s])+' pocketed">'+d+'</span><span class="score">'+G.pts[s]+'<small> of '+Games.TARGET+'</small></span>'}
  const w=s===G.first,n=9-left(s),q=G.rule==='disc'?'':G.queen===s?'<i class="q" title="Queen covered"></i>':G.queen===2+s?'<i class="q wait" title="Queen to cover"></i>':'';let dots='';for(let i=0;i<9;i++)dots+='<i class="'+(i<n?(w?'w':'b'):'o')+'"></i>';
- return'<span class="nm">'+pair(s)+'<small>'+(w?'white':'black')+(G.owed[s]?' · owes '+G.owed[s]:'')+'</small></span><span class="pots" role="img" aria-label="'+n+' of 9 pocketed'+(G.queen===s&&G.rule!=='disc'?', queen covered':'')+'">'+dots+q+'</span>'+(G.target===25&&G.mode!=='online'?'<span class="score">'+G.score[s]+'</span>':'')+(G.mode==='online'?'<span class="clock" data-clock="'+s+'"></span>':'')}
+ return'<span class="nm">'+pair(s)+'<small>'+(w?'white':'black')+(G.owed[s]?' · owes '+G.owed[s]:'')+'</small></span><span class="pots" role="img" aria-label="'+n+' of 9 pocketed'+(G.queen===s&&G.rule!=='disc'?', queen covered':'')+'">'+dots+q+'</span>'+(G.target===25&&G.mode!=='online'?'<span class="score">'+G.score[s]+'</span>':'')+(G.mode==='online'?'<span class="clock" data-clock="'+s+'"><b></b></span>':'')}
 function ui(){dirty=true;const low=four()?human()?G.turn:G.bottom%2:G.view?1:0,a=$('seatMe'),b=$('seatTop');const sig=(el,s)=>{const h=seatHtml(s);if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}el.classList.toggle('on',!G.over&&G.turn===s&&G.phase!=='off')};
  if(G.mode==='daily'){b.hidden=true;a.classList.add('on');a.dataset.h='';a.innerHTML='<span class="nm">Coins left '+C.count(G.m.alive&~1)+'</span><span class="score">'+G.strokes+(G.strokes===1?' stroke':' strokes')+'</span>'}else{b.hidden=false;sig(a,low);sig(b,1-low)}
  $('gTitle').textContent=G.rule!=='classic'?Games.NAME[G.rule]:G.mode==='ai'?'Against the computer':four()?'Four players':G.mode==='two'?'Two players':G.mode==='daily'?"Today's puzzle":'Online match';
@@ -199,7 +212,7 @@ function aimFrom(vx,vy){ // screen pull, in CSS px: the stroke goes the other wa
  const l=Math.hypot(vx,vy),f=G.view?-1:1;if(l<14){G.aim=null;dirty=true;power(0);return}const ux=-vx/l*f,uy=vy/l*f;const p=clamp((l-14)/PULL(),0,1);G.aim={ux,uy,p:clamp(p,.02,1)};power(G.aim.p);dirty=true}
 function power(p){$('pw').style.opacity=p?1:0;$('pw').firstChild.style.width=p*100+'%'}
 const speed=p=>Math.round(S_MIN+(S_MAX*(.76+.024*power10())-S_MIN)*Math.pow(p,1.35));
-cv.addEventListener('pointerdown',e=>{audio();if(!can()||pull)return;$('toast').classList.remove('on');pull={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointerdown',e=>{audio();if(!can()||pull)return;$('toast').classList.remove('on');{const b=cv.getBoundingClientRect(),[a,c]=toPx(G.x,side()?LINE_Y:-LINE_Y),x=b.left+a*b.width/px,y=b.top+c*b.height/px,near=Math.hypot(e.clientX-x,e.clientY-y)<34;pull={id:e.pointerId,x:near?x:e.clientX,y:near?y:e.clientY}}cv.setPointerCapture(e.pointerId);e.preventDefault()});
 cv.addEventListener('pointermove',e=>{if(!pull||e.pointerId!==pull.id)return;if(!can()){pull=null;G.aim=null;power(0);return}aimFrom(e.clientX-pull.x,e.clientY-pull.y)});
 function letGo(e,cancel){if(!pull||e.pointerId!==pull.id)return;pull=null;power(0);const a=G.aim;if(cancel||!a||!can()){G.aim=null;dirty=true;return}fire(a)}
 cv.addEventListener('pointerup',e=>letGo(e,false));cv.addEventListener('pointercancel',e=>letGo(e,true));

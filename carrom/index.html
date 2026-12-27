@@ -123,6 +123,8 @@ html[data-theme=dark] .pots i.b{border-color:#c9b79a}html[data-theme=dark] .pots
 .shelf button.of-board canvas{width:112px;height:112px;border-radius:5px}.shelf button.of-coins canvas{width:92px;height:92px}
 .pots.many i{margin-left:-7px}.score small{font-weight:500;font-size:13px;color:var(--ink2)}.field[hidden]{display:none}
 #suPeople .pick{flex-wrap:nowrap}#suPeople .pick button{flex:1 1 0}
+.clock{--c:var(--gold);width:40px;height:40px;min-width:40px;border-radius:50%;display:none;place-items:center;text-align:center;background:conic-gradient(var(--c) calc(var(--p,100)*1%),var(--line) 0)}.clock.on{display:grid}.clock b{display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:var(--card);background:#1c110b;color:#fff6e4;font-size:15px;line-height:1}
+.clock.low{--c:#e2452c}.clock.low b{color:#ffb9a6}@media (prefers-reduced-motion:no-preference){.clock.on.low{animation:hurry 1s infinite}}@keyframes hurry{50%{transform:scale(1.14)}}
 </style></head><body>
 <main>
 <section id="home" class="scr">
@@ -165,6 +167,7 @@ html[data-theme=dark] .pots i.b{border-color:#c9b79a}html[data-theme=dark] .pots
 
 <section id="settings" class="scr" hidden>
   <div class="top"><button class="ico" data-home type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Settings</h2></div>
+  <div class="field"><b>Aiming style</b><div class="pick" data-pick="look"><button data-v="0" type="button">Disc<small>Grows with your pull</small></button><button data-v="1" type="button">Arrow and dots<small>As in carrom pool games</small></button></div></div>
   <div class="field"><b>Aiming guide</b><div class="pick two" data-pick="aim"><button data-v="3" type="button">All paths<small>Every rebound, where all stop. Online it shows Full</small></button><button data-v="2" type="button">Full<small>First hit, and which way the coin goes</small></button><button data-v="1" type="button">Line<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div></div>
   <div class="field"><b>Sound</b><div class="pick" data-pick="sound"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
   <div class="field"><b>Evening crickets</b><div class="pick" data-pick="evening"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div></div>
@@ -198,7 +201,7 @@ html[data-theme=dark] .pots i.b{border-color:#c9b79a}html[data-theme=dark] .pots
 
 <dialog id="dEnd" aria-labelledby="endTitle"><h3 id="endTitle"></h3><p id="endText" class="note" style="font-size:16px"></p><div id="endPrize"></div><div class="stack"><button class="btn go" id="endAgain" type="button">Play again</button><button class="btn" id="endShare" type="button" hidden>Share</button><button class="btn" id="endHome" type="button">Back to the menu</button></div></dialog>
 <dialog id="dLeave" aria-labelledby="lvT"><h3 id="lvT">Leave this game?</h3><p class="note" id="lvText" style="font-size:16px"></p><div class="stack"><button class="btn go" id="lvStay" type="button">Keep playing</button><button class="btn" id="lvGo" type="button">Leave</button></div></dialog>
-<dialog id="dAim" aria-labelledby="amT"><h3 id="amT">Aiming guide</h3><div class="pick two" data-pick="aim" style="margin-top:12px"><button data-v="3" type="button">All paths<small>Every rebound, where all stop. Online it shows Full</small></button><button data-v="2" type="button">Full<small>First hit, and which way the coin goes</small></button><button data-v="1" type="button">Line<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div><div class="stack"><button class="btn go" id="amClose" type="button">Done</button></div></dialog>
+<dialog id="dAim" aria-labelledby="amT"><h3 id="amT">Aiming style</h3><div class="pick" data-pick="look" style="margin:12px 0 18px"><button data-v="0" type="button">Disc<small>Grows with your pull</small></button><button data-v="1" type="button">Arrow and dots<small>As in carrom pool games</small></button></div><h3>Aiming guide</h3><div class="pick two" data-pick="aim" style="margin-top:12px"><button data-v="3" type="button">All paths<small>Every rebound, where all stop. Online it shows Full</small></button><button data-v="2" type="button">Full<small>First hit, and which way the coin goes</small></button><button data-v="1" type="button">Line<small>First hit only</small></button><button data-v="0" type="button">Off<small>Your eye alone</small></button></div><div class="stack"><button class="btn go" id="amClose" type="button">Done</button></div></dialog>
 <dialog id="dTalk" aria-labelledby="tkT"><h3 id="tkT">Say something</h3><div class="emo" id="emo" style="margin-top:12px"></div><div class="stack"><button class="btn" id="tkClose" type="button">Close</button></div></dialog>
 <dialog id="dSign" aria-labelledby="sgT"><form id="sgForm"><h3 id="sgT">Sign in</h3><p class="note">One username and password for every app in Forever Arcade.</p>
   <div class="tabs" role="tablist"><button id="sgIn" type="button" role="tab" aria-selected="true">Sign in</button><button id="sgNew" type="button" role="tab" aria-selected="false">Create account</button></div>
@@ -433,7 +436,7 @@ return{snd,ready,when(f){on=f}}})();
 const CR=(()=>{'use strict';
 const C=Carrom,{N,CM,RC,RS,HALF,PC,LINE_Y,LINE_X,S_MIN,S_MAX,WHITE,BLACK,R}=C,$=id=>document.getElementById(id),TICK=1/1920,{SPAN,PAD,BOARDS,COINS,STRIKERS,disc,ring,rng,paintBoard,paintCoin,paintStriker,paintRoom}=Art,{snd}=Sound;
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('smaran.carrom.'+k));localStorage.setItem('smaran.carrom.'+k,JSON.stringify(v))}catch(e){return null}};
-const set=Object.assign({rule:'classic',people:4,level:1,target:1,board:0,coins:0,aim:2,sound:1,evening:0,buzz:1,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',striker:0},store('set')||{});const aimLevel=()=>G.mode==='online'?Math.min(2,set.aim):set.aim;Sound.when(()=>!!set.sound);const audio=Sound.ready;
+const set=Object.assign({rule:'classic',people:4,level:1,target:1,board:0,coins:0,aim:2,look:0,sound:1,evening:0,buzz:1,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',striker:0},store('set')||{});const aimLevel=()=>G.mode==='online'?Math.min(2,set.aim):set.aim;Sound.when(()=>!!set.sound);const audio=Sound.ready;
 const mix=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),sleep=ms=>new Promise(r=>setTimeout(r,ms)),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz=p=>{if(set.buzz&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}};
@@ -481,9 +484,20 @@ function draw(now){
 // rebound of the striker and of the coins it moves, and where they stop. Online matches stay at 2, the same for both.
 const heat=p=>p<.5?`rgb(${mix(255,255,p*2)|0},${mix(236,186,p*2)|0},${mix(190,70,p*2)|0})`:`rgb(${mix(255,232,p*2-1)|0},${mix(186,72,p*2-1)|0},${mix(70,40,p*2-1)|0})`;
 const power10=()=>G.mode==='online'||G.mode==='daily'?10:strikerForce(),sightOf=()=>G.mode==='online'||G.mode==='daily'||four()&&bot(G.chair)?7:G.mode==='ai'&&G.turn===1?7:STRIKERS[set.striker][7],strikerForce=()=>STRIKERS[set.striker][6];
+// The other look, as on carrom pool tables: an arrow that grows and reddens with the pull, white dots ahead of it and dark
+// dots back to the finger. The dots show the direction only. With "all paths" chosen the paths are drawn too.
+function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),L=rs*(2+4.6*p),w=rs*.2,h=rs*.62,at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p);
+ g.globalAlpha=.13;disc(g,sx,sy,rs*(1.8+5.4*p),'#1a0c04');const back=px*(.05+.25*p);for(let d=rs*1.5;d<back;d+=rs*.62){g.globalAlpha=.6*(1-d/back)+.2;disc(g,sx-dx*d,sy-dy*d,rs*.15,'#2a1509')}g.globalAlpha=1;
+ if(lv>2)paths();else if(lv)for(let d=L+rs*.75,n=0;d<L+far;d+=rs*.56,n++){const q=1-(d-L)/(far+1),[a,b]=at(d,0);disc(g,a,b,rs*(.07+.13*q)+1.6*u,'#1408025a');disc(g,a,b,rs*(.07+.13*q),'#fffdf4')}
+ const G1=g.createLinearGradient(...at(rs*.9,0),...at(L,0));G1.addColorStop(0,'#ffd34d');G1.addColorStop(1,p<.5?`rgb(255,${200-150*p|0},60)`:`rgb(${mix(250,214,p*2-1)|0},${mix(125,34,p*2-1)|0},30)`);
+ g.beginPath();for(const[d,s]of[[rs*.95,-w*.55],[L-h*1.3,-w],[L-h*1.5,-h*.72],[L,0],[L-h*1.5,h*.72],[L-h*1.3,w],[rs*.95,w*.55]])g.lineTo(...at(d,s));g.closePath();g.lineJoin='round';g.strokeStyle='#3a120890';g.lineWidth=4*u;g.stroke();g.fillStyle=G1;g.fill()}
+// What the other player is doing, eased between the messages
+function farAim(){const f=G.far;if(!f||G.phase!=='aim'||human())return;const e=.24,dx=f.x-G.x;if(Math.abs(dx)>20){G.x+=dx*e;dirty=true}else G.x=f.x;if(!f.p){if(G.aim){G.aim=null;dirty=true}return}
+ if(!G.aim){G.aim={ux:f.ux,uy:f.uy,p:f.p*.5};dirty=true;return}const a=G.aim;let ux=mix(a.ux,f.ux,e),uy=mix(a.uy,f.uy,e);const l=Math.hypot(ux,uy);if(l<.05){ux=f.ux;uy=f.uy}else{ux/=l;uy/=l}const p=mix(a.p,f.p,e);if(Math.abs(p-a.p)+Math.abs(ux-a.ux)+Math.abs(uy-a.uy)>.0006){G.aim={ux,uy,p};dirty=true}}
 function guide(y){
  const{ux,uy,p}=G.aim,u=px/800,[sx,sy]=toPx(G.x,y),[tx,ty]=toPx(G.x+ux*CM,y+uy*CM),l=Math.hypot(tx-sx,ty-sy)||1,dx=(tx-sx)/l,dy=(ty-sy)/l,rs=RS*K,R=rs*(1.5+3.6*p),c=heat(p);
  const line=(x0,y0,x1,y1,col,w)=>{for(const[s,q]of[['#1408027a',w+3],[col,w]]){g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.strokeStyle=s;g.lineWidth=q*u;g.lineCap='round';g.stroke()}},head=(x,y,vx,vy,s,col)=>{g.beginPath();g.moveTo(x+vx*s,y+vy*s);g.lineTo(x-vy*s*.62,y+vx*s*.62);g.lineTo(x+vy*s*.62,y-vx*s*.62);g.closePath();g.fillStyle=col;g.strokeStyle='#1408027a';g.lineWidth=2*u;g.stroke();g.fill()};
+ if(+set.look)return arrow(sx,sy,dx,dy,p,rs,u);
  // the pull: a filled disc, a tail behind the striker and an arrow ahead of it
  g.globalAlpha=.2;disc(g,sx,sy,R,c);g.globalAlpha=.95;ring(g,sx,sy,R,3.4*u,c);g.globalAlpha=.8;g.beginPath();g.moveTo(sx-dy*rs*.72,sy+dx*rs*.72);g.lineTo(sx-dx*R,sy-dy*R);g.lineTo(sx+dy*rs*.72,sy-dx*rs*.72);g.closePath();g.fillStyle=c;g.fill();g.globalAlpha=1;
  let best=1e12,hit=0;const lim=HALF-RS;for(const[v,q]of[[ux,G.x],[uy,y]])if(Math.abs(v)>1e-6){const t=(Math.sign(v)*lim-q)/v;if(t<best)best=t}
@@ -508,13 +522,15 @@ function paths(){const{T,pot,first,alive}=foresee(),u=px/800,far=t=>t&&t.length>
  for(const[i,q]of pot){const[a,b]=toPx((q&1?1:-1)*PC,(q&2?1:-1)*PC);ring(g,a,b,C.PR*K*1.25,5*u,i?'#ffd36b':'#ff4b33')}}
 let playing=null;
 function loop(now){requestAnimationFrame(loop);if($('game').hidden||!layer)return;const want=four()?G.wantA:G.view*Math.PI;if(Math.abs(G.viewA-want)>.001){G.viewA=calm?want:G.viewA+(want-G.viewA)*.14;dirty=true}else if(G.viewA!==want){G.viewA=want;dirty=true}
- if(playing)playing(now);if(dirty||playing||shake||flash.length||falls.length||drops.length||dust.length||(G.phase==='aim'&&!calm)){dirty=false;draw(now)}}
+ farAim();if(playing)playing(now);if(dirty||playing||shake||flash.length||falls.length||drops.length||dust.length||(G.phase==='aim'&&!calm)){dirty=false;draw(now)}}
 requestAnimationFrame(loop);
 // plays a stroke that has been worked out: frames are the discs after every physics step
 // a puff of boric powder where discs meet
 function chalk(x,y,q){if(calm)return;const[a,b]=toPx(x,y),t=performance.now(),n=3+q*12|0;for(let i=0;i<n;i++){const d=Math.random()*7,v=(.012+Math.random()*.05)*(.5+q);dust.push({t0:t,life:260+Math.random()*320,x:a/px,y:b/px,vx:Math.cos(d)*v,vy:Math.sin(d)*v,s:.004+Math.random()*.006,c:'#fff8e666',o:1})}}
 function playFrames(rec,slow=1){return new Promise(done=>{const id=G.id,t0=performance.now();let k=0,e=0;const F=rec.frames;let fell=0;
- playing=now=>{if(id!==G.id){playing=null;frame=null;return done(false)}const t=(now-t0)/1000/slow;while(k<F.length-2&&F[k+1].t<=t)k++;
+ // a page in the background draws nothing: finish the stroke by the clock, so that its turn timer goes on
+ const run=()=>{if(playing===step)step(performance.now())};setTimeout(run,F.at(-1).t*1000*slow+500);
+ const step=playing=now=>{if(id!==G.id){playing=null;frame=null;return done(false)}const t=(now-t0)/1000/slow;while(k<F.length-2&&F[k+1].t<=t)k++;
   while(e<rec.ev.length&&rec.ev[e].t<=t){const v=rec.ev[e++],q=v.v/S_MAX;if(v.k==='hit'){snd.clack(Math.sqrt(q)*1.1,!v.i);if(!v.i&&q>.25)buzz(8);if(q>.16)chalk(v.x,v.y,q);if(q>.42&&!calm)shake=Math.max(shake,9*q)}else if(v.k==='wall'){snd.wall(Math.sqrt(q)*.85);if(q>.2)chalk(v.x,v.y,q*.7)}else{snd.pot();buzz(v.i?22:[30,40,30]);fell|=1<<v.i;{const[a,b]=toPx((v.j&1?1:-1)*PC,(v.j&2?1:-1)*PC);flash.push({x:a,y:b,t0:now})}falls.push({i:v.i,sk:rec.sk,x:v.x,y:v.y,px:(v.j&1?1:-1)*PC,py:(v.j&2?1:-1)*PC,t0:now})}}
   const A=F[k],B=F[Math.min(k+1,F.length-1)],u=B.t>A.t?clamp((t-A.t)/(B.t-A.t),0,1):1;frame={x:A.x.map((q,i)=>B.alive>>i&1?mix(q,B.x[i],u):q),y:A.y.map((q,i)=>B.alive>>i&1?mix(q,B.y[i],u):q),alive:A.alive&~fell,sk:rec.sk,tail:[]};
   const P=F[Math.max(0,k-3)];for(let i=0;i<N;i++)if(frame.alive>>i&1&&P.alive>>i&1){const vx=frame.x[i]-P.x[i],vy=frame.y[i]-P.y[i],v=Math.hypot(vx,vy);if(t<=P.t)continue;const sp=v/(t-P.t)/CM;if(sp>110&&!calm)for(let q=1;q<4;q++)frame.tail.push([frame.x[i]-vx/v*q*sp/400*3*CM,frame.y[i]-vy/v*q*sp/400*3*CM,i?RC:RS,.17-.045*q])}
@@ -613,7 +629,7 @@ async function share(text,url,btn){try{if(navigator.share){await navigator.share
 const pair=s=>{if(!four())return esc(G.names[s]||'');return G.turn===s&&!G.over?esc(G.chairs[G.chair])+'<small>with '+esc(G.chairs[(G.chair+2)%4].replace('You','you'))+'</small>':esc(G.chairs[s]+', '+G.chairs[s+2].replace('Your','your'))};
 function seatHtml(s){if(G.rule==='points'){let d='';for(let i=1;i<N;i++)if(G.got[s]>>i&1&&i>1)d+='<i class="'+(WHITE>>i&1?'w':'b')+'"></i>';if(G.got[s]&2||G.queen===2+s)d+='<i class="q'+(G.queen===2+s?' wait':'')+'"></i>';return'<span class="nm">'+pair(s)+'</span><span class="pots many" role="img" aria-label="'+C.count(G.got[s])+' pocketed">'+d+'</span><span class="score">'+G.pts[s]+'<small> of '+Games.TARGET+'</small></span>'}
  const w=s===G.first,n=9-left(s),q=G.rule==='disc'?'':G.queen===s?'<i class="q" title="Queen covered"></i>':G.queen===2+s?'<i class="q wait" title="Queen to cover"></i>':'';let dots='';for(let i=0;i<9;i++)dots+='<i class="'+(i<n?(w?'w':'b'):'o')+'"></i>';
- return'<span class="nm">'+pair(s)+'<small>'+(w?'white':'black')+(G.owed[s]?' · owes '+G.owed[s]:'')+'</small></span><span class="pots" role="img" aria-label="'+n+' of 9 pocketed'+(G.queen===s&&G.rule!=='disc'?', queen covered':'')+'">'+dots+q+'</span>'+(G.target===25&&G.mode!=='online'?'<span class="score">'+G.score[s]+'</span>':'')+(G.mode==='online'?'<span class="clock" data-clock="'+s+'"></span>':'')}
+ return'<span class="nm">'+pair(s)+'<small>'+(w?'white':'black')+(G.owed[s]?' · owes '+G.owed[s]:'')+'</small></span><span class="pots" role="img" aria-label="'+n+' of 9 pocketed'+(G.queen===s&&G.rule!=='disc'?', queen covered':'')+'">'+dots+q+'</span>'+(G.target===25&&G.mode!=='online'?'<span class="score">'+G.score[s]+'</span>':'')+(G.mode==='online'?'<span class="clock" data-clock="'+s+'"><b></b></span>':'')}
 function ui(){dirty=true;const low=four()?human()?G.turn:G.bottom%2:G.view?1:0,a=$('seatMe'),b=$('seatTop');const sig=(el,s)=>{const h=seatHtml(s);if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}el.classList.toggle('on',!G.over&&G.turn===s&&G.phase!=='off')};
  if(G.mode==='daily'){b.hidden=true;a.classList.add('on');a.dataset.h='';a.innerHTML='<span class="nm">Coins left '+C.count(G.m.alive&~1)+'</span><span class="score">'+G.strokes+(G.strokes===1?' stroke':' strokes')+'</span>'}else{b.hidden=false;sig(a,low);sig(b,1-low)}
  $('gTitle').textContent=G.rule!=='classic'?Games.NAME[G.rule]:G.mode==='ai'?'Against the computer':four()?'Four players':G.mode==='two'?'Two players':G.mode==='daily'?"Today's puzzle":'Online match';
@@ -630,7 +646,7 @@ function aimFrom(vx,vy){ // screen pull, in CSS px: the stroke goes the other wa
  const l=Math.hypot(vx,vy),f=G.view?-1:1;if(l<14){G.aim=null;dirty=true;power(0);return}const ux=-vx/l*f,uy=vy/l*f;const p=clamp((l-14)/PULL(),0,1);G.aim={ux,uy,p:clamp(p,.02,1)};power(G.aim.p);dirty=true}
 function power(p){$('pw').style.opacity=p?1:0;$('pw').firstChild.style.width=p*100+'%'}
 const speed=p=>Math.round(S_MIN+(S_MAX*(.76+.024*power10())-S_MIN)*Math.pow(p,1.35));
-cv.addEventListener('pointerdown',e=>{audio();if(!can()||pull)return;$('toast').classList.remove('on');pull={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointerdown',e=>{audio();if(!can()||pull)return;$('toast').classList.remove('on');{const b=cv.getBoundingClientRect(),[a,c]=toPx(G.x,side()?LINE_Y:-LINE_Y),x=b.left+a*b.width/px,y=b.top+c*b.height/px,near=Math.hypot(e.clientX-x,e.clientY-y)<34;pull={id:e.pointerId,x:near?x:e.clientX,y:near?y:e.clientY}}cv.setPointerCapture(e.pointerId);e.preventDefault()});
 cv.addEventListener('pointermove',e=>{if(!pull||e.pointerId!==pull.id)return;if(!can()){pull=null;G.aim=null;power(0);return}aimFrom(e.clientX-pull.x,e.clientY-pull.y)});
 function letGo(e,cancel){if(!pull||e.pointerId!==pull.id)return;pull=null;power(0);const a=G.aim;if(cancel||!a||!can()){G.aim=null;dirty=true;return}fire(a)}
 cv.addEventListener('pointerup',e=>letGo(e,false));cv.addEventListener('pointercancel',e=>letGo(e,true));
@@ -1525,11 +1541,12 @@ const n32=(...v)=>{const b=new DataView(new ArrayBuffer(4*v.length));v.forEach((
 const cat=(...a)=>{const p=a.map(x=>typeof x==='number'?Uint8Array.of(x):x),o=new Uint8Array(p.reduce((n,x)=>n+x.length,0));let k=0;for(const x of p){o.set(x,k);k+=x.length}return o};
 const nameB=n=>{let b=enc.encode(n);while(b.length>15){n=n.slice(0,-1);b=enc.encode(n)}return cat(b.length,b)};
 const ix=(p,idx,data,more=[])=>new W.TransactionInstruction({programId:PROGRAM,keys:[{pubkey:p,isSigner:true,isWritable:true},{pubkey:idx===255?BOARD:keys[idx],isSigner:false,isWritable:true},...more],data});
-const O={player:null,session:null,idx:null,match:0,seat:null,t:null,slot:0,shown:0,anim:false,sub:null,timer:null,busy:false,since:0,emotes:[0,0]};
+const O={player:null,session:null,idx:null,match:0,seat:null,t:null,slot:0,shown:0,anim:false,sub:null,timer:null,busy:false,since:0,emotes:[0,0],seen:[0,0],heard:[0,0]};
 
 function parse(d,idx){if(d.length!==2048||dec.decode(d.slice(0,8))!=='CARROM04')return null;const v=new DataView(d.buffer,d.byteOffset,d.byteLength);
  const seats=[0,1].map(s=>{const o=40+104*s;return{key:new W.PublicKey(d.slice(o,o+32)).toBase58(),session:new W.PublicKey(d.slice(o+32,o+64)).toBase58(),name:dec.decode(d.slice(o+65,o+65+Math.min(15,d[o+64]))),seated:!!(d[o+80]&1),left:!!(d[o+80]&2),counted:!!(d[o+80]&4),again:!!(d[o+80]&8),owed:d[o+81],misses:d[o+82],fouls:d[o+83],emote:d[o+84],emotes:d[o+85]}});
  return{idx,phase:['free','lobby','playing','finished'][d[9]],winner:d[11]<2?d[11]:null,match:v.getUint32(12,true),active:Number(v.getBigInt64(24,true)),shot:v.getUint32(32,true),turn:d[36],first:d[37],queen:d[38],running:!!d[39],seats,last:[0,1,2,3].map(i=>v.getInt32(248+4*i,true)),potted:v.getUint32(264,true),result:v.getUint32(268,true),lastSeat:d[276],turnAt:v.getUint32(280,true),hash:v.getUint32(284,true),
+  aim:{shot:v.getUint32(456,true),x:v.getInt32(460,true),ux:v.getInt16(464,true)/16384,uy:v.getInt16(466,true)/16384,p:v.getUint16(468,true)/1000},seen:[v.getUint32(472,true),v.getUint32(476,true)],
   before(){const m=new C.Sim();for(let i=0;i<20;i++){m.x[i]=v.getInt32(288+8*i,true);m.y[i]=v.getInt32(292+8*i,true)}m.alive=v.getUint32(448,true);return m},
   now(){const m=new C.Sim();for(let i=0;i<20;i++){m.x[i]=Number(v.getBigInt64(512+72*i,true));m.y[i]=Number(v.getBigInt64(520+72*i,true))}m.alive=v.getUint32(512+1440,true);return m}}}
 const readAll=async()=>(await conn.getMultipleAccountsInfo(keys)).map((a,i)=>a&&a.owner.equals(PROGRAM)?parse(a.data,i):null);
@@ -1545,21 +1562,25 @@ const say=(t,bad)=>{$('olMsg').textContent=t||'';$('olMsg').style.color=bad?'':'
 // ------------------------------------------------------------------ at the table
 const watching=()=>O.seat===null,mineTurn=()=>O.t&&O.t.phase==='playing'&&O.t.turn===O.seat;
 const hooks={get seat(){return O.seat},get watching(){return watching()},strike,leave,after:()=>pump(),
- hint(){const t=O.t;if(!t)return'Connecting…';if(t.phase!=='playing')return'';if(watching())return'You are watching.';if(G.phase==='run')return'';return t.turn===O.seat?(G.queen===2+O.seat?'Cover the queen: pocket one of yours.':'Your turn.'):G.names[t.turn]+' is aiming…'}};
+ hint(){const t=O.t;if(!t)return'Connecting…';if(t.phase!=='playing')return'';if(watching())return'You are watching.';if(G.phase==='run')return'';return t.turn===O.seat?(G.queen===2+O.seat?'Cover the queen: pocket one of yours.':'Your turn.'):doing(t)}};
+// from the other page's messages: aiming, thinking, or not there. heard is 0 until a page has said anything at all
+function doing(t){const s=t.turn,n=G.names[s],q=O.heard[s];if(q&&Date.now()-q>11000)return n+' is not on the page. The turn passes when the time is up.';return n+(G.aim||!q?' is aiming…':' is thinking…')}
 const STORE='smaran.carrom.seat';
 function keep(){try{sessionStorage.setItem(STORE,JSON.stringify({i:O.idx,m:O.match,k:Array.from(O.session.secretKey)}))}catch(e){}}
 function kept(){try{const j=JSON.parse(sessionStorage.getItem(STORE));return j&&{...j,kp:W.Keypair.fromSecretKey(Uint8Array.from(j.k))}}catch(e){return null}}
 const query=q=>{try{history.replaceState(null,'',location.pathname+(q||''))}catch(e){}};
 function enter(t,seat){Object.assign(O,{idx:t.idx,match:t.match,seat,t:null,slot:0,anim:false,ended:false});Object.assign(G,{mode:'online',rule:'classic',online:hooks,target:1,score:[0,0],prizes:[]});CR.view(seat===1?1:0,true);CR.newBoard(t.first);G.phase='wait';$('gTalk').hidden=seat===null;CR.screen('game');query('?t='+t.idx+'&m='+t.match);if(seat!==null)keep();
  fresh(t);if(O.sub!==null)conn.removeAccountChangeListener(O.sub).catch(()=>{});O.sub=conn.onAccountChange(keys[t.idx],(a,c)=>{const q=parse(a.data,t.idx);if(q){q.slot=c.slot;apply(q)}},'confirmed');clearInterval(O.timer);let n=0;O.timer=setInterval(()=>{clock();if(++n%3===0)readOne(O.idx).then(q=>q&&apply(q)).catch(()=>{});if(n%50===0&&O.t&&O.t.phase==='lobby'&&!watching())send([ix(O.session.publicKey,O.idx,cat(14,O.idx,n32(O.match),O.seat))]).catch(()=>{})},500);apply(t)}
-function fresh(t){O.shown=t.shot;O.since=Math.max(Date.now()-40000,Math.min(Date.now(),t.turnAt*1000));O.emotes=t.seats.map(s=>s.emotes);if(t.phase!=='lobby')load(t)}
-function load(t){G.m=t.now();G.queen=t.queen;G.owed=t.seats.map(s=>s.owed);G.fouls=t.seats.map(s=>s.fouls);G.first=t.first;const was=G.turn,ph=G.phase;G.turn=t.turn;G.names=t.seats.map((s,i)=>i===O.seat?'You':s.name||'Player');G.aim=null;G.phase=t.phase==='playing'&&!t.running?'aim':'wait';if(was!==t.turn||ph==='run'||ph==='wait')CR.place(0);CR.ui()}
+function fresh(t){G.far=null;O.seen=t.seen.slice();O.heard=[0,0];O.shown=t.shot;O.since=Math.max(Date.now()-40000,Math.min(Date.now(),t.turnAt*1000));O.emotes=t.seats.map(s=>s.emotes);if(t.phase!=='lobby')load(t)}
+function load(t){G.far=null;G.m=t.now();G.queen=t.queen;G.owed=t.seats.map(s=>s.owed);G.fouls=t.seats.map(s=>s.fouls);G.first=t.first;const was=G.turn,ph=G.phase;G.turn=t.turn;G.names=t.seats.map((s,i)=>i===O.seat?'You':s.name||'Player');G.aim=null;G.phase=t.phase==='playing'&&!t.running?'aim':'wait';if(was!==t.turn||ph==='run'||ph==='wait')CR.place(0);CR.ui()}
 function apply(t){if(t.idx!==O.idx||G.mode!=='online')return;if(t.slot!==undefined){if(t.slot<O.slot)return;O.slot=t.slot}
  if(t.match!==O.match){const me=!watching()&&t.seats.findIndex(s=>s.session===O.session.publicKey.toBase58());if(t.phase==='playing'&&me===O.seat&&me!==false&&t.match===O.match+1){O.match=t.match;O.ended=false;O.anim=false;if($('dEnd').open)$('dEnd').close();CR.newBoard(t.first);G.strokes=0;O.t=t;keep();query('?t='+t.idx+'&m='+t.match);fresh(t);begin(t);return}return out('That match is over.')}
  if(O.seat!==null&&t.seats[O.seat].seated&&t.seats[O.seat].session!==O.session.publicKey.toBase58()){O.seat=null;O.session=null;$('gTalk').hidden=true;toast('You are playing on another device','Watching here.',2500)}
  const p=O.t;O.t=t;$('wait').hidden=t.phase!=='lobby';if(t.phase==='lobby'){G.names=['You',''];CR.ui();return}
  if(p&&p.phase==='lobby'&&t.phase==='playing'){fresh(t);begin(t)}
  t.seats.forEach((s,i)=>{if(s.emotes!==O.emotes[i]){O.emotes[i]=s.emotes;bubble(i,s.emote)}});
+ t.seen.forEach((q,i)=>{if(q!==O.seen[i]){O.seen[i]=q;O.heard[i]=Date.now()}});
+ if(t.phase==='playing'&&t.turn!==O.seat&&!t.running&&!O.anim&&t.shot===O.shown&&t.aim.shot===t.shot&&O.heard[t.turn]){G.far=t.aim;CR.ui()}
  if($('dEnd').open)endButtons();pump()}
 function begin(t){load(t);CR.snd.turn();CR.buzz(40);toast(t.turn===O.seat?'You break':G.names[t.turn]+' breaks',watching()?'':t.first===O.seat?'You are white':'You are black',1900)}
 let settling=0;
@@ -1574,8 +1595,18 @@ async function strike(s){if(O.anim||!mineTurn()||O.t.shot!==O.shown)return;const
  for(let k=0;k<20&&!(O.t.match===O.match&&O.t.shot>shot&&!O.t.running);k++){const q=await readOne(O.idx).catch(()=>null);if(id!==G.id)return;if(q&&q.slot>=O.slot){O.slot=q.slot;O.t=q}if(err&&O.t.shot===shot)break;if(q&&q.running&&k%4===0)await send([ix(O.session.publicKey,O.idx,cat(4,O.idx,n32(O.match)))]).catch(()=>{});if(!(O.t.shot>shot))await sleep(250)}
  if(id!==G.id)return;O.anim=false;if(O.t.shot>shot&&O.t.match===O.match)return O.t.shot===shot+1?show(O.t):(load(O.t),O.shown=O.t.shot,finish(O.t));load(O.t);toast('Not sent',err?err.message:'Try the stroke again.',2400)}
 let anonKey=null;const anon=()=>anonKey||(anonKey=W.Keypair.generate());
-let timeAt=0;function clock(){const t=O.t;for(const el of document.querySelectorAll('[data-clock]')){const s=+el.dataset.clock,on=t&&t.phase==='playing'&&t.turn===s&&!O.anim,l=Math.max(0,Math.ceil(TURN-(Date.now()-O.since)/1000));el.textContent=on?l:'';el.classList.toggle('low',l<=10);if(on&&s===O.seat&&l<=5&&l>0&&el.dataset.l!==String(l)){CR.snd.tick()}el.dataset.l=l}
- if(t&&t.phase==='playing'&&!watching()&&!O.anim&&!t.running&&t.turn!==O.seat&&Date.now()-O.since>(TURN+2)*1000&&Date.now()-timeAt>4000){timeAt=Date.now();send([ix(O.session.publicKey,O.idx,cat(6,O.idx,n32(O.match),O.seat,n32(t.shot)))]).then(()=>readOne(O.idx)).then(q=>q&&apply(q)).catch(()=>{})}}
+// Tell the other player what this hand is doing: at most five messages a second while something moves, and one every four
+// seconds to say that the page is open. They cost nothing on the rollup and nothing waits for them. A program that does not
+// know them yet simply refuses, and the game goes on without.
+let told='',toldAt=0,telling=false,hash=null,hashAt=0,many=0;
+async function tellAim(){const t=O.t;if(telling||!t||t.phase!=='playing'||watching()||!O.session||document.hidden)return;const mine=t.turn===O.seat&&G.phase==='aim'&&!O.anim,a=mine&&G.aim,q=n=>Math.round(n),key=mine?[t.shot,G.x,a?q(a.ux*400):0,a?q(a.uy*400):0,a?q(a.p*60):0].join():'';
+ const now=Date.now();if(now-toldAt<(key!==told&&mine?190:4000))return;telling=true;told=key;toldAt=now;try{if(!hash||now-hashAt>15000){hash=(await conn.getLatestBlockhash('confirmed')).blockhash;hashAt=now}
+  const d=new Uint8Array(21),v=new DataView(d.buffer);d[0]=17;d[1]=O.idx;v.setUint32(2,O.match,true);d[6]=O.seat;v.setUint32(7,t.shot,true);v.setInt32(11,q(G.x),true);if(a){v.setInt16(15,q(a.ux*16384),true);v.setInt16(17,q(a.uy*16384),true);v.setUint16(19,Math.max(1,q(a.p*1000)),true)}
+  const tx=new W.Transaction().add(W.ComputeBudgetProgram.setComputeUnitLimit({units:20000+(many=(many+1)%5000)}),ix(O.session.publicKey,O.idx,d));tx.feePayer=O.session.publicKey;tx.recentBlockhash=hash;tx.sign(O.session);await conn.sendRawTransaction(tx.serialize(),{skipPreflight:true})}catch(e){hash=null}finally{telling=false}}
+setInterval(()=>{if(G.mode==='online')tellAim()},60);
+let timeAt=0,rang='';function clock(){const t=O.t;for(const el of document.querySelectorAll('[data-clock]')){const s=+el.dataset.clock,on=t&&t.phase==='playing'&&t.turn===s&&!O.anim,f=Math.max(0,TURN-(Date.now()-O.since)/1000),l=Math.ceil(f);el.classList.toggle('on',!!on);el.firstChild.textContent=on?l:'';el.style.setProperty('--p',(f/TURN*100).toFixed(1));el.classList.toggle('low',l<=10);if(on&&s===O.seat&&l<=5&&l>0&&el.dataset.l!==String(l)){CR.snd.tick()}if(on&&s===O.seat&&(l===10||l===5)&&rang!==t.shot+':'+l){rang=t.shot+':'+l;CR.buzz(l===5?[40,60,40]:60)}el.dataset.l=l}
+ if(t&&t.phase==='playing'&&!mineTurn()&&G.phase==='aim'&&$('hint').textContent!==hooks.hint())$('hint').textContent=hooks.hint();
+ if(t&&t.phase==='playing'&&!watching()&&!O.anim&&!t.running&&Date.now()-O.since>(TURN+(t.turn===O.seat?4:2))*1000&&Date.now()-timeAt>4000){timeAt=Date.now();send([ix(O.session.publicKey,O.idx,cat(6,O.idx,n32(O.match),O.seat,n32(t.shot)))]).then(()=>readOne(O.idx)).then(q=>q&&apply(q)).catch(()=>{})}}
 // ------------------------------------------------------------------ the end, the leaderboard, playing again
 async function finish(t){if(t.phase!=='finished'||O.ended)return;O.ended=true;G.over=true;G.phase='off';CR.ui();const w=t.winner,won=w===O.seat,l=1-w,gone=t.seats[l].left,id=G.id;const pts=C.count(G.m.alive&CR.own(l))+(t.queen===w?3:0);
  if(won){CR.oneMore();CR.award(8);CR.snd.win();CR.confetti();CR.buzz([30,50,80])}else CR.snd.lose();
