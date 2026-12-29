@@ -10724,6 +10724,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
         for (const id of [...shown.keys()]) if (!near.includes(id)) drop(id);
         if (!panel.hidden && !veil.hidden && live) live();
       }
+      const labels = [];
       for (const id of near) {
         const s = L.state(id, t); if (!s.place) { drop(id); continue; }
         let a = shown.get(id);
@@ -10740,7 +10741,16 @@ if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
         if (far > 45 || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
         a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); const said = far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
         if (a.key !== key) { a.key = key; a.tag.replaceChildren(s.name); if (said) el("b", a.tag, said); else if (sub) el("small", a.tag, cap(sub)); a.tag.setAttribute("aria-label", `${s.name}, AI resident, ${s.job}. Open`); }
-        a.tag.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+        if (!a.size || a.sized !== key || a.wide !== innerWidth) { a.size = [a.tag.offsetWidth, a.tag.offsetHeight]; a.sized = key; a.wide = innerWidth; } // measured only when the words change
+        labels.push({ a, far, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, w: a.size[0], h: a.size[1] });
+      }
+      // no label covers another: the nearest keeps its place over the head, the others move up out of its way
+      const put = []; labels.sort((m, n) => m.far - n.far || m.a.time - n.a.time);
+      for (const l of labels) {
+        l.x = Math.max(l.w / 2 + 6, Math.min(innerWidth - l.w / 2 - 6, l.x)); let y = l.y;
+        for (let again = true, n = 0; again && n < 12; n++) { again = false; for (const o of put) if (Math.abs(o.x - l.x) < (o.w + l.w) / 2 + 4 && y > o.y - o.h - 4 && y - l.h < o.y + 4) { y = o.y - o.h - 5; again = true; } }
+        l.a.up = (l.a.up ?? 0) + (y - l.y - (l.a.up ?? 0)) * (l.a.set ? 1 - Math.exp(-dt * 14) : 1); l.a.set = true; put.push({ x: l.x, y, w: l.w, h: l.h }); // it slides there, and does not jump
+        l.a.tag.style.transform = `translate(${l.x.toFixed(1)}px,${(l.y + l.a.up).toFixed(1)}px) translate(-50%,-100%)`;
       }
     }
     requestAnimationFrame(frame);
