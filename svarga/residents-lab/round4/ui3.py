@@ -1,6 +1,6 @@
 import base64,re,sys
 b=lambda f:base64.b64encode(open(f,'rb').read()).decode()
-W='node_modules/@wllama/wllama/esm/';js=open(W+'index.min.js').read().split('//# sourceMappingURL')[0];assert '{type:"module"}' in js
+W='../node_modules/@wllama/wllama/esm/';js=open(W+'index.min.js').read().split('//# sourceMappingURL')[0];assert '{type:"module"}' in js
 js=js.replace('{type:"module"}','{}') # lets the saved file start its worker without a server
 rules=re.sub(r'^export ','',open('resident.mjs').read(),flags=re.M);old=open('../ui.py').read();css=re.search(r'<style>.*?</style>',old,re.S)[0]
 H='''<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Svarga residents test</title>

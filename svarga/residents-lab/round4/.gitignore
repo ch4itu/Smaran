@@ -2,3 +2,4 @@ train3.json
 train4.json
 tuned*/
 small/
+!train_extra.json
