@@ -1,6 +1,8 @@
 # Svarga residents models
 
-Current: `svarga7.gguf` (round 7), 65,162,976 bytes, SHA-256 `1f9ad6f6a1bf78f7b539d1c4f82d0ba4a2010fdb62879571a84febc01fcdd5e7`.
+Current: `svarga9.gguf` (round 9, not for live use), 65,162,976 bytes, SHA-256 `4f1f06cf443890e8ac9a23acfc0796c2f14efe39ab6019c6427ab4a629251fad`.
+
+Earlier: `svarga7.gguf` (round 7), SHA-256 `1f9ad6f6a1bf78f7b539d1c4f82d0ba4a2010fdb62879571a84febc01fcdd5e7`.
 
 Earlier: `svarga6.gguf` (round 6), SHA-256 `2833cfbb77f1dd99c293cf528459d1cd68624c26f73bba9b2fd1aa7832a37004`.
 
