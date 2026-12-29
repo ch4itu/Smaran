@@ -40,7 +40,9 @@ tours by van, sky and yacht. Here it runs on Smaran.
   minute. Their skill grows with work, friends argue, stay apart and make up, and a master of one trade takes up another.
   Tap a name, or Menu, Residents, to see what someone is doing, ask them things or go to them. It is all worked out from
   the shared clock by whole-number rules (`residents/life.js`), so every player sees the same lives with no server, no
-  saving and no cost, and days nobody watched still happened. They answer from what the city knows about them; no
+  saving and no cost, and days nobody watched still happened. Unseen days are lived through a few
+  milliseconds per frame, so a page opened after years does not freeze. Two players' clocks can differ by a second or so,
+  and then one sees a change that much earlier. They answer from what the city knows about them; no
   language model runs here yet (that work is in PR 203). `residents/map.js` holds their 633 walking routes, made by
   `residents/make-map.py` from the city's own ground: make it again if an export moves buildings. The unnamed people in
   the streets are Svarga's own, as before.
