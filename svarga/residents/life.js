@@ -56,14 +56,16 @@ const RESIDENT_LIFE = (map) => {
   const meetAt = (pair, day, event, k) => { const n = map.meet.length, i = (pair * 5 + hash(day, 31, pair % 3) % n) % n; return "m" + (event === "apart" ? (i + (k ? 4 : 0)) % n : i); };
   // ---- one pair of friends, one day: what each brings into it, and what they take out of it
   const start = (pair) => [pair * 2, pair * 2 + 1].map((id) => { const f = crew[id].first; return { trade: f.trade, xp: f.xp, did: null, learned: null, mood: "peaceful", why: "the day is new", lately: "met for the first time", apart: false }; });
-  function live(pair, day, was) {
+  // tell = false only moves the lives on: no words and no walks, for the days nobody will read about
+  function live(pair, day, was, tell = true) {
     const now = was.map((s) => ({ ...s })), log = [];
     for (let k = 0; k < 2; k++) {
-      const id = pair * 2 + k, s = now[k], roll = hash(id, day, 11) % 100, level = levelOf(s.xp), good = roll < 72 + level * 2;
-      if (s.xp >= 300) { s.trade = (s.trade + 7 + hash(id, day, 12) % 13) % TRADES.length; s.xp = 0; s.learned = "that it is never too late to start again"; log.push({ at: 0, k, text: `took up a new trade: ${TRADES[s.trade]}`, s: { trade: s.trade, xp: 0, learned: s.learned } }); }
+      const id = pair * 2 + k, s = now[k], roll = hash(id, day, 11) % 100, fresh = s.xp >= 300;
+      if (fresh) { s.trade = (s.trade + 7 + hash(id, day, 12) % 13) % TRADES.length; s.xp = 0; s.learned = "that it is never too late to start again"; if (tell) log.push({ at: 0, k, text: `took up a new trade: ${TRADES[s.trade]}`, s: { trade: s.trade, xp: 0, learned: s.learned } }); }
+      const level = levelOf(s.xp), good = roll < 72 + level * 2; // a new trade starts at its own level
       const did = pick(JOBS[TRADES[s.trade]][1], id, day, 13), after = levelOf(s.xp + (good ? 1 : 0));
       if (good) { s.xp++; s.did = did; s.mood = "happy"; s.why = after > level ? `I reached level ${after} today` : "the work went well"; } else { s.did = did; s.mood = roll > 92 ? "worried" : "tired"; s.why = roll > 92 ? "a job went wrong" : "the work was heavy"; }
-      log.push({ at: OUT, k, text: good ? (after > level ? `${did}, and reached level ${after}` : did) : "had a hard day at work", s: { xp: s.xp, did, mood: s.mood, why: s.why } });
+      if (tell) log.push({ at: OUT, k, text: good ? (after > level ? `${did}, and reached level ${after}` : did) : "had a hard day at work", s: { xp: s.xp, did, mood: s.mood, why: s.why } });
     }
     const [a, b] = now, r = hash(pair, day, 21) % 100, names = [crew[pair * 2].name, crew[pair * 2 + 1].name]; let event = "joy", said;
     if (was[0].apart) { event = r < 45 ? "peace" : "apart"; } else if (r < 14 + (a.mood !== "happy" ? 6 : 0) + (b.mood !== "happy" ? 6 : 0)) event = "row"; else if (r > 90) event = "lesson";
@@ -72,22 +74,32 @@ const RESIDENT_LIFE = (map) => {
     if (event === "joy") { said = pick(JOY, pair, day, 23); for (const s of now) { s.lately = said; s.mood = "happy"; } }
     if (event === "lesson") { said = "taught each other something"; now.forEach((s, k) => { s.lately = said; s.learned = pick(LESSONS, pair * 2 + k, day, 24); s.mood = "excited"; }); }
     // both are there from this moment: the later of the two walks
-    const met = Math.max(MEET, ...now.map((s, k) => { const c = crew[pair * 2 + k], spot = meetAt(pair, day, event, k); return OUT + path(map.work[JOBS[TRADES[s.trade]][0]], spot).length / c.speed; }));
+    const both = !tell ? 0 : Math.max(...now.map((s, k) => { const c = crew[pair * 2 + k], spot = meetAt(pair, day, event, k); return OUT + path(map.work[JOBS[TRADES[s.trade]][0]], spot).length / c.speed; }));
+    const met = Math.max(MEET, both);
     now.forEach((s, k) => {
       const f = names[1 - k]; if (event === "apart") { s.mood = "lonely"; s.why = `${f} and I still do not talk`; } else s.why = event === "row" ? `${f} and I argued` : event === "peace" ? `${f} and I made peace` : event === "lesson" ? `${f} taught me something new` : `I had a good evening with ${f}`;
-      log.push({ at: met + 600, k, text: event === "apart" ? `kept away from ${f}` : event === "lesson" ? `learned ${s.learned} from ${f}` : `${said.replace(/ together$| with each other$/, "")} with ${f}`, s: { lately: s.lately, apart: s.apart, learned: s.learned, mood: s.mood, why: s.why } });
+      if (tell) log.push({ at: met + 600, k, text: event === "apart" ? `kept away from ${f}` : event === "lesson" ? `learned ${s.learned} from ${f}` : `${said.replace(/ together$| with each other$/, "")} with ${f}`, s: { lately: s.lately, apart: s.apart, learned: s.learned, mood: s.mood, why: s.why } });
     });
-    return { now, log, event, met };
+    return { now, log, event, met, both };
   }
-  const memo = new Map(); // pair -> { day, was }: the state at the start of that day
-  function at(pair, day) {
-    let m = memo.get(pair); if (!m || m.day > day) m = { day: 0, was: start(pair) };
-    while (m.day < day) m = { day: m.day + 1, was: live(pair, m.day, m.was).now, last: live(pair, m.day, m.was).log };
+  // The state at the start of a day. Every 128th day is kept, so a clock that steps back, or a look at yesterday, costs little.
+  const memo = new Map(), kept = new Map(), told = new Map(), FAR = 440000; // FAR: a hundred years, for a clock that is badly wrong
+  function at(pair, day, until = Infinity) {
+    let m = memo.get(pair); if (!m || m.day > day) { const list = kept.get(pair) || []; m = list[Math.min(list.length - 1, day >> 7)] || { day: 0, was: start(pair), before: null }; }
+    for (let n = 0; m.day < day; n++) {
+      if (until !== Infinity && !(n & 63) && performance.now() > until) { memo.set(pair, m); return null; }
+      m = { day: m.day + 1, was: live(pair, m.day, m.was, false).now, before: m.was };
+      if (!(m.day & 127)) { let list = kept.get(pair); if (!list) kept.set(pair, list = [{ day: 0, was: start(pair), before: null }]); if (list.length === m.day >> 7) list.push(m); }
+    }
     memo.set(pair, m); return m;
   }
+  // one day of one pair in full: worked out once, then remembered with the day before it
+  function full(pair, day, was) { let d = told.get(pair); if (!d) told.set(pair, d = new Map()); let v = d.get(day); if (!v) { if (d.size > 3) d.clear(); d.set(day, v = live(pair, day, was)); } return v; }
+  // catches up on unseen days a few milliseconds at a time; true when everyone is ready
+  function ready(t, ms) { const until = performance.now() + ms; for (let pair = 0; pair < NAMES.length / 2; pair++) if (!at(pair, Math.min(FAR, Math.max(0, dayOf(crew[pair * 2], t))), until)) return false; return true; }
   // ---- everything about a resident at a moment (seconds since 1970, the shared clock)
   function state(id, t) {
-    const r = crew[id], pair = id >> 1, k = id & 1, day = Math.max(0, dayOf(r, t)), m = at(pair, day), today = live(pair, day, m.was), s = { ...m.was[k], did: null }, d = into(r, t), log = today.log.filter((e) => e.k === k && e.at <= d);
+    const r = crew[id], pair = id >> 1, k = id & 1, begun = dayOf(r, t) >= 0, day = Math.min(FAR, Math.max(0, dayOf(r, t))), m = at(pair, day), today = full(pair, day, m.was), s = { ...m.was[k], did: null }, d = begun ? into(r, t) : 0, log = begun ? today.log.filter((e) => e.k === k && e.at <= d) : [];
     for (const e of log) Object.assign(s, e.s);
     if (d < OUT && s.did === null && m.was[k].mood === "sad") s.mood = "sad";
     const job = TRADES[s.trade], workId = JOBS[job][0], work = map.work[workId], home = "h" + r.home, spot = meetAt(pair, day, today.event, k);
@@ -95,7 +107,8 @@ const RESIDENT_LIFE = (map) => {
     const reach = go.length / v, met = OUT + out.length / v, leave = today.met + TALK, bed = leave + back.length / v;
     let place, doing, where, moving = 0, step = 0;
     const side = k ? 0.5 : -0.5; // friends stand face to face
-    if (d < reach) { step = d * v; place = along(go, step); moving = 1; doing = "walking to work"; where = `on the way to ${map.names[workId]}`; }
+    if (!begun) { doing = "asleep"; where = `at home in ${map.homes[r.home][0]}`; } // before the first morning of all
+    else if (d < reach) { step = d * v; place = along(go, step); moving = 1; doing = "walking to work"; where = `on the way to ${map.names[workId]}`; }
     else if (d < OUT) {
       // at work: from the door to a few spots around it, a minute at each, and back to the door by the end
       const door = map.at[work][0], spots = map.at[work].slice(1), w = d - reach, i = Math.floor(w / 60), last = Math.floor((OUT - reach) / 60), rest = w % 60;
@@ -105,10 +118,10 @@ const RESIDENT_LIFE = (map) => {
       else { const one = gone < l1, u = one ? a : door, w2 = one ? door : b, f = one ? gone / l1 : (gone - l1) / l2; place = { x: u[0] + (w2[0] - u[0]) * f, z: u[1] + (w2[1] - u[1]) * f, yaw: Math.atan2(w2[0] - u[0], w2[1] - u[1]) }; moving = 1; step = gone; }
       doing = "working"; where = `at ${map.names[workId]}`;
     } else if (d < met) { step = (d - OUT) * v; place = along(out, step); place.x += side * Math.max(0, 1 - (out.length - step) / 3); moving = 1; doing = today.event === "apart" ? "taking a walk alone" : `going to meet ${crew[r.friend].name}`; where = `on the way to ${map.meet[+spot.slice(1)]}`; }
-    else if (d < leave) { const [x, z] = map.at[spot][0]; place = { x: x + side, z, yaw: today.event === "apart" ? (hash(id, day, 51) % 628) / 100 : k ? -Math.PI / 2 : Math.PI / 2 }; doing = today.event === "apart" ? "sitting out the evening alone" : `with ${crew[r.friend].name}`; where = `at ${map.meet[+spot.slice(1)]}`; }
+    else if (d < leave) { const [x, z] = map.at[spot][0]; place = { x: x + side, z, yaw: today.event === "apart" ? (hash(id, day, 51) % 628) / 100 : k ? -Math.PI / 2 : Math.PI / 2 }; doing = today.event === "apart" ? "sitting out the evening alone" : `${d < today.both ? "waiting for" : "with"} ${crew[r.friend].name}`; where = `at ${map.meet[+spot.slice(1)]}`; }
     else if (d < bed) { step = (d - leave) * v; place = along(back, step); place.x += side * Math.max(0, 1 - step / 3); moving = 1; doing = "walking home"; where = `on the way to ${map.homes[r.home][0]}`; }
     else { doing = "asleep"; where = `at home in ${map.homes[r.home][0]}`; }
-    const yesterday = (m.last || []).filter((e) => e.k === k);
+    const yesterday = (day ? full(pair, day - 1, m.before).log : []).filter((e) => e.k === k);
     return { id, name: r.name, trait: r.trait, look: r.look, job, work: map.names[workId], level: levelOf(s.xp), home: map.homes[r.home], mood: s.mood, why: s.why, today: s.did, learned: s.learned, friend: { id: r.friend, name: crew[r.friend].name, lately: s.lately, apart: s.apart }, next: d < OUT ? "finish my work" : d < leave ? "walk home" : "sleep", doing, where, place, moving, step, day: day + 1,
       late: reach > OUT - 300 || bed > DAY, talk: d >= today.met && d < leave && today.event !== "apart" ? { event: today.event, since: d - today.met, first: hash(pair, day, 61) & 1 } : null, news: [...yesterday, ...log].slice(-4).reverse().map((e) => e.text) };
   }
@@ -120,6 +133,6 @@ const RESIDENT_LIFE = (map) => {
     ["What have you learned?", (s) => (s.learned ? `I learned ${s.learned}.` : "Nothing new yet. I am still learning my work.")], ["Are you real?", () => "I am an AI resident, not a human. I live my life here in Svarga."]];
   const CHAT = { joy: ["How was your day?", "Better now.", "Remember that old joke?", "I still laugh at it."], row: ["You never listen.", "Neither do you!", "Fine. Good night then.", "Fine."], peace: ["I am sorry.", "So am I.", "Friends again?", "Always."], lesson: ["Let me show you something.", "Do it again, slowly.", "Like this?", "Exactly like that."] };
   const line = (s) => { if (!s.talk) return ""; const n = Math.floor(s.talk.since / 5), i = n % 8; if (i > 3) return ""; return (i & 1) === ((s.id & 1) ^ s.talk.first) ? CHAT[s.talk.event][i] : ""; };
-  return { DAY, START, crew, state, ask: ASK, line, path, hash, count: crew.length };
+  return { DAY, START, crew, ready, state, ask: ASK, line, path, hash, count: crew.length };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
