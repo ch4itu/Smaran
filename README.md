@@ -14,4 +14,4 @@ Modified from HuggingFaceTB/SmolLM2-135M-Instruct (Apache License 2.0): vocabula
 
 ## Matcher
 
-`kit.bin` (18.7 MB) holds weights from `bge-small-en-v1.5` by BAAI (MIT licence), cut to 12,000 word pieces and 4 bits, and the known lines as numbers. SHA-256 `d14440e1e8e4db1bf37817f43eae6553b9ca2e15c545cdc8a00a6a85d9ed427a`. See `svarga/residents-lab/matcher` in PR 203.
+`kit.bin` (18.7 MB) holds weights from `bge-small-en-v1.5` by BAAI (MIT licence), cut to 12,000 word pieces and 4 bits, and the known lines as numbers. SHA-256 `e46971eae4eb80e99a5df490568cd58ea707de3eb66b0917ebd0036254104831` (after exam 4). See `svarga/residents-lab/matcher` in PR 203.
