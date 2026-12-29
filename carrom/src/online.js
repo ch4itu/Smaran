@@ -56,6 +56,8 @@ function apply(t){if(t.idx!==O.idx||G.mode!=='online')return;if(t.slot!==undefin
  const p=O.t;O.t=t;$('wait').hidden=t.phase!=='lobby';if(t.phase==='lobby'){lobby(t);G.names=['You',''];if(t.four){chairsOf(t);G.bottom=O.seat||0;G.at=G.chair=O.seat||0;G.viewA=G.wantA=0;G.turn=team(G.chair)}G.self=t.seats[O.seat]?t.seats[O.seat].name:'';CR.ui();return}
  if(p&&p.phase==='lobby'&&t.phase==='playing'){if(t.four){G.bottom=O.seat||0;G.at=G.chair=0;G.viewA=-G.bottom*Math.PI/2}fresh(t);begin(t)}
  if(!p)CR.ui();
+ // one of four left while somebody else is on turn: the names change at once, not with the next stroke
+ if(p&&t.four&&p.phase==='playing'&&t.phase==='playing'&&t.shot===O.shown&&!O.anim&&p.seats.some((s,i)=>s.left!==t.seats[i].left)){const had=G.chairs.slice();chairsOf(t);CR.ui();had.forEach((n,c)=>{if(n&&!G.chairs[c]&&here(t.seats[c^2])){const q=G.chairs[c^2];toast(n+' has left',(q==='You'?'You play':q+' plays')+' for both now.',2600)}})}
  t.seats.forEach((s,i)=>{if(s.emotes!==O.emotes[i]){O.emotes[i]=s.emotes;bubble(i,s.emote)}});
  t.seen.forEach((q,i)=>{if(q!==O.seen[i]){O.seen[i]=q;O.heard[i]=Date.now()}});
  if(t.phase==='playing'&&t.turn!==O.seat&&!t.running&&!O.anim&&t.shot===O.shown&&t.aim.shot===t.shot&&O.heard[t.turn]){G.far=t.aim;CR.ui()}

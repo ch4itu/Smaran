@@ -203,6 +203,17 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   A.close();
   await sleep(600);
   ok(sent.length > 0, 'the player\'s position goes to the rollup');
+  // the residents (residents/): their lives, the panel, and going to one
+  const R = w.SVARGA_RESIDENTS; ok(R && R.life.count === 24 && w.document.getElementById('faResidents'), 'the 24 residents are here, with their button in the Menu');
+  if (R) {
+    w.SVARGA_API.visit(w.SVARGA_API.places.enter); // back to the city, wherever the checks above ended
+    R.open(); ok(w.document.querySelectorAll('#residentPanel .rRow').length === 24, 'the panel lists all of them');
+    const out = R.life.crew.map(r => R.life.state(r.id, Date.now() / 1000 + (w.SVARGA_CLOCK_OFFSET || 0))).find(s => s.place); // the shared clock
+    R.open(out.id); ok(w.document.getElementById('residentTitle').textContent === out.name && /AI resident/.test(w.document.querySelector('#residentPanel .rBody').textContent), 'a resident opens, and says they are an AI resident');
+    R.visit(out.id); const c = w.SVARGA_API.camera.position; ok(Math.hypot(c.x - out.place.x, c.z - out.place.z) < 6, 'going to a resident puts the player beside them');
+    const bad = Object.keys(R.life.crew).flatMap(id => { const o = []; for (let t = 0; t < 7200; t += 20) { const s = R.life.state(+id, R.life.START + 86400 * 3 + t); if (s.place && Object.values(w.SVARGA_API.places).some(p => p && p.d && p.d.blocks && !p.d.checked && Math.hypot(p.d.x - s.place.x, p.d.z - s.place.z) < 140 && p.d.blocks.some(b => b.h > 0.135 && b.y < 1.27 && s.place.x > b.l && s.place.x < b.r && s.place.z > b.b && s.place.z < b.t))) o.push(s.name + ' ' + s.where); } return o; });
+    ok(!bad.length, 'nobody walks through a wall all day ' + bad.slice(0, 3));
+  }
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exit(failed ? 1 : 0);
