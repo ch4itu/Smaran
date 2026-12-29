@@ -1,0 +1,10 @@
+kit.bin
+bge.bin
+*.i8
+*.cache.json
+*.q.json
+out*.json
+svarga-residents-test.html
+__pycache__/
+node_modules
+ui.png

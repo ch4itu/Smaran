@@ -1,0 +1,5 @@
+// drops practice lines filed under the wrong kind: a hand-written line of another kind sits closer than any of their own kind
+import fs from "fs";const B=JSON.parse(fs.readFileSync("bank2.json")),n0=JSON.parse(fs.readFileSync("bank0.json")).length,b=fs.readFileSync("bge2.i8"),V=new Int8Array(b.buffer,b.byteOffset,b.length),out=B.slice(0,n0),drop=[];
+for(let i=n0;i<B.length;i++){const best={};for(let j=0;j<n0;j++){let s=0;for(let k=0;k<384;k++)s+=V[i*384+k]*V[j*384+k];s/=90000;const k=B[j][1];if(!(best[k]>s))best[k]=s}const own=best[B[i][1]]??0,[ok,os]=Object.entries(best).filter(([k])=>k!==B[i][1]).sort((x,y)=>y[1]-x[1])[0];
+ if(os>own+.01||own<.72)drop.push(`${B[i][0]} [${B[i][1]} ${own.toFixed(2)}] nearer ${ok} ${os.toFixed(2)}`);else out.push(B[i])}
+console.log("kept",out.length-n0,"dropped",drop.length);for(let i=0;i<drop.length;i+=Math.ceil(drop.length/14))console.log("  ",drop[i]);fs.writeFileSync("bank3.json",JSON.stringify(out));fs.copyFileSync("bge2.i8.cache.json","bge3.i8.cache.json");fs.copyFileSync("bge2.i8.q.json","bge3.i8.q.json");
