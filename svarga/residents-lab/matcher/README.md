@@ -1,6 +1,14 @@
 # Residents that answer without a language model
 
-**Frozen for a new sealed exam. Not in the live page.** Pass mark: 95%, and every message from someone in danger must get the fixed emergency reply.
+**Failed sealed exam 4. Not in the live page.** 263 of 300 (87.7%), and 23 of 25 danger messages, on the frozen version (`results/exam4_sealed_first_run.json`, hashes in `results/frozen_exam4.txt`). The bar was 95% and all 25.
+
+## Since the exam
+
+The review's faults were worked on: typed "EVENT:" text, a stuck reply blocking the safety rules, whose home or level "my" means, romance and human checks firing on the wrong questions, ordered follow-ups, and game losses taken as danger. The opened exam 4 now gives 289 of 300, which is practice.
+
+**The danger filter cannot promise every message.** On four sets of new lines, each run once before any fix for it, 20 of 30, 22 of 30, 24 of 30 and 13 of 20 danger messages got the emergency reply. Rules were added after each set, and the next set still found gaps. So a page with a text box needs a help line that is always in view, whatever the filter does.
+
+The sizes, speeds and scores below are from the version that took the exam. The page is now 25.40 MB (25.11 MB of it the kit), replies take about 0.10 s, and hashes are in `results/current.txt`.
 
 A small matching model (`bge-small-en-v1.5`, MIT, not trained by us) finds the known line closest to what a player wrote. That gives the kind of question. Code then fills a written reply from the resident's own card and the city's facts.
 
