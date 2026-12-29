@@ -11,3 +11,7 @@ Earlier: `svarga4.gguf` (round 4), SHA-256 `69461f4c53ee26519ccc552d66dff61fff28
 Earlier: `svarga2.gguf` (round 2), 65,162,976 bytes, SHA-256 `9c9f822ed2127bbc70e61a8475e6c7216cc99a8f3d8de547e93a8d993b06c56f`.
 
 Modified from HuggingFaceTB/SmolLM2-135M-Instruct (Apache License 2.0): vocabulary cut to 8,192 tokens, fine-tuned on Svarga data, quantized to 4 bits. Code and results are in `svarga/residents-lab` on the branch `svarga-residents-review`. Do not merge this branch.
+
+## Matcher
+
+`kit.bin` (18.7 MB) holds weights from `bge-small-en-v1.5` by BAAI (MIT licence), cut to 12,000 word pieces and 4 bits, and the known lines as numbers. SHA-256 `d14440e1e8e4db1bf37817f43eae6553b9ca2e15c545cdc8a00a6a85d9ed427a`. See `svarga/residents-lab/matcher` in PR 203.
