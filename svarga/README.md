@@ -25,6 +25,13 @@ tours by van, sky and yacht. Here it runs on Smaran.
   directory and offices live in the SmaranWorld program (instructions 16 to 21) on MagicBlock's rollup and save to
   Solana like villas. Open accounts with `node launch/setup.js <network.json> <operator key> --svarga --offices N`:
   the directory and N offices. Until then the panel says "coming soon".
+- **Lobbies.** Every office tower has wide sliding doors, a lobby, a directory board by the lift (floor, logo and name from
+  the live office records, "Vacant" where nobody is) and a reception desk. A row on the board, or on the phone's own
+  list, takes the player up in the lift. The receptionist is an AI resident (`residents/desk.js`, one per tower): asked
+  in plain words who is on a floor, where a place is or what a resident is doing, they answer from what the city knows
+  and offer to take the player there. Anything else gets a plain "I don't know". No language model, nothing sent
+  anywhere. The city calls it through `globalThis.SVARGA_RECEPTION({ building, name, floors })`; if that returns
+  `false`, it opens its own searchable list.
 - **Chat stays off Solana.** Chat lines and positions are only on MagicBlock's rollup: they never save to Solana, and
   the program wipes a chat or room before the operator can return its account. A line shows for 90 seconds, and the
   account keeps the last 24.
@@ -86,6 +93,9 @@ them (each pattern must match once). The export used is named by its sha256 in a
 (`residences.js` in place of the offline gift ledger), the villa editor (keeper only, no HTML download), the billboards (Smaran's ads, no local ad studio), the page no
 longer keeping a copy of itself for gift downloads, a few lines of help text, and a small API for `svarga-smaran.js`.
 Every change must match exactly once, so a different export stops the script rather than being half changed.
+The lobbies (29 Dec 2026) were made directly in `svarga/index.html`, not in an export: the functions from `lobbyPalette` to
+`lobbyDirectory`, their styles, and small changes in seven others. A new export has to bring them along.
+
 `login/build.py` then inlines `smaran.js`, `relics.js`, `ads.js`, `svarga-smaran.js` and `residents/`, so the page loads nothing
 from elsewhere beyond Solana and MagicBlock.
 
@@ -123,6 +133,7 @@ npm install jsdom   # anywhere
 NODE_PATH=<that>/node_modules node svarga/tests/svarga-jsdom.js
 NODE_PATH=<that>/node_modules node svarga/tests/svarga-bundle-jsdom.js
 node svarga/tests/residents-life.js   # the residents' lives; needs nothing
+node svarga/tests/desk.js             # the receptionist's answers; needs nothing
 ```
 
 `svarga-bundle-jsdom.js` runs the real Svarga bundle with stand-ins for WebGL 2 and the 2D canvas that draw nothing,
