@@ -1,0 +1,12 @@
+*.gguf
+train*.json
+base/
+small/
+tuned*/
+node_modules/
+one.html
+svarga-residents-test.html
+r2.json
+f2.json
+!results/*.json
+package-lock.json
