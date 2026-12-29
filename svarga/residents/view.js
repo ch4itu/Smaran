@@ -30,8 +30,11 @@
     function list() {
       open = "all"; live = null; title.textContent = "Residents of Svarga"; body.replaceChildren(); body.scrollTop = 0;
       el("p", body, "AI residents who live and work here. Their lives go on whether anyone is watching or not. A Svarga day is two hours.");
-      const c = api.camera.position, rows = L.crew.map((r) => L.state(r.id, clock())).map((s) => ({ s, far: s.place ? Math.hypot(s.place.x - c.x, s.place.z - c.z) : 1e9 })).sort((a, b) => a.far - b.far || a.s.id - b.s.id);
-      for (const { s } of rows) { const b = button(body, null, () => one(s.id), "rRow"), t = el("span", b, `${s.name}, ${s.job}`); el("small", t, `${cap(s.doing)}, ${s.where}`); }
+      const t = clock(), c = api.camera.position, rows = L.crew.map((r) => L.state(r.id, t)).map((s) => ({ s, far: s.place ? Math.hypot(s.place.x - c.x, s.place.z - c.z) : 1e9 })).sort((a, b) => a.far - b.far || a.s.id - b.s.id);
+      const lines = [];
+      for (const { s } of rows) { const b = button(body, null, () => one(s.id), "rRow"), name = el("span", b), text = doc.createTextNode(""); name.append(text); lines.push({ id: s.id, text, small: el("small", name) }); }
+      let shownAt = 0; live = () => { const t = clock(); if (Math.abs(t - shownAt) < 2) return; shownAt = t; for (const l of lines) { const s = L.state(l.id, t), a = `${s.name}, ${s.job}`, b = `${cap(s.doing)}, ${s.where}`; if (l.text.data !== a) l.text.data = a; if (l.small.textContent !== b) l.small.textContent = b; } }; // the list keeps up while it is open
+      live();
     }
     function one(id) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
@@ -48,37 +51,52 @@
     }
     const showPanel = (id) => { if (id === undefined) list(); else one(id); api.show("residentPanel"); };
     function visit(id) {
-      const s = L.state(id, clock()); if (!s.place) return;
+      const t = clock(), s = L.state(id, t); if (!s.place) return;
       let best = api.places.enter, d = 1e9; for (const p of Object.values(api.places)) if (p && p.p && p.style !== "home" && p.p[1] < 1.3) { const q = Math.hypot(p.p[0] - s.place.x, p.p[2] - s.place.z); if (q < d) { d = q; best = p; } }
       api.visit(best); // the city's own way of moving a player, then beside the resident
       // in front of someone alone, behind someone walking; beside two friends who are talking, so both are in view
-      const step = 3.2, c = api.camera, mate = s.talk ? L.state(s.friend.id, clock()).place : null, tx = mate ? (s.place.x + mate.x) / 2 : s.place.x, tz = mate ? (s.place.z + mate.z) / 2 : s.place.z, face = s.place.yaw + (mate ? Math.PI / 2 : s.moving ? Math.PI : 0); let yaw = face;
-      for (const turn of mate ? [0, 4, 1, 7, 3, 5, 2, 6] : [0, 1, 7, 2, 6, 3, 5, 4]) { const a = face + turn * Math.PI / 4; if (free(tx + Math.sin(a) * step, tz + Math.cos(a) * step)) { yaw = a; break; } }
+      const step = 3.2, c = api.camera, mate = s.talk ? L.state(s.friend.id, t).place : null, tx = mate ? (s.place.x + mate.x) / 2 : s.place.x, tz = mate ? (s.place.z + mate.z) / 2 : s.place.z, face = s.place.yaw + (mate ? Math.PI / 2 : s.moving ? Math.PI : 0); let yaw = null;
+      for (const turn of mate ? [0, 4, 1, 7, 3, 5, 2, 6] : [0, 1, 7, 2, 6, 3, 5, 4]) { const a = face + turn * Math.PI / 4; const x = tx + Math.sin(a) * step, z = tz + Math.cos(a) * step; if (free(x, z) && Math.abs(ground(x, z) - ground(tx, tz)) < 1) { yaw = a; break; } }
+      if (yaw === null) { c.rotation.y = Math.atan2(c.position.x - tx, c.position.z - tz); return; } // no clear spot beside them: stay where the city put the player, and look their way
       c.position.x = tx + Math.sin(yaw) * step; c.position.z = tz + Math.cos(yaw) * step; c.position.y = api.eye + ground(c.position.x, c.position.z); c.rotation.y = yaw; c.rotation.x = 0;
     }
     const ground = (x, z) => api.world.terrain?.land?.(x, z) ?? 0;
-    const free = (x, z) => { let near = null, d = 1e9; for (const p of Object.values(api.places)) if (p && p.d && p.d.blocks) { const q = (p.d.x - x) ** 2 + (p.d.z - z) ** 2; if (q < d) { d = q; near = p.d; } } return !near || !near.blocks.some((w) => w.h > 0.135 && w.y < 1.27 && x > w.l - 0.5 && x < w.r + 0.5 && z > w.b - 0.5 && z < w.t + 0.5); };
+    // every wall and prop of the city, for standing clear of them and for seeing past them
+    let walls = null; const allWalls = () => walls || (walls = [...new Set(Object.values(api.places).flatMap((p) => (p && p.d && p.d.blocks) || []))].filter((w) => w.h > 0.135));
+    const free = (x, z) => { const y = ground(x, z); return !allWalls().some((w) => w.y < y + 1.27 && x > w.l - 0.5 && x < w.r + 0.5 && z > w.b - 0.5 && z < w.t + 0.5); };
+    // is something tall between the player and a resident? then the label must not show, or take a tap
+    let tall = null;
+    function hidden(x, z) {
+      const e = api.camera.position, dx = x - e.x, dz = z - e.z, top = ground(x, z) + 1.5;
+      for (const w of tall || (tall = allWalls().filter((w) => w.h > 1))) {
+        if (w.y + w.h < Math.max(e.y, top) || w.y > Math.min(e.y, top)) continue; let a = 0.02, b = 0.98;
+        for (const [o, d, lo, hi] of [[e.x, dx, w.l, w.r], [e.z, dz, w.b, w.t]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { a = 2; break; } continue; } const p = (lo - o) / d, q = (hi - o) / d; a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q)); }
+        if (a < b) return true;
+      }
+      return false;
+    }
     // ---- every frame
     let then = performance.now(), look = 0, near = [], bad = false;
     function frame(ms) {
       if (bad) return; requestAnimationFrame(frame);
       const dt = Math.min(0.1, (ms - then) / 1000); then = ms;
       if (doc.hidden) return;
-      const here = inCity(); layer.hidden = !here; if (!here) return;
-      try { draw(ms, dt); } catch (e) { bad = true; for (const id of [...shown.keys()]) drop(id); console.warn("Residents", e); }
+      const here = inCity(); layer.hidden = !here; if (!here) { for (const id of [...shown.keys()]) drop(id); near = []; look = 0; return; }
+      try { if (L.ready(clock(), 4)) draw(ms, dt); } catch (e) { bad = true; for (const id of [...shown.keys()]) drop(id); console.warn("Residents", e); }
     }
     function draw(ms, dt) {
       const t = clock(), eye = api.camera.position, cam = api.world.renderCamera || api.camera;
       if (ms - look > 500) { // who is near: twice a second is enough
         look = ms; near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
         for (const id of [...shown.keys()]) if (!near.includes(id)) drop(id);
+        for (const id of near) { const a = shown.get(id); if (a) a.behind = hidden(a.x, a.z); }
         if (!panel.hidden && !veil.hidden && live) live();
       }
       const labels = [];
       for (const id of near) {
         const s = L.state(id, t); if (!s.place) { drop(id); continue; }
         let a = shown.get(id);
-        if (!a) { a = { body: api.makeAvatar(s.look), tag: el("button", layer), x: s.place.x, z: s.place.z, yaw: s.place.yaw, walk: 0, time: id * 1.7, phase: 0 }; a.tag.type = "button"; a.tag.onclick = () => showPanel(id); shown.set(id, a); }
+        if (!a) { a = { body: api.makeAvatar(s.look), tag: el("button", layer), x: s.place.x, z: s.place.z, yaw: s.place.yaw, walk: 0, time: id * 1.7, phase: 0, behind: hidden(s.place.x, s.place.z) }; a.tag.type = "button"; a.tag.onclick = () => showPanel(id); shown.set(id, a); }
         const k = 1 - Math.exp(-dt * 8), jump = Math.hypot(s.place.x - a.x, s.place.z - a.z) > 6, px = a.x, pz = a.z;
         a.x = jump ? s.place.x : a.x + (s.place.x - a.x) * k; a.z = jump ? s.place.z : a.z + (s.place.z - a.z) * k;
         const turn = !s.moving && !s.talk && Math.hypot(eye.x - a.x, eye.z - a.z) < 4 ? Math.atan2(eye.x - a.x, eye.z - a.z) : s.place.yaw; // someone standing turns to a player who comes close
@@ -88,7 +106,7 @@
         const busy = s.doing === "working" && !s.moving ? ((a.time * 0.22 + id * 0.37) % 1.6) : 0; // hands busy at work, now and then
         a.body.pose(a.time, a.phase, a.walk, busy > 0 && busy < 1 ? busy : 0, 0, 0);
         const p = r.position.clone(); p.y += 2.05 / api.scale; const far = p.distanceTo(cam.position); p.project(cam);
-        if (far > 45 || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
+        if (a.behind || far > 45 || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
         a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); const said = far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
         if (a.key !== key) { a.key = key; a.tag.replaceChildren(s.name); if (said) el("b", a.tag, said); else if (sub) el("small", a.tag, cap(sub)); a.tag.setAttribute("aria-label", `${s.name}, AI resident, ${s.job}. Open`); }
         if (!a.size || a.sized !== key || a.wide !== innerWidth) { a.size = [a.tag.offsetWidth, a.tag.offsetHeight]; a.sized = key; a.wide = innerWidth; } // measured only when the words change
