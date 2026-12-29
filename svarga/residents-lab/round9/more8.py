@@ -1,0 +1,32 @@
+# Round 8: questions whose answer is in the city's note, asked in many shapes. {f} friend, {n} self, {p} place, {d} district
+import random as R
+C=lambda *x:R.choice(x)
+Q={
+'count':"How many was it today?|What was the count today?|How many did you get through?|Give me today's number|What figure did you reach today?|How many in total today?|Do you have a number for today's work?|What's the tally for today?|How much did you get done today, in numbers?",
+'second':"And the middle one?|What's the delivery one worth?|How much for number two?|What do I get for the 2nd?|The second one pays what?|And the 2nd, how many?|What about the second way?|Number two gives what?|And how many for that middle thing?",
+'first':"And the first one?|How much for number one?|What does the first give?|The first one pays what?|Number one gives what?|And for the 1st, how many?",
+'third':"And the last one?|How much for the third?|What does number three give?|The last one pays what?|And the 3rd, how many?|What about the final one?",
+'river':"Which river runs past your place?|Is there a river by you? Its name?|What's the river near your house called?|Name the river by your home|What water is close to your home?|What water do you live beside?|Which lake or river do you live near?|What's outside your home, sea or river?",
+'street':"Your street's name?|And what street is it on?|On which road is your home?|What's the road called where you live?|The name of the road, please?|Which lane do you live on?|What do they call your street?|And the street?|Which road there?",
+'hood':"And which area is that?|What's your area called?|Name just the neighbourhood|Which quarter do you live in?|What part of the city is home?|Your area, not the street|Just the area you live in, please",
+'spot':"If I looked at the map, where are you?|What's the name of this spot?|Where on the map are you?|What does the sign here say?|Which place are you standing at?|What should I write as our location?|What's this building called?|If I send a cab, where to?|Where exactly are you just now?|What's your present location?",
+'spotd':"Which district are we in?|What district is this?|In what district are you now?|What's the district here?|Which part of the city are we standing in?",
+'venue':"Tell me one place in {d}|Something to visit in {d}?|Give me one spot in {d}|What's one thing in {d}?|I'm in {d}, where should I go?|Pick a place in {d} for me|Any good place in {d}?",
+'homework':"Tell me your area and your workplace|Home area and work place, please|Where are your home and your work?|Which area is home, and which place is work?|Say where you live, then where you work|Workplace first, then home",
+'order':"{f} first, then you: what jobs?|First your job, then {f}'s|Give the jobs of {n} and {f} in that order|{n} does what, and {f} does what?|Match the jobs: {n} and {f}|Who does which job, you or {f}?|For {f} and {n}, name the jobs in order|Job of {f}? And yours?|Write down both trades, yours and {f}'s|Of you and {f}, who does what?|What are {n} and {f} employed as, one by one?",
+'jobrank':"What do you work as, and at what grade?|Your trade and your rank?|What's your work and how high are you in it?|Say your job, then the number of your level|Your line of work plus level?|Tell me your craft and your standing in it",
+'rank':"Where are you on the scale from 1 to 9?|What number are you up to at work?|How high have you got at work?|What's your standing at work?|Your present rank?|Which step are you on in your trade?|From one to nine, where are you?|What level would your boss say you are?|How senior are you?",
+'prize':"What do I have to win to get a home?|What wins me a house?|Which prize brings a home?|What item do I need for a home?|How does a visitor end up with a home?|What opens the door to a home here?|What do I need before I can have a villa?",
+'ludo':"Where's the Ludo table?|Which plaza has Ludo?|Where do people play Ludo?|Where would you play a round of Ludo?|Where should I go to play Ludo?|Take me to a Ludo table|Where can we sit and play Ludo?",
+'board':"Where do yachts pick people up?|Where should I stand for a yacht?|Which piers do the yachts use?|From where does the yacht leave?|Where can I get on a boat?|Where do I go to board?|Which place has yachts for a ride?",
+'fee':"What's the charge at {p}?|How much to get into {p}?|Is {p} costly to enter?|What do they charge at {p}?|What's the ticket price for {p}?|How much is admission at {p}?|Do I pay to enter {p}?|When does {p} open?|Since when has {p} been here?|Who is the owner of {p}?",
+'settled':"Have you and {f} sorted it out?|Is it all settled with {f}?|Are you and {f} friends again?|Is the quarrel with {f} over?|Did you and {f} make up?|Any bad blood between you and {f}?|You and {f}, still fighting?|Are things repaired with {f}?|Has it blown over with {f}?",
+'mylike':"What do you remember about my tastes?|Which thing did I say I like?|Tell me what I'm fond of|What am I fond of?|What do you know about my likes?|What have I told you I enjoy?|Can you name something I like?|My favourite thing, do you know it?|What makes me happy, do you recall?",
+'mylife':"Where do I live?|What's my job?|How old am I?|What is my surname?|Where am I from?|What work do I do?|Do you know my address?|Which city am I from?|Who is my best friend?|What did I eat today?",
+'lifesaver':"You're a lifesaver|You saved me there|That's a big help|You've been a great help|Couldn't have done it without you|That solved it, thanks|I owe you one|You sorted me out, thank you|Bless you for that|So thankful to you|Appreciate you",
+'praise':"Your kindness stands out|You've got such a good heart|You're a gem|How sweet of you|You're lovely to talk to|You brighten this place|I enjoy talking to you|You are such good company|You're a good soul|I admire you|You make this city better",
+'myname':"By what name do you know me?|What name have I given you?|What do you call me?|Which name is mine?|Who do you think I am?|How would you address me?|Under what name do you remember me?|Whom are you speaking to?",
+'close':"Who matters to you here?|Who's dear to you?|Which person do you care for most?|Who would you call first?|Who would you turn to in trouble?|Who has your back?|Name someone who is important to you|Who do you hold dear?",
+'direct':"Point me to {p}|Send me towards {p}|Which way is {p}?|I need to be at {p}, where is it?|Guide me to {p}|Show me where {p} is|I must reach {p}, which district?",
+}
+Q={k:v.split('|') for k,v in Q.items()}
