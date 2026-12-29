@@ -28,6 +28,15 @@ tours by van, sky and yacht. Here it runs on Smaran.
 - **Chat stays off Solana.** Chat lines and positions are only on MagicBlock's rollup: they never save to Solana, and
   the program wipes a chat or room before the operator can return its account. A line shows for 90 seconds, and the
   account keeps the last 24.
+- **Residents with lives.** 24 named AI residents live in the four era districts (never in the 288 homes), walk to work,
+  work, meet a friend, walk home and sleep. A Svarga day is 2 hours, in three shifts, so at least 16 are out at any
+  minute. Their skill grows with work, friends argue, stay apart and make up, and a master of one trade takes up another.
+  Tap a name, or Menu, Residents, to see what someone is doing, ask them things or go to them. It is all worked out from
+  the shared clock by whole-number rules (`residents/life.js`), so every player sees the same lives with no server, no
+  saving and no cost, and days nobody watched still happened. They answer from what the city knows about them; no
+  language model runs here yet (that work is in PR 203). `residents/map.js` holds their 633 walking routes, made by
+  `residents/make-map.py` from the city's own ground: make it again if an export moves buildings. The unnamed people in
+  the streets are Svarga's own, as before.
 - **One clock for every player.** Residents, boats, airships, birds and water move by the time of day in UTC
   (corrected by the rollup's clock), not by when each page opened, so every player sees a resident or a boat in the
   same place. Rides (the van, the sky tour, boats you board, the glider) are each player's own. At 00:00 UTC the clock
@@ -75,7 +84,7 @@ them (each pattern must match once). The export used is named by its sha256 in a
 (`residences.js` in place of the offline gift ledger), the villa editor (keeper only, no HTML download), the billboards (Smaran's ads, no local ad studio), the page no
 longer keeping a copy of itself for gift downloads, a few lines of help text, and a small API for `svarga-smaran.js`.
 Every change must match exactly once, so a different export stops the script rather than being half changed.
-`login/build.py` then inlines `smaran.js`, `relics.js`, `ads.js` and `svarga-smaran.js`, so the page loads nothing
+`login/build.py` then inlines `smaran.js`, `relics.js`, `ads.js`, `svarga-smaran.js` and `residents/`, so the page loads nothing
 from elsewhere beyond Solana and MagicBlock.
 
 ## Before players can see each other (once, by the operator)
@@ -111,6 +120,7 @@ only where the network has the Carrom program (`carromProgram` in the config; De
 npm install jsdom   # anywhere
 NODE_PATH=<that>/node_modules node svarga/tests/svarga-jsdom.js
 NODE_PATH=<that>/node_modules node svarga/tests/svarga-bundle-jsdom.js
+node svarga/tests/residents-life.js   # the residents' lives; needs nothing
 ```
 
 `svarga-bundle-jsdom.js` runs the real Svarga bundle with stand-ins for WebGL 2 and the 2D canvas that draw nothing,

@@ -41,6 +41,7 @@ const world = `<script>
   const layouts = {};
   const city = { plots: { get: (h) => JSON.parse(JSON.stringify(layouts[h.code] || { mode: "original", items: [] })), apply: (h, l) => { TEST.applied.push([h.code, l]); layouts[h.code] = l; return true; } } }, inside = {};
   TEST.layouts = layouts;
+  globalThis.SVARGA_RESIDENTS = {}; // the residents stay out of this file, which counts the players' bodies; see svarga-bundle-jsdom.js
   globalThis.SVARGA_API = Object.freeze({ world: city, current: () => (TEST.inside ? inside : city), camera: ve, eye: Le, scale: 1.5, avatars: ["a", "b", "c"], avatar: () => 2, makeAvatar, registry,
     ads: { signs, refresh: (s) => TEST.refreshed.push(s) }, visit: (...a) => TEST.visits.push(a), notify: (t) => TEST.notes.push(t), show, close: () => { for (const p of document.querySelectorAll("#veil > section")) p.hidden = true; ei("veil").hidden = true; }, panel: () => "" });
   dispatchEvent(new Event("svarga-ready"));
