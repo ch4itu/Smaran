@@ -1,0 +1,9 @@
+train5.json
+train6.json
+tuned*/
+exam*_in.json
+!train_extra.json
+!train_extra2.json
+*.gguf
+svarga-residents-test.html
+__pycache__/
