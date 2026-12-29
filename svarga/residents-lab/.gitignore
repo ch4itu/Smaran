@@ -5,6 +5,7 @@ small/
 tuned*/
 node_modules/
 one.html
+__pycache__/
 svarga-residents-test.html
 r2.json
 f2.json
