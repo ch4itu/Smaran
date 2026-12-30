@@ -1,0 +1,18 @@
+// Talking with the residents, without a page. usage: node svarga/tests/residents-talk.js
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const dir = path.join(__dirname, '..', 'residents'), read = (f) => fs.readFileSync(dir + '/' + f, 'utf8');
+const box = vm.runInNewContext(read('map.js') + read('life.js') + read('talk.js') + ';(() => { const L = RESIDENT_LIFE(RESIDENT_MAP); return { L, K: RESIDENT_TALK(L, RESIDENT_MAP) } })()', { performance });
+const A = box.L, K = box.K, keys = new Set(), words = new Set(); let talks = 0, least = 9;
+const good = (text, m) => { assert.ok(text && text.length < 260 && /[.!?]$/.test(text), m + ' -> ' + text); assert.ok(!/undefined|null|NaN|\[object|\.\.|  |\ba [aeiou]|\bI (?:am|was) a human/.test(text.replace('a used', '')), m + ' -> ' + text); assert.ok(!/—/.test(text), text); };
+for (let n = 0; n < 700; n++) for (let id = n % 5; id < A.count; id += 5) {
+  const t = A.START + 40 + n * 5077, s = A.state(id, t); if (s.doing === 'asleep') continue; talks++;
+  const c = { t, seen: n % 3 ? K.note(A.state(id, t - 86400 * (n % 9)), n % 2 ? { n: n % 4 } : undefined, K.keys[n % K.keys.length]) : undefined, carry: n % 4 ? undefined : n % 8 ? 'miss' : 'late', asked: [] };
+  good(K.greet(s, c.seen), s.name + ' greets'); let last;
+  for (let k = 0; k < 30; k++) { const l = K.asks(s, c, last); least = Math.min(least, l.length); assert.ok(l.length >= 3 && l.length < 5 && new Set(l.map((x) => x.text)).size === l.length, 'questions ' + JSON.stringify(l)); const a = l[A.hash(n, id, k) % l.length], r = K.reply(a.key, s, c); good(r.text, s.name + ': ' + a.text); assert.ok(r.meet === undefined || r.meet !== id && A.crew[r.meet]); keys.add(a.key); words.add(r.text); c.asked.push(a.key); if (a.key === 'message') c.carry = undefined; last = a.key; }
+}
+assert.deepEqual([...K.keys].filter((k) => !keys.has(k)), [], 'every question gets asked'); console.log(`ok   ${talks} talks of 30 questions: always ${least} or more to ask, ${words.size} different answers, every one a whole sentence`);
+{ const t = A.START + 86400 * 9; let apart; for (let u = t; !apart; u += 600) for (let id = 0; id < A.count && !apart; id++) { const s = A.state(id, u); if (s.friend.apart && s.doing !== 'asleep') apart = [s, u]; }
+  const [s, u] = apart, c = { t: u, asked: [] }; assert.match(K.reply('friend', s, c).text, /not made up/); const r = K.reply('carry', s, c); assert.equal(r.carry, 'miss'); assert.equal(r.meet, s.friend.id); const f = A.state(s.friend.id, u); assert.equal(K.asks(f, { t: u, asked: [], carry: r.carry })[0].key, 'message'); assert.match(K.reply('message', f, { t: u, asked: [], carry: r.carry }).text, new RegExp(s.name)); console.log('ok   a message goes from one friend to the other'); }
+{ const s = A.state(3, A.START + 86400 * 20 + 1500), old = A.state(3, A.START + 86400 + 1500); assert.ok(s.level > old.level || s.job !== old.job); assert.match(K.greet(s, K.note(old, undefined, 'work')), /Since you were last here/); assert.match(K.reply('remember', s, { t: 0, seen: K.note(old, undefined, 'work'), asked: [] }).text, /talked once before.*my work/); assert.match(K.reply('real', s, {}).text, /AI resident, not a human/); console.log('ok   they remember the last talk, and what has changed since'); }
+const s = A.state(8, A.START + 86400 * 6 + 3300), c = { t: A.START + 86400 * 6 + 3300, asked: [] }; let last; console.log('\n' + s.name + ': ' + K.greet(s)); for (let k = 0; k < 14; k++) { const a = K.asks(s, c, last)[0]; console.log('  - ' + a.text + '\n    ' + K.reply(a.key, s, c).text); c.asked.push(a.key); last = a.key; }
+console.log('\nall passed');

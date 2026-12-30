@@ -43,8 +43,10 @@ tours by van, sky and yacht. Here it runs on Smaran.
   the shared clock by whole-number rules (`residents/life.js`), so every player sees the same lives with no server, no
   saving and no cost, and days nobody watched still happened. Unseen days are lived through a few
   milliseconds per frame, so a page opened after years does not freeze. Two players' clocks can differ by a second or so,
-  and then one sees a change that much earlier. They answer from what the city knows about them; no
-  language model runs here yet (that work is in PR 203). `residents/map.js` holds their 633 walking routes, made by
+  and then one sees a change that much earlier. Players talk to them by tapping questions
+  (`residents/talk.js`): each answer is made from that resident's life at that moment and opens the next questions.
+  They remember a player's last talk (in that browser only) and can be sent to a friend with a message. No language
+  model runs here; typing to them is not ready (PR 203). `residents/map.js` holds their 633 walking routes, made by
   `residents/make-map.py` from the city's own ground: make it again if an export moves buildings. The unnamed people in
   the streets are Svarga's own, as before.
 - **One clock for every player.** Residents, boats, airships, birds and water move by the time of day in UTC
