@@ -204,7 +204,8 @@ async function place(label, account, program, init, delegate) {
   // each), which save to Solana at most every 10 minutes from their own 0.025 SOL reserve (250 saves at today's
   // 0.0001 SOL, 25 at MagicBlock's announced 0.001). Then the 4 avatar accounts (10,208 bytes, 212 players each), saved
   // the same way from a 0.01 SOL reserve, so each player's chosen character follows them to any device. And the first 2
-  // accounts of the owner's blog (3 posts each, the same reserve); the admin box opens more.
+  // accounts of the owner's blog (3 posts each, the same reserve); the admin box opens more. Then the words players carry between
+  // residents (10,208 bytes, 650 days from 29 December 2026; the same reserve as an avatar account).
   if (SVARGA && CITY) {
     const roomRent = await base.getMinimumBalanceForRentExemption(4112), villaRent = await base.getMinimumBalanceForRentExemption(9248) + RESERVE;
     const avatarRent = await base.getMinimumBalanceForRentExemption(10208) + 10_000_000; // 0.01 SOL: 100 saves at today's fee, 10 at the announced one
@@ -212,9 +213,9 @@ async function place(label, account, program, init, delegate) {
     const BLOG_FIRST = args.includes('--blog-accounts') ? Number(args[args.indexOf('--blog-accounts') + 1]) : 2; // more from the admin box
     const offices = args.includes('--offices') ? Number(args[args.indexOf('--offices') + 1]) : 0; // office accounts to have open: one per office to give
     const dirRent = await base.getMinimumBalanceForRentExemption(10192) + 10_000_000;
-    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas', 'svarga-avatars', 'svarga-blog', 'svarga-offdir', 'svarga-offices'];
+    const seeds = ['city-room', 'city-chat', null, null, 'svarga-villas', 'svarga-avatars', 'svarga-blog', 'svarga-offdir', 'svarga-offices', 'svarga-words'];
     const only = args.includes('--avatar-accounts') ? args[args.indexOf('--avatar-accounts') + 1].split(',').map(Number) : null; // e.g. 0 on a thin test network
-    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent], [5, 0, 4, avatarRent], [6, 0, BLOG_FIRST, blogRent], [7, 0, offices ? 1 : 0, dirRent], [8, 0, offices, blogRent]]) for (let idx = from; idx < to; idx++) {
+    for (const [kind, from, to, rent] of [[0, 1, 2, roomRent], [1, 1, 2, roomRent], [4, 0, 12, villaRent], [5, 0, 4, avatarRent], [6, 0, BLOG_FIRST, blogRent], [7, 0, offices ? 1 : 0, dirRent], [8, 0, offices, blogRent], [9, 0, 1, avatarRent]]) for (let idx = from; idx < to; idx++) {
       if (kind === 5 && only && !only.includes(idx)) continue;
       const acct = pda([Buffer.from(seeds[kind]), Buffer.from([idx])], CITY);
       await place(`svarga ${seeds[kind]} ${idx}`, acct, CITY,

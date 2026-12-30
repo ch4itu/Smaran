@@ -83,7 +83,13 @@ vv.setUint32(16, now, true); // saved to Solana just now, nothing unsaved
 va.set(first.publicKey.toBytes(), 32); vv.setUint32(32 + 32, now, true); vv.setUint32(32 + 36, 1, true);
 va[32 + 40] = 1; va[32 + 41] = 2; va.set([47, 36, 34, 0, 47, 20, 34, 0], 32 + 44); // two plants
 const P = W.Connection.prototype;
-P.getMultipleAccountsInfo = async (list) => list.map((_, i) => (i === 0 && list.length === 12 ? { data: va } : null));
+// the words players carry between residents: every couple had one yesterday, carried by ravi
+const cityId = new W.PublicKey(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'launch', 'devnet.json'))).CITY), wordsKey = W.PublicKey.findProgramAddressSync([Buffer.from('svarga-words'), Buffer.from([0])], cityId)[0].toBase58(), yesterday = (today) => { for (let c = 0; c < 84; c++) { words[32 + 84 * 36 + (today - 1) * 11 + (c >> 3)] |= 1 << (c & 7); words.set(other.publicKey.toBytes(), 32 + c * 36); new DataView(words.buffer).setUint16(32 + c * 36 + 32, today, true); } };
+const words = new w.Uint8Array(10208); words.set(new TextEncoder().encode('SVWORDS1'), 0);
+const avatars = new w.Uint8Array(10208); avatars.set(new TextEncoder().encode('SVAVATR1'), 0); avatars[8] = me.publicKey.toBytes()[0] % 4; let refuse = null;
+P.getAccountInfo = async (k) => (k.toBase58() === W.PublicKey.findProgramAddressSync([Buffer.from('svarga-avatars'), Buffer.from([avatars[8]])], cityId)[0].toBase58() ? { data: avatars } : null);
+P.getSignatureStatuses = async () => ({ value: [refuse ? { err: { InstructionError: [0, { Custom: refuse }] } } : { confirmationStatus: 'confirmed', err: null }] });
+P.getMultipleAccountsInfo = async (list) => list.map((k, i) => k.toBase58() === wordsKey ? { data: words } : (i === 0 && list.length === 12 ? { data: va } : null));
 P.getMultipleAccountsInfoAndContext = async () => ({ context: { slot: 1 }, value: [{ data: room }, { data: chat }, { data: clock }] });
 P.getLatestBlockhash = async () => ({ blockhash: W.Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 });
 P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
@@ -213,6 +219,10 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
     R.open(out.id); ok(w.document.getElementById('residentTitle').textContent === out.name && /AI resident/.test(w.document.querySelector('#residentPanel .rBody').textContent), 'a resident opens, and says they are an AI resident');
     R.visit(out.id); const c = w.SVARGA_API.camera.position; ok(Math.hypot(c.x - out.place.x, c.z - out.place.z) < 6, 'going to a resident puts the player beside them');
     const bad = Object.keys(R.life.crew).flatMap(id => { const o = []; for (let t = 0; t < 7200; t += 20) { const s = R.life.state(+id, R.life.START + 86400 * 3 + t); if (s.place && Object.values(w.SVARGA_API.places).some(p => p && p.d && p.d.blocks && !p.d.checked && Math.hypot(p.d.x - s.place.x, p.d.z - s.place.z) < 140 && p.d.blocks.some(b => b.h > 0.135 && b.y < 1.27 && s.place.x > b.l && s.place.x < b.r && s.place.z > b.b && s.place.z < b.t))) o.push(s.name + ' ' + s.where); } return o; });
+    { const t = Date.now() / 1000 + (w.SVARGA_CLOCK_OFFSET || 0), start = Math.floor(t / 86400) * 86400, today = start / 86400 - 20816; yesterday(today); await w.SVARGA_SMARAN.readWords(); const s = R.life.state(1, start + 7100); ok(s.word && s.word.on === today && s.mate.because === 'word', 'the words players carried yesterday count in the residents\' lives');
+      ok(w.SVARGA_SMARAN.people().carriers[s.word.couple]?.name === 'ravi', 'with the name of the player who carried them');
+      const n = sent.length, r = await w.SVARGA_SMARAN.carryWord(5), ix = sent.slice(n).flatMap(x => W.Transaction.from(x).instructions).filter(i => i.data[0] === 23); ok(r === 'kept' && ix.length === 1 && ix[0].data[2] === 5 && ix[0].keys.length === 3 && ix[0].keys[1].pubkey.toBase58() === wordsKey, 'a word goes to the program: ' + r);
+      refuse = 25; const again = await w.SVARGA_SMARAN.carryWord(6); refuse = 27; const taken = await w.SVARGA_SMARAN.carryWord(6); refuse = null; ok(again === 'today' && taken === 'taken', 'and the page says when it was refused: ' + again + ', ' + taken); }
     ok(!bad.length, 'nobody walks through a wall all day ' + bad.slice(0, 3));
   }
   ok(errs.length === 0, 'no page errors' + (errs.length ? ':\n' + errs.join('\n') : ''));

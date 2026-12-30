@@ -47,7 +47,10 @@ tours by van, sky and yacht. Here it runs on Smaran.
   milliseconds per frame, so a page opened after years does not freeze. Two players' clocks can differ by a second or so,
   and then one sees a change that much earlier. Players talk to them by tapping questions
   (`residents/talk.js`): each answer is made from that resident's life at that moment and opens the next questions.
-  They remember a player's last talk (in that browser only) and can be sent to a friend with a message. They
+  A signed-in player can carry one word a day between
+  two residents: the city program keeps one bit for that couple and day (`["svarga-words", n]`, CarryWord), and
+  `life.js` works out the next day what comes of it, the same for every player. The account is opened by
+  `launch/setup.js --svarga`; until then a word stays between the player and the two residents. They remember a player's last talk (in that browser only) and can be sent to a friend with a message. They
   know the players too, from what the chain already shows everyone (`SVARGA_SMARAN.people()`): their name, home, places,
   parcels and online Ludo wins, who is in the city now and who leads at Ludo. No language
   model runs here; typing to them is not ready (PR 203). `residents/map.js` holds their 633 walking routes, made by
