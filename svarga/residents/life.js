@@ -241,6 +241,24 @@ const RESIDENT_LIFE = (map) => {
   const line = (s) => { if (!s.talk) return ""; const { g, day, a, since } = s.talk, { l, first } = script(g, day)[a], n = Math.floor(since / 6), turn = n % 7; if (turn > 3) return ""; const i = Math.floor(n / 7) * 4 + turn, at = i % l.length; return (at & 1 ? a !== first : a === first) ? l[at] : ""; };
   /** What goes through someone's head on the way home, for those who walk close by: a part of it at a time. */
   const thought = (s) => { if (!s.mind || s.mind.ago || s.doing !== "walking home") return ""; const l = s.mind.text.match(/[^.?!]+[.?!]/g).map((x) => x.trim()), n = Math.floor(s.step / s.speed / 7) - 7; return n < 0 ? "" : l[n % (l.length + 4)] || ""; }; // then a few quiet steps
+  // ---- what a resident knows of itself. Each morning it has a guess whom it will spend the evening with, from what it wants
+  // and whom it likes. It does not see the plan the city works out from everybody's wishes, so it can be wrong, and it can
+  // tell how often. The rest is counted from its own last days, not from how it is described.
+  const SPAN = 36, mirrors = new Map(); // three days for the player
+  const guess = (w, a) => { const s = w.p[a], m = s.mind, x = s.wish; return m && /sorry|miss/.test(m.k) ? m.to : x && /peace|friend/.test(x.k) ? x.to : [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => b !== a && !w.cross[AT[a][b]]).sort((p, q) => w.near[AT[a][q]] - w.near[AT[a][p]] || p - q)[0] ?? closest(w, a); };
+  function mirror(g, day) {
+    const key = g + ":" + day, had = mirrors.get(key); if (had) return had; if (mirrors.size > 5) mirrors.clear();
+    const from = Math.max(0, day - SPAN), list = kept.get(g) || [], near = list[Math.min(list.length - 1, from >> 7)]; let w = near && near.day <= from ? near.was : start(g), n = near && near.day <= from ? near.day : 0; for (; n < from; n++) w = live(g, n, w, false).now;
+    const out = PEOPLE[g].map(() => ({ days: 0, right: 0, good: 0, rows: 0, sorry: 0, alone: 0, people: new Set() }));
+    for (; n < day; n++) { const d = live(g, n, w, false); d.eve.forEach((e, a) => { const o = out[a], b = SEAT[e.mate]; o.days++; if (guess(w, a) === b) o.right++; if (d.now.p[a].xp !== w.p[a].xp) o.good++; if (e.event === "row") o.rows++; if (e.event === "peace") o.sorry++; if (e.event === "apart") o.alone++; else o.people.add(b); }); w = d.now; }
+    mirrors.set(key, out); return out;
+  }
+  /** What a resident can tell about itself now, or nothing before it has lived ten days. */
+  function self(id, t) {
+    const r = crew[id], g = r.shift, a = SEAT[id], day = Math.min(FAR, dayOf(r, t)); if (day < 10) return null;
+    const o = mirror(g, day)[a], m = at(g, day), b = guess(m.was, a), mate = into(r, t) < OUT ? null : full(g, day, m.was).eve[a].mate;
+    return { ...o, people: o.people.size, guess: crew[PEOPLE[g][b]].name, was: mate === null ? null : crew[mate].name, right10: Math.round(o.right / o.days * 10) };
+  }
   /** The news of the city: what happened in the last two of their days, the most telling first. on: seconds ago; ids: who. */
   function news(t, most = 6) {
     const out = [];
@@ -250,6 +268,6 @@ const RESIDENT_LIFE = (map) => {
         for (const x of f.log) if (x.text) { if (/^took up/.test(x.text)) put(x.at, 8, [id(x.k)], `${name(x.k)} ${x.text}`); else if (/^saw a wish/.test(x.text)) put(x.at, 5, [id(x.k)], `${name(x.k)} ${x.text}`); else if (/reached level (\d)/.test(x.text)) put(x.at, 4 + (/level 9/.test(x.text) ? 4 : 0), [id(x.k)], `${name(x.k)} reached ${/level \d/.exec(x.text)[0]}`); } } }
     return out.sort((x, y) => y.weight - x.weight || x.ago - y.ago || x.ids[0] - y.ids[0]).filter((x, i, l) => l.slice(0, i).filter((y) => y.weight === x.weight).length < 2).slice(0, most).sort((x, y) => x.ago - y.ago);
   }
-  return { DAY, START, crew, ready, hear, couple, carried, quarrels, news, state, line, thought, path, hash, count: crew.length };
+  return { DAY, START, crew, ready, hear, couple, carried, quarrels, news, state, line, thought, self, path, hash, count: crew.length };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;

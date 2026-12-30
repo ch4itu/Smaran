@@ -79,6 +79,10 @@ tours by van, sky and yacht. Here it runs on Smaran.
   was wrong, until some days later they see it the other way. They look for a friend they have missed, give up a trade after
   bad days, or stop chasing the next level. Whoever walks close by sees the thought; in a talk a player can ask "What is on
   your mind?" and "Have you changed your mind lately?". Same shared rules as the rest of their lives: no server, no model.
+- **They know something of themselves.** "Do you know yourself?" is answered by holding what people call them against what
+  they really did in their last days ("People call me calm. But I argued 5 times."). Each morning a resident guesses whom
+  it will spend the evening with. It can be wrong, and it knows how often it is right. They say plainly what they are made
+  of, and that they do not know whether being them feels like anything. Counted from their lives (`self` in `life.js`).
 - **The residents play.** Instead of nameless bots, three AI residents who are awake sit down at the Ludo table with the
   player, and at the Carroms table one of three residents (a learner, a good player, a master) is the opponent. The moves
   come from each game's own computer player, so the rules hold for everyone; a resident's trait decides which legal move
