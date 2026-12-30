@@ -16,18 +16,20 @@ What a script *can* do is make real new names. So there are at most 40 in a day,
 
 ## Cost
 
-0.1149 ALGO for one name: 0.1129 stays as the deposit for its box, 0.002 is the network fee. At most 4.6 ALGO in a day. The list itself needs about 0.45 ALGO once.
+0.1149 ALGO for one name: 0.1129 stays as the deposit for its box, 0.002 is the network fee. At most 40 names and 4.68 ALGO in a UTC day (somebody who makes names may choose a fee of up to 0.004). Around midnight UTC two days can follow each other at once: 80 names, 9.35 ALGO. The list itself needs about 0.45 ALGO once.
 
 ## Limits
 
 - Not on any public network yet. Off unless a page has `SMARAN_CONFIG.algorand = { app, fund, servers }`.
 - 40 names in a day is little when many come at once. A script that takes all 40 each day shuts this way for that day.
-- A name that stands only here is not known to the games' programs on MagicBlock: relics, profiles and their leaderboards do not find it. Games on Sākṣin need only the key.
-- If Algorand does not answer while a name is made on Solana, the same name may come to stand on both lists with two owners. Then Solana's list is asked first, and the password decides who comes in.
-- No outside review yet.
+- **Neither list can see the other.** A name made here is made known on Solana too, with the same key, as soon as its owner signs in while Solana answers. Until then somebody who goes around the pages can take it there, and while one list is unreachable even an honest sign-up can. `Smaran.lookup` then says `disputed: true` and gives both keys, and both owners can still sign in. An app that hands out anything of value must look at the key, not at the name.
+- Until then the games' programs on MagicBlock do not know the name: relics, profiles and their leaderboards. Games on Sākṣin need only the key.
+- A name can be taken before you by whoever watches the network and is faster. They get the empty name, not your key.
+- A graphics card can make a day's 40 names within minutes.
+- No outside security audit yet. Two other AI models read the code on 30 Dec 2026, without running it. Neither found a way to take or burn the fund's ALGO. One found the two owners, sign-ups that did not go on to Algorand when Solana gave no answer, and too few tries while the puzzle grows. All three are dealt with above and in the tests.
 
 ## Tests, on a private Algorand network (node 5.1.2)
 
 - `tests/local.mjs`: 15 checks, among them fourteen ways to rob or burn the fund, each refused by the rule itself. The puzzle is made easy there.
-- `tests/pages.mjs`: 10 checks with real browser pages and the full puzzle: Solana dead, no payer on Solana, the fund empty. A sign-up took 7 seconds.
+- `tests/pages.mjs`: 13 checks with real browser pages and the full puzzle: Solana dead, no payer on Solana, the fund empty. A sign-up took 7 seconds.
 - The two transactions that `algo.js` writes were compared with Algorand's own library: 40 random pairs, the same bytes.

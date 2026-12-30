@@ -74,12 +74,13 @@ globalThis.SmaranAlgo = (() => {
   async function register({ nameHash, account, envelope, onProgress = () => {} }) {
     const owner = new globalThis.solanaWeb3.PublicKey(account.addr).toBytes();
     for (let attempt = 0; ; attempt++) {
-      const n = await now(), slot = u64(n.slot), seed = await C.sha256(C.concat(te.encode('SMARAN-ALGO-POW-V1'), u64(APP), nameHash, owner, slot)), solved = await S.solvePieces(S.blocksOf(seed), PIECES, BITS + n.rush, n.rush, e => onProgress({ phase: 'proof', ...e }));
-      onProgress({ phase: 'send' }); const q = good(await ask('/v2/transactions/params')), { pay, call } = group({ first: q['last-round'], gen: q['genesis-id'], gh: C.base64ToBytes(q['genesis-hash']), fee: Math.max(1000, q['min-fee'] || 0) }, owner, [te.encode('reg'), nameHash, slot, solved.nonces, envelope]);
+      const n = await now(), slot = u64(n.slot), seed = await C.sha256(C.concat(te.encode('SMARAN-ALGO-POW-V1'), u64(APP), nameHash, owner, slot)), solved = await S.solvePieces(S.blocksOf(seed), PIECES, BITS + n.rush + (attempt ? 1 : 0), n.rush, e => onProgress({ phase: 'proof', ...e }));
+      onProgress({ phase: 'send' }); const q = good(await ask('/v2/transactions/params')), { pay, call } = group({ first: q['last-round'], gen: q['genesis-id'], gh: C.base64ToBytes(q['genesis-hash']), fee: Math.min(2000, Math.max(1000, q['min-fee'] || 0, Math.ceil((q.fee || 0) * 1000))) }, owner, [te.encode('reg'), nameHash, slot, solved.nonces, envelope]);
       const wire = C.concat(pack({ lsig: { l: rule }, txn: pay }), pack({ sig: nacl.sign.detached(C.concat(te.encode('TX'), pack(call)), account.sk), txn: call })), r = await ask('/v2/transactions', wire);
       const mine = async () => { const e = await find(nameHash); return e && C.equalBytes(e.owner, owner) && C.equalBytes(e.envelope, envelope); };
-      if (r.status !== 200) { const e = await find(nameHash); if (e) { if (await mine()) return true; throw new Error('That username is taken. Use Sign in instead.'); } if (/overspend|below min/i.test(r.j.message || '')) throw Object.assign(new Error('The fund for new names is empty.'), { code: 'NO_FUND' }); if (attempt < 2) continue; throw new Error('Algorand did not take the new name. Please try again in a few minutes.'); }
-      for (let k = 0; k < 40; k++) { if (await mine().catch(() => false)) return true; await sleep(700); } if (attempt >= 2) throw new Error('Your name was sent to Algorand, but Algorand has not answered yet. In a minute, use Sign in with the same name and password.');
+      if (r.status !== 200) { const e = await find(nameHash); if (e) { if (await mine()) return true; throw new Error('That username is taken. Use Sign in instead.'); } if (/overspend|below min/i.test(r.j.message || '')) throw Object.assign(new Error('The fund for new names is empty.'), { code: 'NO_FUND' }); if (attempt < 4) continue; // others made names meanwhile, and the puzzle grew: once more, one step harder than needed
+        throw new Error('Algorand did not take the new name. Please try again in a few minutes.'); }
+      for (let k = 0; k < 40; k++) { if (await mine().catch(() => false)) return true; await sleep(700); } if (attempt >= 4) throw new Error('Your name was sent to Algorand, but Algorand has not answered yet. In a minute, use Sign in with the same name and password.');
     }
   }
   return Object.freeze({ APP, FUND, find, register, sha512_256, pack, group });

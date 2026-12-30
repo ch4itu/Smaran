@@ -14385,7 +14385,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       const message = compileMessage(playerKey(mine), [computeIx(200000), ...instructions, ...(naming ? [fillIx([mine, ...empty])] : [])], latest.blockhash, 1);
       const signature = nacl.sign.detached(message, mine.sk), wire = C.bytesToBase64(C.concat(Uint8Array.from(shortvec(2)), signature, nacl.sign.detached(message, account.sk), message)), sig = b58encode(signature);
       const own = err => { const e = err?.InstructionError; return e && e[0] >= 1 && e[0] <= instructions.length ? customCode(err) : null; }; // the registry's own answer, not the door's
-      const refuse = (err, why) => Object.assign(new Error(`${label} was rejected: ${own(err) !== null && ERRORS[own(err)] || why}`), { code: own(err) });
+      const refuse = (err, why) => Object.assign(new Error(`${label} was rejected: ${own(err) !== null && ERRORS[own(err)] || why}`), { code: own(err) === null ? 'NO_ANSWER' : own(err) });
       try { await rpc(url, 'sendTransaction', [wire, { encoding: 'base64', preflightCommitment: 'confirmed' }]); }
       catch (error) {
         const err = error?.rpc?.data?.err; if (own(err) !== null || Date.now() - started > 90000) throw refuse(err, error.message);
@@ -14403,7 +14403,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
         if (k % 4 === 3 && !status) { const now = await doorsNow(url).catch(() => null), x = now && now.find(y => y.door === mine); if (x && x.left < 10000) { shut.add(mine.addr); break; } }
       }
     }
-    throw new Error(`${label} did not get through to Solana. Please try again.`);
+    throw Object.assign(new Error(`${label} did not get through to Solana. Please try again.`), { code: 'NO_ANSWER' });
   }
   async function sendToEr(erUrl, account, instructions, label) {
     if (DOOR) return sendThroughDoor(erUrl, account, instructions, label);
@@ -14471,21 +14471,22 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
     }
   }
 
-  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {}, kdf = null }) {
+  // player: { account, envelope } of a name that exists already, on Algorand's list: the same key and lock, made known here too
+  async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {}, kdf = null, player = null }) {
     erUrl = namesAt(erUrl, baseUrl);
     const normalized = C.normalizeName(name);
-    const check = C.validatePassword(password, normalized);
+    const check = player ? { ok: true } : C.validatePassword(password, normalized);
     if (!check.ok) throw new Error(check.errors.join('; '));
     await assertEr(erUrl).catch(e => { throw DOOR && !/SAFETY STOP/.test(e.message) ? Object.assign(new Error('Solana could not be reached. Check your connection and try again.'), { code: 'NO_SOLANA' }) : e; });
     let found = await lookup(normalized, { erUrl, baseUrl, requireEr: true });
     if (found.entry) throw new Error('That username is taken. Use Sign in instead.');
     if (found.full) throw new Error(ERRORS[8]);
-    const human = C.generateAccount();
-    let keep = false;
+    const human = player ? player.account : C.generateAccount();
+    let keep = !!player, envelope = player && player.envelope;
     try {
       const owner = playerKey(human);
       onProgress({ phase: 'encrypt' });
-      const envelope = await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
+      envelope = envelope || await lockSeed({ name: normalized, password, seed: C.accountSeed(human), ownerAddress: human.addr, networkHash: GENESIS_BYTES }, kdf);
       if (envelope.length !== ENVELOPE) throw new Error('Unexpected ChainKey envelope size.');
       onProgress({ phase: 'proof', attempts: 0, rush: rushExtra(found.header) });
       let proof = await solveProof(found.nameHash, owner, p => onProgress({ phase: 'proof', ...p }), rushExtra(found.header), await chainSlot(erUrl));
@@ -14520,6 +14521,11 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       }
       keep = true;
       return { account: human, name: normalized, nameHash: found.nameHash, shard: found.shard, gen: found.gen, envelope, signature, proofAttempts: proof.attempts, proofElapsedMs: proof.elapsedMs };
+    } catch (error) {
+      // Solana did not take it, or did not say. The caller may go on with the very same key elsewhere, so that a late answer from here is no second owner
+      if (DOOR && error.code === undefined && (error instanceof TypeError || /: HTTP \d|: no answer from/.test(error.message))) error.code = 'NO_ANSWER'; // the connection went away in the middle
+      if (DOOR && !player && envelope && ['NO_DOOR', 'NO_ANSWER'].includes(error.code)) { keep = true; error.player = { account: human, name: normalized, nameHash: found.nameHash, envelope }; }
+      throw error;
     } finally {
       if (!keep) C.wipeAccount(human);
     }
@@ -14674,12 +14680,13 @@ globalThis.SmaranAlgo = (() => {
   async function register({ nameHash, account, envelope, onProgress = () => {} }) {
     const owner = new globalThis.solanaWeb3.PublicKey(account.addr).toBytes();
     for (let attempt = 0; ; attempt++) {
-      const n = await now(), slot = u64(n.slot), seed = await C.sha256(C.concat(te.encode('SMARAN-ALGO-POW-V1'), u64(APP), nameHash, owner, slot)), solved = await S.solvePieces(S.blocksOf(seed), PIECES, BITS + n.rush, n.rush, e => onProgress({ phase: 'proof', ...e }));
-      onProgress({ phase: 'send' }); const q = good(await ask('/v2/transactions/params')), { pay, call } = group({ first: q['last-round'], gen: q['genesis-id'], gh: C.base64ToBytes(q['genesis-hash']), fee: Math.max(1000, q['min-fee'] || 0) }, owner, [te.encode('reg'), nameHash, slot, solved.nonces, envelope]);
+      const n = await now(), slot = u64(n.slot), seed = await C.sha256(C.concat(te.encode('SMARAN-ALGO-POW-V1'), u64(APP), nameHash, owner, slot)), solved = await S.solvePieces(S.blocksOf(seed), PIECES, BITS + n.rush + (attempt ? 1 : 0), n.rush, e => onProgress({ phase: 'proof', ...e }));
+      onProgress({ phase: 'send' }); const q = good(await ask('/v2/transactions/params')), { pay, call } = group({ first: q['last-round'], gen: q['genesis-id'], gh: C.base64ToBytes(q['genesis-hash']), fee: Math.min(2000, Math.max(1000, q['min-fee'] || 0, Math.ceil((q.fee || 0) * 1000))) }, owner, [te.encode('reg'), nameHash, slot, solved.nonces, envelope]);
       const wire = C.concat(pack({ lsig: { l: rule }, txn: pay }), pack({ sig: nacl.sign.detached(C.concat(te.encode('TX'), pack(call)), account.sk), txn: call })), r = await ask('/v2/transactions', wire);
       const mine = async () => { const e = await find(nameHash); return e && C.equalBytes(e.owner, owner) && C.equalBytes(e.envelope, envelope); };
-      if (r.status !== 200) { const e = await find(nameHash); if (e) { if (await mine()) return true; throw new Error('That username is taken. Use Sign in instead.'); } if (/overspend|below min/i.test(r.j.message || '')) throw Object.assign(new Error('The fund for new names is empty.'), { code: 'NO_FUND' }); if (attempt < 2) continue; throw new Error('Algorand did not take the new name. Please try again in a few minutes.'); }
-      for (let k = 0; k < 40; k++) { if (await mine().catch(() => false)) return true; await sleep(700); } if (attempt >= 2) throw new Error('Your name was sent to Algorand, but Algorand has not answered yet. In a minute, use Sign in with the same name and password.');
+      if (r.status !== 200) { const e = await find(nameHash); if (e) { if (await mine()) return true; throw new Error('That username is taken. Use Sign in instead.'); } if (/overspend|below min/i.test(r.j.message || '')) throw Object.assign(new Error('The fund for new names is empty.'), { code: 'NO_FUND' }); if (attempt < 4) continue; // others made names meanwhile, and the puzzle grew: once more, one step harder than needed
+        throw new Error('Algorand did not take the new name. Please try again in a few minutes.'); }
+      for (let k = 0; k < 40; k++) { if (await mine().catch(() => false)) return true; await sleep(700); } if (attempt >= 4) throw new Error('Your name was sent to Algorand, but Algorand has not answered yet. In a minute, use Sign in with the same name and password.');
     }
   }
   return Object.freeze({ APP, FUND, find, register, sha512_256, pack, group });
@@ -14775,7 +14782,7 @@ globalThis.Smaran = (() => {
     try {
       // a name is taken when either list has it. If Algorand does not answer, Solana alone decides.
       if (A && await A.find(await C.nameHash(plain)).catch(() => null)) throw new Error('That username is taken. Use Sign in instead.');
-      made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }).catch(e => { if (A && ['NO_DOOR', 'NO_SOLANA'].includes(e.code)) return onAlgorand(plain, passphrase, report, kdf || NEW_KDF); throw e; });
+      made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }).catch(e => { if (A && ['NO_DOOR', 'NO_SOLANA', 'NO_ANSWER'].includes(e.code)) return onAlgorand(plain, passphrase, report, kdf || NEW_KDF, e.player); if (e.player) C.wipeAccount(e.player.account); throw e; });
     }
     finally { if (bar) bar.close(); }
     if (made.algorand) { rememberMe(made.name); return player(made.account, made.name); } // it is final there at once
@@ -14788,11 +14795,12 @@ globalThis.Smaran = (() => {
   }
 
   // The second way: the same key and the same lock, on Algorand's list.
-  async function onAlgorand(name, passphrase, onProgress, kdf) {
-    const account = C.generateAccount(); let keep = false;
+  // started: the key and lock that were on their way to Solana. The same go to Algorand, so that both lists can only show one owner.
+  async function onAlgorand(name, passphrase, onProgress, kdf, started) {
+    const account = started ? started.account : C.generateAccount(); let keep = false;
     try {
       const nameHash = await C.nameHash(name); if (await A.find(nameHash)) throw new Error('That username is taken. Use Sign in instead.');
-      onProgress({ phase: 'encrypt' }); const envelope = await S.lockSeed({ name, password: passphrase, seed: C.accountSeed(account), ownerAddress: account.addr, networkHash: S.NETWORK_HASH }, kdf);
+      onProgress({ phase: 'encrypt' }); const envelope = started ? started.envelope : await S.lockSeed({ name, password: passphrase, seed: C.accountSeed(account), ownerAddress: account.addr, networkHash: S.NETWORK_HASH }, kdf);
       await A.register({ nameHash, account, envelope, onProgress }); keep = true; return { account, name, algorand: true };
     } finally { if (!keep) C.wipeAccount(account); }
   }
@@ -14828,15 +14836,28 @@ globalThis.Smaran = (() => {
     const back = await S.restorePlayer({ name, password: passphrase, ...where }).catch(async e => {
       // not on Solana's list, or Solana does not answer: Algorand's list. Whatever goes wrong there, the first answer counts
       const plain = C.normalizeName(name), found = A && await A.find(await C.nameHash(plain)).catch(() => null); if (!found) throw e;
-      const open = await C.decryptSeed({ name: plain, password: passphrase, ownerAddress: new W.PublicKey(found.owner).toBase58(), envelope: found.envelope, expectedNetworkHash: S.NETWORK_HASH }); return { account: open.account, name: plain };
+      const open = await C.decryptSeed({ name: plain, password: passphrase, ownerAddress: new W.PublicKey(found.owner).toBase58(), envelope: found.envelope, expectedNetworkHash: S.NETWORK_HASH });
+      if (e.code === 'NO_NAME') claim(plain, open.account, found.envelope);
+      return { account: open.account, name: plain };
     });
     rememberMe(back.name);
     return player(back.account, back.name);
   }
 
+  // A name that stands only on Algorand is made known on Solana too, with the same key and lock, as soon as its owner comes in
+  // and Solana answers. Then nobody else can take it there, and the games' programs find it. In the background, once per page.
+  const claimed = new Map();
+  function claim(name, account, envelope) {
+    if (claimed.has(name)) return claimed.get(name);
+    const copy = { addr: account.addr, sk: Uint8Array.from(account.sk) }; // the player may sign out meanwhile
+    const p = S.createPlayer({ name, ...where, player: { account: copy, envelope } }).then(() => true, e => { console.debug('smaran', e.message); return false; }).finally(() => C.wipeAccount(copy)); claimed.set(name, p); return p;
+  }
+  // disputed: the two lists show two owners. Then a name alone does not say who somebody is: compare publicKey and other.
   async function lookup(name) {
-    let why = null; const found = await S.lookup(name, where).catch(e => { why = e; return null; });
-    if (A && !(found && found.entry)) { const plain = C.normalizeName(name), e = await A.find(await C.nameHash(plain)).catch(() => null); if (e) return { name: plain, exists: true, publicKey: S.b58encode(e.owner), step: null, from: 'Algorand' }; }
+    let why = null; const found = await S.lookup(name, where).catch(e => { why = e; return null; }), plain = C.normalizeName(name);
+    const second = A && await A.find(await C.nameHash(plain)).catch(() => null), here = found && found.entry;
+    if (second && !here) return { name: plain, exists: true, publicKey: S.b58encode(second.owner), step: null, from: 'Algorand' };
+    if (second && !C.equalBytes(second.owner, here.owner)) return { name: plain, exists: true, publicKey: S.b58encode(here.owner), step: found.gen, from: found.source, disputed: true, other: S.b58encode(second.owner) };
     if (!found) throw why;
     return {
       name: found.normalized,
@@ -14862,6 +14883,7 @@ globalThis.Smaran = (() => {
     signIn,
     lookup,
     status,
+    settled: name => claimed.get(C.normalizeName(name)) || Promise.resolve(null), // after signIn: true once a name from Algorand's list stands on Solana too
     checkName: name => C.normalizeName(name), // the stored form of a name; throws with the rule if it is not allowed
     checkPassphrase: (passphrase, name = '') => C.validatePassword(passphrase, name), // { ok, errors }
     checkStrength // async { ok, text, guessesLog10 }: how hard a new password is to guess (sign-up refuses ok: false)

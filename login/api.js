@@ -88,7 +88,7 @@ globalThis.Smaran = (() => {
     try {
       // a name is taken when either list has it. If Algorand does not answer, Solana alone decides.
       if (A && await A.find(await C.nameHash(plain)).catch(() => null)) throw new Error('That username is taken. Use Sign in instead.');
-      made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }).catch(e => { if (A && ['NO_DOOR', 'NO_SOLANA'].includes(e.code)) return onAlgorand(plain, passphrase, report, kdf || NEW_KDF); throw e; });
+      made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }).catch(e => { if (A && ['NO_DOOR', 'NO_SOLANA', 'NO_ANSWER'].includes(e.code)) return onAlgorand(plain, passphrase, report, kdf || NEW_KDF, e.player); if (e.player) C.wipeAccount(e.player.account); throw e; });
     }
     finally { if (bar) bar.close(); }
     if (made.algorand) { rememberMe(made.name); return player(made.account, made.name); } // it is final there at once
@@ -101,11 +101,12 @@ globalThis.Smaran = (() => {
   }
 
   // The second way: the same key and the same lock, on Algorand's list.
-  async function onAlgorand(name, passphrase, onProgress, kdf) {
-    const account = C.generateAccount(); let keep = false;
+  // started: the key and lock that were on their way to Solana. The same go to Algorand, so that both lists can only show one owner.
+  async function onAlgorand(name, passphrase, onProgress, kdf, started) {
+    const account = started ? started.account : C.generateAccount(); let keep = false;
     try {
       const nameHash = await C.nameHash(name); if (await A.find(nameHash)) throw new Error('That username is taken. Use Sign in instead.');
-      onProgress({ phase: 'encrypt' }); const envelope = await S.lockSeed({ name, password: passphrase, seed: C.accountSeed(account), ownerAddress: account.addr, networkHash: S.NETWORK_HASH }, kdf);
+      onProgress({ phase: 'encrypt' }); const envelope = started ? started.envelope : await S.lockSeed({ name, password: passphrase, seed: C.accountSeed(account), ownerAddress: account.addr, networkHash: S.NETWORK_HASH }, kdf);
       await A.register({ nameHash, account, envelope, onProgress }); keep = true; return { account, name, algorand: true };
     } finally { if (!keep) C.wipeAccount(account); }
   }
@@ -141,15 +142,28 @@ globalThis.Smaran = (() => {
     const back = await S.restorePlayer({ name, password: passphrase, ...where }).catch(async e => {
       // not on Solana's list, or Solana does not answer: Algorand's list. Whatever goes wrong there, the first answer counts
       const plain = C.normalizeName(name), found = A && await A.find(await C.nameHash(plain)).catch(() => null); if (!found) throw e;
-      const open = await C.decryptSeed({ name: plain, password: passphrase, ownerAddress: new W.PublicKey(found.owner).toBase58(), envelope: found.envelope, expectedNetworkHash: S.NETWORK_HASH }); return { account: open.account, name: plain };
+      const open = await C.decryptSeed({ name: plain, password: passphrase, ownerAddress: new W.PublicKey(found.owner).toBase58(), envelope: found.envelope, expectedNetworkHash: S.NETWORK_HASH });
+      if (e.code === 'NO_NAME') claim(plain, open.account, found.envelope);
+      return { account: open.account, name: plain };
     });
     rememberMe(back.name);
     return player(back.account, back.name);
   }
 
+  // A name that stands only on Algorand is made known on Solana too, with the same key and lock, as soon as its owner comes in
+  // and Solana answers. Then nobody else can take it there, and the games' programs find it. In the background, once per page.
+  const claimed = new Map();
+  function claim(name, account, envelope) {
+    if (claimed.has(name)) return claimed.get(name);
+    const copy = { addr: account.addr, sk: Uint8Array.from(account.sk) }; // the player may sign out meanwhile
+    const p = S.createPlayer({ name, ...where, player: { account: copy, envelope } }).then(() => true, e => { console.debug('smaran', e.message); return false; }).finally(() => C.wipeAccount(copy)); claimed.set(name, p); return p;
+  }
+  // disputed: the two lists show two owners. Then a name alone does not say who somebody is: compare publicKey and other.
   async function lookup(name) {
-    let why = null; const found = await S.lookup(name, where).catch(e => { why = e; return null; });
-    if (A && !(found && found.entry)) { const plain = C.normalizeName(name), e = await A.find(await C.nameHash(plain)).catch(() => null); if (e) return { name: plain, exists: true, publicKey: S.b58encode(e.owner), step: null, from: 'Algorand' }; }
+    let why = null; const found = await S.lookup(name, where).catch(e => { why = e; return null; }), plain = C.normalizeName(name);
+    const second = A && await A.find(await C.nameHash(plain)).catch(() => null), here = found && found.entry;
+    if (second && !here) return { name: plain, exists: true, publicKey: S.b58encode(second.owner), step: null, from: 'Algorand' };
+    if (second && !C.equalBytes(second.owner, here.owner)) return { name: plain, exists: true, publicKey: S.b58encode(here.owner), step: found.gen, from: found.source, disputed: true, other: S.b58encode(second.owner) };
     if (!found) throw why;
     return {
       name: found.normalized,
@@ -175,6 +189,7 @@ globalThis.Smaran = (() => {
     signIn,
     lookup,
     status,
+    settled: name => claimed.get(C.normalizeName(name)) || Promise.resolve(null), // after signIn: true once a name from Algorand's list stands on Solana too
     checkName: name => C.normalizeName(name), // the stored form of a name; throws with the rule if it is not allowed
     checkPassphrase: (passphrase, name = '') => C.validatePassword(passphrase, name), // { ok, errors }
     checkStrength // async { ok, text, guessesLog10 }: how hard a new password is to guess (sign-up refuses ok: false)
