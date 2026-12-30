@@ -15,7 +15,7 @@
 #residentPanel .rBody{padding:14px var(--pad,18px);overflow:auto;overscroll-behavior:contain}#residentPanel p{margin:0 0 10px;line-height:1.45}
 #residentPanel .rRow{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;text-align:left;padding:8px 12px;margin:0 0 6px;border-radius:12px}#residentPanel .rRow span{flex:1;min-width:0}#residentPanel .rRow small{display:block;opacity:.75;font-weight:400}
 #residentPanel .rAsk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}#residentPanel .rAsk button,#residentPanel .rRow{border:1px solid #e0a35e66;background:#3a1d1466}#residentPanel .rAsk button{min-height:44px;padding:8px 12px;border-radius:12px}#residentPanel .rAsk button.primary{background:#e0a35e;color:#2a130b;font-weight:700}
-#residentPanel .rTalk{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}#residentPanel .rTalk p{margin:0;padding:10px 12px;border-radius:12px;max-width:88%}#residentPanel .rThem{align-self:flex-start;background:#3a1d1466;border:1px solid #e0a35e66}#residentPanel .rMe{align-self:flex-end;background:#e0a35e;color:#2a130b}
+#residentPanel .rTalk{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}#residentPanel .rTalk p{margin:0;padding:10px 12px;border-radius:12px;max-width:88%}#residentPanel .rThem{align-self:flex-start;background:#3a1d1466;border:1px solid #e0a35e66}#residentPanel .rTalk .rNote{align-self:center;text-align:center;max-width:100%;font-size:13px;opacity:.85;padding:2px 8px}#residentPanel .rMe{align-self:flex-end;background:#e0a35e;color:#2a130b}
 #residentPanel h3{margin:14px 0 6px;font-size:15px}#residentPanel ul{margin:0;padding-left:18px;line-height:1.5}#residentPanel [hidden]{display:none!important}`;
     const layer = el("div"); layer.id = "svResidents"; (doc.getElementById("smaranTags") || doc.getElementById("pins") || doc.body.firstChild).after(layer);
     const shown = new Map(); // id -> { body, tag, x, z, yaw, walk, time, phase }
@@ -46,7 +46,8 @@
         asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
         for (const a of TALK.asks(s, c, last)) button(asks, a.text, () => {
           s = L.state(id, c.t = clock()); if (s.doing === "asleep") return live();
-          const r = TALK.reply(a.key, s, c); speak(a.text, true); speak(r.text); c.asked.push(a.key); if (r.carry) carried.set(s.friend.id, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
+          const r = TALK.reply(a.key, s, c), from = c.carry; speak(a.text, true); speak(r.text);
+          if (r.word >= 0 && globalThis.SVARGA_SMARAN?.carryWord) globalThis.SVARGA_SMARAN.carryWord(r.word).then((x) => { const t = TALK.given(x, s, from); if (t && open === id && talk.isConnected) { el("p", talk, t, "rNote"); asks.scrollIntoView({ block: "nearest" }); } }).catch(() => {}); c.asked.push(a.key); if (r.carry) carried.set(s.friend.id, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
           remember(id, TALK.note(s, met, a.key)); offer(a.key, r.meet); asks.querySelector("button")?.focus({ preventScroll: true }); talk.lastChild.previousSibling.scrollIntoView({ block: "nearest" }); asks.scrollIntoView({ block: "nearest" });
         });
         if (meet !== undefined && meet !== s.friend.id) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
@@ -140,6 +141,8 @@
       }
     }
     requestAnimationFrame(frame);
+    addEventListener("svarga-words", (e) => { try { L.hear(e.detail.idx, e.detail.bytes); if (!panel.hidden && !veil.hidden && live) live(); } catch (x) { console.warn("Residents", x); } }); // the words players carried
+    globalThis.SVARGA_SMARAN?.readWords?.();
     // the Menu is made once the whole page is here, which can be a little later than this
     let looks = 0;
     const inMenu = () => { const row = doc.querySelector("#faMenu .faRow"); if (row) button(row, "Residents", () => showPanel(), "glass").id = "faResidents"; else if (looks++ < 240) setTimeout(inMenu, 500); };
