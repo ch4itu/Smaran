@@ -4,7 +4,7 @@
   "use strict";
   function begin(api) {
     if (!api || !api.makeAvatar || globalThis.SVARGA_RESIDENTS) return;
-    const L = RESIDENT_LIFE(RESIDENT_MAP), doc = document, el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
+    const L = RESIDENT_LIFE(RESIDENT_MAP), TALK = RESIDENT_TALK(L, RESIDENT_MAP), doc = document, el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
     const clock = () => Date.now() / 1000 + (globalThis.SVARGA_CLOCK_OFFSET || 0), inCity = () => { const c = api.current?.(); return !c || c === api.world; };
     const SEE = 75, MOST = 10; // how far a resident is drawn, and how many at once (phones)
     const css = el("style", doc.head);
@@ -15,7 +15,8 @@
 #residentPanel .rBody{padding:14px var(--pad,18px);overflow:auto;overscroll-behavior:contain}#residentPanel p{margin:0 0 10px;line-height:1.45}
 #residentPanel .rRow{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;text-align:left;padding:8px 12px;margin:0 0 6px;border-radius:12px}#residentPanel .rRow span{flex:1;min-width:0}#residentPanel .rRow small{display:block;opacity:.75;font-weight:400}
 #residentPanel .rAsk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}#residentPanel .rAsk button,#residentPanel .rRow{border:1px solid #e0a35e66;background:#3a1d1466}#residentPanel .rAsk button{min-height:44px;padding:8px 12px;border-radius:12px}#residentPanel .rAsk button.primary{background:#e0a35e;color:#2a130b;font-weight:700}
-#residentPanel .rSay{border-left:3px solid #e0a35e;padding:8px 12px;margin:0 0 12px;min-height:44px}#residentPanel h3{margin:14px 0 6px;font-size:15px}#residentPanel ul{margin:0;padding-left:18px;line-height:1.5}#residentPanel [hidden]{display:none!important}`;
+#residentPanel .rTalk{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}#residentPanel .rTalk p{margin:0;padding:10px 12px;border-radius:12px;max-width:88%}#residentPanel .rThem{align-self:flex-start;background:#3a1d1466;border:1px solid #e0a35e66}#residentPanel .rMe{align-self:flex-end;background:#e0a35e;color:#2a130b}
+#residentPanel h3{margin:14px 0 6px;font-size:15px}#residentPanel ul{margin:0;padding-left:18px;line-height:1.5}#residentPanel [hidden]{display:none!important}`;
     const layer = el("div"); layer.id = "svResidents"; (doc.getElementById("smaranTags") || doc.getElementById("pins") || doc.body.firstChild).after(layer);
     const shown = new Map(); // id -> { body, tag, x, z, yaw, walk, time, phase }
     function drop(id) { const a = shown.get(id); if (!a) return; a.body.remove(); a.tag.remove(); shown.delete(id); }
@@ -38,17 +39,33 @@
     }
     function one(id) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
-      const now = el("p", body), about = el("p", body), say = el("div", body, "", "rSay"); say.setAttribute("aria-live", "polite"); say.textContent = L.ask[0][1](s);
-      const asks = el("div", body, null, "rAsk"); for (const [q, f] of L.ask) button(asks, q, () => { say.textContent = f(L.state(id, clock())); });
+      const now = el("p", body), about = el("p", body), talk = el("div", body, null, "rTalk"); talk.setAttribute("role", "log"); talk.setAttribute("aria-live", "polite"); talk.setAttribute("aria-label", "Talk with " + s.name);
+      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [] }; let awake = null;
+      const speak = (text, me) => { el("p", talk, text, me ? "rMe" : "rThem"); while (talk.children.length > 6) talk.firstChild.remove(); }; // the last three questions stay in view
+      const offer = (last, meet) => {
+        asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
+        for (const a of TALK.asks(s, c, last)) button(asks, a.text, () => {
+          s = L.state(id, c.t = clock()); if (s.doing === "asleep") return live();
+          const r = TALK.reply(a.key, s, c); speak(a.text, true); speak(r.text); c.asked.push(a.key); if (r.carry) carried.set(s.friend.id, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
+          remember(id, TALK.note(s, met, a.key)); offer(a.key, r.meet); asks.querySelector("button")?.focus({ preventScroll: true }); talk.lastChild.previousSibling.scrollIntoView({ block: "nearest" }); asks.scrollIntoView({ block: "nearest" });
+        });
+        if (meet !== undefined && meet !== s.friend.id) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
+      };
+      speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer();
       const acts = el("div", body, null, "rAsk"), go = button(acts, "Go to " + s.name, () => visit(id), "primary"); button(acts, "Meet " + s.friend.name, () => one(s.friend.id)); button(acts, "All residents", list);
       const h = el("h3", body, "Lately"), news = el("ul", body); let last = "";
       live = () => {
         s = L.state(id, clock()); const k = [s.doing, s.where, s.level, s.job, s.mood, s.why, s.news].join("|"); if (k === last) return; last = k;
         now.textContent = `${cap(s.doing)}, ${s.where}.`; about.textContent = `AI resident. ${cap(s.job)}, level ${s.level}. ${cap(s.trait)}. Lives at ${s.home[0]} in ${s.home[1]}. Feeling ${s.mood}, because ${s.why}.`;
-        go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
+        if (awake !== (s.doing !== "asleep")) { speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer(); } go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
       };
       live();
     }
+    // what a resident remembers of this player: how often they talked, and what about. Kept in this browser only.
+    const carried = new Map(), KEY = "svarga.residents.met"; let book = null; // carried: messages between friends, for this visit
+    const pages = () => { if (!book) { try { book = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
+    const remembered = (id) => { const m = pages()[id]; return m && m.n > 0 && typeof m.job === "string" ? { ...m } : undefined; };
+    const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(KEY, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
     const showPanel = (id) => { if (id === undefined) list(); else one(id); api.show("residentPanel"); };
     function visit(id) {
       const t = clock(), s = L.state(id, t); if (!s.place) return;

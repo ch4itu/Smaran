@@ -125,14 +125,9 @@ const RESIDENT_LIFE = (map) => {
     return { id, name: r.name, trait: r.trait, look: r.look, job, work: map.names[workId], level: levelOf(s.xp), home: map.homes[r.home], mood: s.mood, why: s.why, today: s.did, learned: s.learned, friend: { id: r.friend, name: crew[r.friend].name, lately: s.lately, apart: s.apart }, next: d < OUT ? "finish my work" : d < leave ? "walk home" : "sleep", doing, where, place, moving, step, day: day + 1,
       late: reach > OUT - 300 || bed > DAY, talk: d >= today.met && d < leave && today.event !== "apart" ? { event: today.event, since: d - today.met, first: hash(pair, day, 61) & 1 } : null, news: [...yesterday, ...log].slice(-4).reverse().map((e) => e.text) };
   }
-  // ---- what they say. The same facts the city keeps, in their own manner
-  const TAIL = { warm: "Come and see me again.", grumpy: "Now let me get on with it.", curious: "What about you?", shy: "That is all, really.", proud: "And I am proud of it.", playful: "Try to keep up!", calm: "There is no hurry.", stubborn: "And that is that." };
-  const an = (w) => (/^[aeiou]/.test(w) ? "an " : "a ") + w;
-  const ASK = [["Who are you?", (s) => `I am ${s.name}, ${an(s.job)} at ${s.work}. ${TAIL[s.trait]}`], ["How are you?", (s) => `I feel ${s.mood}, because ${s.why}.`], ["What are you doing?", (s) => (s.doing === "asleep" ? "Sleeping. Let us talk later." : `I am ${s.doing}, ${s.where}.`)],
-    ["How is work?", (s) => (s.today ? `I ${s.today} today. I am at level ${s.level}.` : `The day has only started. I am at level ${s.level}.`)], ["Who is your friend?", (s) => (s.friend.apart ? `My friend is ${s.friend.name}, but we ${s.friend.lately} and have not made up yet.` : `My friend is ${s.friend.name}. We ${s.friend.lately}.`)],
-    ["What have you learned?", (s) => (s.learned ? `I learned ${s.learned}.` : "Nothing new yet. I am still learning my work.")], ["Are you real?", () => "I am an AI resident, not a human. I live my life here in Svarga."]];
+  // ---- what two friends say when they meet (what they say to a player is in talk.js)
   const CHAT = { joy: ["How was your day?", "Better now.", "Remember that old joke?", "I still laugh at it."], row: ["You never listen.", "Neither do you!", "Fine. Good night then.", "Fine."], peace: ["I am sorry.", "So am I.", "Friends again?", "Always."], lesson: ["Let me show you something.", "Do it again, slowly.", "Like this?", "Exactly like that."] };
   const line = (s) => { if (!s.talk) return ""; const n = Math.floor(s.talk.since / 5), i = n % 8; if (i > 3) return ""; return (i & 1) === ((s.id & 1) ^ s.talk.first) ? CHAT[s.talk.event][i] : ""; };
-  return { DAY, START, crew, ready, state, ask: ASK, line, path, hash, count: crew.length };
+  return { DAY, START, crew, ready, state, line, path, hash, count: crew.length };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
