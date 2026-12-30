@@ -89,6 +89,12 @@ const RESIDENT_TALK = (L, map) => {
     const news = seen.job !== s.job ? `Since you were last here I gave up being ${an(seen.job)}. I am ${an(s.job)} now.` : s.level > seen.level ? `Since you were last here I reached level ${s.level}.` : seen.friend !== undefined && seen.friend !== s.friend.id ? `${s.friend.name} and I have become close since you were last here.` : seen.apart && !s.friend.apart ? `And ${s.friend.name} and I made peace.` : !seen.apart && s.friend.apart ? `But ${s.friend.name} and I are not talking.` : "";
     return (who ? who + "! " : "") + AGAIN[s.trait] + (news ? " " + news : "");
   }
+  /** One short line for a player who walks by. */
+  function passing(s, seen, p) {
+    const me = p && p.me && p.me.name, w = s.word, by = w && p && p.carriers && p.carriers[w.couple]; if (me && by && by.day === w.on && by.name === me && w.event !== "row") return `${me}! I heard what you did.`;
+    if (seen) return me ? `${me}. ${{ grumpy: "You again.", playful: "Still slower than me!", shy: "Hello." }[s.trait] || "Good to see you."}` : { grumpy: "You again.", playful: "Still slower than me!" }[s.trait] || "Good to see you again.";
+    return s.mood === "sad" || s.mood === "lonely" ? "Hello. Not my best day." : s.doing === "working" ? { warm: "Welcome! Mind the floor.", grumpy: "Careful there.", proud: "Watch closely. This is how it is done.", curious: "Hello! Are you new?" }[s.trait] || "Hello there." : s.moving ? { playful: "Try to keep up!", grumpy: "Excuse me.", curious: "Where are you off to?" }[s.trait] || "Hello! Nice day." : "Hello there.";
+  }
   /** Up to four questions that fit now: what the last answer opens, then what has not been asked yet. */
   function asks(s, c, last) {
     const can = (k) => Q[k] && !c.asked.includes(k) && (!Q[k].when || Q[k].when(s, c)), order = [...(c.carry ? ["message"] : []), ...(last ? Q[last].next : []), ...FIRST, ...REST];
@@ -97,6 +103,6 @@ const RESIDENT_TALK = (L, map) => {
   }
   const reply = (key, s, c) => ({ text: Q[key].a(s, c), word: key === "message" ? L.couple(s.id, c.carry.id) : undefined, meet: Q[key].meet ? Q[key].meet(s, c) : undefined, carry: Q[key].carry ? { id: s.id, name: s.name, kind: s.friend.apart ? "miss" : "late" } : undefined });
   const note = (s, seen, topic) => ({ n: (seen ? seen.n : 0) + 1, job: s.job, level: s.level, apart: s.friend.apart, friend: s.friend.id, topic });
-  return { greet, asks, reply, note, given, bye: (s) => BYE[s.trait], keys: Object.keys(Q), can: (k, s, c) => !Q[k].when || Q[k].when(s, c) };
+  return { greet, passing, asks, reply, note, given, bye: (s) => BYE[s.trait], keys: Object.keys(Q), can: (k, s, c) => !Q[k].when || Q[k].when(s, c) };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_TALK;

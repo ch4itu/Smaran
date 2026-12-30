@@ -28,10 +28,14 @@
     const body = el("div", panel, null, "rBody"); let open = null, live = null;
     const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
     const cap = (s) => s[0].toUpperCase() + s.slice(1);
+    const ago = (s) => (s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
+    // peace after a word a player carried is told with that player's name, when the city knows it
+    const newsText = (n) => { if (!(n.couple >= 0)) return n.text; const c = people()?.carriers?.[n.couple]; return `${n.text}, after ${c && c.day === n.on ? c.name : "a player"} carried a word between them`; };
     function list() {
       open = "all"; live = null; title.textContent = "Residents of Svarga"; body.replaceChildren(); body.scrollTop = 0;
       el("p", body, "AI residents who live and work here. Their lives go on whether anyone is watching or not. A Svarga day is two hours.");
       const t = clock(), c = api.camera.position, rows = L.crew.map((r) => L.state(r.id, t)).map((s) => ({ s, far: s.place ? Math.hypot(s.place.x - c.x, s.place.z - c.z) : 1e9 })).sort((a, b) => a.far - b.far || a.s.id - b.s.id);
+      const told = L.news(t); if (told.length) { el("h3", body, "News of the city"); const list = el("div", body, null, "rNews"); for (const n of told) { const b = button(list, null, () => one(n.ids[0]), "rRow"), x = el("span", b, newsText(n) + "."); el("small", x, ago(n.ago)); } el("h3", body, "Everyone, the nearest first"); }
       const lines = [];
       for (const { s } of rows) { const b = button(body, null, () => one(s.id), "rRow"), name = el("span", b), text = doc.createTextNode(""); name.append(text); lines.push({ id: s.id, text, small: el("small", name) }); }
       let shownAt = 0; live = () => { const t = clock(); if (Math.abs(t - shownAt) < 2) return; shownAt = t; for (const l of lines) { const s = L.state(l.id, t), a = `${s.name}, ${s.job}`, b = `${cap(s.doing)}, ${s.where}`; if (l.text.data !== a) l.text.data = a; if (l.small.textContent !== b) l.small.textContent = b; } }; // the list keeps up while it is open
@@ -95,6 +99,7 @@
       return false;
     }
     // ---- every frame
+    let hail = null; const hailed = new Map(); // one resident at a time says a word to a player who comes close, and not again for five minutes
     let then = performance.now(), look = 0, near = [], bad = false;
     function frame(ms) {
       if (bad) return; requestAnimationFrame(frame);
@@ -112,6 +117,7 @@
         if (!panel.hidden && !veil.hidden && live) live();
       }
       const labels = [];
+      if (hail && ms > hail.until) hail = null;
       for (const id of near) {
         const s = L.state(id, t); if (!s.place) { drop(id); continue; }
         let a = shown.get(id);
@@ -126,7 +132,8 @@
         a.body.pose(a.time, a.phase, a.walk, busy > 0 && busy < 1 ? busy : 0, 0, 0);
         const p = r.position.clone(); p.y += 2.05 / api.scale; const far = p.distanceTo(cam.position); p.project(cam);
         if (a.behind || far > 45 || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
-        a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); const said = far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
+        a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); if (!hail && !s.talk && far < 5 && panel.hidden && ms - (hailed.get(id) ?? -1e9) > 300000 && s.doing !== "asleep") { hailed.set(id, ms); hail = { id, until: ms + 5000, text: TALK.passing(s, remembered(id), people()) }; }
+        const said = hail && hail.id === id ? hail.text : far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
         if (a.key !== key) { a.key = key; a.tag.replaceChildren(s.name); if (said) el("b", a.tag, said); else if (sub) el("small", a.tag, cap(sub)); a.tag.setAttribute("aria-label", `${s.name}, AI resident, ${s.job}. Open`); }
         if (!a.size || a.sized !== key || a.wide !== innerWidth) { a.size = [a.tag.offsetWidth, a.tag.offsetHeight]; a.sized = key; a.wide = innerWidth; } // measured only when the words change
         labels.push({ a, far, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, w: a.size[0], h: a.size[1] });

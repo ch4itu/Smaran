@@ -41,6 +41,8 @@ tours by van, sky and yacht. Here it runs on Smaran.
   minute. Their skill grows with work, and a master of one trade takes up another. Each has a wish (a level, a
   friend, peace, something to learn), and the eight people of a shift choose each evening whom to see, by closeness,
   quarrels and wishes, so friendships grow, cool and change by themselves.
+  In the evening two residents talk out loud about their day, their wishes and the people they know; one who is close
+  greets a player walking by; and Menu, Residents, opens with the news of the city.
   Tap a name, or Menu, Residents, to see what someone is doing, ask them things or go to them. It is all worked out from
   the shared clock by whole-number rules (`residents/life.js`), so every player sees the same lives with no server, no
   saving and no cost, and days nobody watched still happened. Unseen days are lived through a few
