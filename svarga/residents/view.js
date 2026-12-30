@@ -55,8 +55,8 @@
       const acts = el("div", body, null, "rAsk"), go = button(acts, "Go to " + s.name, () => visit(id), "primary"); button(acts, "Meet " + s.friend.name, () => one(s.friend.id)); button(acts, "All residents", list);
       const h = el("h3", body, "Lately"), news = el("ul", body); let last = "";
       live = () => {
-        s = L.state(id, clock()); const k = [s.doing, s.where, s.level, s.job, s.mood, s.why, s.news].join("|"); if (k === last) return; last = k;
-        now.textContent = `${cap(s.doing)}, ${s.where}.`; about.textContent = `AI resident. ${cap(s.job)}, level ${s.level}. ${cap(s.trait)}. Lives at ${s.home[0]} in ${s.home[1]}. Feeling ${s.mood}, because ${s.why}.`;
+        s = L.state(id, clock()); const k = [s.doing, s.where, s.level, s.job, s.mood, s.why, s.wish && s.wish.text, s.news].join("|"); if (k === last) return; last = k;
+        now.textContent = `${cap(s.doing)}, ${s.where}.`; about.textContent = `AI resident. ${cap(s.job)}, level ${s.level}. ${cap(s.trait)}. Lives at ${s.home[0]} in ${s.home[1]}. Feeling ${s.mood}, because ${s.why}.${s.wish ? ` Wishes ${s.wish.text}.` : ""}`;
         if (awake !== (s.doing !== "asleep")) { speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer(); } go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
       };
       live();
@@ -72,7 +72,7 @@
       let best = api.places.enter, d = 1e9; for (const p of Object.values(api.places)) if (p && p.p && p.style !== "home" && p.p[1] < 1.3) { const q = Math.hypot(p.p[0] - s.place.x, p.p[2] - s.place.z); if (q < d) { d = q; best = p; } }
       api.visit(best); // the city's own way of moving a player, then beside the resident
       // in front of someone alone, behind someone walking; beside two friends who are talking, so both are in view
-      const step = 3.2, c = api.camera, mate = s.talk ? L.state(s.friend.id, t).place : null, tx = mate ? (s.place.x + mate.x) / 2 : s.place.x, tz = mate ? (s.place.z + mate.z) / 2 : s.place.z, face = s.place.yaw + (mate ? Math.PI / 2 : s.moving ? Math.PI : 0); let yaw = null;
+      const step = 3.2, c = api.camera, mate = s.talk ? L.state(s.mate.id, t).place : null, tx = mate ? (s.place.x + mate.x) / 2 : s.place.x, tz = mate ? (s.place.z + mate.z) / 2 : s.place.z, face = s.place.yaw + (mate ? Math.PI / 2 : s.moving ? Math.PI : 0); let yaw = null;
       for (const turn of mate ? [0, 4, 1, 7, 3, 5, 2, 6] : [0, 1, 7, 2, 6, 3, 5, 4]) { const a = face + turn * Math.PI / 4; const x = tx + Math.sin(a) * step, z = tz + Math.cos(a) * step; if (free(x, z) && Math.abs(ground(x, z) - ground(tx, tz)) < 1) { yaw = a; break; } }
       if (yaw === null) { c.rotation.y = Math.atan2(c.position.x - tx, c.position.z - tz); return; } // no clear spot beside them: stay where the city put the player, and look their way
       c.position.x = tx + Math.sin(yaw) * step; c.position.z = tz + Math.cos(yaw) * step; c.position.y = api.eye + ground(c.position.x, c.position.z); c.rotation.y = yaw; c.rotation.x = 0;
