@@ -56,6 +56,14 @@
 //!                      lost by it: stamps and companions add to what is there and deliveries keep the higher count, so
 //!                      two devices agree. City points are not stored but worked out, and companions must be within
 //!                      them. The visits themselves are the page's word: points have no money value and can't be moved
+//! Words between residents: kind 9, ["svarga-words", 0..15], 650 days each from 29 December 2026.
+//!  23 CarryWord    ER   [player s, words w, avatars w]           idx, couple (0-83)
+//!                      a player carries a word between two of Svarga's residents today. The program keeps one bit for
+//!                      that couple and day, for good, and who carried it last. Each player has one word a day (UTC),
+//!                      kept in their avatar entry, and a couple takes one a day. What the word does is worked out by
+//!                      the pages from the bits, the same for everyone, once the day is over and its bits are final
+//!  24 SaveWords    ER   [anyone s, words w, magic program, magic context w, fee vault w]                      idx
+//!                      as SaveVillas
 //!   8 CommitUndelegate ER [operator s w, account w, magic program, magic context w]     kind, idx
 //!                      A room or a chat is wiped first: chat lines and positions never reach Solana
 //!  MagicBlock undelegate callback (8-byte discriminator)
@@ -170,6 +178,7 @@ const AVATAR_SEED: &[u8] = b"svarga-avatars";
 const BLOG_SEED: &[u8] = b"svarga-blog";
 const OFFDIR_SEED: &[u8] = b"svarga-offdir";
 const OFFICE_SEED: &[u8] = b"svarga-offices";
+const WORD_SEED: &[u8] = b"svarga-words";
 const KIND_ROOM: u8 = 0;
 const KIND_CHAT: u8 = 1;
 const KIND_SIGN: u8 = 2;
@@ -179,6 +188,7 @@ const KIND_AVATAR: u8 = 5;
 const KIND_BLOG: u8 = 6;
 const KIND_OFFDIR: u8 = 7;
 const KIND_OFFICE: u8 = 8;
+const KIND_WORD: u8 = 9;
 fn seed_of(kind: u8) -> Option<&'static [u8]> {
     match kind {
         KIND_ROOM => Some(ROOM_SEED),
@@ -190,6 +200,7 @@ fn seed_of(kind: u8) -> Option<&'static [u8]> {
         KIND_BLOG => Some(BLOG_SEED),
         KIND_OFFDIR => Some(OFFDIR_SEED),
         KIND_OFFICE => Some(OFFICE_SEED),
+        KIND_WORD => Some(WORD_SEED),
         _ => None,
     }
 }
@@ -203,6 +214,7 @@ fn magic_of(kind: u8) -> &'static [u8; 8] {
         KIND_BLOG => b"SVBLOG01",
         KIND_OFFDIR => b"SVOFFDR1",
         KIND_OFFICE => b"SVOFFIC1",
+        KIND_WORD => b"SVWORDS1",
         _ => MAGIC,
     }
 }
@@ -319,6 +331,19 @@ const O_LEN: usize = 36; // u16 bytes of the body
 const O_BODY: usize = 40;
 const OFFICE_SIZE: usize = 10_208;
 const _: () = assert!(OFFDIR_SIZE <= MAX_PERMITTED_DATA_INCREASE && OFFICE_SIZE <= MAX_PERMITTED_DATA_INCREASE);
+// Words between residents. 24 residents in 3 shifts of 8: 28 couples a shift, 84 in all, numbered as life.js does. The
+// size never grows with use, so nobody can fill it. The header is a villa account's.
+const WORD_ACCTS: u8 = 16; // 28 years
+const COUPLES: usize = 84;
+const CARRIER: usize = 36; // who last carried a word between a couple: key 32, day u16 (32), counted from WORD_FIRST, plus 1
+const WORD_DAYS: usize = 650;
+const WORD_DAY: usize = 11; // 84 bits
+const WORD_FIRST: i64 = 20_816; // 29 December 2026, in days since 1970
+const WORD_BITS: usize = VILLA_HEAD + COUPLES * CARRIER;
+const WORD_SIZE: usize = 10_208;
+const A_WORD: usize = 46; // u16 in an avatar entry: the last day this player carried a word, counted the same way, plus 1
+const _: () = assert!(A_WORD + 2 <= AVATAR && COUPLES <= WORD_DAY * 8);
+const _: () = assert!(WORD_BITS + WORD_DAYS * WORD_DAY <= WORD_SIZE && WORD_SIZE <= MAX_PERMITTED_DATA_INCREASE);
 // SMARAN PLAY's relic shards, read only: ["play-rel", 0..3], 10,240 bytes, 91 relics of 112 bytes after 16
 const REL_SEED: &[u8] = b"play-rel";
 const REL_SHARDS: usize = 4;
@@ -603,10 +628,10 @@ struct Ctx<'a> {
 }
 
 fn size_of(kind: u8) -> usize {
-    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, KIND_BLOG => BLOG_SIZE, KIND_OFFDIR => OFFDIR_SIZE, KIND_OFFICE => OFFICE_SIZE, _ => ROOM_SIZE }
+    match kind { KIND_VILLA => VILLA_SIZE, KIND_AVATAR => AVATAR_SIZE, KIND_BLOG => BLOG_SIZE, KIND_OFFDIR => OFFDIR_SIZE, KIND_OFFICE => OFFICE_SIZE, KIND_WORD => WORD_SIZE, _ => ROOM_SIZE }
 }
 fn count_of(kind: u8) -> u8 {
-    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, KIND_BLOG => BLOG_ACCTS, KIND_OFFDIR => 1, KIND_OFFICE => OFFICES, _ => NROOMS }
+    match kind { KIND_VILLA => VILLA_ACCTS, KIND_AVATAR => AVATAR_ACCTS, KIND_BLOG => BLOG_ACCTS, KIND_OFFDIR => 1, KIND_OFFICE => OFFICES, KIND_WORD => WORD_ACCTS, _ => NROOMS }
 }
 
 /// accs[1] must be this program's account of `kind` for `idx`, writable and initialised.
@@ -1248,6 +1273,70 @@ fn ix_save_avatars(c: &Ctx) -> Result<(), u32> {
     save_account(c, KIND_AVATAR)
 }
 
+/// Pure (tested on the host): puts today's word between a couple into its account and the player's entry `e`, or says why not.
+fn carry(t: &mut [u8], e: &mut [u8], idx: u8, couple: u8, now: i64) -> Result<(), u32> {
+    if couple as usize >= COUPLES || now < WORD_FIRST * 86_400 {
+        return Err(ERR_RANGE);
+    }
+    let day = (now as u64 / 86_400 - WORD_FIRST as u64) as usize; // unsigned: the chain's machine has no signed division
+    if day / WORD_DAYS != idx as usize {
+        return Err(ERR_RANGE);
+    }
+    let today = (day + 1) as u16; // 16 accounts of 650 days fit
+    if rd16(e, A_WORD) >= today {
+        return Err(ERR_TOO_SOON); // one word a day
+    }
+    let at = WORD_BITS + (day % WORD_DAYS) * WORD_DAY + couple as usize / 8;
+    let bit = 1u8 << (couple % 8);
+    if t[at] & bit != 0 {
+        return Err(ERR_TAKEN); // someone carried one between them today; the player keeps theirs
+    }
+    t[at] |= bit;
+    let c = VILLA_HEAD + couple as usize * CARRIER;
+    t[c..c + 32].copy_from_slice(&e[0..32]);
+    wr16(t, c + 32, today);
+    wr16(e, A_WORD, today);
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_carry_word(c: &Ctx) -> Result<(), u32> {
+    // [player s, words w, avatars w]; data: tag, idx, couple
+    if c.ix.len() != 3 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    let who = c.accs[0].key();
+    let t = account(c, KIND_WORD, c.ix[1])?;
+    let a = account_at(c, 2, true, KIND_AVATAR, who[0] % AVATAR_ACCTS)?;
+    let i = choose_avatar_entry(a, who).ok_or(ERR_FULL)?;
+    let o = VILLA_HEAD + i * AVATAR;
+    if !eq32(&a[o..o + 32], who) {
+        return Err(ERR_ACCOUNTS); // the player has no entry yet: the page makes it with SetAvatar first
+    }
+    let now = now_unix();
+    carry(t, &mut a[o..o + AVATAR], c.ix[1], c.ix[2], now)?;
+    for x in [t, a] {
+        x[VH_DIRTY] = 1;
+        let k = rd32(x, H_COUNT).wrapping_add(1);
+        wr32(x, H_COUNT, k);
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn ix_save_words(c: &Ctx) -> Result<(), u32> {
+    if c.ix.len() != 2 || c.n < 5 {
+        return Err(ERR_DATA);
+    }
+    if !c.accs[0].is_signer {
+        return Err(ERR_SIGNER);
+    }
+    save_account(c, KIND_WORD)
+}
+
 /// Pure (tested on the host): where a part of a post goes in its slot, if it fits.
 fn post_part(slot: u8, offset: usize, len: usize) -> Option<usize> {
     if slot as usize >= POSTS_PER || len == 0 || len > PART_MAX || P_BODY + offset + len > POST {
@@ -1646,7 +1735,7 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     if a.len() != 8 + l0 + 4 + 1 || rd32(a, 8 + l0) != 1 {
         return Err(ERR_DATA);
     }
-    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED, BLOG_SEED, OFFDIR_SEED, OFFICE_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
+    let seed = [ROOM_SEED, CHAT_SEED, SIGN_SEED, PLAN_SEED, VILLA_SEED, AVATAR_SEED, BLOG_SEED, OFFDIR_SEED, OFFICE_SEED, WORD_SEED].into_iter().find(|s| &a[8..8 + l0] == *s).ok_or(ERR_DATA)?;
     let idx_b = [a[a.len() - 1]];
     let (key, bump) = find_pda(&[seed, &idx_b], program_id);
     if !eq32(&key, pda.key()) {
@@ -1698,6 +1787,8 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
             20 => ix_hide_office(&c),
             21 => ix_save_offices(&c),
             22 => ix_set_passport(&c),
+            23 => ix_carry_word(&c),
+            24 => ix_save_words(&c),
             _ => Err(ERR_TAG),
         }
     };
@@ -1938,6 +2029,32 @@ mod tests {
         assert_eq!((ludo_wins(&b, &who(3)), ludo_wins(&b, &who(9))), (5, 0));
         b[0] = 0;
         assert_eq!(ludo_wins(&b, &who(1)), 0);
+    }
+    #[test]
+    fn a_player_carries_one_word_a_day_and_the_record_never_grows() {
+        let mut t = vec![0u8; WORD_SIZE];
+        let entry = |k: u8| { let mut e = vec![0u8; AVATAR]; e[0..32].copy_from_slice(&player(k)); e[A_AVATAR] = 9; e };
+        let (mut a, mut b) = (entry(1), entry(2));
+        let noon = |d: i64| (WORD_FIRST + d) * 86_400 + 43_200;
+        assert_eq!(WORD_FIRST * 86_400, 1_798_502_400); // life.js's START
+        assert_eq!(carry(&mut t, &mut a, 0, 83, noon(0)), Ok(()));
+        assert_eq!(t[WORD_BITS + 10], 0b1000);
+        assert_eq!(carry(&mut t, &mut a, 0, 5, noon(0)), Err(ERR_TOO_SOON)); // one a day
+        assert_eq!(carry(&mut t, &mut b, 0, 83, noon(0)), Err(ERR_TAKEN)); // and one for a couple
+        assert_eq!(rd16(&b, A_WORD), 0); // so this player still has theirs
+        assert_eq!(carry(&mut t, &mut b, 0, 5, noon(0)), Ok(()));
+        assert_eq!(carry(&mut t, &mut a, 0, 5, noon(1)), Ok(()));
+        let c = VILLA_HEAD + 5 * CARRIER;
+        assert!(eq32(&t[c..c + 32], &player(1)) && rd16(&t, c + 32) == 2); // the last one to carry it
+        assert_eq!(carry(&mut t, &mut a, 0, 5, noon(0)), Err(ERR_TOO_SOON)); // a clock that steps back gives no second word
+        assert_eq!(carry(&mut t, &mut a, 0, 84, noon(2)), Err(ERR_RANGE));
+        assert_eq!(carry(&mut t, &mut a, 0, 5, noon(-1)), Err(ERR_RANGE));
+        assert_eq!(carry(&mut t, &mut a, 0, 5, noon(650)), Err(ERR_RANGE)); // that day is in the next account
+        let mut next = vec![0u8; WORD_SIZE];
+        assert_eq!(carry(&mut next, &mut a, 1, 5, noon(650)), Ok(()));
+        assert_eq!((a[A_AVATAR], &a[0..32] == &player(1)[..]), (9, true)); // the rest of the entry is untouched
+        assert_eq!(carry(&mut t, &mut b, 0, 0, noon(649)), Ok(()));
+        assert!(WORD_BITS + 649 * WORD_DAY < WORD_SIZE && t[WORD_BITS + 649 * WORD_DAY] == 1);
     }
     #[test]
     fn a_post_part_must_fit_its_slot() {

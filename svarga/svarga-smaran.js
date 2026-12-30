@@ -383,6 +383,13 @@
       return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: p.z + (q.z - p.z) * f, h: p.h + Math.atan2(Math.sin(q.h - p.h), Math.cos(q.h - p.h)) * f };
     }
     const tags = el("div"); tags.id = "smaranTags"; (doc.getElementById("pins") || doc.body.firstChild).after(tags);
+    // a name never hides behind the button to sit at a table (a phone has little room): it moves up, above it
+    let sitAt = [], sitRead = 0;
+    function overSit(x, y) {
+      if (performance.now() - sitRead > 400) { sitRead = performance.now(); sitAt = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); }
+      for (const q of sitAt) if (x > q.left - 60 && x < q.right + 60 && y > q.top - 4 && y < q.bottom + 60) return q.top - 6;
+      return y;
+    }
     function applyRoom(data, slot) {
       if (slot !== undefined) { if (slot < lastSlot) return; lastSlot = slot; }
       const d = data instanceof Uint8Array ? data : new Uint8Array(data);
@@ -1026,6 +1033,50 @@
         .then(() => avatarUnsaved.delete(n)).catch(() => { hash = null; avatarUnsaved.set(n, now + SAVE_GAP); })
         .finally(() => { avatarSaving = false; });
     }, 30000);
+
+    // ---------------------------------------------------------------- words between residents
+    // A signed-in player can carry one word a day between two residents (the program's CarryWord). The chain keeps one bit
+    // for that couple and day; residents/life.js works out what comes of it, the next day, the same for everyone. Until
+    // the account is open on this network, nothing here shows and the residents live as before.
+    const WORD_HEAD = 32, WORD_FIRST = 20816, WORD_SPAN = 650, WORD_SIZE = 10208, CARRIER = 36, COUPLES = 84;
+    const wordKey = (i) => W.PublicKey.findProgramAddressSync([enc.encode("svarga-words"), Uint8Array.of(i)], PROGRAM)[0];
+    const wordDay = () => Math.floor(chainNow() / 86400) - WORD_FIRST, carriers = {};
+    let wordsOpen = false, wordsNext = 0, wordsSaving = false, wordBusy = false, wordsSaveAt = 0;
+    async function readWords() {
+      const day = wordDay(), last = Math.floor(day / WORD_SPAN); if (day < 0 || last > 15) return;
+      wordsNext = Date.now() + 60000;
+      const got = await conn.getMultipleAccountsInfo(Array.from({ length: last + 1 }, (_, i) => wordKey(i)));
+      wordsNext = Date.now() + 300000;
+      got.forEach((a, i) => {
+        const t = a && a.data && new Uint8Array(a.data); if (!t || t.length !== WORD_SIZE || dec.decode(t.slice(0, 8)) !== "SVWORDS1" || t[8] !== i) return;
+        if (i === last) { wordsOpen = true; const v = new DataView(t.buffer, t.byteOffset); wordsSaveAt = t[20] === 1 ? Math.max(1, v.getUint32(16, true) + SAVE_GAP) : 0;
+          const who = []; for (let c = 0; c < COUPLES; c++) { const o = WORD_HEAD + c * CARRIER; const on = v.getUint16(o + 32, true); if (on && day - on < 8) who.push([c, new W.PublicKey(t.slice(o, o + 32)).toBase58(), on]); } // whose words were the last ones; on: the day they count
+          for (const c of Object.keys(carriers)) delete carriers[c]; const say = () => { for (const [c, k, on] of who) if (nameOf(k)) carriers[c] = { name: nameOf(k), day: on }; }; say();
+          const unnamed = [...new Set(who.map((x) => x[1]))].filter((k) => !nameOf(k)); if (unnamed.length && R && R.findHolderNames) R.findHolderNames(unnamed, (key, name) => { names.set(key, name); say(); }).catch(() => {}); }
+        dispatchEvent(new CustomEvent("svarga-words", { detail: { idx: i, bytes: t } }));
+      });
+    }
+    /** Says how it went: "kept", "today" (this player's word is used), "taken" (that couple has had one today), "sign in" or "no". */
+    async function carryWord(couple) {
+      if (!wordsOpen || wordBusy) return "no";
+      if (!me) return "sign in";
+      const who = me, day = wordDay(), idx = Math.floor(day / WORD_SPAN); if (avatarFor !== who.publicKey || avatarAcct < 0) return "no";
+      wordBusy = true;
+      try {
+        if (savedAvatar < 0) { const av = api.avatar(); await sure(who, AV_ACCTS[avatarAcct], Uint8Array.of(11, avatarAcct, av >= 0 && av < 32 ? av : 0)); savedAvatar = av; } // the player's entry comes first
+        await sure(who, wordKey(idx), Uint8Array.of(23, idx, couple), [{ pubkey: AV_ACCTS[avatarAcct], isWritable: true }]);
+        if (!avatarUnsaved.has(avatarAcct)) avatarUnsaved.set(avatarAcct, chainNow()); if (!wordsSaveAt) wordsSaveAt = 1;
+        return "kept";
+      } catch (e) { hash = null; return e && e.code === 25 ? "today" : e && e.code === 27 ? "taken" : "no"; } finally { wordBusy = false; }
+    }
+    setInterval(() => {
+      if (doc.hidden) return;
+      if (Date.now() >= wordsNext) readWords().catch(() => { wordsNext = Date.now() + 60000; });
+      if (!me || !wordsSaveAt || wordsSaving || chainNow() < wordsSaveAt) return;
+      const idx = Math.floor(wordDay() / WORD_SPAN); wordsSaving = true;
+      send(me, wordKey(idx), Uint8Array.of(24, idx), [MAGIC, { pubkey: MAGIC_CONTEXT, isWritable: true }, { pubkey: FEE_VAULT, isWritable: true }])
+        .then(() => { wordsSaveAt = 0; }).catch(() => { hash = null; wordsSaveAt = chainNow() + SAVE_GAP; }).finally(() => { wordsSaving = false; });
+    }, 5000);
 
     // ---------------------------------------------------------------- the city passport
     // Districts visited, parcels delivered and flying companions, kept beside the character above (SetPassport). On
@@ -1830,14 +1881,21 @@
           a.tag.replaceChildren(name);
           if (said) el("b", a.tag, said);
         }
-        a.tag.style.transform = `translate(${((p.x + 1) / 2 * W2).toFixed(1)}px,${((1 - p.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
+        a.tag.style.transform = `translate(${((p.x + 1) / 2 * W2).toFixed(1)}px,${overSit((p.x + 1) / 2 * W2, (1 - p.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
       }
     }
     requestAnimationFrame(frame);
     // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
     Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
-    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
+    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length,
+      // what the residents may know of the players: only what the chain already shows everyone, and only names the registry confirms
+      people: () => {
+        const p = desk ? desk.get() : null, home = me && api.registry.mine();
+        return { me: { name: me ? me.name : "", home: home ? home.label : "", places: p ? p.stamps.length : 0, parcels: p ? p.done : 0, companions: p ? p.pets.length : 0, wins: me ? ludoWins.get(me.publicKey) || 0 : 0 },
+          here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name), carriers: { ...carriers } };
+      },
+      carryWord, wordsOpen: () => wordsOpen, readWords: () => readWords().catch(() => {}), signedIn: () => !!me,
       villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 
