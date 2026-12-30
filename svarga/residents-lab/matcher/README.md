@@ -2,6 +2,15 @@
 
 **Frozen for sealed exam 6. Not in the live page.** Hashes: `results/frozen_exam6.txt`.
 
+
+## Exam 6: failed, and what changed after it
+
+Run once on the frozen version (`results/exam6_sealed_first_run.json`): right at once 197, right after one tap 67, not sure 20, wrong 16, of 300. That is **88.0% right and 5.3% wrong. The mark was 90% and under 2%, so it fails.** Danger 25 of 25, sad 24 of 25.
+
+Changed after reading its misses, with no training: a place can be asked for by its description ("the old jail", "flea market"), short forms (u, ur, whr, ty) are read, questions about both people's names, plainer rules for questions about the player's own life, everyday sayings that sound like danger, and more danger wordings. "I took too many tablets" had been missed because the word "too" was thrown away before the rules ran.
+
+Exam 6 is opened now, so its new score (294 of 300, none wrong) shows only that those misses are fixed. On 87 new lines written by the author before running them (`fresh7.json`) the first run gave 72 right, 13 not sure, 2 wrong. **A new sealed exam is needed; the typed chat stays out of the live page.** Hashes: `results/frozen_exam7.txt`.
+
 ## When a resident is not sure
 
 They offer up to three questions to tap ("Did you mean one of these?") and never guess. A tapped question is answered from the resident's own card. The limits were set on exams 1 to 4 only.
