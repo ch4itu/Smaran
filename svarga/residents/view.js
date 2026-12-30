@@ -16,7 +16,7 @@
 #residentPanel .rRow{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;text-align:left;padding:8px 12px;margin:0 0 6px;border-radius:12px}#residentPanel .rRow span{flex:1;min-width:0}#residentPanel .rRow small{display:block;opacity:.75;font-weight:400}
 #residentPanel .rAsk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}#residentPanel .rAsk button,#residentPanel .rRow{border:1px solid #e0a35e66;background:#3a1d1466}#residentPanel .rAsk button{min-height:44px;padding:8px 12px;border-radius:12px}#residentPanel .rAsk button.primary{background:#e0a35e;color:#2a130b;font-weight:700}
 #residentPanel .rTalk{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}#residentPanel .rTalk p{margin:0;padding:10px 12px;border-radius:12px;max-width:88%}#residentPanel .rThem{align-self:flex-start;background:#3a1d1466;border:1px solid #e0a35e66}#residentPanel .rTalk .rNote{align-self:center;text-align:center;max-width:100%;font-size:13px;opacity:.85;padding:2px 8px}#residentPanel .rMe{align-self:flex-end;background:#e0a35e;color:#2a130b}
-#residentPanel h3{margin:14px 0 6px;font-size:15px}#residentPanel ul{margin:0;padding-left:18px;line-height:1.5}#residentPanel [hidden]{display:none!important}`;
+#residentPanel .rHint{font-size:13px;opacity:.85}#residentPanel h3{margin:14px 0 6px;font-size:15px}#residentPanel ul{margin:0;padding-left:18px;line-height:1.5}#residentPanel [hidden]{display:none!important}`;
     const layer = el("div"); layer.id = "svResidents"; (doc.getElementById("smaranTags") || doc.getElementById("pins") || doc.body.firstChild).after(layer);
     const shown = new Map(); // id -> { body, tag, x, z, yaw, walk, time, phase }
     function drop(id) { const a = shown.get(id); if (!a) return; a.body.remove(); a.tag.remove(); shown.delete(id); }
@@ -35,26 +35,27 @@
       open = "all"; live = null; title.textContent = "Residents of Svarga"; body.replaceChildren(); body.scrollTop = 0;
       el("p", body, "AI residents who live and work here. Their lives go on whether anyone is watching or not. A Svarga day is two hours.");
       const t = clock(), c = api.camera.position, rows = L.crew.map((r) => L.state(r.id, t)).map((s) => ({ s, far: s.place ? Math.hypot(s.place.x - c.x, s.place.z - c.z) : 1e9 })).sort((a, b) => a.far - b.far || a.s.id - b.s.id);
-      const told = L.news(t); if (told.length) { el("h3", body, "News of the city"); const list = el("div", body, null, "rNews"); for (const n of told) { const b = button(list, null, () => one(n.ids[0]), "rRow"), x = el("span", b, newsText(n) + "."); el("small", x, ago(n.ago)); } el("h3", body, "Everyone, the nearest first"); }
-      const lines = [];
+      const told = L.news(t); if (told.length) { el("h3", body, "News of the city"); const list = el("div", body, null, "rNews"); for (const n of told) { const b = button(list, null, () => one(n.ids[0]), "rRow"), x = el("span", b, newsText(n) + "."); el("small", x, ago(n.ago)); } }
+      const need = globalThis.SVARGA_SMARAN?.wordsOpen?.() ? L.quarrels(t).slice(0, 4) : []; if (need.length) { el("h3", body, "Who needs a word"); el("p", body, me()?.name ? "Go to one of them, and carry a word to the other. You have one a day, and it counts tomorrow." : "Sign in to carry a word between two of them. You have one a day, and it counts tomorrow.", "rHint"); const list = el("div", body, null, "rNews"); for (const n of need) { const b = button(list, null, () => one(n.ids[0], n.ids[1]), "rRow"), x = el("span", b, n.text + "."); el("small", x, n.carried ? "Somebody has carried a word today. See tomorrow" : "Not talking"); } }
+      if (told.length || need.length) el("h3", body, "Everyone, the nearest first"); const lines = [];
       for (const { s } of rows) { const b = button(body, null, () => one(s.id), "rRow"), name = el("span", b), text = doc.createTextNode(""); name.append(text); lines.push({ id: s.id, text, small: el("small", name) }); }
       let shownAt = 0; live = () => { const t = clock(); if (Math.abs(t - shownAt) < 2) return; shownAt = t; for (const l of lines) { const s = L.state(l.id, t), a = `${s.name}, ${s.job}`, b = `${cap(s.doing)}, ${s.where}`; if (l.text.data !== a) l.text.data = a; if (l.small.textContent !== b) l.small.textContent = b; } }; // the list keeps up while it is open
       live();
     }
-    function one(id) {
+    function one(id, toward) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
       const now = el("p", body), about = el("p", body), talk = el("div", body, null, "rTalk"); talk.setAttribute("role", "log"); talk.setAttribute("aria-live", "polite"); talk.setAttribute("aria-label", "Talk with " + s.name);
-      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people() }; let awake = null;
+      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people(), about: toward }; let awake = null;
       const speak = (text, me) => { el("p", talk, text, me ? "rMe" : "rThem"); while (talk.children.length > 6) talk.firstChild.remove(); }; // the last three questions stay in view
       const offer = (last, meet) => {
         asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
         for (const a of TALK.asks(s, c, last)) button(asks, a.text, () => {
           s = L.state(id, c.t = clock()); if (s.doing === "asleep") return live();
           const r = TALK.reply(a.key, s, c), from = c.carry; speak(a.text, true); speak(r.text);
-          if (r.word >= 0 && globalThis.SVARGA_SMARAN?.carryWord) globalThis.SVARGA_SMARAN.carryWord(r.word).then((x) => { const t = TALK.given(x, s, from); if (t && open === id && talk.isConnected) { el("p", talk, t, "rNote"); asks.scrollIntoView({ block: "nearest" }); } }).catch(() => {}); c.asked.push(a.key); if (r.carry) carried.set(s.friend.id, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
+          if (r.word >= 0 && globalThis.SVARGA_SMARAN?.carryWord) globalThis.SVARGA_SMARAN.carryWord(r.word).then((x) => { if (x === "kept") globalThis.SVARGA_SMARAN.readWords?.(); const t = TALK.given(x, s, from); if (t && open === id && talk.isConnected) { el("p", talk, t, "rNote"); asks.scrollIntoView({ block: "nearest" }); } }).catch(() => {}); c.asked.push(a.key); if (r.carry) carried.set(r.to, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
           remember(id, TALK.note(s, met, a.key)); offer(a.key, r.meet); asks.querySelector("button")?.focus({ preventScroll: true }); talk.lastChild.previousSibling.scrollIntoView({ block: "nearest" }); asks.scrollIntoView({ block: "nearest" });
         });
-        if (meet !== undefined && meet !== s.friend.id) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
+        if (meet !== undefined && (meet !== s.friend.id || toward !== undefined)) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
       };
       speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer();
       const acts = el("div", body, null, "rAsk"), go = button(acts, "Go to " + s.name, () => visit(id), "primary"); button(acts, "Meet " + s.friend.name, () => one(s.friend.id)); button(acts, "All residents", list);
@@ -99,6 +100,7 @@
       return false;
     }
     // ---- every frame
+    let sits = []; // the buttons to sit at a table: no label goes over them
     let hail = null; const hailed = new Map(); // one resident at a time says a word to a player who comes close, and not again for five minutes
     let then = performance.now(), look = 0, near = [], bad = false;
     function frame(ms) {
@@ -111,7 +113,7 @@
     function draw(ms, dt) {
       const t = clock(), eye = api.camera.position, cam = api.world.renderCamera || api.camera;
       if (ms - look > 500) { // who is near: twice a second is enough
-        look = ms; near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
+        look = ms; sits = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
         for (const id of [...shown.keys()]) if (!near.includes(id)) drop(id);
         for (const id of near) { const a = shown.get(id); if (a) a.behind = hidden(a.x, a.z); }
         if (!panel.hidden && !veil.hidden && live) live();
@@ -139,7 +141,7 @@
         labels.push({ a, far, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, w: a.size[0], h: a.size[1] });
       }
       // no label covers another: the nearest keeps its place over the head, the others move up out of its way
-      const put = []; labels.sort((m, n) => m.far - n.far || m.a.time - n.a.time);
+      const put = sits.map((q) => ({ x: q.left + q.width / 2, y: q.bottom, w: q.width, h: q.height })); labels.sort((m, n) => m.far - n.far || m.a.time - n.a.time);
       for (const l of labels) {
         l.x = Math.max(l.w / 2 + 6, Math.min(innerWidth - l.w / 2 - 6, l.x)); let y = l.y;
         for (let again = true, n = 0; again && n < 12; n++) { again = false; for (const o of put) if (Math.abs(o.x - l.x) < (o.w + l.w) / 2 + 4 && y > o.y - o.h - 4 && y - l.h < o.y + 4) { y = o.y - o.h - 5; again = true; } }
