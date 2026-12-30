@@ -1,0 +1,54 @@
+# Runs the save fund's refill script once a day (see programs/save-fund/README.md).
+#
+# Without the REFILL_KEYPAIR secret it only reports. With it, it hands back, refills and puts back low accounts.
+# REFILL_KEYPAIR: a Solana keypair file's contents (the [n, n, ...] array) of a key made only for this job, holding a
+# little SOL for fees and delegation deposits. Never the operator or upgrade key: the refill needs no special key.
+# Network: Devnet by default. Set the repository variable REFILL_NETWORK to a network file (launch/mainnet.json) and
+# the secret REFILL_RPC to that network's RPC address to run it there instead.
+name: Save fund refill
+
+on:
+  schedule:
+    - cron: '43 20 * * *' # 02:13 India time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: save-fund-refill
+  cancel-in-progress: false
+
+jobs:
+  refill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: programs/save-fund/refill
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Refill
+        env:
+          REFILL_KEYPAIR: ${{ secrets.REFILL_KEYPAIR }}
+          SOLANA_RPC: ${{ secrets.REFILL_RPC }}
+          NETWORK: ${{ vars.REFILL_NETWORK }}
+        run: |
+          args=()
+          if [ -n "$NETWORK" ]; then args+=(--network "$GITHUB_WORKSPACE/$NETWORK"); fi
+          if [ -z "$REFILL_KEYPAIR" ]; then
+            echo "No REFILL_KEYPAIR secret: report only."
+            node refill.js "${args[@]}"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/refill-key.json"
+          (umask 077; printf '%s' "$REFILL_KEYPAIR" > "$key")
+          trap 'rm -f "$key"' EXIT
+          node -e "const k=require('@solana/web3.js').Keypair.fromSecretKey(Uint8Array.from(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))));console.log('refill key', k.publicKey.toBase58())" "$key"
+          node refill.js --apply --keypair "$key" "${args[@]}"
