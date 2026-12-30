@@ -1,4 +1,4 @@
-import {apply,card,care,turn,unheard} from "./resident.mjs";
+import {apply,card,care,turn,unheard} from "./resident.mjs";import {wakeMind} from "./mind.mjs";
 const $=i=>document.getElementById(i),BASE=[{name:"Meera",trait:"warm",job:"boat mechanic",work:"Sunrise Strand",level:3,home:"Reed Row in Willowbend",mood:"lonely",now:"Svarga Forum",today:"repaired a yacht",friend:{name:"Davis",job:"gardener",lately:"argued about the lamps"},next:"test the new rudder"},
 {name:"Kabir",trait:"grumpy",job:"baker",work:"Drift Market",level:8,home:"Silk Road in Lotus Ferry",mood:"tired",why:"I started before sunrise",now:"Drift Market",today:"baked sixty loaves",friend:{name:"Iris",job:"teacher",lately:"cooked dinner together"},next:"test a fig pastry"},
 {name:"Nila",trait:"curious",job:"librarian",work:"Moonleaf Library",level:5,home:"Lily Lane in Violet Marsh",mood:"excited",why:"the festival is near",now:"Moonleaf Library",today:"found a lost atlas",friend:{},next:"open the night reading room"}];
@@ -9,7 +9,9 @@ const EV=[["Finish a hard job",()=>({type:"job_done"}),s=>`I finished a hard job
 const show=()=>{const s=R[k];$("nm").textContent=s.name+", AI resident";$("st").textContent=`${s.job}, level ${s.level}. Feeling ${s.mood}.`+(s.learned?`\nLearned ${s.learned}.`:"")+(s.visitor?`\nKnows you as ${s.visitor.name}${s.visitor.note?", "+s.visitor.note:""}.`:"")+(state==="asleep"?"\nWaking up. You can already write.":state==="failed"?"\nThis browser could not wake the residents.":"");
  [...$("who").children].forEach((b,i)=>b.classList.toggle("on",i==k));[...$("ev").children].forEach((b,i)=>{if(EV[i])b.disabled=busy||!apply(s,EV[i][1](s))})};
 const later=[],SORRY="Sorry, I can't talk just now. Please try again.",settle=(id,d)=>{const r=wait.get(id);wait.delete(id);if(r){clearTimeout(r.t);r.go(d)}},settleAll=()=>{for(const id of [...wait.keys()])settle(id,{say:SORRY,kind:"off"});later.length=0};
-const ask=(q,p,event,choice)=>new Promise(go=>{if(state==="failed")return go({say:SORRY,kind:"off"});const id=++n,m={id,card:card(R[k]),q,prev:p,event,choice};wait.set(id,{go,t:setTimeout(()=>settle(id,{say:SORRY,kind:"off"}),state==="awake"?8000:60000)});if(w)w.postMessage(m);else later.push(m)}); // no reply can keep the player waiting for ever
+let mind=null;
+const ask=async(q,p,event,choice)=>{const r=await askOne(q,p,event,choice);if(!mind||!r.check)return r;const c=card(R[k]);let g="";try{g=await Promise.race([mind.think(c,q,p&&{q:p.q,a:p.a}),new Promise(o=>setTimeout(o,20000,""))])}catch{}window.thought=g;return g?askOne(q,p,null,null,{first:{say:r.say,kind:r.kind,how:r.how,near:r.near,choices:r.choices},model:g}):r};
+const askOne=(q,p,event,choice,more)=>new Promise(go=>{if(state==="failed")return go({say:SORRY,kind:"off"});const id=++n,m={id,card:card(R[k]),q,prev:p,event,choice,...more};wait.set(id,{go,t:setTimeout(()=>settle(id,{say:SORRY,kind:"off"}),state==="awake"?8000:60000)});if(w)w.postMessage(m);else later.push(m)}); // no reply can keep the player waiting for ever
 let turnNo=0;
 async function run(q,ev,choice){for(const x of document.querySelectorAll('.maybe'))x.remove();let step={state:R[k]},p=prev;
  // someone in trouble is answered at once by fixed rules, even while another reply is on its way
@@ -21,6 +23,7 @@ async function run(q,ev,choice){for(const x of document.querySelectorAll('.maybe
 const go=i=>{k=i;prev=null;$("c").textContent="";show()};R.forEach((s,i)=>{const b=document.createElement("button");b.textContent=s.name;b.onclick=()=>busy||go(i);$("who").append(b)});
 for(const [l,e,t] of EV){const b=document.createElement("button");b.textContent=l;b.onclick=()=>run(t(R[k]),e(R[k]));$("ev").append(b)}
 {const b=document.createElement("button");b.textContent="Start over";b.onclick=()=>{if(busy)return;R=fresh();save();go(k)};$("ev").append(b)}
+{const b=document.createElement("button");b.id="free";b.textContent="Talk freely";b.onclick=async()=>{b.disabled=true;const un=(i)=>Uint8Array.from(atob($(i).textContent),c=>c.charCodeAt(0));try{const t=performance.now();mind=await wakeMind("svarga11.gguf",un("j"),un("m"),p=>b.textContent=`Getting ready, ${Math.round(p*100)}%`);window.mindMs=Math.round(performance.now()-t);b.textContent="Talking freely";b.classList.add("on")}catch(e){window.mindErr=String(e);b.textContent="Try again";b.disabled=false}};$("ev").prepend(b)}
 $("f").onsubmit=e=>{e.preventDefault();const q=$("q").value.trim();if(q&&(!busy||care(q))){$("q").value="";run(q)}};show();window.shown=performance.now();Object.defineProperty(window,"busy",{get:()=>busy});
 // called once the last of the page has arrived
 window.wake=()=>{try{const src=new TextDecoder().decode(Uint8Array.from(atob($("w").textContent),c=>c.charCodeAt(0))),z=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));const fail=()=>{state="failed";settleAll();show()};

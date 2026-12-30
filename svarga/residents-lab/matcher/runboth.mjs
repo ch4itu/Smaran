@@ -1,0 +1,6 @@
+// usage: node runboth.mjs kit.bin first.json model.json out.json   (first: matcher replies already made, or "-" to make them now)
+import fs from "fs";import {openKit} from "./open.mjs";import {maker} from "./both.mjs";const [,,k,i,g,o]=process.argv,b=fs.readFileSync(k),K=openKit(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)),B=maker(K),G=JSON.parse(fs.readFileSync(g)),key=x=>x.card+"|"+JSON.stringify(x.prev)+"|"+x.question,L=new Map(G.map(x=>[key(x),x.reply]));
+const F=i==="-"?null:new Map(i.split(",").flatMap(f=>JSON.parse(fs.readFileSync(f))).map(x=>[key(x),x]));let t=0;const out=[];
+for(const x of G){let r;if(F){const f=F.get(key(x));r={say:f.reply,kind:f.k,how:f.how,near:f.near,choices:[]};if(f.choices.length){const now=K.reply(x.card,x.question,x.prev);r.choices=now.choices??[];if(!r.choices.length)r.choices=f.near.slice(0,3).map(n=>({label:f.choices[0],kind:n[0]}))}}else r=K.reply(x.card,x.question,x.prev);
+ const s=performance.now(),d=B.decide(r,L.get(key(x)),x.card,x.question,x.prev);t+=performance.now()-s;out.push({...x,reply:d.say,k:d.kind,how:d.how,near:d.near,choices:(d.choices??[]).map(c=>c.label),taps:(d.choices??[]).map(c=>c.say??K.choose(x.card,c).say)})}
+fs.writeFileSync(o,JSON.stringify(out));console.log("ms each",(t/G.length).toFixed(1));
