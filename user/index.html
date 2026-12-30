@@ -223,8 +223,13 @@ const SabhaSol = (() => {
           '95RyYDBGBddMdeKVoZf4FtfYQ6pudbYajmiYLE7JdczB'
         ]
   );
-  const DEFAULT_ER = CFG.erUrl || 'https://devnet-as.magicblock.app';
   const DEFAULT_BASE = CFG.baseUrl || 'https://api.devnet.solana.com';
+  // door: the address of the door program (programs/door). With it Smaran needs no rollup: the names stand on Solana itself,
+  // and a public "door" account pays the fee of a sign-up. Every request then goes to Solana.
+  const DOOR = CFG.door || null, DOORS = CFG.doors || 8, DOOR_FULL = 50000;
+  const DEFAULT_ER = DOOR ? DEFAULT_BASE : CFG.erUrl || 'https://devnet-as.magicblock.app';
+  // other public servers of the same Solana network, tried in turn when one does not answer
+  const BASES = [DEFAULT_BASE, ...(Array.isArray(CFG.baseUrls) ? CFG.baseUrls : [])].map(u => String(u).trim().replace(/\/+$/, '')).filter((u, i, l) => u && l.indexOf(u) === i);
   const NSHARDS = 4, HEADER = 64, ENTRY = 288, SLOTS = 35, SHARD_SIZE = HEADER + SLOTS * ENTRY, ENVELOPE = 212, PIECES = 32, PIECE_BITS = 20, RUSH_MAX_EXTRA = 5, SHORT_WINDOW = 600;
   // Capacity grows in steps and names never move: step 0 is the 4 shards above, step g has 4 << g shards.
   // A name goes to the first step whose shard for it has room, so lookups walk the steps in order.
@@ -322,7 +327,19 @@ const SabhaSol = (() => {
   let rpcId = 0;
   // simple: send the JSON body as text/plain. The browser then makes a CORS "simple request" with no OPTIONS
   // preflight. Only for endpoints that accept it (MagicBlock's rollups do; Solana's public RPC does not).
-  async function rpc(url, method, params = [], timeoutMs = 15000, { simple = false } = {}) {
+  let baseNow = 0;
+  async function rpc(url, method, params, timeoutMs, options) {
+    if (BASES.length < 2 || !BASES.includes(cleanUrl(url))) return rpcOnce(url, method, params, timeoutMs, options);
+    for (let k = 0; ; k++) {
+      const at = baseNow;
+      try { return await rpcOnce(BASES[at], method, params, timeoutMs || 8000, options); }
+      catch (error) {
+        if (error.rpc || k + 1 >= BASES.length) throw error; // an answer, even a refusal, is an answer
+        if (baseNow === at) baseNow = (at + 1) % BASES.length;
+      }
+    }
+  }
+  async function rpcOnce(url, method, params = [], timeoutMs = 15000, { simple = false } = {}) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
@@ -374,6 +391,7 @@ const SabhaSol = (() => {
     });
   }
   function assertEr(erUrl) {
+    if (DOOR) return assertDevnet(erUrl);
     if (!ER_VALIDATOR) return Promise.resolve();
     return cachedGuard('er:' + cleanUrl(erUrl), async () => {
       const id = await rpc(erUrl, 'getIdentity');
@@ -449,8 +467,10 @@ const SabhaSol = (() => {
     try {
       const groups = await readGroups(erUrl, addresses);
       if (!groups[0]) throw new Error('Registry shard not found.');
+      if (DOOR) return result(walk(groups, path, nameHash, [PROGRAM_ID, DELEGATION_PROGRAM]), 'Solana', undefined, groups);
       return result(walk(groups, path, nameHash, [PROGRAM_ID]), 'MagicBlock ER', undefined, groups);
     } catch (erError) {
+      if (DOOR) throw new Error('The list of names on Solana could not be read. Check your connection and try again.');
       if (requireEr) throw new Error('Could not read the registry on the MagicBlock ER: ' + (erError?.message || erError));
       let groups;
       try {
@@ -611,7 +631,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   }
 
   // ------------------------------------------------------------ transactions
-  function compileMessage(payer, instructions, blockhash) {
+  function compileMessage(payer, instructions, blockhash, others = 0) {
     const keys = [], index = new Map();
     const add = (pk, signer, writable) => {
       const k = b58encode(pk);
@@ -631,7 +651,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       ...rest.filter(k => !k.signer && k.writable), ...rest.filter(k => !k.signer && !k.writable)];
     const pos = new Map(ordered.map((k, i) => [k.k, i]));
     const signers = ordered.filter(k => k.signer).length;
-    if (signers !== 1) throw new Error('Only the player key may sign these transactions.');
+    if (signers !== 1 + others) throw new Error('Only the player key may sign these transactions.');
     const bytes = [signers, ordered.filter(k => k.signer && !k.writable).length, ordered.filter(k => !k.signer && !k.writable).length, ...shortvec(ordered.length)];
     for (const k of ordered) bytes.push(...k.pk);
     bytes.push(...pubkey(blockhash));
@@ -657,7 +677,47 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
     if (code !== null && ERRORS[code]) return ERRORS[code];
     return error?.message || String(error);
   }
+  // ---- without a rollup: a door pays the fee. Its private key is public on purpose; see programs/door
+  let doorList = null;
+  const doorKeys = () => (doorList ??= Promise.all(Array.from({ length: DOORS }, async (_, i) => C.accountFromSeed(await C.sha256(C.te.encode('smaran-door|' + DOOR + '|' + i))))));
+  const doorFund = () => new A.PublicKey(DOOR) && A.PublicKey.findProgramAddressSync([C.te.encode('smaran-door')], new A.PublicKey(DOOR))[0].toBytes();
+  const fillIx = doors => ({ programId: pubkey(DOOR), data: Uint8Array.of(1), keys: [{ pk: doorFund(), signer: false, writable: true }, { pk: pubkey('Sysvar1nstructions1111111111111111111111111'), signer: false, writable: false }, ...doors.map(d => ({ pk: playerKey(d), signer: false, writable: true }))] });
+  const computeIx = units => ({ programId: pubkey('ComputeBudget111111111111111111111111111111'), keys: [], data: Uint8Array.of(2, units & 255, (units >> 8) & 255, (units >> 16) & 255, 0) });
+  async function doorsNow(url) {
+    const doors = await doorKeys(), rent = await rpc(url, 'getMinimumBalanceForRentExemption', [80]);
+    const { value } = await rpc(url, 'getMultipleAccounts', [doors.map(d => d.addr), { encoding: 'base64', dataSlice: { offset: 0, length: 0 }, commitment: 'confirmed' }]);
+    return doors.map((d, i) => ({ door: d, left: value[i] ? value[i].lamports - rent : -1 }));
+  }
+  async function sendThroughDoor(url, account, instructions, label) {
+    await assertDevnet(url);
+    const shut = new Set(), started = Date.now();
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const all = (await doorsNow(url)).filter(x => x.left >= 0), open = all.filter(x => x.left >= 10000 && !shut.has(x.door.addr));
+      if (!open.length) throw Object.assign(new Error('Nobody pays the small network fee for new names at this moment. Please try again in an hour.'), { code: 'NO_DOOR' });
+      const mine = open[Math.floor(Math.random() * open.length)].door, empty = all.filter(x => x.door !== mine && x.left < DOOR_FULL / 2).slice(0, 3).map(x => x.door);
+      const latest = (await rpc(url, 'getLatestBlockhash', [{ commitment: 'confirmed' }])).value;
+      const message = compileMessage(playerKey(mine), [computeIx(200000), ...instructions, fillIx([mine, ...empty])], latest.blockhash, 1);
+      const signature = nacl.sign.detached(message, mine.sk), wire = C.bytesToBase64(C.concat(Uint8Array.from(shortvec(2)), signature, nacl.sign.detached(message, account.sk), message)), sig = b58encode(signature);
+      const own = err => { const e = err?.InstructionError; return e && e[0] >= 1 && e[0] <= instructions.length ? customCode(err) : null; }; // the registry's own answer, not the door's
+      const refuse = (err, why) => Object.assign(new Error(`${label} was rejected: ${own(err) !== null && ERRORS[own(err)] || why}`), { code: own(err) });
+      try { await rpc(url, 'sendTransaction', [wire, { encoding: 'base64', preflightCommitment: 'confirmed' }]); }
+      catch (error) {
+        const err = error?.rpc?.data?.err; if (own(err) !== null || Date.now() - started > 90000) throw refuse(err, error.message);
+        shut.add(mine.addr); await sleep(600); continue; // somebody else used this door just now, or the server is behind: another door
+      }
+      for (let k = 0; ; k++) {
+        await sleep(700);
+        const status = (await rpc(url, 'getSignatureStatuses', [[sig]]).catch(() => null))?.value?.[0];
+        if (status?.err) throw refuse(status.err, explainTxError(status.err));
+        if (status && status.confirmationStatus !== 'processed') return sig;
+        if (k % 3 === 2) rpc(url, 'sendTransaction', [wire, { encoding: 'base64', skipPreflight: true }]).catch(() => {}); // Solana may lose it: say it again
+        if (k % 8 === 7 && !status) { const height = await rpc(url, 'getBlockHeight', [{ commitment: 'confirmed' }]).catch(() => 0); if (height > latest.lastValidBlockHeight) break; } // it can never arrive now
+      }
+    }
+    throw new Error(`${label} did not get through to Solana. Please try again.`);
+  }
   async function sendToEr(erUrl, account, instructions, label) {
+    if (DOOR) return sendThroughDoor(erUrl, account, instructions, label);
     await assertEr(erUrl);
     const payer = playerKey(account);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -783,6 +843,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   // Anyone may ask for a group's new changes to be saved to Solana, so a throwaway key signs the request, not the
   // player's key: the app may already have signed the player out with forget() by the time it is sent.
   async function commitShard({ shard, erUrl }) {
+    if (DOOR) return null; // it stands on Solana already
     const signer = C.generateAccount();
     try {
       return await sendToEr(erUrl, signer, [commitIx(playerKey(signer), shard)], 'Commit to Solana');
@@ -820,7 +881,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
           if (entry && !C.equalBytes(entry.owner, owner)) throw Object.assign(new Error('That username was just taken by someone else. Choose another.'), { final: true });
         }
       } catch (error) { if (error.final) throw error; }
-      if (commits < 3 && Date.now() >= nextCommit) {
+      if (!DOOR && commits < 3 && Date.now() >= nextCommit) {
         commits++; nextCommit = Date.now() + 15000;
         commitShard({ shard, erUrl }).catch(() => {});
       }
@@ -835,7 +896,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
     PROGRAM_ID, DEVNET_GENESIS, ER_VALIDATOR, DELEGATION_PROGRAM, SHARDS, DEFAULT_ER, DEFAULT_BASE, NSHARDS, SLOTS, PIECES, PIECE_BITS, RUSH_MAX_EXTRA, SLOT_SECONDS, MAX_GEN, rushExtra,
     stepSize, stepIndex, groupAddress,
     b58encode, b58decode, rpc, assertDevnet, assertEr, renewGuards, lookup, registryStatus, solveProof, compileMessage,
-    createPlayer, restorePlayer, proveSigning, commitShard, waitForSolana, settleNewPlayer, solanaAddress, erTxUrl, devnetAddressUrl
+    DOOR, doorKeys, doorsNow, createPlayer, restorePlayer, proveSigning, commitShard, waitForSolana, settleNewPlayer, solanaAddress, erTxUrl, devnetAddressUrl
   });
   globalThis.SabhaSol = api;
   return api;
@@ -932,7 +993,7 @@ globalThis.Smaran = (() => {
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
-      throw new Error('Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
+      throw new Error(S.DOOR ? 'Your name was sent to Solana, but Solana has not answered yet. In a minute, use Sign in with the same name and password.' : 'Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
     rememberMe(made.name);
     return player(made.account, made.name);
   }
