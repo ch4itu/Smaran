@@ -1837,7 +1837,13 @@
     // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
     Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
-    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
+    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length,
+      // what the residents may know of the players: only what the chain already shows everyone, and only names the registry confirms
+      people: () => {
+        const p = desk ? desk.get() : null, home = me && api.registry.mine();
+        return { me: { name: me ? me.name : "", home: home ? home.label : "", places: p ? p.stamps.length : 0, parcels: p ? p.done : 0, companions: p ? p.pets.length : 0, wins: me ? ludoWins.get(me.publicKey) || 0 : 0 },
+          here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name) };
+      }, signedIn: () => !!me,
       villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 

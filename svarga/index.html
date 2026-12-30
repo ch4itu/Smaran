@@ -10879,7 +10879,13 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
     // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
     Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
-    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length, signedIn: () => !!me,
+    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length,
+      // what the residents may know of the players: only what the chain already shows everyone, and only names the registry confirms
+      people: () => {
+        const p = desk ? desk.get() : null, home = me && api.registry.mine();
+        return { me: { name: me ? me.name : "", home: home ? home.label : "", places: p ? p.stamps.length : 0, parcels: p ? p.done : 0, companions: p ? p.pets.length : 0, wins: me ? ludoWins.get(me.publicKey) || 0 : 0 },
+          here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name) };
+      }, signedIn: () => !!me,
       villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 
@@ -11207,8 +11213,14 @@ const RESIDENT_TALK = (L, map) => {
     quiet: (s) => say(s, 15, "I say things too quickly. I want to see if I can stop.", "Every quarrel costs me a week.", "I want to find out what ten calm days feel like."),
   };
   const days = (n) => (n < 1 ? "today" : n === 1 ? "yesterday" : `${n} of our days ago`);
+  const and = (l) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]), many = (n, one, more) => (n === 1 ? "one " + one : `${n} ${more || one + "s"}`);
+  const nobody = { me: { name: "", home: "", places: 0, parcels: 0, companions: 0, wins: 0 }, here: [], best: [] }, folk = (c) => c.people || nobody; // the players, as the chain shows them to everyone
+  function about(m) {
+    const did = [...(m.places > 1 ? [`visited ${m.places} places in the city`] : []), ...(m.parcels ? [`carried ${many(m.parcels, "parcel")}`] : []), ...(m.wins ? [`won ${many(m.wins, "online Ludo match", "online Ludo matches")}`] : [])], own = [...(m.home ? [`keep a home at ${m.home}`] : []), ...(m.companions ? [`walk about with ${many(m.companions, "flying companion")}`] : [])];
+    return { did, own, count: did.length + own.length };
+  }
   // ---- every question: what the player taps, when it can be asked, what is answered, and what it leads to
-  // c: { t, seen (what this player's browser remembers), carry (a message from someone: { id, name, kind }) }
+  // c: { t, seen (what this player's browser remembers), carry (a message from someone: { id, name, kind }), people (the players, see nobody) }
   const Q = {
     who: { q: () => "Who are you?", a: (s) => `I am ${s.name}, ${an(s.job)} at ${s.work}. People call me ${s.trait}. ${s.trait === "grumpy" || s.trait === "stubborn" ? "I do not know why." : "I think they are right."}`, next: ["like", "home", "real", "dream"] },
     how: { q: () => "How are you?", a: (s) => `I feel ${s.mood}, because ${s.why}.`, next: ["cheer", "wish", "friend"] },
@@ -11234,22 +11246,25 @@ const RESIDENT_TALK = (L, map) => {
     home: { q: () => "Where do you live?", a: (s) => `At ${s.home[0]}, in ${s.home[1]}. ${say(s, 2, "It is small, and it is mine.", "You can hear the whole street from my window.", "I sleep well there.")}`, next: ["favourite", "dream", "gossip"] },
     favourite: { q: () => "Where should I go in Svarga?", a: (s) => `Go to ${one(map.meet, s.id, 5, 81)}. ${say(s, 3, "Go in the evening, when friends meet.", "Stand still there for a minute.", "It is where I go to think.")}`, next: ["gossip", "home", "dream"] },
     dream: { q: () => "What do you dream of?", a: (s) => `${cap(DREAM[s.trait])}.`, next: ["real", "gossip", "favourite"] },
-    gossip: { q: (s, c) => `What is ${other(s, c).name} up to?`, a: (s, c) => { const o = L.state(other(s, c).id, c.t); return `${o.name}, the ${o.job}? ${cap(where(o))}.${o.news.length ? ` I heard ${o.name} ${o.news[0]}.` : ""}`; }, meet: (s, c) => other(s, c).id, next: ["friend", "favourite", "today"] },
-    real: { q: () => "Are you real?", a: () => "I am an AI resident, not a human. But I have work, a friend, and good days and bad ones. They go on when you close this page.", next: ["alive", "changed", "remember"] },
+    gossip: { q: (s, c) => `What is ${other(s, c).name} up to?`, a: (s, c) => { const o = L.state(other(s, c).id, c.t); return `${o.name}, the ${o.job}? ${cap(where(o))}.${o.news.length ? ` I heard ${o.name} ${o.news[0]}.` : ""}`; }, meet: (s, c) => other(s, c).id, next: ["best", "here", "favourite"] },
+    real: { q: () => "Are you real?", a: () => "I am an AI resident, not a human. But I have work, a friend, and good days and bad ones. They go on when you close this page.", next: ["alive", "changed", "me"] },
     alive: { q: () => "Do you feel alive?", when: (s, c) => c.asked.includes("real"), a: (s) => `${say(s, 4, "I wake up, I work, I miss people when they are gone.", "I have days that went well and days I want back.", "Things happen to me, and afterwards I am a little different.")} I do not know if that is the same as what you have.`, next: ["changed", "remember", "dream"] },
     changed: { q: () => "Have you changed?", a: (s, c) => { const o = L.state(s.id, Math.max(L.START, c.t - 7 * 86400)); // a week ago for the player
       const l = []; if (o.day === s.day) return "I have only just begun. Ask me again when some days have passed."; if (o.job !== s.job) l.push(`I was ${an(o.job)}, and now I am ${an(s.job)}`); else if (s.level > o.level) l.push(`I was at level ${o.level} in my work, and now I am at level ${s.level}`);
       if (o.friend.id !== s.friend.id) l.push(`I was closest to ${o.friend.name}, and now it is ${s.friend.name}`); else if (o.friend.apart && !s.friend.apart) l.push(`${s.friend.name} and I were not talking, and now we are`); else if (!o.friend.apart && s.friend.apart) l.push(`${s.friend.name} and I were on good terms, and now we are not`); if (s.learned && s.learned !== o.learned) l.push(`I did not know ${s.learned.replace(/^that /, "that ")}, and now I do`);
       return `I look back ${s.day - o.day} of our days. ${l.length ? cap(l.slice(0, 2).join(". ").replace(/\. (.)/, (m, a) => ". " + a.toUpperCase())) + "." : `Not much looks different from outside. I was ${o.mood} then, and I am ${s.mood} now.`}`; }, next: ["learned", "dream", "alive"] },
-    remember: { q: () => "Do you remember me?", a: (s, c) => (c.seen ? `Yes. ${c.seen.n > 1 ? `We have talked ${c.seen.n} times before.` : "We have talked once before."}${c.seen.topic && Q[c.seen.topic] && TOPIC[c.seen.topic] ? ` Last time you asked me about ${TOPIC[c.seen.topic]}.` : ""}` : "This is the first time we have talked. I will know you next time, if you come from the same device."), next: ["how", "today", "gossip"] },
+    me: { q: () => "What do you know about me?", a: (s, c) => { const m = folk(c).me, x = about(m); if (!x.count) return `${m.name ? `Your name is ${m.name}. ` : ""}Not much more yet. Carry a parcel from Starling Post, or win at the Ludo table, and people will start to talk.`; return `${m.name ? `You are ${m.name}. ` : ""}${x.did.length ? `You have ${and(x.did)}.` : ""}${x.own.length ? ` You ${and(x.own)}.` : ""} ${m.parcels >= 10 ? "The people at Starling Post speak well of you." : m.wins >= 3 ? "I would not sit down to Ludo with you." : "Word gets around here."}`.replace(/ {2}/g, " "); }, next: ["best", "here", "remember"] },
+    here: { q: () => "Which other players are here?", when: (s, c) => folk(c).here.length > 0, a: (s, c) => { const l = folk(c).here; return `${and(l.slice(0, 3))}${l.length > 3 ? ` and ${l.length - 3} more` : ""} ${l.length === 1 ? "is" : "are"} walking about the city right now. Go and say hello.`.replace(/ and (\S+) and (\d+ more)/, ", $1 and $2"); }, next: ["best", "gossip", "favourite"] },
+    best: { q: () => "Who is best at Ludo?", when: (s, c) => folk(c).best.length > 0, a: (s, c) => { const [a, b] = folk(c).best; return `${a.me ? "You are" : a.name}${a.me ? "," : ","} with ${many(a.wins, "online win")}.${b ? ` ${b.me ? "You are" : `${b.name} is`} next, with ${b.wins}.` : ""}${a.me ? " Everyone at the plaza knows it." : ""}`; }, next: ["me", "here", "gossip"] },
+    remember: { q: () => "Do you remember me?", a: (s, c) => (c.seen ? `Yes. ${c.seen.n > 1 ? `We have talked ${c.seen.n} times before.` : "We have talked once before."}${c.seen.topic && Q[c.seen.topic] && TOPIC[c.seen.topic] ? ` Last time you asked me about ${TOPIC[c.seen.topic]}.` : ""}` : "This is the first time we have talked. I will know you next time, if you come from the same device."), next: ["me", "today", "gossip"] },
   };
-  const TOPIC = { who: "who I am", how: "how I feel", work: "my work", like: "my work", level: "my work", friend: "my friend", makeup: "my friend", learned: "what I have learned", teach: "what I have learned", home: "my home", dream: "my dreams", changed: "how I have changed", real: "whether I am real", alive: "whether I feel alive", gossip: "other people", circle: "my friends", wish: "my wish", whywish: "my wish", memory: "what I am proud of", tonight: "my evening", favourite: "where to go", today: "my news", doing: "my day", after: "my day" };
-  const FIRST = ["message", "how", "doing", "who", "wish", "work", "friend", "today", "gossip"], REST = ["memory", "circle", "whywish", "tonight", "learned", "like", "home", "favourite", "dream", "real", "changed", "remember", "level", "seen", "cheer", "makeup", "carry", "teach", "alive", "after"];
+  const TOPIC = { who: "who I am", how: "how I feel", work: "my work", like: "my work", level: "my work", friend: "my friend", makeup: "my friend", learned: "what I have learned", teach: "what I have learned", home: "my home", dream: "my dreams", changed: "how I have changed", real: "whether I am real", alive: "whether I feel alive", gossip: "other people", me: "yourself", here: "other players", best: "Ludo", circle: "my friends", wish: "my wish", whywish: "my wish", memory: "what I am proud of", tonight: "my evening", favourite: "where to go", today: "my news", doing: "my day", after: "my day" };
+  const FIRST = ["message", "how", "doing", "who", "wish", "work", "friend", "today", "gossip"], REST = ["memory", "circle", "whywish", "tonight", "learned", "like", "home", "favourite", "dream", "real", "changed", "me", "remember", "best", "here", "level", "seen", "cheer", "makeup", "carry", "teach", "alive", "after"];
   /** The first words when a player comes close. seen: { n, job, level, apart, topic } from the last talk, or nothing. */
-  function greet(s, seen) {
-    if (!seen) return `Hello. I am ${s.name}, ${an(s.job)}. ${HELLO[s.trait]}`;
+  function greet(s, seen, me) {
+    const who = me && me.name; if (!seen) return `Hello${who ? ", " + who : ""}. I am ${s.name}, ${an(s.job)}. ${HELLO[s.trait]}`;
     const news = seen.job !== s.job ? `Since you were last here I gave up being ${an(seen.job)}. I am ${an(s.job)} now.` : s.level > seen.level ? `Since you were last here I reached level ${s.level}.` : seen.friend !== undefined && seen.friend !== s.friend.id ? `${s.friend.name} and I have become close since you were last here.` : seen.apart && !s.friend.apart ? `And ${s.friend.name} and I made peace.` : !seen.apart && s.friend.apart ? `But ${s.friend.name} and I are not talking.` : "";
-    return AGAIN[s.trait] + (news ? " " + news : "");
+    return (who ? who + "! " : "") + AGAIN[s.trait] + (news ? " " + news : "");
   }
   /** Up to four questions that fit now: what the last answer opens, then what has not been asked yet. */
   function asks(s, c, last) {
@@ -11304,7 +11319,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
     function one(id) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
       const now = el("p", body), about = el("p", body), talk = el("div", body, null, "rTalk"); talk.setAttribute("role", "log"); talk.setAttribute("aria-live", "polite"); talk.setAttribute("aria-label", "Talk with " + s.name);
-      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [] }; let awake = null;
+      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people() }; let awake = null;
       const speak = (text, me) => { el("p", talk, text, me ? "rMe" : "rThem"); while (talk.children.length > 6) talk.firstChild.remove(); }; // the last three questions stay in view
       const offer = (last, meet) => {
         asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
@@ -11315,21 +11330,22 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
         });
         if (meet !== undefined && meet !== s.friend.id) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
       };
-      speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer();
+      speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer();
       const acts = el("div", body, null, "rAsk"), go = button(acts, "Go to " + s.name, () => visit(id), "primary"); button(acts, "Meet " + s.friend.name, () => one(s.friend.id)); button(acts, "All residents", list);
       const h = el("h3", body, "Lately"), news = el("ul", body); let last = "";
       live = () => {
         s = L.state(id, clock()); const k = [s.doing, s.where, s.level, s.job, s.mood, s.why, s.wish && s.wish.text, s.news].join("|"); if (k === last) return; last = k;
         now.textContent = `${cap(s.doing)}, ${s.where}.`; about.textContent = `AI resident. ${cap(s.job)}, level ${s.level}. ${cap(s.trait)}. Lives at ${s.home[0]} in ${s.home[1]}. Feeling ${s.mood}, because ${s.why}.${s.wish ? ` Wishes ${s.wish.text}.` : ""}`;
-        if (awake !== (s.doing !== "asleep")) { speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer(); } go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
+        if (awake !== (s.doing !== "asleep")) { speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer(); } go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
       };
       live();
     }
     // what a resident remembers of this player: how often they talked, and what about. Kept in this browser only.
-    const carried = new Map(), KEY = "svarga.residents.met"; let book = null; // carried: messages between friends, for this visit
-    const pages = () => { if (!book) { try { book = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
+    const carried = new Map(), people = () => { try { return globalThis.SVARGA_SMARAN.people(); } catch { return undefined; } }, me = () => people()?.me; let book = null, bookOf = null; // each player who signs in on this device has a book of their own
+    const KEY = () => "svarga.residents.met" + (me()?.name ? "." + me().name : ""); // carried: messages between friends, for this visit
+    const pages = () => { if (!book || bookOf !== KEY()) { bookOf = KEY(); try { book = JSON.parse(localStorage.getItem(bookOf)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
     const remembered = (id) => { const m = pages()[id]; return m && m.n > 0 && typeof m.job === "string" ? { ...m } : undefined; };
-    const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(KEY, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
+    const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(bookOf, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
     const showPanel = (id) => { if (id === undefined) list(); else one(id); api.show("residentPanel"); };
     function visit(id) {
       const t = clock(), s = L.state(id, t); if (!s.place) return;

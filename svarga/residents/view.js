@@ -40,7 +40,7 @@
     function one(id) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
       const now = el("p", body), about = el("p", body), talk = el("div", body, null, "rTalk"); talk.setAttribute("role", "log"); talk.setAttribute("aria-live", "polite"); talk.setAttribute("aria-label", "Talk with " + s.name);
-      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [] }; let awake = null;
+      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people() }; let awake = null;
       const speak = (text, me) => { el("p", talk, text, me ? "rMe" : "rThem"); while (talk.children.length > 6) talk.firstChild.remove(); }; // the last three questions stay in view
       const offer = (last, meet) => {
         asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
@@ -51,21 +51,22 @@
         });
         if (meet !== undefined && meet !== s.friend.id) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
       };
-      speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer();
+      speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer();
       const acts = el("div", body, null, "rAsk"), go = button(acts, "Go to " + s.name, () => visit(id), "primary"); button(acts, "Meet " + s.friend.name, () => one(s.friend.id)); button(acts, "All residents", list);
       const h = el("h3", body, "Lately"), news = el("ul", body); let last = "";
       live = () => {
         s = L.state(id, clock()); const k = [s.doing, s.where, s.level, s.job, s.mood, s.why, s.wish && s.wish.text, s.news].join("|"); if (k === last) return; last = k;
         now.textContent = `${cap(s.doing)}, ${s.where}.`; about.textContent = `AI resident. ${cap(s.job)}, level ${s.level}. ${cap(s.trait)}. Lives at ${s.home[0]} in ${s.home[1]}. Feeling ${s.mood}, because ${s.why}.${s.wish ? ` Wishes ${s.wish.text}.` : ""}`;
-        if (awake !== (s.doing !== "asleep")) { speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met)); offer(); } go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
+        if (awake !== (s.doing !== "asleep")) { speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer(); } go.hidden = !s.place; h.hidden = !s.news.length; news.replaceChildren(...s.news.map((n) => el("li", null, cap(n))));
       };
       live();
     }
     // what a resident remembers of this player: how often they talked, and what about. Kept in this browser only.
-    const carried = new Map(), KEY = "svarga.residents.met"; let book = null; // carried: messages between friends, for this visit
-    const pages = () => { if (!book) { try { book = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
+    const carried = new Map(), people = () => { try { return globalThis.SVARGA_SMARAN.people(); } catch { return undefined; } }, me = () => people()?.me; let book = null, bookOf = null; // each player who signs in on this device has a book of their own
+    const KEY = () => "svarga.residents.met" + (me()?.name ? "." + me().name : ""); // carried: messages between friends, for this visit
+    const pages = () => { if (!book || bookOf !== KEY()) { bookOf = KEY(); try { book = JSON.parse(localStorage.getItem(bookOf)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
     const remembered = (id) => { const m = pages()[id]; return m && m.n > 0 && typeof m.job === "string" ? { ...m } : undefined; };
-    const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(KEY, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
+    const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(bookOf, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
     const showPanel = (id) => { if (id === undefined) list(); else one(id); api.show("residentPanel"); };
     function visit(id) {
       const t = clock(), s = L.state(id, t); if (!s.place) return;

@@ -109,6 +109,7 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   ok(drew === boards.length, 'each board draws at Svarga\'s billboard size');
   // another player from room 1, as one of Svarga's avatars
   ok(w.SVARGA_SMARAN.remotes() === 1, 'the player in room 1 is in the city');
+  { const p = w.SVARGA_SMARAN.people(); ok(Array.isArray(p.here) && p.here.length <= 1 && p.here.every(n => typeof n === 'string') && p.me.places >= 0 && p.me.parcels >= 0 && Array.isArray(p.best), 'the residents can ask who is here: ' + JSON.stringify(p)); }
   const root = A.world.scene.children.find(o => Math.abs(o.position.x) < 0.1 && Math.abs(o.position.z - 10) < 0.1 && o !== A.world.player?.root);
   ok(!!root, 'as an avatar standing where room 1 says');
   // residences
