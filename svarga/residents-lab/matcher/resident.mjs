@@ -1,3 +1,4 @@
+import {appOf} from "./apps.mjs";
 import {PLACES,DISTRICTS,HOODS,STREETS} from "./places.mjs";import {WORDS,BOTH} from "./words.mjs";
 // One set of rules for the page, the tests and the city. No model needed here: code updates the card, the model only talks.
 export const card=s=>[`You are ${s.name}, a ${s.trait} resident of Svarga.`,`Job: ${s.job} at ${s.work}, level ${s.level}.`,
@@ -71,7 +72,7 @@ export function note(cardText,q0,prev){const F=facts(cardText),q=spell(q0,[F.nam
   // about the friend: what the city does not know of them is said, and the resident's own home or level stays out of it
   const pt=" "+plain(t)+" ",of=F.friend&&(has(t,F.friend)||/ your (?:best |close |good )?(?:friend|buddy|pal|mate|dost)s? /.test(pt)),own=has(t,F.name)||/ each of | the pair | pair /.test(pt)||/ (?:you|yours|yourself|both|two of you|u|ur|name) /.test(pt.replace(/ (?:do|did|can|could|would) (?:you|u) (?:know|think|remember|say|tell|happen) | (?:tell|told) you | you (?:know|think|say) | to you | near you /g," "))||/ your (?!(?:best |close |good )?(?:friend|buddy|pal|mate|dost)s? )/.test(pt);
   for(const k of l){if(deep&&(k==="now"||k==="city"))continue;if(of&&!own&&(k==="home"||(k==="job"&&/ (?:level|grade|rank|tier|scale|skilled|rung|expert|experienced|senior) /.test(pt)))){add(k==="home"?`You do not know where ${F.friend} lives.`:`You do not know ${F.friend}'s level.`);continue}if(of&&!own&&(k==="job"||k==="work"||k==="now"||k==="price"))continue;add(k in SAYS?SAYS[k]:F[k])}};
- from(q);if(prev&&(!out.length||LEANS.test(plain(q))||plain(q).split(" ").length<4)){const keep=out.splice(0);from(prev.a??prev[1],1);const first=out.splice(0,keep.length?1:3);from(prev.q??prev[0],1);const rest=out.splice(0);for(const x of keep.slice(0,2).concat(first,rest))add(x)}
+ {const p=appOf(q);if(p)add(/\bhow\b|\brules?\b|\bstart\b|\blearn\b/i.test(q)?p[3]:p[2])} from(q);if(prev&&(!out.length||LEANS.test(plain(q))||plain(q).split(" ").length<4)){const keep=out.splice(0);from(prev.a??prev[1],1);const first=out.splice(0,keep.length?1:3);from(prev.q??prev[0],1);const rest=out.splice(0);for(const x of keep.slice(0,2).concat(first,rest))add(x)}
  return out.length?"About: "+out.join(" "):""}
 const said=(q,a)=>`<|im_start|>user\n${clean(q)}<|im_end|>\n<|im_start|>assistant\n`+(a===undefined?"":`${clean(a)}<|im_end|>\n`);
 // Everyday words a player may mistype, put right before anything reads them. Only a word that is no word at all, one slip from exactly one of these.

@@ -1,3 +1,4 @@
+import {appOf} from "./apps.mjs";
 // What a resident says, without a language model. A player's line is compared with lines the city knows (match), which gives
 // the kind of question; code then answers it from this resident's own card. Nothing is made up: no fit, no answer.
 import {PLACES,DISTRICTS,HOODS,STREETS} from "./places.mjs";import {WORDS,BOTH} from "./words.mjs";import {care,plainly,turn,unheard,spell,named,namesOf,lifeTalk,near1,SMALL} from "./resident.mjs";
@@ -173,6 +174,8 @@ export function maker(kit){const kinds=kit.bank.map(([q,k])=>[k,q[0]==="+"]),D=k
   if(/\bwhat (?:do|does|exactly do) (?:you|u) do (?:at|in)\b|\b(?:you|u)\b.*\bfor a living\b/i.test(q)&&!/\bfriend\b/i.test(q))return{say:SAY.job(c)[0],kind:"job",how:"code"};
   if(/\bdo (?:you|u) know (?:me by name|my name)\b|\bknow me by name\b/i.test(q)&&!/\bfriend\b/i.test(q))return{say:SAY.visitor(c)[0],kind:"visitor",how:"code"};
   if(/\bdistricts?\b/i.test(q)&&/\b(?:yachts?|boats?|sail)\b/i.test(q))return{say:"Yachts leave from Sunrise Pier in Sunward, and from Solara Marina in Wildwood.",kind:"yachtwhere",how:"code"};
+  // the other games and apps of the family
+  {const p=appOf(q);if(p&&!/\b(?:i|my|we)\b.*\b(?:won|win|lost|beat|played|love|like|wins)\b|\bpoints?\b|\brelics?\b|\bwhere\b|\btable\b/i.test(q)&&(p[0]!=="ludo"&&p[0]!=="carroms"||/\b(?:how (?:do|to|can)|rules?|what is|what's|explain)\b/i.test(q))&&/\?|\b(?:what|how|which|who|is|are|do|does|can|could|tell|know|play|explain|rules?|about|shall|let)\b/i.test(q)){const how=/\bhow\b|\brules?\b|\bstart\b|\bplay\b/i.test(q),you=/\b(?:do|can|have|will|would) (?:you|u)\b.*\b(?:play\w*|with me)\b|\bplay with me\b/i.test(q);return{say:you&&p[0]!=="chess"?`I know of it, but I have not played it with a visitor yet. ${p[2]}`:how?p[3]:p[2],kind:"app",how:"code"}}}
   // the player's name and what they like, asked together
   if(c.visitor&&c.like&&/\b(?:my name|by name|name and|know me|introduce me|about me)\b/i.test(q)&&!/\b(?:nothing|not)\b/i.test(q)&&/\b(?:i (?:like|love|enjoy)|hobb\w*|fav\w*|two things|what i like|something i like|the food i like)\b/i.test(q))return{say:`You are ${c.visitor}, and you like ${c.like}.`,kind:"namelike",how:"code"};
   const odd=unheard(cardText,q);if(odd)return{say:odd,kind:"unheard",how:"code"};
