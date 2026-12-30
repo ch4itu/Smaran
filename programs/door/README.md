@@ -13,7 +13,7 @@ A door holds five sign-ups' worth of fees (0.00005 SOL). This program fills it u
 - in a transaction that also makes a new name (that costs the sender the sign-up puzzle), or
 - once an hour, when anybody asks.
 
-There is no withdraw. After the start nobody has special rights. At most 0.01 SOL leaves the fund in a day.
+There is no withdraw. After the start nobody has special rights. At most 0.0292 SOL can leave the fund in a day: 0.01 for new names (0.00002 for one name), and 0.0192 for the hourly filling. Neither can use up the other's share.
 
 ## Cost
 
@@ -21,7 +21,7 @@ A sign-up is two signatures: 0.00001 SOL. The space for the names is paid once p
 
 ## What it cannot do
 
-- **Somebody can burn the doors' money** by using them for fees of their own. They gain almost nothing, and the fund loses at most 0.01 SOL a day, but while all doors are empty nobody without SOL can sign up: until the next hour, or until somebody else makes a name and pays for it. Signing in never needs a door.
+- **Somebody can burn the doors' money** by using them for fees of their own. They gain almost nothing, and the fund loses little, but while all doors are empty nobody without SOL can sign up. A program that burns them again after every fill can keep that up for as long as it runs. Then a sign-up needs somebody else who pays: the registry accepts any payer, but the pages have no way to ask for one yet. Signing in never needs a door.
 - **It needs a public Solana server** that answers web pages. `baseUrls` in `SMARAN_CONFIG` takes several.
 - **The registry's own limits stay:** 10 names in ten minutes and 40 a day for each group.
 - No outside security review yet.
@@ -36,7 +36,7 @@ The registry program itself is unchanged. Its groups must be on Solana, not dele
 
 ## Tests
 
-- `tests/local.js`: the door and the real registry together in litesvm, 31 checks, seven ways to steal among them.
+- `tests/local.js`: the door and the real registry together in litesvm, 32 checks, seven ways to steal among them.
 - `login/tests/door-devnet.cjs`: real browser pages on Solana Devnet with MagicBlock blocked. 30 Dec 2026: a sign-up took 9 seconds, three at once took 22 to 64. Later runs took up to 165 seconds: each name already made in the same group within ten minutes doubles the puzzle for the next one, and the tests had filled some groups with four or five. That rule is the registry's own and was there before.
 
 Devnet rehearsal: program `EVz5F55Ln4fvDLGjjSfCHAabwXb6dFNdqV65LV6Mqv3Z`, fund `5xekQL1xHKUoKhjXpF7PM2VWHJxkBN4mcsPLE3x8HFwc`. Build: `cargo build-bpf` in this folder.

@@ -10,10 +10,10 @@
 //! anyone can send SOL to:
 //!   * in a transaction that also makes a new name in the Smaran registry (that costs the sender the sign-up puzzle), or
 //!   * once an hour, when anybody asks.
-//! There is no withdraw, no admin after the start, and at most DAILY_CAP leaves the fund in a day.
+//! There is no withdraw, no admin after the start, and what leaves the fund in a day is limited (NAME_CAP and HOUR_CAP).
 //!
-//! What it cannot stop: somebody who burns the doors' money on fees of their own. Then a sign-up needs another payer
-//! until the next hour, or until somebody else signs up with one.
+//! What it cannot stop: somebody who burns the doors' money on fees of their own, again after every fill. As long as they
+//! keep at it, a sign-up needs another payer.
 //!
 //! Instructions (first byte):
 //!   0 Init    [admin s w, fund w, system, door, door, ...]   once. The doors must be nonce accounts that belong to the fund's address
@@ -40,8 +40,12 @@ const NONCE_SIZE: usize = 80;
 const FULL: u64 = 50_000;
 const HOUR: i64 = 3_600;
 const DAY: i64 = 86_400;
-/// The most that leaves the fund in one UTC day: 1,000 fills of one sign-up each.
-const DAILY_CAP: u64 = 10_000_000;
+/// Two budgets for each UTC day, so that neither way of filling can use up the other's.
+/// With a new name: 1,000 sign-ups' fees, and no more than NAME_MAX for one name.
+const NAME_CAP: u64 = 10_000_000;
+const NAME_MAX: u64 = 20_000;
+/// Without one, once an hour: enough for MAX_DOORS empty doors in every hour of the day.
+const HOUR_CAP: u64 = 24 * MAX_DOORS as u64 * FULL;
 
 const FUND_SEED: &[u8] = b"smaran-door";
 const MAX_DOORS: usize = 16;
@@ -53,6 +57,7 @@ const F_HOUR: usize = 16; // when somebody last asked without making a name
 const F_DAY: usize = 24;
 const F_PAID_TODAY: usize = 32;
 const F_PAID_TOTAL: usize = 40;
+const F_PAID_HOURLY: usize = 48;
 const F_LIST: usize = 64;
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
@@ -471,8 +476,11 @@ fn ix_refill(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_WAIT);
     }
     let today = now as u64 / DAY as u64;
-    let paid_today = if rd64(d, F_DAY) == today { rd64(d, F_PAID_TODAY) } else { 0 };
-    let mut can = DAILY_CAP.saturating_sub(paid_today).min(fund.lamports().saturating_sub(rent_minimum(FUND_SIZE)));
+    let same = rd64(d, F_DAY) == today;
+    let (mine, other, cap) = if named { (F_PAID_TODAY, F_PAID_HOURLY, NAME_CAP) } else { (F_PAID_HOURLY, F_PAID_TODAY, HOUR_CAP) };
+    let paid_today = if same { rd64(d, mine) } else { 0 };
+    let most = if named { NAME_MAX } else { u64::MAX };
+    let mut can = cap.saturating_sub(paid_today).min(most).min(fund.lamports().saturating_sub(rent_minimum(FUND_SIZE)));
     let (full, count) = (rent_minimum(NONCE_SIZE) + FULL, d[F_DOORS] as usize);
     let mut paid = 0u64;
     for door in &accs[2..c.n] {
@@ -494,8 +502,11 @@ fn ix_refill(c: &Ctx) -> Result<(), u32> {
     if !named {
         wr64(d, F_HOUR, now as u64);
     }
-    wr64(d, F_DAY, today);
-    wr64(d, F_PAID_TODAY, paid_today + paid);
+    if !same {
+        wr64(d, F_DAY, today);
+        wr64(d, other, 0);
+    }
+    wr64(d, mine, paid_today + paid);
     wr64(d, F_PAID_TOTAL, rd64(d, F_PAID_TOTAL) + paid);
     log("smaran door: filled");
     Ok(())
