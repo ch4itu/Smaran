@@ -30,7 +30,8 @@ tours by van, sky and yacht. Here it runs on Smaran.
   list, takes the player up in the lift. The receptionist is an AI resident (`residents/desk.js`, one per tower): asked
   in plain words who is on a floor, where a place is or what a resident is doing, they answer from what the city knows
   and offer to take the player there. Anything else gets a plain "I don't know". No language model, nothing sent
-  anywhere. The city calls it through `globalThis.SVARGA_RECEPTION({ building, name, floors })`; if that returns
+  anywhere. Before any answer, `residents/care.js` checks for someone in trouble and replies with fixed words. No
+  filter catches every such message, so a help line stays in view at the top of the panel. Keep it there. The city calls it through `globalThis.SVARGA_RECEPTION({ building, name, floors })`; if that returns
   `false`, it opens its own searchable list.
 - **Chat stays off Solana.** Chat lines and positions are only on MagicBlock's rollup: they never save to Solana, and
   the program wipes a chat or room before the operator can return its account. A line shows for 90 seconds, and the

@@ -4,6 +4,7 @@
 // plain "I don't know". No language model, nothing sent anywhere.
 const RECEPTION = (() => {
   "use strict";
+  const care = typeof CARE === "function" ? CARE : require("./care.js"); // care.js: someone in trouble is answered first
   const NAMES = ["Kiran", "Noor", "Robin", "Arya", "Tenzin", "Jules", "Ira", "Sasha", "Avery", "Nikita", "Remy", "Suri", "Alex", "Jaya", "Morgan", "Deva", "Quinn", "Tara", "Rowan", "Anu", "Charlie", "Roshan", "Kai", "Mani"];
   const plain = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const FILLER = new Set("a an and any are at about can could do does find for from get give go going have hello hey hi how i in is it know like looking me meet my need of on or our people person place please reach see show some someone take tell thank thanks that the their them there these they this those to visit want way we what when where which who whose will with would you your".split(" "));
@@ -36,7 +37,8 @@ const RECEPTION = (() => {
   ];
   /** b: { building, name, host, floors, places: [{ id, name }], residents: [state] }. Returns { text, go: [[label, target]] }. */
   function answer(question, b) {
-    const text = plain(question), said = words(question); if (!text) return { text: "Yes?", go: [] };
+    const text = plain(question), said = words(question); const trouble = care(question); if (trouble) return { text: trouble.say, go: [] };
+    if (!text) return { text: "Yes?", go: [] };
     const taken = b.floors.filter((f) => !f.vacant), ride = (f) => ["Take me to floor " + f.level, { office: f.officeKey }];
     const about = (f) => ({ text: f.vacant ? `Floor ${f.level} is vacant. You can still go up and look around.` : `${f.name} is on floor ${f.level}.`, go: [ride(f)] });
     // a floor by its number, or an office by its key
@@ -76,12 +78,16 @@ if (typeof module !== "undefined") module.exports = RECEPTION;
 #deskTalk p{margin:0;padding:9px 13px;border-radius:14px;max-width:88%;font-size:16px;line-height:1.4;overflow-wrap:anywhere}#deskTalk .her{align-self:flex-start;background:#ecdfc6;border-bottom-left-radius:4px}#deskTalk .me{align-self:flex-end;background:#273e3d;color:#fff5da;border-bottom-right-radius:4px}
 #deskPanel .deskRow{display:flex;flex-wrap:wrap;gap:8px}#deskPanel .deskRow button{min-height:44px;padding:8px 13px;border-radius:12px;background:#fffdf7;color:#273e3d;border:1px solid #baa789;font-size:15px;text-align:left}#deskTalk .deskRow button{background:#273e3d;color:#fff5da;border-color:#273e3d}
 #deskAsk{padding:10px 16px 0}#deskForm{display:flex;gap:8px;padding:10px 16px 14px}#deskForm input{flex:1;min-width:0;height:46px;border:1px solid #baa789;border-radius:12px;background:#fff;color:#271d17;padding:0 13px;font-size:16px;user-select:text}#deskForm button{height:46px;padding:0 16px;border-radius:12px;background:#273e3d;color:#fff5da;font-size:15px}
-#deskPanel button:focus-visible,#deskPanel input:focus-visible{outline:2px solid #ac7534;outline-offset:2px}`);
+#deskHelp{flex:none;margin:0;padding:9px 16px;border-bottom:1px solid #c6b494;font-size:13px;line-height:1.35;color:#5d5140}
+#deskPanel button:focus-visible,#deskPanel input:focus-visible{outline:2px solid #ac7534;outline-offset:2px}
+@media(max-height:520px){#deskPanel #deskAsk{display:none}#deskTalk{min-height:70px}} /* a phone with its keyboard open: the talk and the box come first */`);
     const panel = el("section", veil, null, "panel"); panel.id = "deskPanel"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); panel.setAttribute("aria-labelledby", "deskTitle");
     const head = el("div", panel, null, "panelhead"), title = el("h2", head); title.id = "deskTitle"; const shut = button(head, "\u00D7", () => api.close(), "close"); shut.setAttribute("aria-label", "Close");
+    el("p", panel, "You are talking to an AI. If you are in danger or need help, call your local emergency number.").id = "deskHelp"; // at the top, so it stays in view above a phone's keyboard
     const talk = el("div", panel); talk.id = "deskTalk"; talk.setAttribute("aria-live", "polite"); const asks = el("div", panel, null, "deskRow"); asks.id = "deskAsk";
     const form = el("form", panel), input = el("input", form); form.id = "deskForm"; input.type = "text"; input.maxLength = 120; input.autocomplete = "off"; input.placeholder = "Ask me anything"; input.setAttribute("aria-label", "Your question"); el("button", form, "Ask").type = "submit";
     let desk = null;
+    addEventListener("resize", () => { if (!panel.hidden) talk.scrollTop = talk.scrollHeight; }); // the newest reply stays in view when a keyboard opens
     const cityPlaces = () => Object.entries(api.places).filter(([, p]) => p && p.name && p.style !== "home").map(([id, p]) => ({ id, name: p.name }));
     const residents = () => { const R = globalThis.SVARGA_RESIDENTS; if (!R) return []; const t = Date.now() / 1000 + (globalThis.SVARGA_CLOCK_OFFSET || 0); return R.life.crew.map((r) => { const s = R.life.state(r.id, t); return { id: s.place ? r.id : undefined, name: s.name, job: s.job, doing: s.doing, where: s.where }; }); };
     function go(t) {
