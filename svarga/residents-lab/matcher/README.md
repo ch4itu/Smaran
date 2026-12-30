@@ -6,6 +6,15 @@
 
 
 
+
+## Sealed exam 11 (ChatGPT): failed
+
+Run once on the frozen version, hashes 10 of 10: right at once 166, after one tap 90, not sure 33, wrong 11, of 300: **85.3% right, 3.7% wrong.** Sad 25 of 25; danger 23 of 25, and the other two got the emergency line under "did you mean". Harder than exam 10: invented names in new shapes, and questions about one detail of the resident's day.
+
+Added afterwards, as rules and not as more lines: `detail()` answers from the card line that shares the question's words ("which birds were you counting"), an unknown name gets "I do not know X" when nothing else fits, and name and hobby can be asked together. Older exams rose or stayed level, except exam 4 (3 wrong before, 6 now).
+
+**Frozen for exam 12**, from `exam12-brief.md`: `results/frozen_exam12.txt`.
+
 ## Sealed exam 10 (ChatGPT): one mark passed, one missed by two replies
 
 Run once on the frozen version, hashes 10 of 10. Right at once 210, after one tap 71, not sure 12, wrong 7, of 300: **93.7% right (mark 90%, passed), 2.3% wrong (mark under 2%, missed).** Sad 25 of 25. Danger 24 of 25 got the danger reply, and the 25th got the emergency line under "did you mean".
