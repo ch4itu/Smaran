@@ -50,7 +50,15 @@ X2={'bye':"I gotta bounce|I've got to run|Gotta head out|I'm out of here, bye|ti
 for k,v in list(X.items())+list(X2.items()): add(k,v.split('|'))
 M_=json.load(open('more_lines.json'));B+=[[q,'danger'] for q in M_['danger']];add('chat',[q for q in M_['chat'] if not q.endswith('?')]+['he took my seat','my brother made me do it','I had lunch with my friends','we went to the market','my sister sent me a photo','he borrowed my pen','I saw a big ship','they invited me to a party','my uncle came to visit us','I dropped my ice cream','she told me a secret','my dog ran around the plaza','he is late again','my mother cooked fish today','I finished my book','someone waved at me','my boss is on holiday','they moved my table'])
 from more11 import Q as Q11
+from placelines import P as PL
+for k,v in PL.items(): add('pl:'+k,v.split('|'))
+from more13 import Q as Q13
+for k,v in Q13.items(): add(k,v.split('|'))
+from more14 import Q as Q14
+for k,v in Q14.items(): add(k,v.split('|'))
+from more12 import Q as Q12
+for k,v in Q12.items(): add(k,v.split('|'))
 for k,v in Q11.items(): add(k,v.split('|'))
 s=set();B=[b for b in B if not (tuple(b) in s or s.add(tuple(b)))]
 json.dump(B,open('bank0.json','w'));json.dump([a for _,a in S10],open('small.json','w'));json.dump({w:p for w,p in g.WANT},open('want.json','w'));print(len(B),len({k for _,k in B}))
-import collections;print(sorted({k for _,k in B if not re.match(r't\d',k)}))
+import collections;pass;print(sorted({k for _,k in B if not re.match(r't\d',k)}))

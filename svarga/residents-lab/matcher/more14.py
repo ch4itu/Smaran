@@ -1,0 +1,16 @@
+Q={
+'home':"aap kahan rehte ho|tum kahan rehti ho|kahan rehte ho|nuvvu ekkada untav|meeru ekkada untaru|ghar kis taraf hai",
+'friend':"bestie ka naam|dost ka naam|nee friend peru|anyone who makes you laugh|who is always there for you|who do you trust most",
+'visitor':"nenu evaro telusa|main kaun hu|pehchana mujhe|do you know who you're talking to",
+'between':"who helped you with that roof|who did that with you|whose idea was that|who was there with you",
+'bye':"I gotta go, my mom is calling me for dinner|ok I have to go, someone is calling me|need to run, dinner time|im gonna sleep early tonight, long day|going to bed, long day",
+'low':"we lost my grandmother last week|I still can't go into her room|dil toot gaya|dil toot gaya mera|I can't remember the last time someone asked how I am|today would have been his birthday|today would have been her birthday|it would have been our anniversary today|nobody asks how I am|I found his old glasses today and broke down",
+'kind':"great job to whoever made this city|this city is so beautiful, well done|whoever built this did great work",
+'chat':"it's raining outside, perfect weather for tea|perfect chai weather|I love this weather|the sunset looks great here|my wife looked surprised lol|sun is so bright today",
+'insult':"do you ever do any work, lazy fellow|lazy fellow|do you just stand around all day|stop standing around",
+'mylife':"did I lock my door|did I turn off the stove|where did I keep my keys|did I leave my phone at home",
+'funk':"what is Paula's birthday date|Paula's birthday?|when was Paula born|Paula's age?",
+'next':"what are you planning to repair|what are you going to make|what are you about to do",
+'today':"what were you counting|what did you repair today|did you sell anything today|do you have any left for me|what did your students do today|how many did you make",
+'learned':"do you know how to fix that|can you mend things|what skill did you pick up",
+}

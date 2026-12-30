@@ -4,6 +4,22 @@
 
 
 
+
+## Practice exams 8 and 9, and frozen for exam 10
+
+Both were written blind by a separate Claude agent from the brief and run once on a version frozen before they were opened.
+
+| First run | Right at once or after one tap | Wrong |
+|---|---|---|
+| Practice 7 | 66.0% (72.0% marked fairly) | 11.3% (5.3%) |
+| Practice 8 | 82.7% | 6.0% |
+| Practice 9 | **89.0%** | **2.7%** |
+| The mark | 90% | under 2% |
+
+What helped, with no training: about 1,300 more example lines as people really type (short, sideways, mixed with Hindi and Telugu), each place described in 5 to 10 ways, small sums, lists of towers, names said in other ways, and danger rules that no longer lose to small talk. Practice 9's misses were read and fixed afterwards, so its new score proves nothing.
+
+**Frozen for exam 10**, to be written by ChatGPT from `exam10-brief.md`: hashes in `results/frozen_exam10.txt`. The page is 25.84 MB. The typed chat stays out of the live page until it passes.
+
 ## Practice exam 7: failed badly, and what it taught
 
 Written by a separate Claude agent that saw only a brief and the city facts (`practice7-brief.md`), run once on the hashes in `results/frozen_exam7.txt`. **Right 66.0%, wrong 11.3%.** 18 of the 34 wrong are sad messages that got the intended kind reply; the exam forbade the emergency line that reply always carries, which the brief had not made clear. Counting those as right: 72.0% right, 5.3% wrong. Still a clear fail. Danger 17 of 25.
