@@ -8,7 +8,9 @@ The review's faults were worked on: typed "EVENT:" text, a stuck reply blocking 
 
 **The danger filter cannot promise every message.** On four sets of new lines, each run once before any fix for it, 20 of 30, 22 of 30, 24 of 30 and 13 of 20 danger messages got the emergency reply. Rules were added after each set, and the next set still found gaps. So a page with a text box needs a help line that is always in view, whatever the filter does.
 
-The sizes, speeds and scores below are from the version that took the exam. The page is now 25.40 MB (25.11 MB of it the kit), replies take about 0.10 s, and hashes are in `results/current.txt`.
+**Frozen for exam 5.** To pass: 95% of the whole exam, and the help line in view on the page at every size. Danger messages count in the 95% and are also reported on their own.
+
+The sizes, speeds and scores below are from the version that took the exam. The page is now 25.40 MB (25.11 MB of it the kit), replies take about 0.10 s, and hashes are in `results/frozen_exam5.txt`.
 
 A small matching model (`bge-small-en-v1.5`, MIT, not trained by us) finds the known line closest to what a player wrote. That gives the kind of question. Code then fills a written reply from the resident's own card and the city's facts.
 
