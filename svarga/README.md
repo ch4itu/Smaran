@@ -38,7 +38,9 @@ tours by van, sky and yacht. Here it runs on Smaran.
   account keeps the last 24.
 - **Residents with lives.** 24 named AI residents live in the four era districts (never in the 288 homes), walk to work,
   work, meet a friend, walk home and sleep. A Svarga day is 2 hours, in three shifts, so at least 16 are out at any
-  minute. Their skill grows with work, friends argue, stay apart and make up, and a master of one trade takes up another.
+  minute. Their skill grows with work, and a master of one trade takes up another. Each has a wish (a level, a
+  friend, peace, something to learn), and the eight people of a shift choose each evening whom to see, by closeness,
+  quarrels and wishes, so friendships grow, cool and change by themselves.
   Tap a name, or Menu, Residents, to see what someone is doing, ask them things or go to them. It is all worked out from
   the shared clock by whole-number rules (`residents/life.js`), so every player sees the same lives with no server, no
   saving and no cost, and days nobody watched still happened. Unseen days are lived through a few

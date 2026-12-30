@@ -2,9 +2,11 @@
 // same city, and the days nobody watched are lived through when the next page opens. Nothing here is random: hash()
 // always gives the same answer for the same resident and day. (life.js needs map.js; view.js draws what this says.)
 //
-// A Svarga day is 2 hours, in three shifts, so someone is always about. A resident walks to work, works, meets their
-// friend, walks home and sleeps. What happens is kept: skill grows with work, friends argue and make up, and a master
-// of one trade takes up another.
+// A Svarga day is 2 hours, in three shifts, so someone is always about. A resident walks to work, works, spends
+// the evening with someone, walks home and sleeps. What happens is kept, and it steers what comes next: skill grows with
+// work, a master of one trade takes up another, and everyone has a wish. Eight people share each shift. Every evening
+// they choose whom to see, by how close they are, who they have quarrelled with and what they wish for. So friendships
+// grow, cool and change, and nobody wrote down who ends up friends with whom.
 const RESIDENT_LIFE = (map) => {
   "use strict";
   const DAY = 7200, START = 1798502400 /* 29 Dec 2026, 00:00 UTC */, OUT = 2700, MEET = 3900, TALK = 1500;
@@ -25,7 +27,7 @@ const RESIDENT_LIFE = (map) => {
   };
   const TRADES = Object.keys(JOBS), TRAITS = ["warm", "grumpy", "curious", "shy", "proud", "playful", "calm", "stubborn"];
   const NAMES = ["Meera", "Davis", "Kabir", "Nila", "Otto", "Lena", "Farid", "June", "Teo", "Padma", "Hugo", "Yara", "Kofi", "Rosa", "Omar", "Greta", "Samir", "Lata", "Milo", "Uma", "Viktor", "Chitra", "Dev", "Nora"];
-  const LESSONS = ["how to sail against the wind", "how to bake with figs", "the names of the northern stars", "how to mend a clock", "how to listen before I speak", "a shorter way to the harbour", "how to play a small drum", "how to say sorry first", "how to grow lilies in sand", "how to read an old map"];
+  const LESSONS = ["how to sail against the wind", "how to bake with figs", "the names of the northern stars", "how to mend a clock", "how to listen before speaking", "a shorter way to the harbour", "how to play a small drum", "how to say sorry first", "how to grow lilies in sand", "how to read an old map"];
   const JOY = ["laughed at an old joke", "watched the lights together", "shared a long walk", "told each other stories"], ROW = ["argued about money", "argued about the lamps", "argued about loud music", "had a fight over a broken cup"];
   const NEED = [0, 0, 8, 20, 36, 60, 90, 130, 180, 240]; // good days of work for each level
   function hash(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 2246822519); return (h ^ (h >>> 13)) >>> 0; }
@@ -49,62 +51,103 @@ const RESIDENT_LIFE = (map) => {
   const crew = NAMES.map((name, id) => {
     const trade = id, job = TRADES[trade], work = map.work[JOBS[job][0]];
     let home = 0; for (let h = 1; h < map.homes.length; h++) if (path("h" + h, work).length < path("h" + home, work).length) home = h;
-    return { id, name, trait: TRAITS[hash(id, 3, 1) % 8], home, look: (id * 5 + 2) % 11, speed: (84 + hash(id, 9, 9) % 12) / 100, friend: id ^ 1, shift: (id >> 1) % 3, first: { trade, xp: hash(id, 5, 5) % 70, seen: [] } };
+    return { id, name, trait: TRAITS[hash(id, 3, 1) % 8], home, look: (id * 5 + 2) % 11, speed: (84 + hash(id, 9, 9) % 12) / 100, shift: (id >> 1) % 3, first: { trade, xp: hash(id, 5, 5) % 70, seen: [] } };
   });
   const levelOf = (xp) => { let l = 1; while (l < 9 && xp >= NEED[l + 1]) l++; return l; };
   const dayOf = (r, t) => Math.floor((t - START - r.shift * (DAY / 3)) / DAY), into = (r, t) => { const d = (t - START - r.shift * (DAY / 3)) % DAY; return d < 0 ? d + DAY : d; };
-  const meetAt = (pair, day, event, k) => { const n = map.meet.length, i = (pair * 5 + hash(day, 31, pair % 3) % n) % n; return "m" + (event === "apart" ? (i + (k ? 4 : 0)) % n : i); };
-  // ---- one pair of friends, one day: what each brings into it, and what they take out of it
-  const start = (pair) => [pair * 2, pair * 2 + 1].map((id) => { const f = crew[id].first; return { trade: f.trade, xp: f.xp, did: null, learned: null, mood: "peaceful", why: "the day is new", lately: "met for the first time", apart: false }; });
+  // the evening of a couple: slot is 0 to 3 in their shift, so no two couples stand in the same place
+  const meetAt = (g, day, slot, event, k) => { const n = map.meet.length, i = (g * 5 + slot + hash(day, 31, g) % n) % n; return "m" + (event === "apart" ? (i + (k ? 4 : 0)) % n : i); };
+  // ---- the eight people of a shift. Between any two: how close they are, since when they have not been talking, and what they last did
+  const SHIFTS = 3, PEOPLE = [0, 1, 2].map((g) => crew.filter((r) => r.shift === g).map((r) => r.id)), SEAT = crew.map((r) => PEOPLE[r.shift].indexOf(r.id)), COUPLES = [], AT = Array.from({ length: 8 }, () => []);
+  for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) { AT[a][b] = AT[b][a] = COUPLES.length; COUPLES.push([a, b]); }
+  const CLOSE = 9, MOST = 30, PATIENCE = 90; // close enough to call a friend; as close as it gets; days before a wish is let go
+  const start = (g) => ({
+    p: PEOPLE[g].map((id) => { const f = crew[id].first; return { trade: f.trade, xp: f.xp, did: null, learned: null, mood: "peaceful", why: "the day is new", wish: null, deeds: [] }; }),
+    near: COUPLES.map(([a, b]) => { const x = PEOPLE[g][a], y = PEOPLE[g][b]; return (x ^ 1) === y ? 14 : hash(x, y, 8) % 4; }), cross: COUPLES.map(() => 0), last: COUPLES.map(() => ""), seen: COUPLES.map(() => 0),
+  });
+  const closest = (w, a) => { let best = -1, n = -1; for (let b = 0; b < 8; b++) if (b !== a && w.near[AT[a][b]] > n) { n = w.near[AT[a][b]]; best = b; } return best; };
+  // ---- wishes: k is the kind, to is whom or what, got and need count towards it
+  const wishText = (g, w) => (w.k === "level" ? `to reach level ${w.to}` : w.k === "peace" ? `to make peace with ${crew[PEOPLE[g][w.to]].name}` : w.k === "friend" ? `to know ${crew[PEOPLE[g][w.to]].name} better` : w.k === "learn" ? "to learn two new things" : "to go ten days without a quarrel");
+  function newWish(g, a, day, w) {
+    const s = w.p[a], h = hash(PEOPLE[g][a], day, 91), since = day, others = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => b !== a);
+    const angry = others.find((b) => w.cross[AT[a][b]] && w.near[AT[a][b]] >= CLOSE - 3); if (angry !== undefined && h % 10 < 7) return { k: "peace", to: angry, since };
+    const level = levelOf(s.xp), last = s.deeds.length ? s.deeds[s.deeds.length - 1].k : "", can = [];
+    if (level < 9 && last !== "level") can.push({ k: "level", to: Math.min(9, level + 1 + (h >>> 4) % 2), since });
+    const far = others.filter((b) => w.near[AT[a][b]] < CLOSE - 2 && !w.cross[AT[a][b]]); if (far.length) { const f = { k: "friend", to: far[(h >>> 6) % far.length], since }; can.push(f, f); }
+    if (last !== "learn") can.push({ k: "learn", got: 0, need: 2, since }); if (last !== "quiet") can.push({ k: "quiet", got: 0, need: 10, since });
+    return can[(h >>> 9) % can.length];
+  }
+  // ---- one shift, one day: what everyone brings into it, and what they take out of it
   // tell = false only moves the lives on: no words and no walks, for the days nobody will read about
-  function live(pair, day, was, tell = true) {
-    const now = was.map((s) => ({ ...s })), log = [];
-    for (let k = 0; k < 2; k++) {
-      const id = pair * 2 + k, s = now[k], roll = hash(id, day, 11) % 100, fresh = s.xp >= 300;
-      if (fresh) { s.trade = (s.trade + 7 + hash(id, day, 12) % 13) % TRADES.length; s.xp = 0; s.learned = "that it is never too late to start again"; if (tell) log.push({ at: 0, k, text: `took up a new trade: ${TRADES[s.trade]}`, s: { trade: s.trade, xp: 0, learned: s.learned } }); }
+  function live(g, day, was, tell = true) {
+    const w = { p: was.p.map((s) => ({ ...s })), near: was.near.slice(), cross: was.cross.slice(), last: was.last.slice(), seen: was.seen.slice() }, log = [], eve = [], ids = PEOPLE[g], name = (a) => crew[ids[a]].name;
+    for (let k = 0; k < 8; k++) {
+      const id = ids[k], s = w.p[k], roll = hash(id, day, 11) % 100, fresh = s.xp >= 300;
+      if (!s.wish) s.wish = newWish(g, k, day, was);
+      if (fresh) { s.trade = (s.trade + 7 + hash(id, day, 12) % 13) % TRADES.length; s.xp = 0; s.learned = "that it is never too late to start again"; if (s.wish.k === "level") s.wish = { k: "level", to: 3, since: day }; if (tell) log.push({ at: 0, k, text: `took up a new trade: ${TRADES[s.trade]}`, s: { trade: s.trade, xp: 0, learned: s.learned } }); }
       const level = levelOf(s.xp), good = roll < 72 + level * 2; // a new trade starts at its own level
       const did = pick(JOBS[TRADES[s.trade]][1], id, day, 13), after = levelOf(s.xp + (good ? 1 : 0));
       if (good) { s.xp++; s.did = did; s.mood = "happy"; s.why = after > level ? `I reached level ${after} today` : "the work went well"; } else { s.did = did; s.mood = roll > 92 ? "worried" : "tired"; s.why = roll > 92 ? "a job went wrong" : "the work was heavy"; }
       if (tell) log.push({ at: OUT, k, text: good ? (after > level ? `${did}, and reached level ${after}` : did) : "had a hard day at work", s: { xp: s.xp, did, mood: s.mood, why: s.why } });
     }
-    const [a, b] = now, r = hash(pair, day, 21) % 100, names = [crew[pair * 2].name, crew[pair * 2 + 1].name]; let event = "joy", said;
-    if (was[0].apart) { event = r < 45 ? "peace" : "apart"; } else if (r < 14 + (a.mood !== "happy" ? 6 : 0) + (b.mood !== "happy" ? 6 : 0)) event = "row"; else if (r > 90) event = "lesson";
-    if (event === "row") { said = pick(ROW, pair, day, 22); for (const s of now) { s.lately = said; s.apart = true; s.mood = "sad"; } }
-    if (event === "peace") { said = "made peace with each other"; for (const s of now) { s.lately = said; s.apart = false; s.mood = "peaceful"; } }
-    if (event === "joy") { said = pick(JOY, pair, day, 23); for (const s of now) { s.lately = said; s.mood = "happy"; } }
-    if (event === "lesson") { said = "taught each other something"; now.forEach((s, k) => { s.lately = said; s.learned = pick(LESSONS, pair * 2 + k, day, 24); s.mood = "excited"; }); }
-    // both are there from this moment: the later of the two walks
-    const both = !tell ? 0 : Math.max(...now.map((s, k) => { const c = crew[pair * 2 + k], spot = meetAt(pair, day, event, k); return OUT + path(map.work[JOBS[TRADES[s.trade]][0]], spot).length / c.speed; }));
-    const met = Math.max(MEET, both);
-    now.forEach((s, k) => {
-      const f = names[1 - k]; if (event === "apart") { s.mood = "lonely"; s.why = `${f} and I still do not talk`; } else s.why = event === "row" ? `${f} and I argued` : event === "peace" ? `${f} and I made peace` : event === "lesson" ? `${f} taught me something new` : `I had a good evening with ${f}`;
-      if (tell) log.push({ at: met + 600, k, text: event === "apart" ? `kept away from ${f}` : event === "lesson" ? `learned ${s.learned} from ${f}` : `${said.replace(/ together$| with each other$/, "")} with ${f}`, s: { lately: s.lately, apart: s.apart, learned: s.learned, mood: s.mood, why: s.why } });
-    });
-    return { now, log, event, met, both };
+    // whom to see this evening: the couples who most want it come first
+    const wants = (a, b) => { const x = w.p[a].wish; return x.to === b && (x.k === "peace" || x.k === "friend") ? 1 : 0; };
+    const keen = COUPLES.map(([a, b], i) => { const wish = wants(a, b) + wants(b, a); return { i, a, b, wish, n: Math.min(16, w.near[i]) * 0.7 + hash(i, day, 32 + g) % 14 + wish * 11 - (w.seen[i] === day ? 7 : w.seen[i] === day - 1 ? 3 : 0) - (w.cross[i] ? Math.max(4, 20 - (day - w.cross[i]) * 2) : 0) }; }).sort((x, y) => y.n - x.n || x.i - y.i);
+    const taken = []; let slot = 0;
+    for (const { i, a, b, wish } of keen) {
+      if (taken[a] || taken[b]) continue; taken[a] = taken[b] = true; w.seen[i] = day + 1;
+      const two = [a, b], q = [w.p[a], w.p[b]], roll = hash(i, day, 21 + g * 100) % 100, angry = w.cross[i] > 0, sharp = (a) => (/grumpy|stubborn|proud/.test(crew[ids[a]].trait) ? 3 : 0), first = !angry && !w.last[i] && w.near[i] < CLOSE; let event = "joy", said;
+      if (angry) event = roll < 35 + wish * 25 ? "peace" : "apart"; else if (roll < 7 + (q[0].mood !== "happy" ? 5 : 0) + (q[1].mood !== "happy" ? 5 : 0) + sharp(a) + sharp(b)) event = "row"; else if (roll > 88) event = "lesson";
+      if (event === "row") { said = pick(ROW, i, day, 22); w.cross[i] = day + 1; w.near[i] = Math.max(0, w.near[i] - 4); for (const s of q) s.mood = "sad"; }
+      if (event === "peace") { said = "made peace with each other"; w.cross[i] = 0; w.near[i] = Math.min(MOST, w.near[i] + 3); for (const s of q) s.mood = "peaceful"; }
+      if (event === "joy") { said = pick(JOY, i, day, 23); w.near[i] = Math.min(MOST, w.near[i] + 1 + (wish ? 1 : 0)); for (const s of q) s.mood = "happy"; }
+      if (event === "lesson") { said = "taught each other something"; w.near[i] = Math.min(MOST, w.near[i] + 2); two.forEach((a, k) => { q[k].learned = pick(LESSONS, ids[a], day, 24); q[k].mood = "excited"; }); }
+      if (said) w.last[i] = said;
+      // both are there from this moment: the later of the two walks
+      const both = !tell ? 0 : Math.max(...two.map((a, k) => OUT + path(map.work[JOBS[TRADES[q[k].trade]][0]], meetAt(g, day, slot, event, k)).length / crew[ids[a]].speed)), met = Math.max(MEET, both);
+      two.forEach((a, k) => {
+        const s = q[k], f = name(two[1 - k]), x = s.wish; if (event === "apart") { s.mood = "lonely"; s.why = `${f} and I still do not talk`; } else s.why = event === "row" ? `${f} and I argued` : event === "peace" ? `${f} and I made peace` : event === "lesson" ? `${f} taught me something new` : first ? `I got to know ${f} a little` : `I had a good evening with ${f}`;
+        const because = angry ? (x.k === "peace" && x.to === two[1 - k] ? "peace" : "left") : x.k === "friend" && x.to === two[1 - k] ? "wish" : was.near[i] >= CLOSE ? "close" : "chance";
+        eve[a] = { mate: ids[two[1 - k]], k, event, slot, met, both, because, first: hash(i, day, 61) & 1 };
+        if (tell) log.push({ at: met + 600, k: a, text: event === "apart" ? `kept away from ${f}` : event === "lesson" ? `learned ${s.learned} from ${f}` : first && event === "joy" ? `spent a first evening with ${f}` : `${said.replace(/ together$| with each other$/, "")} with ${f}`, s: { learned: s.learned, mood: s.mood, why: s.why }, bonds: true });
+        // the wish: a step nearer, come true, or let go
+        const n = AT[a][x.to]; let done;
+        if (x.k === "learn" && event === "lesson" || x.k === "quiet" && event !== "row") s.wish = { ...x, got: x.got + 1 }; if (x.k === "quiet" && event === "row") s.wish = { ...x, got: 0 };
+        if (x.k === "level") done = levelOf(s.xp) >= x.to; else if (x.k === "peace") done = !w.cross[n]; else if (x.k === "friend") done = w.near[n] >= CLOSE && !w.cross[n]; else done = s.wish.got >= x.need;
+        if (done || day - x.since > PATIENCE) {
+          const text = wishText(g, x); if (done) { s.deeds = [...s.deeds.slice(-3), { k: x.k, text, day, took: day - x.since + 1 }]; s.mood = "proud"; s.why = `a wish of mine came true: ${text}`; } s.wish = null;
+          if (tell) log.push({ at: met + 900, k: a, text: done ? `saw a wish come true: ${text}` : `let go of an old wish: ${text}`, s: { mood: s.mood, why: s.why, deeds: s.deeds, wish: null } });
+        } else if (tell) log.push({ at: met + 600, k: a, s: { wish: s.wish } });
+      });
+      slot++;
+    }
+    for (let i = 0; i < COUPLES.length; i++) if (w.near[i] > 4 && w.near[i] === was.near[i] && !(hash(i, day, 95 + g) % 9)) w.near[i]--; // people who do not see each other drift apart
+    for (let i = 0; i < COUPLES.length; i++) if (w.cross[i] && day - w.cross[i] > 25) { w.cross[i] = 0; w.last[i] = "let an old quarrel go"; } // time does the rest
+    return { now: w, log, eve };
   }
   // The state at the start of a day. Every 128th day is kept, so a clock that steps back, or a look at yesterday, costs little.
   const memo = new Map(), kept = new Map(), told = new Map(), FAR = 440000; // FAR: a hundred years, for a clock that is badly wrong
-  function at(pair, day, until = Infinity) {
-    let m = memo.get(pair); if (!m || m.day > day) { const list = kept.get(pair) || []; m = list[Math.min(list.length - 1, day >> 7)] || { day: 0, was: start(pair), before: null }; }
+  function at(g, day, until = Infinity) {
+    let m = memo.get(g); if (!m || m.day > day) { const list = kept.get(g) || []; m = list[Math.min(list.length - 1, day >> 7)] || { day: 0, was: start(g), before: null }; }
     for (let n = 0; m.day < day; n++) {
-      if (until !== Infinity && !(n & 63) && performance.now() > until) { memo.set(pair, m); return null; }
-      m = { day: m.day + 1, was: live(pair, m.day, m.was, false).now, before: m.was };
-      if (!(m.day & 127)) { let list = kept.get(pair); if (!list) kept.set(pair, list = [{ day: 0, was: start(pair), before: null }]); if (list.length === m.day >> 7) list.push(m); }
+      if (until !== Infinity && !(n & 15) && performance.now() > until) { memo.set(g, m); return null; }
+      m = { day: m.day + 1, was: live(g, m.day, m.was, false).now, before: m.was };
+      if (!(m.day & 127)) { let list = kept.get(g); if (!list) kept.set(g, list = [{ day: 0, was: start(g), before: null }]); if (list.length === m.day >> 7) list.push(m); }
     }
-    memo.set(pair, m); return m;
+    memo.set(g, m); return m;
   }
-  // one day of one pair in full: worked out once, then remembered with the day before it
-  function full(pair, day, was) { let d = told.get(pair); if (!d) told.set(pair, d = new Map()); let v = d.get(day); if (!v) { if (d.size > 3) d.clear(); d.set(day, v = live(pair, day, was)); } return v; }
+  // one day of one shift in full: worked out once, then remembered with the day before it
+  function full(g, day, was) { let d = told.get(g); if (!d) told.set(g, d = new Map()); let v = d.get(day); if (!v) { if (d.size > 3) d.clear(); d.set(day, v = live(g, day, was)); } return v; }
   // catches up on unseen days a few milliseconds at a time; true when everyone is ready
-  function ready(t, ms) { const until = performance.now() + ms; for (let pair = 0; pair < NAMES.length / 2; pair++) if (!at(pair, Math.min(FAR, Math.max(0, dayOf(crew[pair * 2], t))), until)) return false; return true; }
+  function ready(t, ms) { const until = performance.now() + ms; for (let g = 0; g < SHIFTS; g++) if (!at(g, Math.min(FAR, Math.max(0, dayOf(crew[PEOPLE[g][0]], t))), until)) return false; return true; }
   // ---- everything about a resident at a moment (seconds since 1970, the shared clock)
   function state(id, t) {
-    const r = crew[id], pair = id >> 1, k = id & 1, begun = dayOf(r, t) >= 0, day = Math.min(FAR, Math.max(0, dayOf(r, t))), m = at(pair, day), today = full(pair, day, m.was), s = { ...m.was[k], did: null }, d = begun ? into(r, t) : 0, log = begun ? today.log.filter((e) => e.k === k && e.at <= d) : [];
+    const r = crew[id], g = r.shift, a = SEAT[id], begun = dayOf(r, t) >= 0, day = Math.min(FAR, Math.max(0, dayOf(r, t))), m = at(g, day), today = full(g, day, m.was), eve = today.eve[a], { k, mate } = eve, s = { ...m.was.p[a], did: null }, d = begun ? into(r, t) : 0, log = begun ? today.log.filter((e) => e.k === a && e.at <= d) : [];
     for (const e of log) Object.assign(s, e.s);
-    if (d < OUT && s.did === null && m.was[k].mood === "sad") s.mood = "sad";
-    const job = TRADES[s.trade], workId = JOBS[job][0], work = map.work[workId], home = "h" + r.home, spot = meetAt(pair, day, today.event, k);
+    if (d < OUT && s.did === null && m.was.p[a].mood === "sad") s.mood = "sad";
+    const job = TRADES[s.trade], workId = JOBS[job][0], work = map.work[workId], home = "h" + r.home, spot = meetAt(g, day, eve.slot, eve.event, k);
     const go = path(home, work), out = path(work, spot), back = path(spot, home), v = r.speed;
-    const reach = go.length / v, met = OUT + out.length / v, leave = today.met + TALK, bed = leave + back.length / v;
+    const reach = go.length / v, met = OUT + out.length / v, leave = eve.met + TALK, bed = leave + back.length / v;
     let place, doing, where, moving = 0, step = 0;
     const side = k ? 0.5 : -0.5; // friends stand face to face
     if (!begun) { doing = "asleep"; where = `at home in ${map.homes[r.home][0]}`; } // before the first morning of all
@@ -117,17 +160,20 @@ const RESIDENT_LIFE = (map) => {
       if (a === b || rest < 40 || gone >= l1 + l2) { const q = a === b || rest < 40 ? a : b; place = { x: q[0], z: q[1], yaw: (hash(id, q[0] & 255, q[1] & 255) % 628) / 100 }; }
       else { const one = gone < l1, u = one ? a : door, w2 = one ? door : b, f = one ? gone / l1 : (gone - l1) / l2; place = { x: u[0] + (w2[0] - u[0]) * f, z: u[1] + (w2[1] - u[1]) * f, yaw: Math.atan2(w2[0] - u[0], w2[1] - u[1]) }; moving = 1; step = gone; }
       doing = "working"; where = `at ${map.names[workId]}`;
-    } else if (d < met) { step = (d - OUT) * v; place = along(out, step); place.x += side * Math.max(0, 1 - (out.length - step) / 3); moving = 1; doing = today.event === "apart" ? "taking a walk alone" : `going to meet ${crew[r.friend].name}`; where = `on the way to ${map.meet[+spot.slice(1)]}`; }
-    else if (d < leave) { const [x, z] = map.at[spot][0]; place = { x: x + side, z, yaw: today.event === "apart" ? (hash(id, day, 51) % 628) / 100 : k ? -Math.PI / 2 : Math.PI / 2 }; doing = today.event === "apart" ? "sitting out the evening alone" : `${d < today.both ? "waiting for" : "with"} ${crew[r.friend].name}`; where = `at ${map.meet[+spot.slice(1)]}`; }
+    } else if (d < met) { step = (d - OUT) * v; place = along(out, step); place.x += side * Math.max(0, 1 - (out.length - step) / 3); moving = 1; doing = eve.event === "apart" ? "taking a walk alone" : `going to meet ${crew[mate].name}`; where = `on the way to ${map.meet[+spot.slice(1)]}`; }
+    else if (d < leave) { const [x, z] = map.at[spot][0]; place = { x: x + side, z, yaw: eve.event === "apart" ? (hash(id, day, 51) % 628) / 100 : k ? -Math.PI / 2 : Math.PI / 2 }; doing = eve.event === "apart" ? "sitting out the evening alone" : `${d < eve.both ? "waiting for" : "with"} ${crew[mate].name}`; where = `at ${map.meet[+spot.slice(1)]}`; }
     else if (d < bed) { step = (d - leave) * v; place = along(back, step); place.x += side * Math.max(0, 1 - step / 3); moving = 1; doing = "walking home"; where = `on the way to ${map.homes[r.home][0]}`; }
     else { doing = "asleep"; where = `at home in ${map.homes[r.home][0]}`; }
-    const yesterday = (day ? full(pair, day - 1, m.before).log : []).filter((e) => e.k === k);
-    return { id, name: r.name, trait: r.trait, look: r.look, job, work: map.names[workId], level: levelOf(s.xp), home: map.homes[r.home], mood: s.mood, why: s.why, today: s.did, learned: s.learned, friend: { id: r.friend, name: crew[r.friend].name, lately: s.lately, apart: s.apart }, next: d < OUT ? "finish my work" : d < leave ? "walk home" : "sleep", doing, where, place, moving, step, day: day + 1,
-      late: reach > OUT - 300 || bed > DAY, talk: d >= today.met && d < leave && today.event !== "apart" ? { event: today.event, since: d - today.met, first: hash(pair, day, 61) & 1 } : null, news: [...yesterday, ...log].slice(-4).reverse().map((e) => e.text) };
+    const yesterday = (day ? full(g, day - 1, m.before).log : []).filter((e) => e.k === a);
+    // who they know, the closest first: as it was this morning, or as it is after this evening
+    const w = log.some((e) => e.bonds) ? today.now : m.was, circle = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => b !== a).map((b) => { const i = AT[a][b], x = PEOPLE[g][b]; return { id: x, name: crew[x].name, near: w.near[i], apart: w.cross[i] > 0, lately: w.last[i] || "have worked the same hours for years", back: closest(w, b) === a }; }).sort((x, y) => y.near - x.near || x.id - y.id);
+    const wish = s.wish || (d < eve.met ? newWish(g, a, day, m.was) : null);
+    return { id, name: r.name, trait: r.trait, look: r.look, job, work: map.names[workId], level: levelOf(s.xp), home: map.homes[r.home], mood: s.mood, why: s.why, today: s.did, learned: s.learned, friend: circle[0], circle, mate: { id: mate, name: crew[mate].name, because: eve.because, alone: eve.event === "apart" }, wish: wish && { ...wish, text: wishText(g, wish), name: wish.k === "peace" || wish.k === "friend" ? crew[PEOPLE[g][wish.to]].name : undefined }, deeds: s.deeds.map((x) => ({ ...x, ago: day - x.day })), next: d < OUT ? "finish my work" : d < leave ? "walk home" : "sleep", doing, where, place, moving, step, day: day + 1,
+      late: reach > OUT - 300 || bed > DAY, talk: d >= eve.met && d < leave && eve.event !== "apart" ? { event: eve.event, since: d - eve.met, first: eve.first, k } : null, news: [...yesterday, ...log].filter((e) => e.text).slice(-4).reverse().map((e) => e.text) };
   }
   // ---- what two friends say when they meet (what they say to a player is in talk.js)
   const CHAT = { joy: ["How was your day?", "Better now.", "Remember that old joke?", "I still laugh at it."], row: ["You never listen.", "Neither do you!", "Fine. Good night then.", "Fine."], peace: ["I am sorry.", "So am I.", "Friends again?", "Always."], lesson: ["Let me show you something.", "Do it again, slowly.", "Like this?", "Exactly like that."] };
-  const line = (s) => { if (!s.talk) return ""; const n = Math.floor(s.talk.since / 5), i = n % 8; if (i > 3) return ""; return (i & 1) === ((s.id & 1) ^ s.talk.first) ? CHAT[s.talk.event][i] : ""; };
+  const line = (s) => { if (!s.talk) return ""; const n = Math.floor(s.talk.since / 5), i = n % 8; if (i > 3) return ""; return (i & 1) === (s.talk.k ^ s.talk.first) ? CHAT[s.talk.event][i] : ""; };
   return { DAY, START, crew, ready, state, line, path, hash, count: crew.length };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
