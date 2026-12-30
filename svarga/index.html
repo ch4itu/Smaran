@@ -11131,7 +11131,7 @@ const RESIDENT_LIFE = (map) => {
   const helped = (g, day, i) => { if (day < 12 || day % 12) return false; const d = day / 12 - 1, w = words[Math.floor(d / WORD_DAYS)], n = g * 28 + i; return !!w && (w[WORDS_AT + (d % WORD_DAYS) * WORD_BYTES + (n >> 3)] >> (n & 7) & 1) === 1; };
   /** The words as the chain has them: account idx, its bytes. Lives already worked out from other words are worked out again. */
   function hear(idx, bytes) {
-    const was = words[idx]; words[idx] = bytes; let from = -1;
+    const was = words[idx]; words[idx] = bytes; spoken.clear(); let from = -1;
     for (let k = WORDS_AT; k < WORDS_AT + WORD_DAYS * WORD_BYTES && from < 0; k++) if (bytes[k] !== (was ? was[k] : 0)) from = idx * WORD_DAYS + Math.floor((k - WORDS_AT) / WORD_BYTES);
     if (from < 0) return false; const day = (from + 1) * 12; let again = false; // the first day of the residents that changes
     for (let g = 0; g < SHIFTS; g++) { const m = memo.get(g), list = kept.get(g); if (m && m.day >= day) { memo.delete(g); again = true; } if (list) list.length = Math.min(list.length, (day >> 7) + 1); const d = told.get(g); if (d) for (const n of [...d.keys()]) if (n >= day) d.delete(n); }
@@ -11171,7 +11171,7 @@ const RESIDENT_LIFE = (map) => {
         const s = q[k], f = name(two[1 - k]), x = s.wish; if (event === "apart") { s.mood = "lonely"; s.why = `${f} and I still do not talk`; } else s.why = event === "row" ? `${f} and I argued` : event === "peace" ? (word ? `someone carried a word between ${f} and me, and we made peace` : `${f} and I made peace`) : event === "lesson" ? `${f} taught me something new` : first ? `I got to know ${f} a little` : `I had a good evening with ${f}`;
         const because = word ? "word" : angry ? (x.k === "peace" && x.to === two[1 - k] ? "peace" : "left") : x.k === "friend" && x.to === two[1 - k] ? "wish" : was.near[i] >= CLOSE ? "close" : "chance";
         if (word) s.word = { with: ids[two[1 - k]], day, event };
-        eve[a] = { mate: ids[two[1 - k]], k, event, slot, met, both, because, first: hash(i, day, 61) & 1 };
+        eve[a] = { mate: ids[two[1 - k]], k, event, slot, met, both, because, first: hash(i, day, 61) & 1, said, fresh: first && event === "joy" };
         if (tell) log.push({ at: met + 600, k: a, text: event === "apart" ? `kept away from ${f}` : event === "lesson" ? `learned ${s.learned} from ${f}` : first && event === "joy" ? `spent a first evening with ${f}` : `${said.replace(/ together$| with each other$/, "")} with ${f}`, s: { learned: s.learned, mood: s.mood, why: s.why, word: s.word }, bonds: true });
         // the wish: a step nearer, come true, or let go
         const n = AT[a][x.to]; let done;
@@ -11232,12 +11232,42 @@ const RESIDENT_LIFE = (map) => {
     const w = log.some((e) => e.bonds) ? today.now : m.was, circle = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => b !== a).map((b) => { const i = AT[a][b], x = PEOPLE[g][b]; return { id: x, name: crew[x].name, couple: couple(id, x), near: w.near[i], apart: w.cross[i] > 0, lately: w.last[i] || "have worked the same hours for years", back: closest(w, b) === a }; }).sort((x, y) => y.near - x.near || x.id - y.id);
     const wish = s.wish || (d < eve.met ? newWish(g, a, day, m.was) : null);
     return { id, name: r.name, trait: r.trait, look: r.look, job, work: map.names[workId], level: levelOf(s.xp), home: map.homes[r.home], mood: s.mood, why: s.why, today: s.did, learned: s.learned, friend: circle[0], circle, mate: { id: mate, couple: couple(id, mate), name: crew[mate].name, because: eve.because, alone: eve.event === "apart" }, wish: wish && { ...wish, text: wishText(g, wish), name: wish.k === "peace" || wish.k === "friend" ? crew[PEOPLE[g][wish.to]].name : undefined }, word: s.word && day - s.word.day < 84 ? { id: s.word.with, name: crew[s.word.with].name, couple: couple(id, s.word.with), event: s.word.event, ago: day - s.word.day, on: s.word.day / 12 } : null, deeds: s.deeds.map((x) => ({ ...x, ago: day - x.day })), next: d < OUT ? "finish my work" : d < leave ? "walk home" : "sleep", doing, where, place, moving, step, day: day + 1,
-      late: reach > OUT - 300 || bed > DAY, talk: d >= eve.met && d < leave && eve.event !== "apart" ? { event: eve.event, since: d - eve.met, first: eve.first, k } : null, news: [...yesterday, ...log].filter((e) => e.text).slice(-4).reverse().map((e) => e.text) };
+      late: reach > OUT - 300 || bed > DAY, talk: d >= eve.met && d < leave && eve.event !== "apart" ? { event: eve.event, since: d - eve.met, first: eve.first, k, g, day, a } : null, news: [...yesterday, ...log].filter((e) => e.text).slice(-4).reverse().map((e) => e.text) };
   }
   // ---- what two friends say when they meet (what they say to a player is in talk.js)
-  const CHAT = { joy: ["How was your day?", "Better now.", "Remember that old joke?", "I still laugh at it."], row: ["You never listen.", "Neither do you!", "Fine. Good night then.", "Fine."], peace: ["I am sorry.", "So am I.", "Friends again?", "Always."], lesson: ["Let me show you something.", "Do it again, slowly.", "Like this?", "Exactly like that."] };
-  const line = (s) => { if (!s.talk) return ""; const n = Math.floor(s.talk.since / 5), i = n % 8; if (i > 3) return ""; return (i & 1) === (s.talk.k ^ s.talk.first) ? CHAT[s.talk.event][i] : ""; };
-  return { DAY, START, crew, ready, hear, couple, state, line, path, hash, count: crew.length };
+  const CHAT = {
+    joy: ["How was your day?", "Better now.", "Remember that old joke?", "I still laugh at it."], joy2: ["You are late.", "You are early.", "Same as always, then.", "Same as always."], joy3: ["Look at the lights.", "They do that every night.", "And I like it every night.", "So do I."],
+    row: ["You never listen.", "Neither do you!", "I came here to rest, not to argue.", "Then why did you start?", "I did not start it.", "Of course not. You never do.", "Fine.", "Fine."], peace: ["I am sorry.", "So am I.", "Friends again?", "Always."], lesson: ["Let me show you something.", "Do it again, slowly.", "Like this?", "Exactly like that."],
+    fresh: ["I see you every day.", "And we never talk.", "We are talking now.", "So we are."], word: ["Someone told me you miss our talks.", "Someone told me the same about you.", "Is it true?", "Maybe. Sit down."],
+  };
+  // what two people say in one evening: how they are with each other first, then what is true of their day, their wishes and the people they know
+  const spoken = new Map();
+  function script(g, day) {
+    const key = g + ":" + day; if (spoken.has(key)) return spoken.get(key); if (spoken.size > 5) spoken.clear();
+    const m = at(g, day), today = full(g, day, m.was), out = [];
+    today.eve.forEach((e, a) => {
+      if (e.k || e.event === "apart") return; const b = SEAT[e.mate], two = e.first ? [b, a] : [a, b], q = two.map((x) => today.now.p[x]), old = two.map((x) => m.was.p[x]), l = [...CHAT[e.because === "word" && e.event !== "row" ? "word" : e.fresh ? "fresh" : e.event === "joy" ? pick(["joy", "joy2", "joy3"], a, b, day) : e.event]], third = [0, 1, 2, 3, 4, 5, 6, 7].filter((x) => x !== a && x !== b)[hash(a + b * 8, day, 71) % 6], c = crew[PEOPLE[g][third]].name, ea = today.eve[third];
+      if (e.event !== "row") {
+        l.push(`I ${q[0].did} today.`, q[1].mood === "tired" || q[1].why === "a job went wrong" ? "I wish my day went like that." : `And I ${q[1].did}.`);
+        l.push(`Have you seen ${c}?`, ea.event === "row" ? `${c} is arguing with ${crew[ea.mate].name}. I heard them.` : ea.event === "apart" ? `${c} is sitting alone tonight.` : `With ${crew[ea.mate].name}, I think.`);
+        const x = old[0].wish || q[0].wish, y = old[1].wish || q[1].wish; if (x) l.push(`I wish ${wishText(g, x).replace(crew[PEOPLE[g][two[1]]].name, "you")}.`, y ? `And I wish ${wishText(g, y).replace(crew[PEOPLE[g][two[0]]].name, "you")}.` : "You will get there.");
+      }
+      out[a] = out[b] = { l, first: two[0] };
+    });
+    spoken.set(key, out); return out;
+  }
+  /** What a resident is saying at this moment, or nothing. A line stays for 6 seconds; after every four there is a quiet while. */
+  const line = (s) => { if (!s.talk) return ""; const { g, day, a, since } = s.talk, { l, first } = script(g, day)[a], n = Math.floor(since / 6), turn = n % 7; if (turn > 3) return ""; const i = Math.floor(n / 7) * 4 + turn, at = i % l.length; return (at & 1 ? a !== first : a === first) ? l[at] : ""; };
+  /** The news of the city: what happened in the last two of their days, the most telling first. on: seconds ago; ids: who. */
+  function news(t, most = 6) {
+    const out = [];
+    for (let g = 0; g < SHIFTS; g++) { const r = crew[PEOPLE[g][0]], day = Math.min(FAR, dayOf(r, t)); if (day < 0) continue; const m = at(g, day);
+      for (const [n, was] of [[day, m.was], [day - 1, m.before]]) { if (n < 0 || !was) continue; const f = full(g, n, was), began = START + g * (DAY / 3) + n * DAY, id = (a) => PEOPLE[g][a], name = (a) => crew[id(a)].name, put = (at, weight, ids, text, extra) => { const ago = t - began - at; if (ago >= 0 && ago < DAY * 1.5) out.push({ ago, weight, ids, text, ...extra }); };
+        f.eve.forEach((e, a) => { if (e.k) return; const b = SEAT[e.mate], pair = [id(a), id(b)], both = `${name(a)} and ${name(b)}`; if (e.event === "peace") put(e.met + 600, e.because === "word" ? 9 : 7, pair, `${both} made peace`, { couple: e.because === "word" ? couple(...pair) : -1, on: n / 12 }); else if (e.event === "row") put(e.met + 600, 6, pair, `${both} ${e.said}`); else if (e.fresh) put(e.met + 600, 3, pair, `${both} spent a first evening together`); else if (e.event === "joy") put(e.met + 600, 1, pair, `${both} ${e.said}`); });
+        for (const x of f.log) if (x.text) { if (/^took up/.test(x.text)) put(x.at, 8, [id(x.k)], `${name(x.k)} ${x.text}`); else if (/^saw a wish/.test(x.text)) put(x.at, 5, [id(x.k)], `${name(x.k)} ${x.text}`); else if (/reached level (\d)/.test(x.text)) put(x.at, 4 + (/level 9/.test(x.text) ? 4 : 0), [id(x.k)], `${name(x.k)} reached ${/level \d/.exec(x.text)[0]}`); } } }
+    return out.sort((x, y) => y.weight - x.weight || x.ago - y.ago || x.ids[0] - y.ids[0]).filter((x, i, l) => l.slice(0, i).filter((y) => y.weight === x.weight).length < 2).slice(0, most).sort((x, y) => x.ago - y.ago);
+  }
+  return { DAY, START, crew, ready, hear, couple, news, state, line, path, hash, count: crew.length };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
 // Talking with a resident. Nobody types: the player taps a question, the resident answers, and that answer opens the next
@@ -11331,6 +11361,12 @@ const RESIDENT_TALK = (L, map) => {
     const news = seen.job !== s.job ? `Since you were last here I gave up being ${an(seen.job)}. I am ${an(s.job)} now.` : s.level > seen.level ? `Since you were last here I reached level ${s.level}.` : seen.friend !== undefined && seen.friend !== s.friend.id ? `${s.friend.name} and I have become close since you were last here.` : seen.apart && !s.friend.apart ? `And ${s.friend.name} and I made peace.` : !seen.apart && s.friend.apart ? `But ${s.friend.name} and I are not talking.` : "";
     return (who ? who + "! " : "") + AGAIN[s.trait] + (news ? " " + news : "");
   }
+  /** One short line for a player who walks by. */
+  function passing(s, seen, p) {
+    const me = p && p.me && p.me.name, w = s.word, by = w && p && p.carriers && p.carriers[w.couple]; if (me && by && by.day === w.on && by.name === me && w.event !== "row") return `${me}! I heard what you did.`;
+    if (seen) return me ? `${me}. ${{ grumpy: "You again.", playful: "Still slower than me!", shy: "Hello." }[s.trait] || "Good to see you."}` : { grumpy: "You again.", playful: "Still slower than me!" }[s.trait] || "Good to see you again.";
+    return s.mood === "sad" || s.mood === "lonely" ? "Hello. Not my best day." : s.doing === "working" ? { warm: "Welcome! Mind the floor.", grumpy: "Careful there.", proud: "Watch closely. This is how it is done.", curious: "Hello! Are you new?" }[s.trait] || "Hello there." : s.moving ? { playful: "Try to keep up!", grumpy: "Excuse me.", curious: "Where are you off to?" }[s.trait] || "Hello! Nice day." : "Hello there.";
+  }
   /** Up to four questions that fit now: what the last answer opens, then what has not been asked yet. */
   function asks(s, c, last) {
     const can = (k) => Q[k] && !c.asked.includes(k) && (!Q[k].when || Q[k].when(s, c)), order = [...(c.carry ? ["message"] : []), ...(last ? Q[last].next : []), ...FIRST, ...REST];
@@ -11339,7 +11375,7 @@ const RESIDENT_TALK = (L, map) => {
   }
   const reply = (key, s, c) => ({ text: Q[key].a(s, c), word: key === "message" ? L.couple(s.id, c.carry.id) : undefined, meet: Q[key].meet ? Q[key].meet(s, c) : undefined, carry: Q[key].carry ? { id: s.id, name: s.name, kind: s.friend.apart ? "miss" : "late" } : undefined });
   const note = (s, seen, topic) => ({ n: (seen ? seen.n : 0) + 1, job: s.job, level: s.level, apart: s.friend.apart, friend: s.friend.id, topic });
-  return { greet, asks, reply, note, given, bye: (s) => BYE[s.trait], keys: Object.keys(Q), can: (k, s, c) => !Q[k].when || Q[k].when(s, c) };
+  return { greet, passing, asks, reply, note, given, bye: (s) => BYE[s.trait], keys: Object.keys(Q), can: (k, s, c) => !Q[k].when || Q[k].when(s, c) };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
 // The residents in the city: their bodies (Svarga's own avatars), names, words, and the panel about them.
@@ -11372,10 +11408,14 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
     const body = el("div", panel, null, "rBody"); let open = null, live = null;
     const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
     const cap = (s) => s[0].toUpperCase() + s.slice(1);
+    const ago = (s) => (s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
+    // peace after a word a player carried is told with that player's name, when the city knows it
+    const newsText = (n) => { if (!(n.couple >= 0)) return n.text; const c = people()?.carriers?.[n.couple]; return `${n.text}, after ${c && c.day === n.on ? c.name : "a player"} carried a word between them`; };
     function list() {
       open = "all"; live = null; title.textContent = "Residents of Svarga"; body.replaceChildren(); body.scrollTop = 0;
       el("p", body, "AI residents who live and work here. Their lives go on whether anyone is watching or not. A Svarga day is two hours.");
       const t = clock(), c = api.camera.position, rows = L.crew.map((r) => L.state(r.id, t)).map((s) => ({ s, far: s.place ? Math.hypot(s.place.x - c.x, s.place.z - c.z) : 1e9 })).sort((a, b) => a.far - b.far || a.s.id - b.s.id);
+      const told = L.news(t); if (told.length) { el("h3", body, "News of the city"); const list = el("div", body, null, "rNews"); for (const n of told) { const b = button(list, null, () => one(n.ids[0]), "rRow"), x = el("span", b, newsText(n) + "."); el("small", x, ago(n.ago)); } el("h3", body, "Everyone, the nearest first"); }
       const lines = [];
       for (const { s } of rows) { const b = button(body, null, () => one(s.id), "rRow"), name = el("span", b), text = doc.createTextNode(""); name.append(text); lines.push({ id: s.id, text, small: el("small", name) }); }
       let shownAt = 0; live = () => { const t = clock(); if (Math.abs(t - shownAt) < 2) return; shownAt = t; for (const l of lines) { const s = L.state(l.id, t), a = `${s.name}, ${s.job}`, b = `${cap(s.doing)}, ${s.where}`; if (l.text.data !== a) l.text.data = a; if (l.small.textContent !== b) l.small.textContent = b; } }; // the list keeps up while it is open
@@ -11439,6 +11479,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
       return false;
     }
     // ---- every frame
+    let hail = null; const hailed = new Map(); // one resident at a time says a word to a player who comes close, and not again for five minutes
     let then = performance.now(), look = 0, near = [], bad = false;
     function frame(ms) {
       if (bad) return; requestAnimationFrame(frame);
@@ -11456,6 +11497,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
         if (!panel.hidden && !veil.hidden && live) live();
       }
       const labels = [];
+      if (hail && ms > hail.until) hail = null;
       for (const id of near) {
         const s = L.state(id, t); if (!s.place) { drop(id); continue; }
         let a = shown.get(id);
@@ -11470,7 +11512,8 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
         a.body.pose(a.time, a.phase, a.walk, busy > 0 && busy < 1 ? busy : 0, 0, 0);
         const p = r.position.clone(); p.y += 2.05 / api.scale; const far = p.distanceTo(cam.position); p.project(cam);
         if (a.behind || far > 45 || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
-        a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); const said = far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
+        a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); if (!hail && !s.talk && far < 5 && panel.hidden && ms - (hailed.get(id) ?? -1e9) > 300000 && s.doing !== "asleep") { hailed.set(id, ms); hail = { id, until: ms + 5000, text: TALK.passing(s, remembered(id), people()) }; }
+        const said = hail && hail.id === id ? hail.text : far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
         if (a.key !== key) { a.key = key; a.tag.replaceChildren(s.name); if (said) el("b", a.tag, said); else if (sub) el("small", a.tag, cap(sub)); a.tag.setAttribute("aria-label", `${s.name}, AI resident, ${s.job}. Open`); }
         if (!a.size || a.sized !== key || a.wide !== innerWidth) { a.size = [a.tag.offsetWidth, a.tag.offsetHeight]; a.sized = key; a.wide = innerWidth; } // measured only when the words change
         labels.push({ a, far, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, w: a.size[0], h: a.size[1] });

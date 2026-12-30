@@ -10,7 +10,7 @@ const good = (text, m) => { assert.ok(text && text.length < 260 && /[.!?]$/.test
 for (let n = 0; n < 700; n++) for (let id = n % 5; id < A.count; id += 5) {
   const t = A.START + 40 + n * 5077, s = A.state(id, t); if (s.doing === 'asleep') continue; talks++;
   const c = { t, seen: n % 3 ? K.note(A.state(id, t - 86400 * (n % 9)), n % 2 ? { n: n % 4 } : undefined, K.keys[n % K.keys.length]) : undefined, carry: n % 4 ? undefined : { id: s.friend.id, name: s.friend.name, kind: n % 8 ? 'miss' : 'late' }, asked: [], people: crowd[n % crowd.length] };
-  good(K.greet(s, c.seen), s.name + ' greets'); let last;
+  good(K.greet(s, c.seen), s.name + ' greets'); good(K.passing(s, c.seen, c.people), s.name + ' to someone passing'); let last;
   for (let k = 0; k < 30; k++) { const l = K.asks(s, c, last); least = Math.min(least, l.length); assert.ok(l.length >= 3 && l.length < 5 && new Set(l.map((x) => x.text)).size === l.length, 'questions ' + JSON.stringify(l)); const a = l[A.hash(n, id, k) % l.length], r = K.reply(a.key, s, c); good(r.text, s.name + ': ' + a.text); assert.ok(r.meet === undefined || r.meet !== id && A.crew[r.meet]); keys.add(a.key); words.add(r.text); c.asked.push(a.key); if (a.key === 'message') c.carry = undefined; last = a.key; }
 }
 assert.deepEqual([...K.keys].filter((k) => !keys.has(k)), [], 'every question gets asked'); console.log(`ok   ${talks} talks of 30 questions: always ${least} or more to ask, ${words.size} different answers, every one a whole sentence`);

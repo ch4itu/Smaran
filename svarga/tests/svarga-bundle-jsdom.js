@@ -214,7 +214,7 @@ P.sendRawTransaction = async (raw) => { sent.push(raw); return 'sig'; };
   const R = w.SVARGA_RESIDENTS; ok(R && R.life.count === 24 && w.document.getElementById('faResidents'), 'the 24 residents are here, with their button in the Menu');
   if (R) {
     w.SVARGA_API.visit(w.SVARGA_API.places.enter); // back to the city, wherever the checks above ended
-    R.open(); ok(w.document.querySelectorAll('#residentPanel .rRow').length === 24, 'the panel lists all of them');
+    R.open(); ok(w.document.querySelectorAll('#residentPanel .rBody > .rRow').length === 24, 'the panel lists all of them');
     const out = R.life.crew.map(r => R.life.state(r.id, Date.now() / 1000 + (w.SVARGA_CLOCK_OFFSET || 0))).find(s => s.place); // the shared clock
     R.open(out.id); ok(w.document.getElementById('residentTitle').textContent === out.name && /AI resident/.test(w.document.querySelector('#residentPanel .rBody').textContent), 'a resident opens, and says they are an AI resident');
     R.visit(out.id); const c = w.SVARGA_API.camera.position; ok(Math.hypot(c.x - out.place.x, c.z - out.place.z) < 6, 'going to a resident puts the player beside them');
