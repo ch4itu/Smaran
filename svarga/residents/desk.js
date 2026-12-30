@@ -80,14 +80,24 @@ if (typeof module !== "undefined") module.exports = RECEPTION;
 #deskAsk{padding:10px 16px 0}#deskForm{display:flex;gap:8px;padding:10px 16px 14px}#deskForm input{flex:1;min-width:0;height:46px;border:1px solid #baa789;border-radius:12px;background:#fff;color:#271d17;padding:0 13px;font-size:16px;user-select:text}#deskForm button{height:46px;padding:0 16px;border-radius:12px;background:#273e3d;color:#fff5da;font-size:15px}
 #deskHelp{flex:none;margin:0;padding:9px 16px;border-bottom:1px solid #c6b494;font-size:13px;line-height:1.35;color:#5d5140}
 #deskPanel button:focus-visible,#deskPanel input:focus-visible{outline:2px solid #ac7534;outline-offset:2px}
-@media(max-height:520px){#deskPanel #deskAsk{display:none}#deskTalk{min-height:70px}} /* a phone with its keyboard open: the talk and the box come first */`);
+#deskPanel{overflow:hidden}#deskPanel .panelhead,#deskAsk,#deskForm{flex:none}
+#deskPanel.short #deskAsk{display:none}#deskPanel.short #deskTalk{min-height:0} /* a phone with its keyboard open: the help line, the talk and the box come first */
+#deskPanel.tiny .panelhead{padding:2px 8px 2px 12px;min-height:0}#deskPanel.tiny h2{font-size:14px}#deskPanel.tiny h2 small{display:none}#deskPanel.tiny .close{height:28px;width:34px;min-height:0;font-size:18px}#deskPanel.tiny #deskHelp{padding:2px 12px;font-size:11.5px;line-height:1.25}#deskPanel.tiny #deskTalk{padding:2px 12px}#deskPanel.tiny #deskForm{padding:4px 12px}#deskPanel.tiny #deskForm input,#deskPanel.tiny #deskForm button{height:34px}`);
     const panel = el("section", veil, null, "panel"); panel.id = "deskPanel"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); panel.setAttribute("aria-labelledby", "deskTitle");
     const head = el("div", panel, null, "panelhead"), title = el("h2", head); title.id = "deskTitle"; const shut = button(head, "\u00D7", () => api.close(), "close"); shut.setAttribute("aria-label", "Close");
     el("p", panel, "You are talking to an AI. If you are in danger or need help, call your local emergency number.").id = "deskHelp"; // at the top, so it stays in view above a phone's keyboard
     const talk = el("div", panel); talk.id = "deskTalk"; talk.setAttribute("aria-live", "polite"); const asks = el("div", panel, null, "deskRow"); asks.id = "deskAsk";
     const form = el("form", panel), input = el("input", form); form.id = "deskForm"; input.type = "text"; input.maxLength = 120; input.autocomplete = "off"; input.placeholder = "Ask me anything"; input.setAttribute("aria-label", "Your question"); el("button", form, "Ask").type = "submit";
     let desk = null;
-    addEventListener("resize", () => { if (!panel.hidden) talk.scrollTop = talk.scrollHeight; }); // the newest reply stays in view when a keyboard opens
+    // Fits the panel to the part of the screen that can be seen. A phone's keyboard may cover the page without changing its size.
+    const view = globalThis.visualViewport;
+    function fit() {
+      if (panel.hidden) return; const h = view ? view.height : innerHeight, top = view ? view.offsetTop : 0;
+      panel.classList.toggle("short", h <= 520); panel.classList.toggle("tiny", h <= 260); panel.style.maxHeight = Math.min(640, h <= 520 ? h - 8 : h * 0.84) + "px"; panel.style.transform = "none"; panel.scrollTop = 0;
+      const r = panel.getBoundingClientRect(), move = r.top < top + 4 ? top + 4 - r.top : r.bottom > top + h - 4 ? Math.max(top + 4, top + h - 4 - r.height) - r.top : 0; if (move) panel.style.transform = `translateY(${move}px)`;
+      talk.scrollTop = talk.scrollHeight; // the newest reply stays in view
+    }
+    addEventListener("resize", fit); view?.addEventListener("resize", fit); view?.addEventListener("scroll", fit); panel.addEventListener("scroll", () => { panel.scrollTop = 0; });
     const cityPlaces = () => Object.entries(api.places).filter(([, p]) => p && p.name && p.style !== "home").map(([id, p]) => ({ id, name: p.name }));
     const residents = () => { const R = globalThis.SVARGA_RESIDENTS; if (!R) return []; const t = Date.now() / 1000 + (globalThis.SVARGA_CLOCK_OFFSET || 0); return R.life.crew.map((r) => { const s = R.life.state(r.id, t); return { id: s.place ? r.id : undefined, name: s.name, job: s.job, doing: s.doing, where: s.where }; }); };
     function go(t) {
@@ -110,7 +120,7 @@ if (typeof module !== "undefined") module.exports = RECEPTION;
       title.replaceChildren(desk.host); el("small", title, "AI receptionist, " + name);
       if (!again) { talk.replaceChildren(); say(`Hello, welcome to ${name}. Who are you looking for?`); }
       asks.replaceChildren(); for (const q of ["Who is here?", "What can I do?", "Get an office"]) button(asks, q, () => ask(q));
-      api.show("deskPanel"); talk.scrollTop = talk.scrollHeight; return true;
+      api.show("deskPanel"); fit(); return true;
     };
   }
   const go = () => begin(globalThis.SVARGA_API);
