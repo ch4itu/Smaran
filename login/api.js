@@ -89,7 +89,7 @@ globalThis.Smaran = (() => {
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
-      throw new Error('Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
+      throw new Error(S.DOOR ? 'Your name was sent to Solana, but Solana has not answered yet. In a minute, use Sign in with the same name and password.' : 'Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
     rememberMe(made.name);
     return player(made.account, made.name);
   }

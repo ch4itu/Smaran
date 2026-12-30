@@ -17,8 +17,9 @@
     const add = (name, program, seeds, entry, a, b, handBack, delegate) => program && program !== "none" && list.push({ name, program: PK(program),
       address: W.PublicKey.findProgramAddressSync(seeds.map((x) => (typeof x === "string" ? enc(x) : Uint8Array.from(x))), PK(program))[0],
       entry, a, b, handBack: Uint8Array.from(handBack), delegate: cat(...delegate) });
-    for (let i = 0; i < 4; i++) add("names " + i, net.REGISTRY, ["sabha-reg", [i]], 0, i, 0, [5], [of(3, i, 1), mas1, NO_COMMITS]);
-    for (let g = 1; g <= 5; g++) for (let i = 0; i < 4 << g; i++) add("names " + g + "." + i, net.REGISTRY, ["sabha-reg", [g], [i]], 1, g, i, [5], [of(3, i, 1), mas1, NO_COMMITS]);
+    // with a door (programs/door) the names stay on Solana: nothing to refill, nothing to put back
+    if (!net.DOOR) for (let i = 0; i < 4; i++) add("names " + i, net.REGISTRY, ["sabha-reg", [i]], 0, i, 0, [5], [of(3, i, 1), mas1, NO_COMMITS]);
+    if (!net.DOOR) for (let g = 1; g <= 5; g++) for (let i = 0; i < 4 << g; i++) add("names " + g + "." + i, net.REGISTRY, ["sabha-reg", [g], [i]], 1, g, i, [5], [of(3, i, 1), mas1, NO_COMMITS]);
     add("relic register", net.PLAY, ["play-reg"], 2, 0, 0, [3, 0, 0], [of(1, 0, 0, 1), mas1, NO_COMMITS]);
     for (let i = 0; i < 4; i++) add("achievements " + i, net.PLAY, ["play-ach", [i]], 3, i, 0, [3, 1, i], [of(1, 1, i, 1), mas1, NO_COMMITS]);
     for (let i = 0; i < 4; i++) add("relics " + i, net.PLAY, ["play-rel", [i]], 4, i, 0, [3, 2, i], [of(1, 2, i, 1), mas1, NO_COMMITS]);
