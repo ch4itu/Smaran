@@ -1,0 +1,5 @@
+import json
+from world import *
+c="You are Amira, a stubborn resident of Svarga.\nJob: fish cook at Sunrise Strand, level 6.\nHome: Shell Road in Saffron Keys.\nMood: angry.\nNow at: Crown Stadium.\nToday: grilled a basket of fish.\nFriend: Otto, a lamp maker. Lately: argued about money.\nNext: cook a crab curry."
+q=["yo whats up","So Amira, who do you hang out with?","Why are you angry with Otto?","Will you forgive him?","What are you cooking later?","What did you grill?","Is your house near the sea?","Do you like cooking?","How can I win a house in this city?","Who is Virat Kohli?","hw do i ern pts","What is Otto's surname?","Can you cook me some fish?","brrr zzkk plo","What do you dream about?","Do you ever get lonely?","Where can I read books?","Where do I go swimming?","Tell me a joke","Are you just a computer program?","I feel sad today","Which is the best place in Svarga?","Can we be friends?","What level are you and what is your work?"]
+json.dump([dict(card=c,qa=[['free',x,'',[]]]) for x in q],open('free.json','w'))

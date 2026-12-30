@@ -1,0 +1,13 @@
+train7.json
+train7_raw.json
+tuned*/
+!train_extra.json
+!train_extra2.json
+*.gguf
+svarga-residents-test.html
+__pycache__/
+train*_raw.json
+train8.json
+train9.json
+train10.json
+!train_extra3.json

@@ -1,0 +1,26 @@
+(module (memory (export "m") 1 2048)
+ ;; y[t*O+o] = sum(x[t] . w[o]) + b[o]; w is 8-bit with one scale for each 32
+ (func (export "mul") (param $x i32) (param $T i32) (param $I i32) (param $w i32) (param $s i32) (param $b i32) (param $O i32) (param $y i32)
+  (local $o i32)(local $t i32)(local $k i32)(local $n i32)(local $xp i32)(local $wp i32)(local $sp i32)(local $wr i32)(local $sr i32)(local $a v128)(local $q v128)(local $h v128)
+  (local.set $wr (local.get $w))(local.set $sr (local.get $s))(local.set $n (i32.shr_u (local.get $I)(i32.const 5)))
+  (loop $lo
+   (local.set $t (i32.const 0))(local.set $xp (local.get $x))
+   (loop $lt
+    (local.set $wp (local.get $wr))(local.set $sp (local.get $sr))(local.set $k (local.get $n))(local.set $a (v128.const f32x4 0 0 0 0))
+    (loop $lk
+     (local.set $h (v128.load8x8_s (local.get $wp)))
+     (local.set $q (f32x4.add (f32x4.mul (v128.load (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_low_i16x8_s (local.get $h))))(f32x4.mul (v128.load offset=16 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_high_i16x8_s (local.get $h))))))
+     (local.set $h (v128.load8x8_s offset=8 (local.get $wp)))
+     (local.set $q (f32x4.add (local.get $q)(f32x4.add (f32x4.mul (v128.load offset=32 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_low_i16x8_s (local.get $h))))(f32x4.mul (v128.load offset=48 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_high_i16x8_s (local.get $h)))))))
+     (local.set $h (v128.load8x8_s offset=16 (local.get $wp)))
+     (local.set $q (f32x4.add (local.get $q)(f32x4.add (f32x4.mul (v128.load offset=64 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_low_i16x8_s (local.get $h))))(f32x4.mul (v128.load offset=80 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_high_i16x8_s (local.get $h)))))))
+     (local.set $h (v128.load8x8_s offset=24 (local.get $wp)))
+     (local.set $q (f32x4.add (local.get $q)(f32x4.add (f32x4.mul (v128.load offset=96 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_low_i16x8_s (local.get $h))))(f32x4.mul (v128.load offset=112 (local.get $xp))(f32x4.convert_i32x4_s (i32x4.extend_high_i16x8_s (local.get $h)))))))
+     (local.set $a (f32x4.add (local.get $a)(f32x4.mul (local.get $q)(v128.load32_splat (local.get $sp)))))
+     (local.set $wp (i32.add (local.get $wp)(i32.const 32)))(local.set $sp (i32.add (local.get $sp)(i32.const 4)))(local.set $xp (i32.add (local.get $xp)(i32.const 128)))
+     (br_if $lk (local.tee $k (i32.sub (local.get $k)(i32.const 1)))))
+    (f32.store (i32.add (local.get $y)(i32.shl (i32.add (i32.mul (local.get $t)(local.get $O))(local.get $o))(i32.const 2)))
+     (f32.add (f32.load (i32.add (local.get $b)(i32.shl (local.get $o)(i32.const 2))))(f32.add (f32.add (f32x4.extract_lane 0 (local.get $a))(f32x4.extract_lane 1 (local.get $a)))(f32.add (f32x4.extract_lane 2 (local.get $a))(f32x4.extract_lane 3 (local.get $a))))))
+    (br_if $lt (i32.lt_u (local.tee $t (i32.add (local.get $t)(i32.const 1)))(local.get $T))))
+   (local.set $wr (i32.add (local.get $wr)(local.get $I)))(local.set $sr (i32.add (local.get $sr)(i32.shl (local.get $n)(i32.const 2))))
+   (br_if $lo (i32.lt_u (local.tee $o (i32.add (local.get $o)(i32.const 1)))(local.get $O))))))

@@ -1,0 +1,1 @@
+import w from "wabt";import fs from "fs";const W=await w(),m=W.parseWat("dot.wat",fs.readFileSync("dot.wat","utf8"),{simd:true});m.validate();fs.writeFileSync("dot.wasm",m.toBinary({}).buffer)

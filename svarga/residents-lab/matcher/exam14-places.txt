@@ -1,0 +1,94 @@
+- Svarga Forum, in Solstice Plaza: the city hall where residents meet and settle things
+- Beacon Bank, in Solstice Plaza: the city bank
+- Daybreak Café, in Solstice Plaza: the café that opens before sunrise
+- Second Skin, in Solstice Plaza: the clothes shop where you can change your look
+- The Astral Fold, in Nova Reach: a world of its own past the tunnel
+- Velocity Hall, in Nova Reach: the hall of fast cars
+- Starling Post, in Helix Park: the post office, where delivery jobs start
+- Horizon Guild, in Helix Park: the guild that helps people find work
+- Prism Arcade Mall, in Prism Vale: the big shopping mall
+- Weaver Studio, in Prism Vale: a carpet and weaving studio
+- Atelier Row, in Prism Vale: the furniture makers street
+- The Atrium, in Prism Vale: a bright hall on two levels
+- Moonleaf Library, in Jade Sanctuary: the library with a quiet reading room
+- Canvas Museum, in Jade Sanctuary: the museum of fine art
+- Midnight Exchange, in Lantern Ward: a late night trading hall
+- The Bastion, in Lantern Ward: the old jail
+- Drift Market, in Lantern Ward: the flea market
+- Lumen Theatre, in Lyric Heights: the theatre with the old projector
+- Velvet Room, in Lyric Heights: the music club
+- Showtime Stage, in Lyric Heights: the game show stage
+- Crown Stadium, in Playfield: the stadium
+- Wonder Pier, in Playfield: the amusement pier
+- Farpoint, in Wildwood: a quiet park at the edge of the trees
+- Marigold Park, in Wildwood: the theme park
+- Blue Baths, in Sunward: the swimming pool
+- Tidal Gardens, in Sunward: the water park
+- Sunrise Strand, in Sunward: the beach
+- Northstar Campus, in Comet Hill: the campus where people study
+- Form Gallery, in Comet Hill: a gallery of very large things
+- Neon Arcade, in Playfield: the arcade with machines you can play
+- Horology House, in Steampunk
+- Boiler Works, in Steampunk
+- Neural Lab, in Cyberpunk
+- Night Market, in Cyberpunk
+- Vinyl Club, in Retropunk
+- Satellite Diner, in Retropunk
+- Hangar 09, in Dieselpunk
+- Power Station, in Dieselpunk
+- Compass Spire, in Solstice Plaza: a tower
+- Cobalt Exchange, in Solstice Plaza: a tower
+- Helios Tower, in Solstice Plaza: a tower
+- Northlight, in Solstice Plaza: a tower
+- Azure Exchange, in Solstice Plaza: a tower
+- Palm Court, in Solstice Plaza: a tower
+- Aurora Point, in Solstice Plaza: a tower
+- Meridian Tower, in Solstice Plaza: a tower
+- Bronze Tower, in Steampunk: a tower
+- Ivory Tower, in Steampunk: a tower
+- Brass Tower, in Steampunk: a tower
+- Clock Tower, in Steampunk: a tower
+- Zero Tower, in Cyberpunk: a tower
+- Ion Tower, in Cyberpunk: a tower
+- Pulse Tower, in Cyberpunk: a tower
+- Lux Tower, in Cyberpunk: a tower
+- Disco Tower, in Retropunk: a tower
+- Solar Tower, in Retropunk: a tower
+- Nova Tower, in Retropunk: a tower
+- Echo Tower, in Retropunk: a tower
+- Radar Tower, in Dieselpunk: a tower
+- Iron Tower, in Dieselpunk: a tower
+- Alloy Tower, in Dieselpunk: a tower
+- Jet Tower, in Dieselpunk: a tower
+- Bellflower Market, in Solstice Plaza
+- Meridian Clock, in Solstice Plaza
+- Odyssey Launchpad, in Nova Reach
+- Saturn Observatory, in Nova Reach
+- Helix Labs, in Helix Park
+- Sunflower Array, in Helix Park
+- Portal Gallery, in Prism Vale
+- Kinetic Garden, in Prism Vale
+- Pine Pavilion, in Jade Sanctuary
+- Lotus Tea House, in Jade Sanctuary
+- Lantern Bazaar, in Lantern Ward
+- Station Books, in Lantern Ward
+- Starlight Stage, in Lyric Heights
+- Carnival Pier, in Lyric Heights
+- Grandmaster Park, in Playfield
+- Thunder Court, in Playfield
+- Pine Ridge Camp, in Wildwood
+- Ranger Lookout, in Wildwood
+- Sundial Gardens, in Sunward
+- Orchid House, in Sunward
+- Coral Point Light, in Comet Hill
+- Surf Club, in Comet Hill
+- The Airship Yard, in Steampunk
+- Clockwork Mill, in Steampunk
+- Signal Exchange, in Cyberpunk
+- Noodle Alley, in Cyberpunk
+- Vinyl Pavilion, in Retropunk
+- Orbit Drive-In, in Retropunk
+- Turbine Works, in Dieselpunk
+- Propeller Field, in Dieselpunk
+- Solara Marina, in Wildwood: a marina where yachts leave
+- Sunrise Pier, in Sunward: a pier where yachts leave

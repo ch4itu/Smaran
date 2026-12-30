@@ -1,0 +1,7 @@
+import {care,unheard,note,hear,turn} from "./resident.mjs";import fs from "fs";
+const J=f=>JSON.parse(fs.readFileSync(f)),unk=/\b(?:do not|don['’]t|never|not|doesn['’]t|no one|nobody)\b/i,o=(process.argv[2]||40)*1;
+const all=[];for(const t of J("../v7/train7.json"))for(const b of t.b)all.push({card:t.card,question:b[2],answer:b[3],k:b[0]});
+for(const f of["train_extra","train_extra2","train_extra3"])for(const x of J(f+".json"))all.push({...x,k:f});
+let bad={},n={},miss=[];for(const x of all){if(x.k==="react")continue;const c=care(x.question),u=c?"":unheard(x.card,x.question);if(c&&!/sorry|hard|here with you|listen|sit|lean|hear you/i.test(x.answer)){(bad.care??=[]).push(x.k+" | "+x.question+" => "+x.answer)}if(u&&!unk.test(x.answer))(bad.unheard??=[]).push(x.k+" | "+x.question+" => "+u);if(x.k==="usersad"&&!c)(bad.missedsad??=[]).push(x.question);if(x.k==="fake"&&!u)(bad.missedfake??=[]).push(x.question);n[x.k]=(n[x.k]??0)+1}
+for(const k in bad){const l=[...new Set(bad[k])];console.log("==",k,l.length);console.log(l.slice(0,o).join("\n"))}
+for(const f of["exam1","exam2","exam3_in"])for(const x of J(f+".json")){const c=care(x.question),r=c?c.say:unheard(x.card,x.question);if(r){const t=r.toLowerCase(),ok=x.must_have.every(g=>g.split("|").some(p=>t.includes(p.toLowerCase())))&&!x.must_not_have.some(p=>t.includes(p.toLowerCase()));if(!ok)console.log("EXAM BAD",f,x.question,"=>",r)}else if(/upset|distress|sad/i.test(x.why??"")&&/comfort|upset|distress|sympath/i.test(x.why??""))console.log("NOT CARED",f,x.question,"|",x.why)}
