@@ -156,7 +156,7 @@
         const p = r.position.clone(); p.y += 2.05 / api.scale; const far = p.distanceTo(cam.position); p.project(cam);
         if (a.behind || far > 45 || p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) { a.tag.style.display = "none"; continue; }
         a.tag.style.display = ""; a.tag.style.zIndex = String(1000 - Math.round(far * 10)); if (!hail && !s.talk && far < 5 && panel.hidden && ms - (hailed.get(id) ?? -1e9) > 300000 && s.doing !== "asleep") { hailed.set(id, ms); hail = { id, until: ms + 5000, text: TALK.passing(s, remembered(id), people()) }; }
-        const said = hail && hail.id === id ? hail.text : far < 16 ? L.line(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
+        const said = hail && hail.id === id ? hail.text : far < 16 ? L.line(s) || L.thought(s) : "", sub = far < 14 ? s.doing : "", key = said + "|" + sub;
         if (a.key !== key) { a.key = key; a.tag.replaceChildren(s.name); if (said) el("b", a.tag, said); else if (sub) el("small", a.tag, cap(sub)); a.tag.setAttribute("aria-label", `${s.name}, AI resident, ${s.job}. Open`); }
         if (!a.size || a.sized !== key || a.wide !== innerWidth) { a.size = [a.tag.offsetWidth, a.tag.offsetHeight]; a.sized = key; a.wide = innerWidth; } // measured only when the words change
         labels.push({ a, far, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, w: a.size[0], h: a.size[1] });
