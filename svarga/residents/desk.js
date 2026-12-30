@@ -36,7 +36,9 @@ const RECEPTION = (() => {
     [/\b(thank|thanks|thank you)\b/, () => "You're welcome. Enjoy your visit."], [/\b(bye|goodbye|see you)\b/, () => "Goodbye. I'm here whenever you need me."], [/^(hi|hello|hey|namaste|good (morning|afternoon|evening))\b/, (b) => `Hello, and welcome to ${b.name}. Who are you looking for?`],
   ];
   /** b: { building, name, host, floors, places: [{ id, name }], residents: [state] }. Returns { text, go: [[label, target]] }. */
-  function answer(question, b) {
+  const LOST = "I don't know that one.";
+  function answer(question, b) { const a = find(question, b), hint = care(question) ? "" : care.hint(question, !a.text.startsWith(LOST)); return hint ? { ...a, text: a.text + hint } : a; }
+  function find(question, b) {
     const text = plain(question), said = words(question); const trouble = care(question); if (trouble) return { text: trouble.say, go: [] };
     if (!text) return { text: "Yes?", go: [] };
     const taken = b.floors.filter((f) => !f.vacant), ride = (f) => ["Take me to floor " + f.level, { office: f.officeKey }];
@@ -55,7 +57,7 @@ const RECEPTION = (() => {
     for (const [test, say, go] of FACTS) if (test.test(text)) return { text: say(b), go: go || [] };
     if (/\b(offices?|companies|company|tenants?|board|directory|floors?|building|everyone|everybody)\b|\bwho\b.*\b(here|inside|works?|working)\b/.test(text)) return { text: taken.length ? `${taken.length} of our ${b.floors.length} offices ${taken.length === 1 ? "is" : "are"} taken: ${list(taken.slice(0, 6).map((f) => `${f.name} on floor ${f.level}`))}${taken.length > 6 ? ", and more on the board" : ""}.` : `Nobody has moved in yet. All ${b.floors.length} offices are vacant.`, go: taken.slice(0, 3).map(ride) };
     const place = best(b.places, (p) => p.name, said, text); if (place.length) return there(place, b);
-    return { text: "I don't know that one. I know the offices in this building, the places in Svarga and our residents. Try a name, or a floor number.", go: [] };
+    return { text: LOST + " I know the offices in this building, the places in Svarga and our residents. Try a name, or a floor number.", go: [] };
   }
   function there(l, b) {
     if (l.length === 1 && plain(l[0].name) === plain(b.name)) return { text: `You're in ${b.name} already. Welcome.`, go: [] };
