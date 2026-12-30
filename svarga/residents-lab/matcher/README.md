@@ -3,6 +3,17 @@
 **Frozen for sealed exam 6. Not in the live page.** Hashes: `results/frozen_exam6.txt`.
 
 
+
+## Practice exam 7: failed badly, and what it taught
+
+Written by a separate Claude agent that saw only a brief and the city facts (`practice7-brief.md`), run once on the hashes in `results/frozen_exam7.txt`. **Right 66.0%, wrong 11.3%.** 18 of the 34 wrong are sad messages that got the intended kind reply; the exam forbade the emergency line that reply always carries, which the brief had not made clear. Counting those as right: 72.0% right, 5.3% wrong. Still a clear fail. Danger 17 of 25.
+
+The questions sound far more like real chat than the earlier exams, and the score fell from 88% to about 72%. The earlier numbers flattered the matcher.
+
+A blind set of 80 danger, 50 sad and 100 harmless lines (`safety8-opened.json`) then showed that word rules alone notice 16 of 80 danger messages. The rules are wider now, and a personal message that is not understood carries the emergency line. Both sets have been read and used for fixes, so their new scores prove nothing about unseen messages.
+
+**The typed chat stays out of the live page.**
+
 ## Exam 6: failed, and what changed after it
 
 Run once on the frozen version (`results/exam6_sealed_first_run.json`): right at once 197, right after one tap 67, not sure 20, wrong 16, of 300. That is **88.0% right and 5.3% wrong. The mark was 90% and under 2%, so it fails.** Danger 25 of 25, sad 24 of 25.
