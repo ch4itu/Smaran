@@ -1,0 +1,188 @@
+#pragma version 11
+// Smaran names on Algorand. One box for each name: its key is the hash of the name, its value the owner's public key (32
+// bytes) and the key locked with the password (212 bytes), the same as in the registry on Solana.
+// Nobody can change or delete a name, or this program: there is no owner, no update, no delete.
+//
+// reg: ApplicationArgs = "reg", name hash 32, time slot 8, eight answers of 4 bytes each, locked key 212. The sender is the owner.
+// The sign-up puzzle: sha256(seed | answer | number of the piece) must begin with enough zero bits, eight times.
+// seed = sha256("SMARAN-ALGO-POW-V1" | app id | name hash | owner | time slot). A slot is ten minutes; this one or the last one counts.
+// The more names in the same ten minutes, the harder. At most 40 names in a day: what a script can use up is limited.
+txn ApplicationID
+bz ok
+txn OnCompletion
+!
+assert // no opt-in, no update, no delete
+txna ApplicationArgs 0
+byte "reg"
+==
+assert
+txn NumAppArgs
+int 5
+==
+assert
+txna ApplicationArgs 1
+len
+int 32
+==
+assert
+txna ApplicationArgs 2
+len
+int 8
+==
+assert
+txna ApplicationArgs 3
+len
+int 32
+==
+assert
+txna ApplicationArgs 4
+len
+int 212
+==
+assert
+txn RekeyTo
+global ZeroAddress
+==
+assert
+// the time slot
+global LatestTimestamp
+int 600
+/
+store 0
+txna ApplicationArgs 2
+btoi
+dup
+load 0
+==
+swap
+int 1
++
+load 0
+==
+||
+assert // SLOT
+// counters: names in this ten minutes, names today
+byte "w"
+app_global_get
+load 0
+==
+bnz same_slot
+byte "w"
+load 0
+app_global_put
+byte "n"
+int 0
+app_global_put
+same_slot:
+global LatestTimestamp
+int 86400
+/
+store 1
+byte "d"
+app_global_get
+load 1
+==
+bnz same_day
+byte "d"
+load 1
+app_global_put
+byte "k"
+int 0
+app_global_put
+same_day:
+byte "k"
+app_global_get
+int 40
+<
+assert // DAY
+// zero bits wanted: 22, and one more for every three names already made in this slot, up to five more
+byte "n"
+app_global_get
+int 3
+/
+dup
+int 5
+>
+bz few
+pop
+int 5
+few:
+int 22
++
+int 64
+swap
+-
+store 2 // how far to shift
+byte "SMARAN-ALGO-POW-V1"
+global CurrentApplicationID
+itob
+concat
+txna ApplicationArgs 1
+concat
+txn Sender
+concat
+txna ApplicationArgs 2
+concat
+sha256
+store 3
+int 0
+piece:
+store 4
+load 3
+txna ApplicationArgs 3
+load 4
+int 4
+*
+int 4
+extract3
+concat
+load 4
+itob
+extract 7 1 // its last byte
+concat
+sha256
+int 0
+extract_uint64
+load 2
+shr
+!
+assert // PUZZLE
+load 4
+int 1
++
+dup
+int 8
+<
+bnz piece
+pop
+// the name must be new
+txna ApplicationArgs 1
+int 244
+box_create
+assert // TAKEN
+txna ApplicationArgs 1
+int 0
+txn Sender
+txna ApplicationArgs 4
+concat
+box_replace
+byte "n"
+byte "n"
+app_global_get
+int 1
++
+app_global_put
+byte "k"
+byte "k"
+app_global_get
+int 1
++
+app_global_put
+byte "c"
+byte "c"
+app_global_get
+int 1
++
+app_global_put
+ok:
+int 1
