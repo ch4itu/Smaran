@@ -10362,7 +10362,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
 .tableSit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 22px!important;position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
 @media(min-width:700px){.tableSit{bottom:calc(var(--bottom) + 84px)}}
 .clean .tableSit{opacity:0;visibility:hidden}
-.atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
+.atLudo #svResidents{visibility:hidden}.atLudo #svResidents *{pointer-events:none!important}.atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
 #ludoGame{position:fixed;inset:0;z-index:40;touch-action:none;user-select:none;-webkit-user-select:none;color:#f2f6ff;font:500 15px/1.35 Space,system-ui,sans-serif}
 #ludoGame button{font:inherit;font-weight:700;color:#edf6ff;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:#081330d9}
 #ludoGame button.go{background:var(--aqua);color:#112836;border-color:transparent}
@@ -10394,13 +10394,14 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
     const ludoBody = el("div", ludoPanel); ludoBody.id = "ludoBody"; ludoBody.className = "tableBody";
     let ludoShown = "";
     function renderLudo() {
-      const now = JSON.stringify([ludoRead, !!me, tables.map((t) => [t.code, t.playing, t.keys.map(seatName)]), winners.map((w) => [seatName(w.key), w.wins])]);
+      const crew = globalThis.SVARGA_RESIDENTS?.company?.() || []; // the AI residents who would come and play now
+      const now = JSON.stringify([ludoRead, !!me, tables.map((t) => [t.code, t.playing, t.keys.map(seatName)]), winners.map((w) => [seatName(w.key), w.wins]), crew]);
       if (now === ludoShown && ludoBody.firstChild) return; // nothing changed: a button being tapped stays where it is
       ludoShown = now;
       ludoBody.replaceChildren();
       const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
-      el("p", ludoBody, "Tap to roll. The table moves your tokens. Win online with all four home and you keep a relic, a village and a home here.", "kNote");
-      button(ludoBody, "Sit with bots", () => sit({ bots: true }), "primary");
+      el("p", ludoBody, "Tap to roll. The table moves your tokens. Win online with all four home and you keep a relic, a village and a home here." + (crew.length === 3 ? " The three who would join you now are AI residents of Svarga." : ""), "kNote");
+      button(ludoBody, crew.length === 3 ? `Play with ${crew[0]}, ${crew[1]} and ${crew[2]}` : "Sit with bots", () => sit({ bots: true }), "primary");
       button(ludoBody, me ? "Sit and wait for friends" : "Sign in to play with others", () => online({ create: true }));
       if (!ludoRead) el("p", ludoBody, "Looking at the table\u2026", "kNote");
       if (tables.length) {
@@ -10429,6 +10430,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
     function sit(what) {
       if (game) return;
       api.close();
+      const crew = what.bots && table3 ? globalThis.SVARGA_RESIDENTS?.ludo?.(what.with) || null : null; if (crew) what = { bots: true, company: { names: crew.names, tastes: crew.tastes } };
       if (!table3) { api.notify("The table is not ready yet. Try again in a moment."); return; }
       if (!inCity()) { api.visit(api.places.enter); }
       const root = el("div", doc.body); root.id = "ludoGame";
@@ -10445,7 +10447,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
       const frame = el("iframe", doc.body); frame.id = "ludoEngine"; frame.title = "Ludo rules"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true");
       const c = api.camera, g = { root, frame, engine: null, st: null, view: 0, az: 0, el: 0.66, zoom: 1, yaw: 0, pitch: 0, seat: 0, cam: null, at: null, tapAt: 0, note: "", noteUntil: 0,
         park: { x: c.position.x, y: c.position.y, z: c.position.z, q: c.quaternion.clone() } };
-      game = g; showAuto();
+      g.crew = crew; game = g; showAuto();
       doc.body.classList.add("atLudo");
       // looking around: drag to turn, pinch or wheel to come closer
       const fingers = new Map(); let gap = 0;
@@ -10478,7 +10480,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
       addEventListener("keydown", keys, true); addEventListener("keyup", keys, true);
       const close = () => {
         if (game !== g) return;
-        release(); clearInterval(g.timer);
+        release(); clearInterval(g.timer); if (crew) crew.leave();
         removeEventListener("keydown", keys, true); removeEventListener("keyup", keys, true);
         game = null; doc.body.classList.remove("atLudo");
         root.remove(); frame.remove();
@@ -10508,7 +10510,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
         } else if (st.phase === "finished") {
           act.disabled = true; g.note = "";
           if (st.online) await g.engine.leave();
-          const ok = await g.engine.start(null, st.online ? { create: true } : { bots: true });
+          const ok = await g.engine.start(null, st.online ? { create: true } : { ...what, bots: true }); if (crew && !st.online) crew.again();
           act.disabled = false;
           if (!ok) { g.note = g.engine.state().msg || "No table right now. Try again in a minute."; g.noteUntil = Date.now() + 8000; }
         }
@@ -10518,14 +10520,15 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
         let st; try { st = g.engine.state(); } catch (_e) { return; }
         g.st = st; g.seat = st.seat === null || st.seat < 0 ? 0 : st.seat;
         st.seats.forEach((x, i) => {
-          const mine = st.seat === i, name = !x.on ? "Empty" : mine ? "You" : st.online ? seatName(x.key) || x.name : TEAMS[i];
+          const mine = st.seat === i, name = !x.on ? "Empty" : mine ? "You" : st.online ? seatName(x.key) || x.name : crew ? crew.names[i - 1] : TEAMS[i];
           if (x.key) verify(x.name === "YOU" ? me && me.name : x.name, x.key);
           chips[i].c.className = x.on ? "" : "off"; chips[i].n.textContent = name; chips[i].b.textContent = x.on ? x.pieces.filter((v) => v === 56).length + "/4 home" : "\u00A0";
         });
+        if (crew && !st.online && (st.phase === "playing" || st.phase === "finished")) crew.see(st.seats, st.winner, performance.now());
         const m = st.seats[g.seat], n = st.seats.filter((x) => x.on).length, w = st.winner;
         let line = "";
         if (st.phase === "lobby") line = n < 2 ? "Your seat is ready. The match starts 30 seconds after one more player sits down." : st.seconds > 0 ? "Starts in " + st.seconds + " seconds" : "Starting\u2026";
-        else if (st.phase === "finished") line = w === st.seat ? (st.claim ? "You win! Your relic is waiting." : "You win!") : w !== null && w >= 0 ? (st.online ? seatName(st.seats[w].key) : TEAMS[w]) + " wins this one." : "The match is over.";
+        else if (st.phase === "finished") line = w === st.seat ? (st.claim ? "You win! Your relic is waiting." : "You win!") : w !== null && w >= 0 ? (st.online ? seatName(st.seats[w].key) : crew ? crew.names[w - 1] : TEAMS[w]) + " wins this one." : "The match is over.";
         else if (st.phase === "opening") line = "Opening the table\u2026";
         else if (!m.last) line = "Tap or hold to roll, or switch on Auto. Nobody waits for a turn.";
         else line = "You rolled " + m.last + (m.pieces.every((v) => v < 0) ? ". A 6 brings a token out." : m.last === 6 ? "!" : ""); // steady words: only the number changes
@@ -10686,12 +10689,12 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
         w.seats.forEach((x, p) => {
           const q = places[p], mine = p === w.mine;
           // the person on the stool, as their own avatar
-          const who = !x.on ? "" : mine ? "me" + api.avatar() : w.online && x.key ? x.key + looks(x.key) : "bot" + p;
+          const who = !x.on ? "" : mine ? "me" + api.avatar() : w.online && x.key ? x.key + looks(x.key) : "bot" + p + (game && game.crew ? game.crew.names[p - 1] : "");
           if (q.who !== who) {
             if (q.body) { q.body.remove(); q.body = null; }
             q.who = who;
             if (who) {
-              q.body = api.makeAvatar(mine ? api.avatar() : w.online && x.key ? looks(x.key) : (api.avatar() + 2 + p * 3) % n);
+              q.body = api.makeAvatar(mine ? api.avatar() : w.online && x.key ? looks(x.key) : game && game.crew ? game.crew.looks[p - 1] : (api.avatar() + 2 + p * 3) % n);
               const c = Math.cos(TURN), s = Math.sin(TURN), sx = q.x * 1.3, sz = q.z * 1.3;
               q.body.root.position.set(SPOT.x + sx * c + sz * s, 0.02, SPOT.z - sx * s + sz * c);
               q.body.root.rotation.y = q.s.rotation.y + TURN;
@@ -10754,8 +10757,9 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
           if (!x.on || (p === w.mine) || !root.visible || tags.hidden) { q.tag.style.display = "none"; return; }
           const at = q.body.root.position.clone(); at.y = 1.32; const far = at.distanceTo(using.position) > 40; at.project(using);
           if (far || at.z > 1 || Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) { q.tag.style.display = "none"; return; }
-          q.tag.style.display = ""; const t = key ? seatName(key) : TEAMS[p]; if (q.tag.textContent !== t) q.tag.textContent = t;
-          q.tag.style.transform = `translate(${((at.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+          q.tag.style.display = ""; const crew = !key && game && game.crew, says = crew ? crew.says(p, performance.now()) : "", t = key ? seatName(key) : crew ? crew.names[p - 1] : TEAMS[p]; if (q.tagged !== t + says) { q.tagged = t + says; q.tag.replaceChildren(t); if (says) el("b", q.tag, says); q.half = q.tag.offsetWidth / 2 + 6; }
+          const x0 = (at.x + 1) / 2 * innerWidth, half = Math.min(q.half, innerWidth / 2); // while playing, a name or a word is never cut by the edge
+          q.tag.style.transform = `translate(${(game ? clampTo(x0, half, innerWidth - half) : x0).toFixed(1)}px,${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
         });
       }
       const seatedKeys = () => new Set(view().seats.filter((x) => x.on && x.key).map((x) => x.key));
@@ -10845,12 +10849,14 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
       const x = el("button", head, "\u00D7", "close"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = () => api.close();
       const body = el("div", panel, null, "tableBody"); let was = "";
       function render() {
-        const now = JSON.stringify([read, !!me, list.map((t) => [t.code, t.playing, t.keys.map(seatName)]), best.map((w) => [seatName(w.key), w.wins])]);
+        const foes = globalThis.SVARGA_RESIDENTS?.rivals?.() || []; // an AI resident of each strength
+        const now = JSON.stringify([read, !!me, list.map((t) => [t.code, t.playing, t.keys.map(seatName)]), best.map((w) => [seatName(w.key), w.wins]), foes.map((f) => f.name)]);
         if (now === was && body.firstChild) return;
         was = now; body.replaceChildren();
         const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
         el("p", body, "Flick, pocket, cover the queen. Win boards to open new boards, coins and strikers.", "kNote");
-        button(body, "Play the computer", () => sit({ ai: true }), "primary");
+        if (foes.length) { el("h3", body, "Play an AI resident of Svarga"); for (const f of foes) button(body, f.name + " " + f.skill, () => sit({ ai: true, rival: f }), f === foes[0] ? "primary" : ""); }
+        else button(body, "Play the computer", () => sit({ ai: true }), "primary");
         button(body, me ? "Two players" : "Sign in to play with others", () => online({}));
         if (me) button(body, "Four players, two teams", () => online({ four: true }));
         if (!read) el("p", body, "Looking at the tables\u2026", "kNote");
@@ -10995,7 +11001,7 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
       }
       look().catch(() => {}); let tick = 0;
       setInterval(() => { if (doc.hidden || over || !inCity()) return; const c = api.camera && api.camera.position; if (c && model && Math.hypot(c.x - AT.x, c.z - AT.z) < 30 && list.some((t) => t.playing) || ++tick % 8 === 0) look().catch(() => {}); }, 1500);
-      return { near, button: sitButton, open, keys: () => (model ? model.keys() : new Set()), signedIn() { const w = after; after = null; if (w) sit(w); return !!w; }, drop() { after = null; }, busy: () => !!over, state: () => ({ list, best, model: !!model }) };
+      return { near, button: sitButton, open, play: (id) => sit({ ai: true, rival: (globalThis.SVARGA_RESIDENTS?.rivals?.(id) || []).find((f) => f.id === id) }), keys: () => (model ? model.keys() : new Set()), signedIn() { const w = after; after = null; if (w) sit(w); return !!w; }, drop() { after = null; }, busy: () => !!over, state: () => ({ list, best, model: !!model }) };
     })() : null;
 
     // near the table the button shows; and nobody walks through it
@@ -11075,7 +11081,8 @@ earth=position;`),T.fragmentShader=tu+`varying vec3 earth;uniform float season,b
           here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name), carriers: { ...carriers } };
       },
       carryWord, wordsOpen: () => wordsOpen, readWords: () => readWords().catch(() => {}), signedIn: () => !!me,
-      villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
+      villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(),
+      playWith: (what, id) => { if (what === "ludo") sit({ bots: true, with: id }); else if (carroms) carroms.play(id); }, carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 
   // ---------------------------------------------------------------- a link to a home, and a first-visit welcome
@@ -11425,7 +11432,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;
 // questions. Every answer is made from the resident's own life (life.js), so it is always about what is true in the city
 // at that moment. No language model, nothing sent anywhere. What a resident remembers of a player stays in that
 // player's own browser. (talk.js uses life.js; view.js draws it.)
-const RESIDENT_TALK = (L, map) => {
+const RESIDENT_TALK = (L, map, PLAY) => {
   "use strict";
   const an = (w) => (/^[aeiou]/.test(w) ? "an " : "a ") + w, low = (s) => /^(sad|lonely|worried|tired)$/.test(s.mood), cap = (s) => s[0].toUpperCase() + s.slice(1);
   const one = (list, ...k) => list[L.hash(...k) % list.length];
@@ -11502,16 +11509,19 @@ const RESIDENT_TALK = (L, map) => {
     me: { q: () => "What do you know about me?", a: (s, c) => { const m = folk(c).me, x = about(m); if (!x.count) return `${m.name ? `Your name is ${m.name}. ` : ""}Not much more yet. Carry a parcel from Starling Post, or win at the Ludo table, and people will start to talk.`; return `${m.name ? `You are ${m.name}. ` : ""}${x.did.length ? `You have ${and(x.did)}.` : ""}${x.own.length ? ` You ${and(x.own)}.` : ""} ${m.parcels >= 10 ? "The people at Starling Post speak well of you." : m.wins >= 3 ? "I would not sit down to Ludo with you." : "Word gets around here."}`.replace(/ {2}/g, " "); }, next: ["best", "here", "remember"] },
     here: { q: () => "Which other players are here?", when: (s, c) => folk(c).here.length > 0, a: (s, c) => { const l = folk(c).here; return `${and(l.slice(0, 3))}${l.length > 3 ? ` and ${l.length - 3} more` : ""} ${l.length === 1 ? "is" : "are"} walking about the city right now. Go and say hello.`.replace(/ and (\S+) and (\d+ more)/, ", $1 and $2"); }, next: ["best", "gossip", "favourite"] },
     best: { q: () => "Who is best at Ludo?", when: (s, c) => folk(c).best.length > 0, a: (s, c) => { const [a, b] = folk(c).best; return `${a.me ? "You are" : a.name}${a.me ? "," : ","} with ${many(a.wins, "online win")}.${b ? ` ${b.me ? "You are" : `${b.name} is`} next, with ${b.wins}.` : ""}${a.me ? " Everyone at the plaza knows it." : ""}`; }, next: ["me", "here", "gossip"] },
-    remember: { q: () => "Do you remember me?", a: (s, c) => (c.seen ? `Yes. ${c.seen.n > 1 ? `We have talked ${c.seen.n} times before.` : "We have talked once before."}${c.seen.topic && Q[c.seen.topic] && TOPIC[c.seen.topic] ? ` Last time you asked me about ${TOPIC[c.seen.topic]}.` : ""}` : "This is the first time we have talked. I will know you next time, if you come from the same device."), next: ["me", "today", "gossip"] },
+    ludo: { q: () => "Shall we play Ludo?", table: true, when: (s, c) => !!PLAY && (c.tables || []).includes("ludo"), a: (s) => `${s.doing === "working" ? "I am at work, but one game will not hurt." : "Yes."} I will find two more players. You should know that I am the one who ${PLAY.way(s)}.`, next: ["games", "carroms", "friend"] },
+    carroms: { q: () => "Shall we play Carroms?", table: true, when: (s, c) => !!PLAY && (c.tables || []).includes("carroms"), a: (s) => `${s.doing === "working" ? "I am at work, but one board will not hurt." : "Yes."} ${["I am still learning, so be patient.", "I play well, so be careful.", "I am one of the best in Svarga, so aim well."][PLAY.hand(s.id)]}`, next: ["games", "ludo", "friend"] },
+    games: { q: () => "Remember our game?", when: (s, c) => !!(c.seen && c.seen.games), a: (s, c) => { const l = [["ludo", "Ludo"], ["carroms", "Carroms"]].filter(([k]) => c.seen.games[k]).map(([k, n]) => { const g = c.seen.games[k]; return g.n === 1 ? `We played ${n} once, and ${g.you ? "you won" : "you did not win"}.` : `We have played ${n} ${g.n} times. You won ${g.you === g.n ? "every time" : g.you ? g.you : "none of them"}.`; }); return `${l.join(" ")} ${{ warm: "I liked every minute.", grumpy: "I do not want to talk about it.", curious: "I still think about your last move.", shy: "I was so nervous.", proud: "I was not even trying.", playful: "When do we play again?", calm: "It was a good game.", stubborn: "My plan is still the right one." }[s.trait]}`; }, next: ["ludo", "carroms", "me"] },
+    remember: { q: () => "Do you remember me?", a: (s, c) => (c.seen && !c.seen.n ? "Yes. We played together, but we have never really talked." : c.seen ? `Yes. ${c.seen.n > 1 ? `We have talked ${c.seen.n} times before.` : "We have talked once before."}${c.seen.topic && Q[c.seen.topic] && TOPIC[c.seen.topic] ? ` Last time you asked me about ${TOPIC[c.seen.topic]}.` : ""}` : "This is the first time we have talked. I will know you next time, if you come from the same device."), next: ["me", "today", "gossip"] },
   };
   /** What the page says once a word has been given: r is "kept", "today" (this player's word is used), "taken" (that couple has had one), "sign in" or "no". */
   const given = (r, s, c) => { const two = `${c.name} and ${s.name}`; return { kept: `The city has kept your word. Come back tomorrow to see what ${two} made of it. Everyone in Svarga will.`, today: "You have carried your word for today. You have a new one tomorrow.", taken: `Somebody has carried a word between ${two} today already. You still have yours, for two others.`, "sign in": `Sign in, and a word you carry can change how things go between ${two}.` }[r] || ""; };
-  const TOPIC = { who: "who I am", how: "how I feel", work: "my work", like: "my work", level: "my work", friend: "my friend", makeup: "my friend", learned: "what I have learned", teach: "what I have learned", home: "my home", dream: "my dreams", changed: "how I have changed", real: "whether I am real", alive: "whether I feel alive", gossip: "other people", thanks: "a word somebody carried", me: "yourself", here: "other players", best: "Ludo", circle: "my friends", wish: "my wish", whywish: "my wish", memory: "what I am proud of", tonight: "my evening", favourite: "where to go", today: "my news", doing: "my day", after: "my day" };
-  const FIRST = ["message", "how", "doing", "who", "thanks", "wish", "work", "friend", "today", "gossip"], REST = ["memory", "circle", "whywish", "tonight", "learned", "like", "home", "favourite", "dream", "real", "changed", "me", "remember", "best", "here", "level", "seen", "cheer", "makeup", "carry", "teach", "alive", "after"];
+  const TOPIC = { who: "who I am", how: "how I feel", work: "my work", like: "my work", level: "my work", friend: "my friend", makeup: "my friend", learned: "what I have learned", teach: "what I have learned", home: "my home", dream: "my dreams", changed: "how I have changed", real: "whether I am real", alive: "whether I feel alive", gossip: "other people", thanks: "a word somebody carried", me: "yourself", here: "other players", best: "Ludo", ludo: "Ludo", carroms: "Carroms", games: "our games", circle: "my friends", wish: "my wish", whywish: "my wish", memory: "what I am proud of", tonight: "my evening", favourite: "where to go", today: "my news", doing: "my day", after: "my day" };
+  const FIRST = ["message", "how", "games", "ludo", "doing", "who", "thanks", "wish", "work", "friend", "today", "gossip"], REST = ["carroms", "memory", "circle", "whywish", "tonight", "learned", "like", "home", "favourite", "dream", "real", "changed", "me", "remember", "best", "here", "level", "seen", "cheer", "makeup", "carry", "teach", "alive", "after"];
   /** The first words when a player comes close. seen: { n, job, level, apart, topic } from the last talk, or nothing. */
   function greet(s, seen, me) {
     const who = me && me.name; if (!seen) return `Hello${who ? ", " + who : ""}. I am ${s.name}, ${an(s.job)}. ${HELLO[s.trait]}`;
-    const news = seen.job !== s.job ? `Since you were last here I gave up being ${an(seen.job)}. I am ${an(s.job)} now.` : s.level > seen.level ? `Since you were last here I reached level ${s.level}.` : seen.friend !== undefined && seen.friend !== s.friend.id ? `${s.friend.name} and I have become close since you were last here.` : seen.apart && !s.friend.apart ? `And ${s.friend.name} and I made peace.` : !seen.apart && s.friend.apart ? `But ${s.friend.name} and I are not talking.` : "";
+    const news = seen.job !== s.job ? `Since you were last here I gave up being ${an(seen.job)}. I am ${an(s.job)} now.` : s.level > seen.level ? `Since you were last here I reached level ${s.level}.` : seen.friend !== undefined && seen.friend !== s.friend.id ? `${s.friend.name} and I have become close since you were last here.` : seen.apart && !s.friend.apart ? `And ${s.friend.name} and I made peace.` : !seen.apart && s.friend.apart ? `But ${s.friend.name} and I are not talking.` : seen.games && seen.games[seen.topic] ? (seen.games[seen.topic].last ? `You won our last game of ${TOPIC[seen.topic]}.` : `You did not win our last game of ${TOPIC[seen.topic]}. Try again?`) : "";
     return (who ? who + "! " : "") + AGAIN[s.trait] + (news ? " " + news : "");
   }
   /** One short line for a player who walks by. */
@@ -11527,17 +11537,66 @@ const RESIDENT_TALK = (L, map) => {
     return l.slice(0, 4).map((k) => ({ key: k, text: Q[k].q(s, c) }));
   }
   const reply = (key, s, c) => ({ text: Q[key].a(s, c), word: key === "message" ? L.couple(s.id, c.carry.id) : undefined, meet: Q[key].meet ? Q[key].meet(s, c) : undefined, to: Q[key].carry ? whom(s, c).id : undefined, carry: Q[key].carry ? { id: s.id, name: s.name, kind: whom(s, c).apart ? "miss" : "late" } : undefined });
-  const note = (s, seen, topic) => ({ n: (seen ? seen.n : 0) + 1, job: s.job, level: s.level, apart: s.friend.apart, friend: s.friend.id, topic });
-  return { greet, passing, asks, reply, note, given, bye: (s) => BYE[s.trait], keys: Object.keys(Q), can: (k, s, c) => !Q[k].when || Q[k].when(s, c) };
+  const note = (s, seen, topic) => ({ n: (seen ? seen.n : 0) + 1, job: s.job, level: s.level, apart: s.friend.apart, friend: s.friend.id, topic, ...(seen && seen.games ? { games: seen.games } : {}) });
+  const table = (key) => !!Q[key].table;
+  return { table, greet, passing, asks, reply, note, given, bye: (s) => BYE[s.trait], keys: Object.keys(Q), can: (k, s, c) => !Q[k].when || Q[k].when(s, c) };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
+// The residents at the game tables. The moves are made by each game's own computer player, so they are always legal and
+// the same rules hold for everyone. What is the resident's own: who comes to the table, how they like to play (from
+// their trait), what they say, and what they remember of it. No language model. (play.js uses life.js; view.js draws it.)
+const RESIDENT_PLAY = (L) => {
+  "use strict";
+  // Ludo: what a trait likes. hit: catching a token. hurry: the token in front. gather: the token furthest back. safe: a star or the home lane.
+  const TASTE = {
+    warm: { gather: 14 }, grumpy: { hit: 40 }, curious: { gather: 20, out: 10 }, shy: { safe: 34, hit: -30 }, proud: { hurry: 0.9 }, playful: { hit: 60, out: 12 }, calm: { safe: 26 }, stubborn: { hurry: 1.4 },
+  };
+  const WAY = { warm: "keeps all four tokens together", grumpy: "never lets a token go by", curious: "tries every token once", shy: "stays on the safe squares", proud: "runs for home", playful: "chases everyone", calm: "waits on the stars", stubborn: "moves one token and only that one" };
+  // Carroms: 0 easy, 1 good, 2 a master. It belongs to the resident and does not change
+  const hand = (id) => L.hash(id, 6, 44) % 3, HAND = ["is still learning", "plays well", "is one of the best in Svarga"];
+  const SAID = {
+    start: { warm: "So good to have company.", grumpy: "Fine. One game.", curious: "I want to see how you play.", shy: "Be gentle with me.", proud: "You may learn something.", playful: "I am going to chase you!", calm: "No hurry. Roll when you like.", stubborn: "I have a plan. I will not change it." },
+    hit: { warm: "Sorry! That one had to go home.", grumpy: "You were in my way.", curious: "Oh! So that is what happens.", shy: "I did not mean to. Well, a little.", proud: "As I planned.", playful: "Got you!", calm: "Back to the start, my friend.", stubborn: "I said I was coming through." },
+    hurt: { warm: "Well played!", grumpy: "I will remember that.", curious: "I did not see you there.", shy: "Oh no.", proud: "A lucky roll.", playful: "Hey! I will get you for that!", calm: "It is only a token.", stubborn: "I will come the same way again." },
+    home: { warm: "One is home. How nice.", grumpy: "About time.", curious: "It fits!", shy: "Did you see that?", proud: "One more of mine is home.", playful: "Home! Home! Home!", calm: "One is resting now.", stubborn: "I told you it would get there." },
+    won: { warm: "I won! Thank you for playing with me.", grumpy: "I won. Do not make a face.", curious: "I won? I won!", shy: "I think I won. Sorry.", proud: "Of course I won.", playful: "I win! Again, again!", calm: "That was a good game.", stubborn: "The plan worked." },
+    lost: { warm: "You won, and I am happy for you.", grumpy: "Beginner's luck.", curious: "How did you do that?", shy: "You are very good.", proud: "I let you have this one.", playful: "One more! I was nearly there!", calm: "Well done. That was a fine game.", stubborn: "Next time I will do exactly the same, and win." },
+  };
+  const line = (s, what) => SAID[what][s.trait];
+  // who would come to a table now: awake, and those who are not at work first. The same people for half an hour
+  function free(t, first) {
+    const turn = Math.floor(t / 1800);
+    return L.crew.map((r) => L.state(r.id, t)).filter((s) => s.doing !== "asleep").sort((a, b) => (b.id === first) - (a.id === first) || (a.doing === "working") - (b.doing === "working") || L.hash(a.id, turn, 45) - L.hash(b.id, turn, 45));
+  }
+  const four = (t, first) => free(t, first).slice(0, 3);
+  // one for each strength at Carroms, the easy one first
+  const rivals = (t, first) => { const l = free(t, first), one = l.find((s) => s.id === first); return [0, 1, 2].map((h) => (one && hand(one.id) === h ? one : l.find((s) => hand(s.id) === h))).filter(Boolean); };
+  /** Watches a game of Ludo and says who speaks next: { p, what } or nothing. seats: [{ pieces, captures }], me: the player's seat. */
+  function watch(me) {
+    let was = null, over = false;
+    return (seats, winner) => {
+      const now = seats.map((x) => ({ pieces: x.pieces.slice(), captures: x.captures || 0 })), old = was; was = now;
+      if (!old || over) return null;
+      if (winner !== null && winner >= 0) { over = true; return winner === me ? { p: now.map((x, p) => [x.pieces.filter((v) => v === 56).length, p]).filter((x) => x[1] !== me).sort((a, b) => b[0] - a[0])[0][1], what: "lost" } : { p: winner, what: "won" }; }
+      const sent = (p) => now[p].pieces.some((v, i) => v < 0 && old[p].pieces[i] >= 0), took = (p) => now[p].captures > old[p].captures;
+      for (let p = 0; p < 4; p++) if (p !== me && sent(p) && took(me)) return { p, what: "hurt" };
+      for (let p = 0; p < 4; p++) if (p !== me && took(p) && sent(me)) return { p, what: "hit" };
+      for (let p = 0; p < 4; p++) if (p !== me && now[p].pieces.some((v, i) => v === 56 && old[p].pieces[i] !== 56)) return { p, what: "home" };
+      return null;
+    };
+  }
+  /** What stays in the resident's memory of this player: games together, and how many the player won. */
+  const after = (seen, game, won) => ({ ...seen, topic: game, games: { ...(seen && seen.games), [game]: { n: ((seen && seen.games && seen.games[game] && seen.games[game].n) || 0) + 1, you: ((seen && seen.games && seen.games[game] && seen.games[game].you) || 0) + (won ? 1 : 0), last: won ? 1 : 0 } } });
+  return { free, four, rivals, line, watch, after, taste: (s) => TASTE[s.trait], way: (s) => WAY[s.trait], hand, skill: (s) => HAND[hand(s.id)] };
+};
+if (typeof module !== "undefined") module.exports = RESIDENT_PLAY;
 // The residents in the city: their bodies (Svarga's own avatars), names, words, and the panel about them.
 // svarga-smaran.js is not touched; this uses the same small API (globalThis.SVARGA_API). life.js says who is where.
 (() => {
   "use strict";
   function begin(api) {
     if (!api || !api.makeAvatar || globalThis.SVARGA_RESIDENTS) return;
-    const L = RESIDENT_LIFE(RESIDENT_MAP), TALK = RESIDENT_TALK(L, RESIDENT_MAP), doc = document, el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
+    const L = RESIDENT_LIFE(RESIDENT_MAP), PLAY = RESIDENT_PLAY(L), TALK = RESIDENT_TALK(L, RESIDENT_MAP, PLAY), doc = document, el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
     const clock = () => Date.now() / 1000 + (globalThis.SVARGA_CLOCK_OFFSET || 0), inCity = () => { const c = api.current?.(); return !c || c === api.world; };
     const SEE = 75, MOST = 10; // how far a resident is drawn, and how many at once (phones)
     const css = el("style", doc.head);
@@ -11578,7 +11637,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
     function one(id, toward) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
       const now = el("p", body), about = el("p", body), talk = el("div", body, null, "rTalk"); talk.setAttribute("role", "log"); talk.setAttribute("aria-live", "polite"); talk.setAttribute("aria-label", "Talk with " + s.name);
-      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people(), about: toward }; let awake = null;
+      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people(), about: toward, tables: ["ludo", ...(globalThis.SVARGA_SMARAN?.carroms?.() ? ["carroms"] : [])] }; let awake = null;
       const speak = (text, me) => { el("p", talk, text, me ? "rMe" : "rThem"); while (talk.children.length > 6) talk.firstChild.remove(); }; // the last three questions stay in view
       const offer = (last, meet) => {
         asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
@@ -11588,6 +11647,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
           if (r.word >= 0 && globalThis.SVARGA_SMARAN?.carryWord) globalThis.SVARGA_SMARAN.carryWord(r.word).then((x) => { if (x === "kept") globalThis.SVARGA_SMARAN.readWords?.(); const t = TALK.given(x, s, from); if (t && open === id && talk.isConnected) { el("p", talk, t, "rNote"); asks.scrollIntoView({ block: "nearest" }); } }).catch(() => {}); c.asked.push(a.key); if (r.carry) carried.set(r.to, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
           remember(id, TALK.note(s, met, a.key)); offer(a.key, r.meet); asks.querySelector("button")?.focus({ preventScroll: true }); talk.lastChild.previousSibling.scrollIntoView({ block: "nearest" }); asks.scrollIntoView({ block: "nearest" });
         });
+        if (last && TALK.table(last)) button(asks, "Go to the table", () => { api.close(); globalThis.SVARGA_SMARAN?.playWith?.(last, id); }, "primary");
         if (meet !== undefined && (meet !== s.friend.id || toward !== undefined)) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
       };
       speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer();
@@ -11604,7 +11664,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
     const carried = new Map(), people = () => { try { return globalThis.SVARGA_SMARAN.people(); } catch { return undefined; } }, me = () => people()?.me; let book = null, bookOf = null; // each player who signs in on this device has a book of their own
     const KEY = () => "svarga.residents.met" + (me()?.name ? "." + me().name : ""); // carried: messages between friends, for this visit
     const pages = () => { if (!book || bookOf !== KEY()) { bookOf = KEY(); try { book = JSON.parse(localStorage.getItem(bookOf)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
-    const remembered = (id) => { const m = pages()[id]; return m && m.n > 0 && typeof m.job === "string" ? { ...m } : undefined; };
+    const remembered = (id) => { const m = pages()[id]; return m && (m.n > 0 || m.games) && typeof m.job === "string" ? { ...m } : undefined; };
     const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(bookOf, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
     const showPanel = (id) => { if (id === undefined) list(); else one(id); api.show("residentPanel"); };
     function visit(id) {
@@ -11617,6 +11677,26 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
       if (yaw === null) { c.rotation.y = Math.atan2(c.position.x - tx, c.position.z - tz); return; } // no clear spot beside them: stay where the city put the player, and look their way
       c.position.x = tx + Math.sin(yaw) * step; c.position.z = tz + Math.cos(yaw) * step; c.position.y = api.eye + ground(c.position.x, c.position.z); c.rotation.y = yaw; c.rotation.x = 0;
     }
+    // ---- at the game tables. While a resident sits at this player's table, they are not in the street as well
+    const away = new Set();
+    function ludo(first) {
+      const l = PLAY.four(clock(), first); if (l.length < 3) return null;
+      let see = PLAY.watch(0), said = null, quiet = 0; const tell = (p, what, now) => { said = { p, text: PLAY.line(l[p - 1], what), until: now + 4500 }; quiet = now + 6000; };
+      const sit = () => { for (const s of l) away.add(s.id); }; sit();
+      return {
+        names: l.map((s) => s.name), looks: l.map((s) => s.look), tastes: l.map((s) => PLAY.taste(s)),
+        again() { see = PLAY.watch(0); said = null; quiet = 0; sit(); },
+        // the table as it stands, many times a second: at most one of them speaks, and not all the time
+        see(seats, winner, now) {
+          const e = see(seats, winner); if (!said && !quiet) tell(1 + Math.floor(now) % 3, "start", now);
+          if (e && (now > quiet || winner !== null)) tell(e.p, e.what, now);
+          if (e && winner !== null) for (const s of l) remember(s.id, PLAY.after(remembered(s.id) || { ...TALK.note(s, null), n: 0 }, "ludo", winner === 0));
+        },
+        says: (p, now) => (said && said.p === p && now < said.until ? said.text : ""),
+        leave() { for (const s of l) away.delete(s.id); },
+      };
+    }
+    const rivals = (first) => PLAY.rivals(clock(), first).map((s) => ({ id: s.id, name: s.name, level: PLAY.hand(s.id), skill: PLAY.skill(s), start: PLAY.line(s, "start"), won: PLAY.line(s, "won"), lost: PLAY.line(s, "lost"), ended: (won) => remember(s.id, PLAY.after(remembered(s.id) || { ...TALK.note(s, null), n: 0 }, "carroms", won)) }));
     const ground = (x, z) => api.world.terrain?.land?.(x, z) ?? 0;
     // every wall and prop of the city, for standing clear of them and for seeing past them
     let walls = null; const allWalls = () => walls || (walls = [...new Set(Object.values(api.places).flatMap((p) => (p && p.d && p.d.blocks) || []))].filter((w) => w.h > 0.135));
@@ -11646,7 +11726,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
     function draw(ms, dt) {
       const t = clock(), eye = api.camera.position, cam = api.world.renderCamera || api.camera;
       if (ms - look > 500) { // who is near: twice a second is enough
-        look = ms; sits = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
+        look = ms; sits = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place && !away.has(n.id)).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
         for (const id of [...shown.keys()]) if (!near.includes(id)) drop(id);
         for (const id of near) { const a = shown.get(id); if (a) a.behind = hidden(a.x, a.z); }
         if (!panel.hidden && !veil.hidden && live) live();
@@ -11689,7 +11769,7 @@ if (typeof module !== "undefined") module.exports = RESIDENT_TALK;
     let looks = 0;
     const inMenu = () => { const row = doc.querySelector("#faMenu .faRow"); if (row) button(row, "Residents", () => showPanel(), "glass").id = "faResidents"; else if (looks++ < 240) setTimeout(inMenu, 500); };
     inMenu();
-    globalThis.SVARGA_RESIDENTS = Object.freeze({ life: L, open: showPanel, visit, shown: () => [...shown.keys()] });
+    globalThis.SVARGA_RESIDENTS = Object.freeze({ life: L, open: showPanel, visit, shown: () => [...shown.keys()], ludo, rivals, company: () => PLAY.four(clock()).map((s) => s.name) });
   }
   const go = () => begin(globalThis.SVARGA_API);
   if (globalThis.SVARGA_API) go(); else addEventListener("svarga-ready", () => setTimeout(go, 0), { once: true });

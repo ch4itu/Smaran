@@ -325,7 +325,7 @@ transform_html(ROOT / 'status' / 'index.html', 'status/index.html', [
 ])
 svarga_src = (ROOT / 'svarga' / 'svarga-smaran.js').read_text(encoding='utf-8').strip() + '\n'
 # the residents follow it: where they can walk, how they live, and how they show in the city
-svarga_src += '{\n' + ''.join((ROOT / 'svarga' / 'residents' / f).read_text(encoding='utf-8').strip() + '\n' for f in ('map.js', 'life.js', 'talk.js', 'view.js', 'care.js', 'desk.js')) + '}\n'
+svarga_src += '{\n' + ''.join((ROOT / 'svarga' / 'residents' / f).read_text(encoding='utf-8').strip() + '\n' for f in ('map.js', 'life.js', 'talk.js', 'play.js', 'view.js', 'care.js', 'desk.js')) + '}\n'
 if '</script>' in svarga_src.lower():
     raise SystemExit('svarga-smaran.js contains literal </script>')
 

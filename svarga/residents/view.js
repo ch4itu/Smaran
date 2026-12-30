@@ -4,7 +4,7 @@
   "use strict";
   function begin(api) {
     if (!api || !api.makeAvatar || globalThis.SVARGA_RESIDENTS) return;
-    const L = RESIDENT_LIFE(RESIDENT_MAP), TALK = RESIDENT_TALK(L, RESIDENT_MAP), doc = document, el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
+    const L = RESIDENT_LIFE(RESIDENT_MAP), PLAY = RESIDENT_PLAY(L), TALK = RESIDENT_TALK(L, RESIDENT_MAP, PLAY), doc = document, el = (tag, parent, text, cls) => { const x = doc.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; if (parent) parent.append(x); return x; };
     const clock = () => Date.now() / 1000 + (globalThis.SVARGA_CLOCK_OFFSET || 0), inCity = () => { const c = api.current?.(); return !c || c === api.world; };
     const SEE = 75, MOST = 10; // how far a resident is drawn, and how many at once (phones)
     const css = el("style", doc.head);
@@ -45,7 +45,7 @@
     function one(id, toward) {
       open = id; let s = L.state(id, clock()); title.textContent = s.name; body.replaceChildren(); body.scrollTop = 0;
       const now = el("p", body), about = el("p", body), talk = el("div", body, null, "rTalk"); talk.setAttribute("role", "log"); talk.setAttribute("aria-live", "polite"); talk.setAttribute("aria-label", "Talk with " + s.name);
-      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people(), about: toward }; let awake = null;
+      const asks = el("div", body, null, "rAsk"), met = remembered(id), c = { t: clock(), seen: met, carry: carried.get(id), asked: [], people: people(), about: toward, tables: ["ludo", ...(globalThis.SVARGA_SMARAN?.carroms?.() ? ["carroms"] : [])] }; let awake = null;
       const speak = (text, me) => { el("p", talk, text, me ? "rMe" : "rThem"); while (talk.children.length > 6) talk.firstChild.remove(); }; // the last three questions stay in view
       const offer = (last, meet) => {
         asks.replaceChildren(); s = L.state(id, c.t = clock()); awake = s.doing !== "asleep"; if (!awake) return;
@@ -55,6 +55,7 @@
           if (r.word >= 0 && globalThis.SVARGA_SMARAN?.carryWord) globalThis.SVARGA_SMARAN.carryWord(r.word).then((x) => { if (x === "kept") globalThis.SVARGA_SMARAN.readWords?.(); const t = TALK.given(x, s, from); if (t && open === id && talk.isConnected) { el("p", talk, t, "rNote"); asks.scrollIntoView({ block: "nearest" }); } }).catch(() => {}); c.asked.push(a.key); if (r.carry) carried.set(r.to, r.carry); if (a.key === "message") { carried.delete(id); c.carry = undefined; }
           remember(id, TALK.note(s, met, a.key)); offer(a.key, r.meet); asks.querySelector("button")?.focus({ preventScroll: true }); talk.lastChild.previousSibling.scrollIntoView({ block: "nearest" }); asks.scrollIntoView({ block: "nearest" });
         });
+        if (last && TALK.table(last)) button(asks, "Go to the table", () => { api.close(); globalThis.SVARGA_SMARAN?.playWith?.(last, id); }, "primary");
         if (meet !== undefined && (meet !== s.friend.id || toward !== undefined)) button(asks, "Meet " + L.crew[meet].name, () => one(meet), "primary");
       };
       speak(s.doing === "asleep" ? `${s.name} is asleep.` : TALK.greet(s, met, me())); offer();
@@ -71,7 +72,7 @@
     const carried = new Map(), people = () => { try { return globalThis.SVARGA_SMARAN.people(); } catch { return undefined; } }, me = () => people()?.me; let book = null, bookOf = null; // each player who signs in on this device has a book of their own
     const KEY = () => "svarga.residents.met" + (me()?.name ? "." + me().name : ""); // carried: messages between friends, for this visit
     const pages = () => { if (!book || bookOf !== KEY()) { bookOf = KEY(); try { book = JSON.parse(localStorage.getItem(bookOf)) || {}; } catch { book = {}; } if (typeof book !== "object" || Array.isArray(book)) book = {}; } return book; };
-    const remembered = (id) => { const m = pages()[id]; return m && m.n > 0 && typeof m.job === "string" ? { ...m } : undefined; };
+    const remembered = (id) => { const m = pages()[id]; return m && (m.n > 0 || m.games) && typeof m.job === "string" ? { ...m } : undefined; };
     const remember = (id, m) => { pages()[id] = m; try { localStorage.setItem(bookOf, JSON.stringify(book)); } catch { /* private window: remembered until it closes */ } };
     const showPanel = (id) => { if (id === undefined) list(); else one(id); api.show("residentPanel"); };
     function visit(id) {
@@ -84,6 +85,26 @@
       if (yaw === null) { c.rotation.y = Math.atan2(c.position.x - tx, c.position.z - tz); return; } // no clear spot beside them: stay where the city put the player, and look their way
       c.position.x = tx + Math.sin(yaw) * step; c.position.z = tz + Math.cos(yaw) * step; c.position.y = api.eye + ground(c.position.x, c.position.z); c.rotation.y = yaw; c.rotation.x = 0;
     }
+    // ---- at the game tables. While a resident sits at this player's table, they are not in the street as well
+    const away = new Set();
+    function ludo(first) {
+      const l = PLAY.four(clock(), first); if (l.length < 3) return null;
+      let see = PLAY.watch(0), said = null, quiet = 0; const tell = (p, what, now) => { said = { p, text: PLAY.line(l[p - 1], what), until: now + 4500 }; quiet = now + 6000; };
+      const sit = () => { for (const s of l) away.add(s.id); }; sit();
+      return {
+        names: l.map((s) => s.name), looks: l.map((s) => s.look), tastes: l.map((s) => PLAY.taste(s)),
+        again() { see = PLAY.watch(0); said = null; quiet = 0; sit(); },
+        // the table as it stands, many times a second: at most one of them speaks, and not all the time
+        see(seats, winner, now) {
+          const e = see(seats, winner); if (!said && !quiet) tell(1 + Math.floor(now) % 3, "start", now);
+          if (e && (now > quiet || winner !== null)) tell(e.p, e.what, now);
+          if (e && winner !== null) for (const s of l) remember(s.id, PLAY.after(remembered(s.id) || { ...TALK.note(s, null), n: 0 }, "ludo", winner === 0));
+        },
+        says: (p, now) => (said && said.p === p && now < said.until ? said.text : ""),
+        leave() { for (const s of l) away.delete(s.id); },
+      };
+    }
+    const rivals = (first) => PLAY.rivals(clock(), first).map((s) => ({ id: s.id, name: s.name, level: PLAY.hand(s.id), skill: PLAY.skill(s), start: PLAY.line(s, "start"), won: PLAY.line(s, "won"), lost: PLAY.line(s, "lost"), ended: (won) => remember(s.id, PLAY.after(remembered(s.id) || { ...TALK.note(s, null), n: 0 }, "carroms", won)) }));
     const ground = (x, z) => api.world.terrain?.land?.(x, z) ?? 0;
     // every wall and prop of the city, for standing clear of them and for seeing past them
     let walls = null; const allWalls = () => walls || (walls = [...new Set(Object.values(api.places).flatMap((p) => (p && p.d && p.d.blocks) || []))].filter((w) => w.h > 0.135));
@@ -113,7 +134,7 @@
     function draw(ms, dt) {
       const t = clock(), eye = api.camera.position, cam = api.world.renderCamera || api.camera;
       if (ms - look > 500) { // who is near: twice a second is enough
-        look = ms; sits = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
+        look = ms; sits = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); near = L.crew.map((r) => ({ id: r.id, s: L.state(r.id, t) })).filter((n) => n.s.place && !away.has(n.id)).map((n) => ({ ...n, far: Math.hypot(n.s.place.x - eye.x, n.s.place.z - eye.z) })).filter((n) => n.far < SEE).sort((a, b) => a.far - b.far).slice(0, MOST).map((n) => n.id);
         for (const id of [...shown.keys()]) if (!near.includes(id)) drop(id);
         for (const id of near) { const a = shown.get(id); if (a) a.behind = hidden(a.x, a.z); }
         if (!panel.hidden && !veil.hidden && live) live();
@@ -156,7 +177,7 @@
     let looks = 0;
     const inMenu = () => { const row = doc.querySelector("#faMenu .faRow"); if (row) button(row, "Residents", () => showPanel(), "glass").id = "faResidents"; else if (looks++ < 240) setTimeout(inMenu, 500); };
     inMenu();
-    globalThis.SVARGA_RESIDENTS = Object.freeze({ life: L, open: showPanel, visit, shown: () => [...shown.keys()] });
+    globalThis.SVARGA_RESIDENTS = Object.freeze({ life: L, open: showPanel, visit, shown: () => [...shown.keys()], ludo, rivals, company: () => PLAY.four(clock()).map((s) => s.name) });
   }
   const go = () => begin(globalThis.SVARGA_API);
   if (globalThis.SVARGA_API) go(); else addEventListener("svarga-ready", () => setTimeout(go, 0), { once: true });
