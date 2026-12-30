@@ -24,3 +24,13 @@ Limits: the last two rules were chosen on these same questions, and the danger r
 Practice, on the 840 opened English questions: with the matcher's first runs 57 at once, 33 after a tap, 2.3 wrong. With the matcher as it is now (its rules were written after these exams) 64, 30 and 1.1 wrong.
 
 Test page (`page.mjs`, `uifree.mjs`): the model is a 65 MB file beside the page, fetched only after "Talk freely". In Chrome on the lab machine (one thread) it was ready in 4 seconds and a reply took 1.4 seconds in the middle, 2.2 at most; page memory about 600 MB. A real phone is not measured.
+
+## Exams 13 and 14, first runs (blind, English only)
+
+| | right at once | after a tap | wrong | unsure |
+|---|---|---|---|---|
+| 13, written by ChatGPT | 66.0 | 24.0 | 2.3 | 7.7 |
+| 13, written by a separate agent | 72.3 | 17.0 | 2.7 | 8.0 |
+| 14, written by a separate agent, after fixes | 64.0 | 25.7 | 4.7 | 5.7 |
+
+None passes (90 right, under 2 wrong). Fixes for one exam did not carry over to the next. The new rule that lets a resident say "I don't know that" when the model does not know caused 7 of the 14 wrong answers in exam 14: it also fired on small talk and on facts the resident has.
