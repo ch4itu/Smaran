@@ -25,8 +25,8 @@
 //!   2 Touch            [owner s, shard w]                               data: name_hash 32
 //!   3 Delegate         [payer s w, shard w, this program, buffer w, delegation_record w,
 //!                       delegation_metadata w, delegation program, system]  data: shard u8, 1, ER validator 32, frequency u32
-//!                      (only to the registry's MagicBlock ER validator; anyone but the admin must give frequency
-//!                      u32::MAX, no timed commits)
+//!                      (only the admin, since 30 Dec 2026: the names live on Solana itself; only to the registry's
+//!                      MagicBlock ER validator)
 //!   4 Commit           [caller s, shard w, magic program, magic context w (, ER fee vault w)]
 //!                      (saves the shard to Solana, only if it changed since the last save; the admin may always.
 //!                      With the ER validator's fee vault and at least 100,000 lamports above rent, the shard pays as
@@ -806,6 +806,11 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     let (payer, shard, buffer) = (&accs[0], &accs[1], &accs[3]);
     if !payer.is_signer {
         return Err(ERR_SIGNER);
+    }
+    // The names live on Solana itself now. Nobody but the admin may send them to a rollup: there a sign-up through the door
+    // (programs/door) could not reach them. Once the admin's key is gone, nobody can.
+    if !eq32(payer.key(), &ADMIN) {
+        return Err(ERR_ADMIN);
     }
     if !eq32(accs[2].key(), program_id) || !eq32(accs[6].key(), &DELEGATION_PROGRAM) {
         return Err(ERR_ACCOUNTS);

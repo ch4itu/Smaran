@@ -78,9 +78,10 @@ const SabhaSol = (() => {
   );
   const DEFAULT_BASE = CFG.baseUrl || 'https://api.devnet.solana.com';
   // door: the address of the door program (programs/door). With it Smaran needs no rollup: the names stand on Solana itself,
-  // and a public "door" account pays the fee of a sign-up. Every request then goes to Solana.
-  const DOOR = CFG.door || null, DOORS = CFG.doors || 8, DOOR_FULL = 50000;
-  const DEFAULT_ER = DOOR ? DEFAULT_BASE : CFG.erUrl || 'https://devnet-as.magicblock.app';
+  // and a public "door" account pays the fee of a sign-up. Only the names: the games may go on using the rollup at DEFAULT_ER.
+  const DOOR = CFG.door !== undefined ? CFG.door : CFG.registryProgram ? null : '9qWtcnFSRvQz47jrM2KDDq3kYj6RcBqtHUQFShDBfxT1', DOORS = CFG.doors || 8, DOOR_FULL = 50000;
+  const DEFAULT_ER = CFG.erUrl || 'https://devnet-as.magicblock.app';
+  const namesAt = (erUrl, baseUrl) => DOOR ? baseUrl || DEFAULT_BASE : erUrl; // where the list of names is read and written
   // other public servers of the same Solana network, tried in turn when one does not answer
   const BASES = [DEFAULT_BASE, ...(Array.isArray(CFG.baseUrls) ? CFG.baseUrls : [])].map(u => String(u).trim().replace(/\/+$/, '')).filter((u, i, l) => u && l.indexOf(u) === i);
   const NSHARDS = 4, HEADER = 64, ENTRY = 288, SLOTS = 35, SHARD_SIZE = HEADER + SLOTS * ENTRY, ENVELOPE = 212, PIECES = 32, PIECE_BITS = 20, RUSH_MAX_EXTRA = 5, SHORT_WINDOW = 600;
@@ -244,7 +245,7 @@ const SabhaSol = (() => {
     });
   }
   function assertEr(erUrl) {
-    if (DOOR) return assertDevnet(erUrl);
+    if (DOOR && BASES.includes(cleanUrl(erUrl))) return assertDevnet(erUrl);
     if (!ER_VALIDATOR) return Promise.resolve();
     return cachedGuard('er:' + cleanUrl(erUrl), async () => {
       const id = await rpc(erUrl, 'getIdentity');
@@ -305,6 +306,7 @@ const SabhaSol = (() => {
     return { entry: null, step: null };
   }
   async function lookup(name, { erUrl, baseUrl, requireEr = false }) {
+    erUrl = namesAt(erUrl, baseUrl);
     const normalized = C.normalizeName(name);
     const nameHash = await C.nameHash(normalized);
     const path = namePath(nameHash), addresses = path.map(step => step.address);
@@ -340,6 +342,7 @@ const SabhaSol = (() => {
   }
   // Totals across the open steps: a step is open once its shards exist on Solana.
   async function registryStatus({ erUrl, baseUrl }) {
+    erUrl = namesAt(erUrl, baseUrl);
     const slice = { encoding: 'base64', dataSlice: { offset: 0, length: 20 } };
     const status = { delegated: 0, players: null, capacity: 0, steps: 0, erOk: true, baseOk: true };
     let players = 0;
@@ -549,7 +552,8 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       if (!open.length) throw Object.assign(new Error('Nobody pays the small network fee for new names at this moment. Please try again in an hour.'), { code: 'NO_DOOR' });
       const mine = open[Math.floor(Math.random() * open.length)].door, empty = all.filter(x => x.door !== mine && x.left < DOOR_FULL / 2).slice(0, 3).map(x => x.door);
       const latest = (await rpc(url, 'getLatestBlockhash', [{ commitment: 'confirmed' }])).value;
-      const message = compileMessage(playerKey(mine), [computeIx(200000), ...instructions, fillIx([mine, ...empty])], latest.blockhash, 1);
+      const naming = instructions.some(ix => ix.data[0] === 1); // only a new name lets a door be filled again at once
+      const message = compileMessage(playerKey(mine), [computeIx(200000), ...instructions, ...(naming ? [fillIx([mine, ...empty])] : [])], latest.blockhash, 1);
       const signature = nacl.sign.detached(message, mine.sk), wire = C.bytesToBase64(C.concat(Uint8Array.from(shortvec(2)), signature, nacl.sign.detached(message, account.sk), message)), sig = b58encode(signature);
       const own = err => { const e = err?.InstructionError; return e && e[0] >= 1 && e[0] <= instructions.length ? customCode(err) : null; }; // the registry's own answer, not the door's
       const refuse = (err, why) => Object.assign(new Error(`${label} was rejected: ${own(err) !== null && ERRORS[own(err)] || why}`), { code: own(err) });
@@ -636,6 +640,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   }
 
   async function createPlayer({ name, password, erUrl, baseUrl, onProgress = () => {}, kdf = null }) {
+    erUrl = namesAt(erUrl, baseUrl);
     const normalized = C.normalizeName(name);
     const check = C.validatePassword(password, normalized);
     if (!check.ok) throw new Error(check.errors.join('; '));
@@ -691,6 +696,7 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   }
   // shard: the address restorePlayer or createPlayer returned (a number means a step-0 shard)
   function proveSigning({ account, nameHash, shard = nameHash[0] % NSHARDS, erUrl }) {
+    erUrl = namesAt(erUrl);
     return sendToEr(erUrl, account, [touchIx(playerKey(account), nameHash, shard)], 'Sign-in proof');
   }
   // Anyone may ask for a group's new changes to be saved to Solana, so a throwaway key signs the request, not the

@@ -32,11 +32,13 @@ A sign-up is two signatures: 0.00001 SOL. The space for the names is paid once p
 SMARAN_CONFIG = { registryProgram: '...', door: '<door program>', baseUrls: ['https://...', 'https://...'] }
 ```
 
-The registry program itself is unchanged. Its groups must be on Solana, not delegated to a rollup. Without `door` everything works as before.
+The registry's groups must be on Solana, not delegated to a rollup. So that nobody can send them back there and shut the door, only the admin may delegate them now (`programs/registry`). On Devnet the door below is the default; `door: null` switches it off. With another `registryProgram` and no `door` everything works as before, over the rollup.
 
 ## Tests
 
 - `tests/local.js`: the door and the real registry together in litesvm, 32 checks, seven ways to steal among them.
 - `login/tests/door-devnet.cjs`: real browser pages on Solana Devnet with MagicBlock blocked. 30 Dec 2026: a sign-up took 9 seconds, three at once took 22 to 64. Later runs took up to 165 seconds: each name already made in the same group within ten minutes doubles the puzzle for the next one, and the tests had filled some groups with four or five. That rule is the registry's own and was there before.
+
+**Devnet:** program `9qWtcnFSRvQz47jrM2KDDq3kYj6RcBqtHUQFShDBfxT1`, fund `35X1qe6wuuV8KPML8nRuErJZ1egJH44iVS9tU2xBJZHx`.
 
 Devnet rehearsal: program `EVz5F55Ln4fvDLGjjSfCHAabwXb6dFNdqV65LV6Mqv3Z`, fund `5xekQL1xHKUoKhjXpF7PM2VWHJxkBN4mcsPLE3x8HFwc`. Build: `cargo build-bpf` in this folder.

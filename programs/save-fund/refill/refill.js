@@ -66,10 +66,11 @@ function accounts() {
     list.push({ name, program, address: pda(seeds, program), er, entry, a, b, handBack: Buffer.from(handBack), delegate: Buffer.from(delegate) });
   const mas1 = new PublicKey(VALIDATOR[AS]).toBuffer();
   const tee = new PublicKey(VALIDATOR[TEE]).toBuffer();
-  for (let i = 0; i < 4; i++) {
+  // on Devnet the names stay on Solana since 30 Dec 2026 (programs/door): nothing to refill, nothing to put back
+  if (NETFILE) for (let i = 0; i < 4; i++) {
     add(`registry ${i}`, REGISTRY, ['sabha-reg', [i]], AS, 0, i, 0, [5], Buffer.concat([Buffer.from([3, i, 1]), mas1, u32(NO_TIMED_COMMITS)]));
   }
-  for (let g = 1; g <= 5; g++) {
+  if (NETFILE) for (let g = 1; g <= 5; g++) {
     for (let i = 0; i < 4 << g; i++) {
       add(`registry ${g}.${i}`, REGISTRY, ['sabha-reg', [g], [i]], AS, 1, g, i, [5], Buffer.concat([Buffer.from([3, i, 1]), mas1, u32(NO_TIMED_COMMITS)]));
     }
