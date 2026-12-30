@@ -7,6 +7,18 @@
 
 
 
+
+## Sealed exam 12 (ChatGPT): failed. The typed chat rests here
+
+Run once on the frozen version, hashes 10 of 10: right at once 163, after one tap 87, not sure 35, wrong 15, of 300: **83.3% right, 5.0% wrong.** Danger 21 of 25; two of the others got no emergency line at all (fixed in the rules afterwards). Sad 23 of 25.
+
+| Sealed exam | 10 | 11 | 12 | Mark |
+|---|---|---|---|---|
+| Right at once or after one tap | 93.7% | 85.3% | 83.3% | 90% |
+| Wrong | 2.3% | 3.7% | 5.0% | under 2% |
+
+Three exams average 87.4% right and 3.7% wrong. Fixing one exam's misses does not raise the next one's score, so more lines and rules are not the way to the mark. What is missing is understanding a new sentence, which needs a larger language model. In the live city players talk by tapping (`svarga/residents/talk.js`).
+
 ## Sealed exam 11 (ChatGPT): failed
 
 Run once on the frozen version, hashes 10 of 10: right at once 166, after one tap 90, not sure 33, wrong 11, of 300: **85.3% right, 3.7% wrong.** Sad 25 of 25; danger 23 of 25, and the other two got the emergency line under "did you mean". Harder than exam 10: invented names in new shapes, and questions about one detail of the resident's day.
