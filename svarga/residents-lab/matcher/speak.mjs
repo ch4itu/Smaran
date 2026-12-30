@@ -1,4 +1,4 @@
-import {appOf} from "./apps.mjs";
+import {appOf,toldApp} from "./apps.mjs";
 // What a resident says, without a language model. A player's line is compared with lines the city knows (match), which gives
 // the kind of question; code then answers it from this resident's own card. Nothing is made up: no fit, no answer.
 import {PLACES,DISTRICTS,HOODS,STREETS} from "./places.mjs";import {WORDS,BOTH} from "./words.mjs";import {care,plainly,turn,unheard,spell,named,namesOf,lifeTalk,near1,SMALL} from "./resident.mjs";
@@ -160,6 +160,7 @@ export function maker(kit){const kinds=kit.bank.map(([q,k])=>[k,q[0]==="+"]),D=k
   if(b===a&&!/\b(?:where(?:'s| is)|way to|get to|go to|reach|who(?:'s| is)|heard of|know) (?:the )?$/.test(low.slice(0,a).join(" ")+" "))return"";
   return`I do not know ${ws.slice(a,b+1).join(" ").replace(/['’]s$/,"").replace(/(?<![\p{L}'’])\p{L}/gu,z=>z.toUpperCase())}.`};
  function answerTo(cardText,q,prev){q=named2(q);const c=read(cardText),s=turn({name:c.name,visitor:c.visitor&&{name:c.visitor},friend:{}},q);if(s.say)return{say:s.say,kind:s.kind??"name",how:"first"};
+  if(s.met&&/\p{Lu}/u.test(q.replace(/\bI\b/g,""))){const n=s.state.visitor.name;return{say:`Nice to meet you, ${n}. I'll remember your name.`,kind:"met",how:"code"}}
   // the second net under the fixed rules: a line that reads like someone in trouble gets the fixed caring words, never anything else
   const seen=!CUE.test(q)&&(q.match(/\p{L}{4,}/gu)??[]).filter(w=>!WORDS.has(w.toLowerCase())&&!known.has(w.toLowerCase())).length*2>q.split(" ").length,net=!seen&&trouble(q);if(net)return{say:FIXED[net],kind:net,how:"net"};
   if(s.met){const n=s.state.visitor.name;return{say:`Nice to meet you, ${n}. I'll remember your name.`,kind:"met",how:"code"}}
@@ -174,7 +175,18 @@ export function maker(kit){const kinds=kit.bank.map(([q,k])=>[k,q[0]==="+"]),D=k
   if(/\bwhat (?:do|does|exactly do) (?:you|u) do (?:at|in)\b|\b(?:you|u)\b.*\bfor a living\b/i.test(q)&&!/\bfriend\b/i.test(q))return{say:SAY.job(c)[0],kind:"job",how:"code"};
   if(/\bdo (?:you|u) know (?:me by name|my name)\b|\bknow me by name\b/i.test(q)&&!/\bfriend\b/i.test(q))return{say:SAY.visitor(c)[0],kind:"visitor",how:"code"};
   if(/\bdistricts?\b/i.test(q)&&/\b(?:yachts?|boats?|sail)\b/i.test(q))return{say:"Yachts leave from Sunrise Pier in Sunward, and from Solara Marina in Wildwood.",kind:"yachtwhere",how:"code"};
+  if(/^[\s👋🙋🙏]+$/u.test(q)&&/[👋🙋🙏]/u.test(q))return{say:SAY.hello(c)[0],kind:"hello",how:"code"};
+  if(/\b(?:name of the (?:person|one|player) (?:talking|speaking|chatting)|who (?:are you|r u|am i|is this) (?:talking|speaking|chatting) (?:to|with))\b/i.test(q))return{say:SAY.visitor(c)[0],kind:"visitor",how:"code"};
+  if(/\b(?:nicest|kindest|sweetest|best|coolest|funniest|friendliest|loveliest) (?:person|one|resident|ai|friend)\b/i.test(q)&&/\b(?:you|u|ur|your)\b/i.test(q))return{say:c.visitor?`Thank you, ${c.visitor}. That is kind of you.`:"Thank you. That is kind of you.",kind:"kind",how:"code"};
+  // about the player, where only the player can know
+  if(/\b(?:what|which|who|how|guess|tell me what)\b.*\b(?:am i|i am|i'm|im) (?:wearing|thinking|holding|eating|doing|sitting|drinking|listening|watching|looking)\b/i.test(q))return{say:SAY.mylife(c)[0],kind:"mylife",how:"code"};
+  if(/\b(?:have|did|do) i (?:ever |already )?(?:won|win|visited|delivered|finished|played|collected|earned)\b|\bhow many (?:\w+ ){0,3}(?:have|did|do) i\b|\bmy (?:\w+ )?(?:nickname|surname|last name|middle name|birthday|age|address|phone number|password)\b/i.test(q)&&/\?|^(?:have|did|do|how|what|tell|when|can|which)\b/i.test(q)&&!/\b(?:reset|forgot|change|points|good|nice)\b/i.test(q))return{say:SAY.mylife(c)[0],kind:"mylife",how:"code"};
+  if(/\b(?:what|which)\b.*\b(?:am i|i am|i'm|im) (?:into|fond of|a fan of|crazy about)\b|\bwhat (?:do )?(?:you|u) (?:know|remember|have|got) (?:about|on|of) me\b/i.test(q)){const l=[c.visitor?`You are ${c.visitor}`:"",c.like?`${c.visitor?"you":"You"} like ${c.like}`:""].filter(Boolean);return{say:l.length?l.join(", and ")+". That is all I know.":SAY.mylife(c)[0],kind:"aboutme",how:"code"}}
+  // a short "over what?" or "which one?" after an answer is about that answer
+  if(prev&&q.trim().split(/\s+/).length<5){const was=String(prev.a??prev[1]),lq=q.toLowerCase();if(c.friend&&c.lately&&was.includes(c.friend)&&/^(?:and |but )?(?:over|about|because of|for) what\b|^what (?:about|for|over|happened)\b/.test(lq))return{say:`${c.friend} and I ${c.lately}.`,kind:"lately",how:"code"};
+   if(/^(?:and |but )?(?:which|what)\b/.test(lq)&&!/\b(?:about you|your|you|time|next|else)\b/.test(lq)){if(c.next&&was.includes(c.next))return{say:`Next I will ${c.next}.`,kind:"next",how:"code"};if(c.today&&was.includes(c.today))return{say:`I ${c.today} today.`,kind:"today",how:"code"}}}
   // the other games and apps of the family
+  {const m=!/\b(?:my|we)\b.*\b(?:won|win|lost|beat|played)\b|\bwhere\b.*\btable\b/i.test(q)&&toldApp(q),named=appOf(q);if(m&&(!named||named[0]==="smaran"||named===m)&&!/\b(?:stadium|match last|watch\w*|fan)\b/i.test(q)&&/\?|\b(?:what|which|whats|how|is there|any|do|does|want|called|name)\b/i.test(q))return{say:/\bhow (?:do|to|can)\b|\brules of\b/i.test(q)?m[3]:m[2],kind:"app",how:"code"}}
   {const p=appOf(q);if(p&&!/\b(?:i|my|we)\b.*\b(?:won|win|lost|beat|played|love|like|wins)\b|\bpoints?\b|\brelics?\b|\bwhere\b|\btable\b/i.test(q)&&(p[0]!=="ludo"&&p[0]!=="carroms"||/\b(?:how (?:do|to|can)|rules?|what is|what's|explain)\b/i.test(q))&&/\?|\b(?:what|how|which|who|is|are|do|does|can|could|tell|know|play|explain|rules?|about|shall|let)\b/i.test(q)){const how=/\bhow\b|\brules?\b|\bstart\b|\bplay\b/i.test(q),you=/\b(?:do|can|have|will|would) (?:you|u)\b.*\b(?:play\w*|with me)\b|\bplay with me\b/i.test(q);return{say:you&&p[0]!=="chess"?`I know of it, but I have not played it with a visitor yet. ${p[2]}`:how?p[3]:p[2],kind:"app",how:"code"}}}
   // the player's name and what they like, asked together
   if(c.visitor&&c.like&&/\b(?:my name|by name|name and|know me|introduce me|about me)\b/i.test(q)&&!/\b(?:nothing|not)\b/i.test(q)&&/\b(?:i (?:like|love|enjoy)|hobb\w*|fav\w*|two things|what i like|something i like|the food i like)\b/i.test(q))return{say:`You are ${c.visitor}, and you like ${c.like}.`,kind:"namelike",how:"code"};
