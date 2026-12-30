@@ -995,7 +995,7 @@ globalThis.SmaranAlgo = (() => {
   }
   async function now() { // the time that the program will see, and how hard the puzzle is
     const s = good(await ask('/v2/status')), b = good(await ask(`/v2/blocks/${s['last-round']}?header-only=true`)), g = Object.fromEntries((good(await ask('/v2/applications/' + APP)).params['global-state'] || []).map(x => [atob(x.key), Number(x.value.uint || 0)])), t = b.block.ts, slot = Math.floor(t / 600);
-    if (g.d === Math.floor(t / 86400) && g.k >= 40) throw Object.assign(new Error('No more new names today. Please come back tomorrow.'), { code: 'DAY' }); return { slot, rush: g.w === slot ? Math.min(5, Math.floor((g.n || 0) / 3)) : 0 };
+    if (g.d === Math.floor(t / 86400) && g.k >= 40) throw Object.assign(new Error('No more new names today. Please come back tomorrow.'), { code: 'DAY' }); return { slot, rush: Math.max(g.w === slot ? Math.min(5, Math.floor((g.n || 0) / 3)) : 0, g.d === Math.floor(t / 86400) ? Math.floor((g.k || 0) / 8) : 0) };
   }
   async function register({ nameHash, account, envelope, onProgress = () => {} }) {
     const owner = new globalThis.solanaWeb3.PublicKey(account.addr).toBytes();

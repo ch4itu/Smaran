@@ -6,7 +6,10 @@
 // reg: ApplicationArgs = "reg", name hash 32, time slot 8, eight answers of 4 bytes each, locked key 212. The sender is the owner.
 // The sign-up puzzle: sha256(seed | answer | number of the piece) must begin with enough zero bits, eight times.
 // seed = sha256("SMARAN-ALGO-POW-V1" | app id | name hash | owner | time slot). A slot is ten minutes; this one or the last one counts.
-// The more names in the same ten minutes, the harder. At most 40 names in a day: what a script can use up is limited.
+// The more names the fund has paid for in the same ten minutes, or on the same day, the harder. At most 40 in a day: that is all a
+// script can use up, and it bears on the fund alone.
+// own: the same, but somebody else than the fund pays (the fund's rule only knows "reg"). No limit and the plain puzzle: when a
+// script has taken the fund's 40 names of a day, everybody who has ALGO, or has an app or a friend who has, still gets in.
 txn ApplicationID
 bz ok
 txn OnCompletion
@@ -15,7 +18,15 @@ assert // no opt-in, no update, no delete
 txna ApplicationArgs 0
 byte "reg"
 ==
+store 5 // 1: the fund pays
+load 5
+txna ApplicationArgs 0
+byte "own"
+==
+||
 assert
+int 0
+store 6 // how much harder
 txn NumAppArgs
 int 5
 ==
@@ -61,6 +72,8 @@ load 0
 ==
 ||
 assert // SLOT
+load 5
+bz bits // the counters are about the fund's money only
 // counters: names in this ten minutes, names today
 byte "w"
 app_global_get
@@ -95,7 +108,7 @@ app_global_get
 int 40
 <
 assert // DAY
-// zero bits wanted: 22, and one more for every three names already made in this slot, up to five more
+// one bit harder for every three names already made in this slot, up to five, or for every eight of the day
 byte "n"
 app_global_get
 int 3
@@ -107,6 +120,19 @@ bz few
 pop
 int 5
 few:
+byte "k"
+app_global_get
+int 8
+/
+dup2
+<
+bz slot_counts
+swap
+slot_counts:
+pop
+store 6
+bits:
+load 6
 int 22
 +
 int 64
@@ -166,6 +192,8 @@ txn Sender
 txna ApplicationArgs 4
 concat
 box_replace
+load 5
+bz ok
 byte "n"
 byte "n"
 app_global_get
