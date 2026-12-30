@@ -2,7 +2,7 @@
 """Builds and synchronizes Smaran's shared modules and standalone file://-ready HTML pages.
 
 Single sources of truth:
-  - magic-over/index.html (4 core blocks: web3.js, chainkey, tweetnacl, sabha-sol) + login/api.js -> smaran.js
+  - magic-over/index.html (4 core blocks: web3.js, chainkey, tweetnacl, sabha-sol) + login/algo.js + login/api.js -> smaran.js
   - smaran/relics.js                                                                              -> relics.js
   - arcade.css + fonts/*.woff2 (base64-embedded)                                                  -> arcade.css
   - public-totals.js                                                                              -> public-totals.js
@@ -37,6 +37,7 @@ for head in WANT:
     if len(found) != 1:
         raise SystemExit(f'expected one script block starting with {head!r} in magic-over/index.html, found {len(found)}')
     parts.append(found[0].strip())
+parts.append((HERE / 'algo.js').read_text(encoding='utf-8').strip())
 parts.append((HERE / 'api.js').read_text(encoding='utf-8').strip())
 
 banner = (

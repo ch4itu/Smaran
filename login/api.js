@@ -6,6 +6,7 @@ globalThis.Smaran = (() => {
   'use strict';
   const S = globalThis.SabhaSol, C = globalThis.SabhaChainKey, nacl = globalThis.nacl, W = globalThis.solanaWeb3;
   if (!S || !C || !nacl || !W) throw new Error('Smaran: a bundled library is missing. Load smaran.js once, as one file.');
+  const A = globalThis.SmaranAlgo; // the second list, or null
   const where = { erUrl: S.DEFAULT_ER, baseUrl: S.DEFAULT_BASE };
   const CFG = (globalThis.SMARAN_CONFIG && typeof globalThis.SMARAN_CONFIG === 'object') ? globalThis.SMARAN_CONFIG : {};
 
@@ -84,14 +85,29 @@ globalThis.Smaran = (() => {
     const bar = typeof onProgress === 'function' ? null : proofBar();
     const report = typeof onProgress === 'function' ? onProgress : e => bar && bar.update(e);
     let made;
-    try { made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }); }
+    try {
+      // a name is taken when either list has it. If Algorand does not answer, Solana alone decides.
+      if (A && await A.find(await C.nameHash(plain)).catch(() => null)) throw new Error('That username is taken. Use Sign in instead.');
+      made = await S.createPlayer({ name, password: passphrase, ...where, onProgress: report, kdf: kdf || NEW_KDF }).catch(e => { if (A && ['NO_DOOR', 'NO_SOLANA'].includes(e.code)) return onAlgorand(plain, passphrase, report, kdf || NEW_KDF); throw e; });
+    }
     finally { if (bar) bar.close(); }
+    if (made.algorand) { rememberMe(made.name); return player(made.account, made.name); } // it is final there at once
     if (typeof onProgress === 'function') onProgress({ phase: 'save' });
     // sign-up finishes only when the finalized Solana registry holds this exact player (recoverable on any device)
     if (!await S.settleNewPlayer({ account: made.account, nameHash: made.nameHash, shard: made.shard, envelope: made.envelope, ...where }))
       throw new Error(S.DOOR ? 'Your name was sent to Solana, but Solana has not answered yet. In a minute, use Sign in with the same name and password.' : 'Your player was created on the MagicBlock rollup but is not saved to Solana yet, so another device could not find it yet. In a minute, use Sign in with the same name and password.');
     rememberMe(made.name);
     return player(made.account, made.name);
+  }
+
+  // The second way: the same key and the same lock, on Algorand's list.
+  async function onAlgorand(name, passphrase, onProgress, kdf) {
+    const account = C.generateAccount(); let keep = false;
+    try {
+      const nameHash = await C.nameHash(name); if (await A.find(nameHash)) throw new Error('That username is taken. Use Sign in instead.');
+      onProgress({ phase: 'encrypt' }); const envelope = await S.lockSeed({ name, password: passphrase, seed: C.accountSeed(account), ownerAddress: account.addr, networkHash: S.NETWORK_HASH }, kdf);
+      await A.register({ nameHash, account, envelope, onProgress }); keep = true; return { account, name, algorand: true };
+    } finally { if (!keep) C.wipeAccount(account); }
   }
 
   // A small bar at the bottom of the page while a new name is made (32 small puzzles, shared over the device's cores).
@@ -122,13 +138,19 @@ globalThis.Smaran = (() => {
 
   // Brings the same player back on any device: reads the locked copy and unlocks it in this browser.
   async function signIn({ name, passphrase } = {}) {
-    const back = await S.restorePlayer({ name, password: passphrase, ...where });
+    const back = await S.restorePlayer({ name, password: passphrase, ...where }).catch(async e => {
+      // not on Solana's list, or Solana does not answer: Algorand's list. Whatever goes wrong there, the first answer counts
+      const plain = C.normalizeName(name), found = A && await A.find(await C.nameHash(plain)).catch(() => null); if (!found) throw e;
+      const open = await C.decryptSeed({ name: plain, password: passphrase, ownerAddress: new W.PublicKey(found.owner).toBase58(), envelope: found.envelope, expectedNetworkHash: S.NETWORK_HASH }); return { account: open.account, name: plain };
+    });
     rememberMe(back.name);
     return player(back.account, back.name);
   }
 
   async function lookup(name) {
-    const found = await S.lookup(name, where);
+    let why = null; const found = await S.lookup(name, where).catch(e => { why = e; return null; });
+    if (A && !(found && found.entry)) { const plain = C.normalizeName(name), e = await A.find(await C.nameHash(plain)).catch(() => null); if (e) return { name: plain, exists: true, publicKey: S.b58encode(e.owner), step: null, from: 'Algorand' }; }
+    if (!found) throw why;
     return {
       name: found.normalized,
       exists: !!found.entry,

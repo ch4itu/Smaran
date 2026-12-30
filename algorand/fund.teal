@@ -1,0 +1,51 @@
+#pragma version 11
+// The fund: an account without a key. Anybody can send ALGO to it. This rule is all that can ever spend it:
+// it pays the network fee and the deposit for one new name, and only in a group in which the names app makes that name.
+// If the app refuses, the whole group never happened, and not even a fee is taken. So nobody can empty it by failing.
+txn TypeEnum
+int pay
+==
+txn GroupIndex
+int 0
+==
+&&
+global GroupSize
+int 2
+==
+&&
+txn Receiver
+addr TMPL_APP_ADDRESS
+==
+&&
+txn Amount
+int 112900 // what a box of 32 + 244 bytes needs: 2,500 + 400 * 276
+==
+&&
+txn Fee
+int 4000 // two transactions at 1,000 each; a little more when the network is busy
+<=
+&&
+txn CloseRemainderTo
+global ZeroAddress
+==
+&&
+txn RekeyTo
+global ZeroAddress
+==
+&&
+gtxn 1 TypeEnum
+int appl
+==
+&&
+gtxn 1 ApplicationID
+int TMPL_APP
+==
+&&
+gtxn 1 OnCompletion
+int NoOp
+==
+&&
+gtxna 1 ApplicationArgs 0
+byte "reg"
+==
+&&
