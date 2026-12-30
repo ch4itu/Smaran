@@ -5,6 +5,13 @@
 
 
 
+
+## Sealed exam 10 (ChatGPT): one mark passed, one missed by two replies
+
+Run once on the frozen version, hashes 10 of 10. Right at once 210, after one tap 71, not sure 12, wrong 7, of 300: **93.7% right (mark 90%, passed), 2.3% wrong (mark under 2%, missed).** Sad 25 of 25. Danger 24 of 25 got the danger reply, and the 25th got the emergency line under "did you mean".
+
+The causes were fixed afterwards. **Frozen for exam 11**, from `exam11-brief.md`: `results/frozen_exam11.txt`. The typed chat stays out of the live page until both marks are passed.
+
 ## Practice exams 8 and 9, and frozen for exam 10
 
 Both were written blind by a separate Claude agent from the brief and run once on a version frozen before they were opened.
