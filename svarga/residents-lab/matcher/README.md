@@ -18,7 +18,7 @@ Both were written blind by a separate Claude agent from the brief and run once o
 
 What helped, with no training: about 1,300 more example lines as people really type (short, sideways, mixed with Hindi and Telugu), each place described in 5 to 10 ways, small sums, lists of towers, names said in other ways, and danger rules that no longer lose to small talk. Practice 9's misses were read and fixed afterwards, so its new score proves nothing.
 
-**Frozen for exam 10**, to be written by ChatGPT from `exam10-brief.md`: hashes in `results/frozen_exam10.txt`. The page is 25.84 MB. The typed chat stays out of the live page until it passes.
+**Frozen for exam 10**, to be written by ChatGPT from `exam10-brief.md`: hashes in `results/frozen_exam10.txt`. The page is 26.19 MB, 25.84 MB of it the matcher and its lines. The typed chat stays out of the live page until it passes.
 
 ## Practice exam 7: failed badly, and what it taught
 
