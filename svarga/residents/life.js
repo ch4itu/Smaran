@@ -91,6 +91,13 @@ const RESIDENT_LIFE = (map) => {
     for (let g = 0; g < SHIFTS; g++) { const m = memo.get(g), list = kept.get(g); if (m && m.day >= day) { memo.delete(g); again = true; } if (list) list.length = Math.min(list.length, (day >> 7) + 1); const d = told.get(g); if (d) for (const n of [...d.keys()]) if (n >= day) d.delete(n); }
     return again;
   }
+  /** Has a player carried a word between this couple today? It counts tomorrow. */
+  const carried = (n, t) => { const d = Math.floor((t - START) / 86400), w = words[Math.floor(d / WORD_DAYS)]; return d >= 0 && !!w && (w[WORDS_AT + (d % WORD_DAYS) * WORD_BYTES + (n >> 3)] >> (n & 7) & 1) === 1; };
+  /** Who is not talking to whom at this moment, the closest first. */
+  function quarrels(t) {
+    const out = []; for (const r of crew) { const s = state(r.id, t); for (const c of s.circle) if (c.apart && c.id > r.id) out.push({ ids: [r.id, c.id], couple: c.couple, near: c.near, text: `${r.name} and ${c.name} ${c.lately}`, carried: carried(c.couple, t) }); }
+    return out.sort((x, y) => y.near - x.near || x.couple - y.couple);
+  }
   /** The number of a couple, 0 to 83, as the program counts them; -1 for two who never share a shift. */
   const couple = (x, y) => (x === y || crew[x].shift !== crew[y].shift ? -1 : crew[x].shift * 28 + AT[SEAT[x]][SEAT[y]]);
   // ---- one shift, one day: what everyone brings into it, and what they take out of it
@@ -221,6 +228,6 @@ const RESIDENT_LIFE = (map) => {
         for (const x of f.log) if (x.text) { if (/^took up/.test(x.text)) put(x.at, 8, [id(x.k)], `${name(x.k)} ${x.text}`); else if (/^saw a wish/.test(x.text)) put(x.at, 5, [id(x.k)], `${name(x.k)} ${x.text}`); else if (/reached level (\d)/.test(x.text)) put(x.at, 4 + (/level 9/.test(x.text) ? 4 : 0), [id(x.k)], `${name(x.k)} reached ${/level \d/.exec(x.text)[0]}`); } } }
     return out.sort((x, y) => y.weight - x.weight || x.ago - y.ago || x.ids[0] - y.ids[0]).filter((x, i, l) => l.slice(0, i).filter((y) => y.weight === x.weight).length < 2).slice(0, most).sort((x, y) => x.ago - y.ago);
   }
-  return { DAY, START, crew, ready, hear, couple, news, state, line, path, hash, count: crew.length };
+  return { DAY, START, crew, ready, hear, couple, carried, quarrels, news, state, line, path, hash, count: crew.length };
 };
 if (typeof module !== "undefined") module.exports = RESIDENT_LIFE;

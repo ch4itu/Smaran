@@ -383,6 +383,13 @@
       return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: p.z + (q.z - p.z) * f, h: p.h + Math.atan2(Math.sin(q.h - p.h), Math.cos(q.h - p.h)) * f };
     }
     const tags = el("div"); tags.id = "smaranTags"; (doc.getElementById("pins") || doc.body.firstChild).after(tags);
+    // a name never hides behind the button to sit at a table (a phone has little room): it moves up, above it
+    let sitAt = [], sitRead = 0;
+    function overSit(x, y) {
+      if (performance.now() - sitRead > 400) { sitRead = performance.now(); sitAt = [...doc.querySelectorAll(".tableSit")].filter((b) => !b.hidden && b.offsetWidth).map((b) => b.getBoundingClientRect()); }
+      for (const q of sitAt) if (x > q.left - 60 && x < q.right + 60 && y > q.top - 4 && y < q.bottom + 60) return q.top - 6;
+      return y;
+    }
     function applyRoom(data, slot) {
       if (slot !== undefined) { if (slot < lastSlot) return; lastSlot = slot; }
       const d = data instanceof Uint8Array ? data : new Uint8Array(data);
@@ -1874,7 +1881,7 @@
           a.tag.replaceChildren(name);
           if (said) el("b", a.tag, said);
         }
-        a.tag.style.transform = `translate(${((p.x + 1) / 2 * W2).toFixed(1)}px,${((1 - p.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
+        a.tag.style.transform = `translate(${((p.x + 1) / 2 * W2).toFixed(1)}px,${overSit((p.x + 1) / 2 * W2, (1 - p.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
       }
     }
     requestAnimationFrame(frame);
@@ -1888,7 +1895,7 @@
         return { me: { name: me ? me.name : "", home: home ? home.label : "", places: p ? p.stamps.length : 0, parcels: p ? p.done : 0, companions: p ? p.pets.length : 0, wins: me ? ludoWins.get(me.publicKey) || 0 : 0 },
           here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name), carriers: { ...carriers } };
       },
-      carryWord, readWords: () => readWords().catch(() => {}), signedIn: () => !!me,
+      carryWord, wordsOpen: () => wordsOpen, readWords: () => readWords().catch(() => {}), signedIn: () => !!me,
       villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 
