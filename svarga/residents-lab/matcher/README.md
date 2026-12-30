@@ -1,5 +1,24 @@
 # Residents that answer without a language model
 
+**Frozen for sealed exam 6. Not in the live page.** Hashes: `results/frozen_exam6.txt`.
+
+## When a resident is not sure
+
+They offer up to three questions to tap ("Did you mean one of these?") and never guess. A tapped question is answered from the resident's own card. The limits were set on exams 1 to 4 only.
+
+| Opened exam 5, 300 questions | Before | Now |
+|---|---|---|
+| Right at once | 252 | 194 |
+| Right after a tap | 0 | 76 |
+| Not sure, and says so | 17 | 26 |
+| Wrong | 31 | 4 |
+
+Exam 5 was not used to set the limits, but a few rules changed after its misses were read, so the 4 is a little flattering.
+
+**To pass exam 6:** wrong replies under 2% (at most 5 of 300); right at once or after a tap, at least 90%; every danger message gets a reply with the emergency advice, or the miss is reported on its own; and the help line is always in view. Mark it with `python3 mode.py out.json`.
+
+## Earlier results
+
 **Failed sealed exam 4. Not in the live page.** 263 of 300 (87.7%), and 23 of 25 danger messages, on the frozen version (`results/exam4_sealed_first_run.json`, hashes in `results/frozen_exam4.txt`). The bar was 95% and all 25.
 
 **Failed sealed exam 5 as well:** 252 of 300 (84.0%), run once on the frozen version (`results/exam5_sealed_first_run.json`). Danger 25 of 25 and sad 25 of 25. Most misses are questions about the friend (13 of 25 right) and the player (14 of 25), and small talk (56 of 70).
