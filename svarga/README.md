@@ -74,6 +74,12 @@ tours by van, sky and yacht. Here it runs on Smaran.
   table lists the five players with the most wins. The rules, bots, online tables and relics are the game page's own:
   `../ludo-freeflow/?in=svarga` runs unseen in a small frame as the engine (`LUDO_TABLE`), and Svarga hands it the
   signed-in player in memory only. A first relic won there shows the new home as soon as it is recorded.
+- **The residents play.** Instead of nameless bots, three AI residents who are awake sit down at the Ludo table with the
+  player, and at the Carroms table one of three residents (a learner, a good player, a master) is the opponent. The moves
+  come from each game's own computer player, so the rules hold for everyone; a resident's trait decides which legal move
+  they prefer in Ludo, and what they say. They remember the games in the player's own browser and talk about them later.
+  A resident can also be asked to play, in a talk. A player's table is their own: other players do not see these games.
+  (`svarga/residents/play.js`; the engine takes `company` in `LUDO_TABLE.start` and `rival` in `CARROMS_TABLE.start`.)
 - **The city passport.** Places visited, City Post deliveries and flying companions are kept with the player's account
   (`programs/city`, `SetPassport`, in the spare bytes of their character's record), so they follow the player to any
   device. What was earned before signing in is added on sign-in.

@@ -1183,7 +1183,7 @@
 .tableSit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 22px!important;position:absolute;left:50%;bottom:calc(var(--bottom) + 215px);transform:translateX(-50%);min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:700;background:var(--aqua);color:#112836;pointer-events:auto;white-space:nowrap}
 @media(min-width:700px){.tableSit{bottom:calc(var(--bottom) + 84px)}}
 .clean .tableSit{opacity:0;visibility:hidden}
-.atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
+.atLudo #svResidents{visibility:hidden}.atLudo #svResidents *{pointer-events:none!important}.atLudo #hud>*:not(#smaranTags),.atLudo #cross,.atLudo #hint{visibility:hidden!important;pointer-events:none!important}
 #ludoGame{position:fixed;inset:0;z-index:40;touch-action:none;user-select:none;-webkit-user-select:none;color:#f2f6ff;font:500 15px/1.35 Space,system-ui,sans-serif}
 #ludoGame button{font:inherit;font-weight:700;color:#edf6ff;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:#081330d9}
 #ludoGame button.go{background:var(--aqua);color:#112836;border-color:transparent}
@@ -1215,13 +1215,14 @@
     const ludoBody = el("div", ludoPanel); ludoBody.id = "ludoBody"; ludoBody.className = "tableBody";
     let ludoShown = "";
     function renderLudo() {
-      const now = JSON.stringify([ludoRead, !!me, tables.map((t) => [t.code, t.playing, t.keys.map(seatName)]), winners.map((w) => [seatName(w.key), w.wins])]);
+      const crew = globalThis.SVARGA_RESIDENTS?.company?.() || []; // the AI residents who would come and play now
+      const now = JSON.stringify([ludoRead, !!me, tables.map((t) => [t.code, t.playing, t.keys.map(seatName)]), winners.map((w) => [seatName(w.key), w.wins]), crew]);
       if (now === ludoShown && ludoBody.firstChild) return; // nothing changed: a button being tapped stays where it is
       ludoShown = now;
       ludoBody.replaceChildren();
       const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
-      el("p", ludoBody, "Tap to roll. The table moves your tokens. Win online with all four home and you keep a relic, a village and a home here.", "kNote");
-      button(ludoBody, "Sit with bots", () => sit({ bots: true }), "primary");
+      el("p", ludoBody, "Tap to roll. The table moves your tokens. Win online with all four home and you keep a relic, a village and a home here." + (crew.length === 3 ? " The three who would join you now are AI residents of Svarga." : ""), "kNote");
+      button(ludoBody, crew.length === 3 ? `Play with ${crew[0]}, ${crew[1]} and ${crew[2]}` : "Sit with bots", () => sit({ bots: true }), "primary");
       button(ludoBody, me ? "Sit and wait for friends" : "Sign in to play with others", () => online({ create: true }));
       if (!ludoRead) el("p", ludoBody, "Looking at the table\u2026", "kNote");
       if (tables.length) {
@@ -1250,6 +1251,7 @@
     function sit(what) {
       if (game) return;
       api.close();
+      const crew = what.bots && table3 ? globalThis.SVARGA_RESIDENTS?.ludo?.(what.with) || null : null; if (crew) what = { bots: true, company: { names: crew.names, tastes: crew.tastes } };
       if (!table3) { api.notify("The table is not ready yet. Try again in a moment."); return; }
       if (!inCity()) { api.visit(api.places.enter); }
       const root = el("div", doc.body); root.id = "ludoGame";
@@ -1266,7 +1268,7 @@
       const frame = el("iframe", doc.body); frame.id = "ludoEngine"; frame.title = "Ludo rules"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true");
       const c = api.camera, g = { root, frame, engine: null, st: null, view: 0, az: 0, el: 0.66, zoom: 1, yaw: 0, pitch: 0, seat: 0, cam: null, at: null, tapAt: 0, note: "", noteUntil: 0,
         park: { x: c.position.x, y: c.position.y, z: c.position.z, q: c.quaternion.clone() } };
-      game = g; showAuto();
+      g.crew = crew; game = g; showAuto();
       doc.body.classList.add("atLudo");
       // looking around: drag to turn, pinch or wheel to come closer
       const fingers = new Map(); let gap = 0;
@@ -1299,7 +1301,7 @@
       addEventListener("keydown", keys, true); addEventListener("keyup", keys, true);
       const close = () => {
         if (game !== g) return;
-        release(); clearInterval(g.timer);
+        release(); clearInterval(g.timer); if (crew) crew.leave();
         removeEventListener("keydown", keys, true); removeEventListener("keyup", keys, true);
         game = null; doc.body.classList.remove("atLudo");
         root.remove(); frame.remove();
@@ -1329,7 +1331,7 @@
         } else if (st.phase === "finished") {
           act.disabled = true; g.note = "";
           if (st.online) await g.engine.leave();
-          const ok = await g.engine.start(null, st.online ? { create: true } : { bots: true });
+          const ok = await g.engine.start(null, st.online ? { create: true } : { ...what, bots: true }); if (crew && !st.online) crew.again();
           act.disabled = false;
           if (!ok) { g.note = g.engine.state().msg || "No table right now. Try again in a minute."; g.noteUntil = Date.now() + 8000; }
         }
@@ -1339,14 +1341,15 @@
         let st; try { st = g.engine.state(); } catch (_e) { return; }
         g.st = st; g.seat = st.seat === null || st.seat < 0 ? 0 : st.seat;
         st.seats.forEach((x, i) => {
-          const mine = st.seat === i, name = !x.on ? "Empty" : mine ? "You" : st.online ? seatName(x.key) || x.name : TEAMS[i];
+          const mine = st.seat === i, name = !x.on ? "Empty" : mine ? "You" : st.online ? seatName(x.key) || x.name : crew ? crew.names[i - 1] : TEAMS[i];
           if (x.key) verify(x.name === "YOU" ? me && me.name : x.name, x.key);
           chips[i].c.className = x.on ? "" : "off"; chips[i].n.textContent = name; chips[i].b.textContent = x.on ? x.pieces.filter((v) => v === 56).length + "/4 home" : "\u00A0";
         });
+        if (crew && !st.online && (st.phase === "playing" || st.phase === "finished")) crew.see(st.seats, st.winner, performance.now());
         const m = st.seats[g.seat], n = st.seats.filter((x) => x.on).length, w = st.winner;
         let line = "";
         if (st.phase === "lobby") line = n < 2 ? "Your seat is ready. The match starts 30 seconds after one more player sits down." : st.seconds > 0 ? "Starts in " + st.seconds + " seconds" : "Starting\u2026";
-        else if (st.phase === "finished") line = w === st.seat ? (st.claim ? "You win! Your relic is waiting." : "You win!") : w !== null && w >= 0 ? (st.online ? seatName(st.seats[w].key) : TEAMS[w]) + " wins this one." : "The match is over.";
+        else if (st.phase === "finished") line = w === st.seat ? (st.claim ? "You win! Your relic is waiting." : "You win!") : w !== null && w >= 0 ? (st.online ? seatName(st.seats[w].key) : crew ? crew.names[w - 1] : TEAMS[w]) + " wins this one." : "The match is over.";
         else if (st.phase === "opening") line = "Opening the table\u2026";
         else if (!m.last) line = "Tap or hold to roll, or switch on Auto. Nobody waits for a turn.";
         else line = "You rolled " + m.last + (m.pieces.every((v) => v < 0) ? ". A 6 brings a token out." : m.last === 6 ? "!" : ""); // steady words: only the number changes
@@ -1507,12 +1510,12 @@
         w.seats.forEach((x, p) => {
           const q = places[p], mine = p === w.mine;
           // the person on the stool, as their own avatar
-          const who = !x.on ? "" : mine ? "me" + api.avatar() : w.online && x.key ? x.key + looks(x.key) : "bot" + p;
+          const who = !x.on ? "" : mine ? "me" + api.avatar() : w.online && x.key ? x.key + looks(x.key) : "bot" + p + (game && game.crew ? game.crew.names[p - 1] : "");
           if (q.who !== who) {
             if (q.body) { q.body.remove(); q.body = null; }
             q.who = who;
             if (who) {
-              q.body = api.makeAvatar(mine ? api.avatar() : w.online && x.key ? looks(x.key) : (api.avatar() + 2 + p * 3) % n);
+              q.body = api.makeAvatar(mine ? api.avatar() : w.online && x.key ? looks(x.key) : game && game.crew ? game.crew.looks[p - 1] : (api.avatar() + 2 + p * 3) % n);
               const c = Math.cos(TURN), s = Math.sin(TURN), sx = q.x * 1.3, sz = q.z * 1.3;
               q.body.root.position.set(SPOT.x + sx * c + sz * s, 0.02, SPOT.z - sx * s + sz * c);
               q.body.root.rotation.y = q.s.rotation.y + TURN;
@@ -1575,8 +1578,9 @@
           if (!x.on || (p === w.mine) || !root.visible || tags.hidden) { q.tag.style.display = "none"; return; }
           const at = q.body.root.position.clone(); at.y = 1.32; const far = at.distanceTo(using.position) > 40; at.project(using);
           if (far || at.z > 1 || Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) { q.tag.style.display = "none"; return; }
-          q.tag.style.display = ""; const t = key ? seatName(key) : TEAMS[p]; if (q.tag.textContent !== t) q.tag.textContent = t;
-          q.tag.style.transform = `translate(${((at.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+          q.tag.style.display = ""; const crew = !key && game && game.crew, says = crew ? crew.says(p, performance.now()) : "", t = key ? seatName(key) : crew ? crew.names[p - 1] : TEAMS[p]; if (q.tagged !== t + says) { q.tagged = t + says; q.tag.replaceChildren(t); if (says) el("b", q.tag, says); q.half = q.tag.offsetWidth / 2 + 6; }
+          const x0 = (at.x + 1) / 2 * innerWidth, half = Math.min(q.half, innerWidth / 2); // while playing, a name or a word is never cut by the edge
+          q.tag.style.transform = `translate(${(game ? clampTo(x0, half, innerWidth - half) : x0).toFixed(1)}px,${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
         });
       }
       const seatedKeys = () => new Set(view().seats.filter((x) => x.on && x.key).map((x) => x.key));
@@ -1666,12 +1670,14 @@
       const x = el("button", head, "\u00D7", "close"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = () => api.close();
       const body = el("div", panel, null, "tableBody"); let was = "";
       function render() {
-        const now = JSON.stringify([read, !!me, list.map((t) => [t.code, t.playing, t.keys.map(seatName)]), best.map((w) => [seatName(w.key), w.wins])]);
+        const foes = globalThis.SVARGA_RESIDENTS?.rivals?.() || []; // an AI resident of each strength
+        const now = JSON.stringify([read, !!me, list.map((t) => [t.code, t.playing, t.keys.map(seatName)]), best.map((w) => [seatName(w.key), w.wins]), foes.map((f) => f.name)]);
         if (now === was && body.firstChild) return;
         was = now; body.replaceChildren();
         const button = (parent, text, go, cls) => { const b = el("button", parent, text, cls); b.type = "button"; b.onclick = go; return b; };
         el("p", body, "Flick, pocket, cover the queen. Win boards to open new boards, coins and strikers.", "kNote");
-        button(body, "Play the computer", () => sit({ ai: true }), "primary");
+        if (foes.length) { el("h3", body, "Play an AI resident of Svarga"); for (const f of foes) button(body, f.name + " " + f.skill, () => sit({ ai: true, rival: f }), f === foes[0] ? "primary" : ""); }
+        else button(body, "Play the computer", () => sit({ ai: true }), "primary");
         button(body, me ? "Two players" : "Sign in to play with others", () => online({}));
         if (me) button(body, "Four players, two teams", () => online({ four: true }));
         if (!read) el("p", body, "Looking at the tables\u2026", "kNote");
@@ -1816,7 +1822,7 @@
       }
       look().catch(() => {}); let tick = 0;
       setInterval(() => { if (doc.hidden || over || !inCity()) return; const c = api.camera && api.camera.position; if (c && model && Math.hypot(c.x - AT.x, c.z - AT.z) < 30 && list.some((t) => t.playing) || ++tick % 8 === 0) look().catch(() => {}); }, 1500);
-      return { near, button: sitButton, open, keys: () => (model ? model.keys() : new Set()), signedIn() { const w = after; after = null; if (w) sit(w); return !!w; }, drop() { after = null; }, busy: () => !!over, state: () => ({ list, best, model: !!model }) };
+      return { near, button: sitButton, open, play: (id) => sit({ ai: true, rival: (globalThis.SVARGA_RESIDENTS?.rivals?.(id) || []).find((f) => f.id === id) }), keys: () => (model ? model.keys() : new Set()), signedIn() { const w = after; after = null; if (w) sit(w); return !!w; }, drop() { after = null; }, busy: () => !!over, state: () => ({ list, best, model: !!model }) };
     })() : null;
 
     // near the table the button shows; and nobody walks through it
@@ -1896,7 +1902,8 @@
           here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name), carriers: { ...carriers } };
       },
       carryWord, wordsOpen: () => wordsOpen, readWords: () => readWords().catch(() => {}), signedIn: () => !!me,
-      villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(), carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
+      villas: () => onChain.size, openLudo, openCarroms: () => carroms && carroms.open(),
+      playWith: (what, id) => { if (what === "ludo") sit({ bots: true, with: id }); else if (carroms) carroms.play(id); }, carroms: () => carroms && carroms.state(), readVillas, offices: () => given.size, readOffices });
   }
 
   // ---------------------------------------------------------------- a link to a home, and a first-visit welcome

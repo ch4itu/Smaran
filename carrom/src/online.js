@@ -160,7 +160,7 @@ addEventListener('pagehide',()=>{if(O.player){O.player.forget();O.player=null}})
 
 // the table in Svarga opens this page over the city, with the player signed in there: start(player, what) and closed(note, leaving).
 // leaving settles when the table has been told; the frame must live until then
-if(new URLSearchParams(location.search).get('in')==='svarga'&&parent!==window){const on=CR.onScreen;let live=false;const T=globalThis.CARROMS_TABLE={closed:null,async start(player,what){O.player=player;shown();if(what.ai){CR.quickStart();live=true;return''}CR.screen('online');
+if(new URLSearchParams(location.search).get('in')==='svarga'&&parent!==window){const on=CR.onScreen;let live=false;const T=globalThis.CARROMS_TABLE={closed:null,async start(player,what){O.player=player;shown();if(what.ai){CR.quickStart(what.rival);live=true;return''}CR.screen('online');
   try{if(what.watch!==undefined){O.session=null;enter(await readOne(what.watch),null)}else if(what.join!==undefined)await join(what.join);else await quick(!!what.four)}catch(e){return e.message||'That did not work. Try again.'}live=true;return''}};
  CR.onScreen=s=>{on(s);if(live&&(s==='home'||s==='online')){live=false;setTimeout(()=>T.closed&&T.closed($('olMsg').textContent,O.leaving),0)}}}
 
