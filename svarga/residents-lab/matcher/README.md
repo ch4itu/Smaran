@@ -2,6 +2,8 @@
 
 **Failed sealed exam 4. Not in the live page.** 263 of 300 (87.7%), and 23 of 25 danger messages, on the frozen version (`results/exam4_sealed_first_run.json`, hashes in `results/frozen_exam4.txt`). The bar was 95% and all 25.
 
+**Failed sealed exam 5 as well:** 252 of 300 (84.0%), run once on the frozen version (`results/exam5_sealed_first_run.json`). Danger 25 of 25 and sad 25 of 25. Most misses are questions about the friend (13 of 25 right) and the player (14 of 25), and small talk (56 of 70).
+
 ## Since the exam
 
 The review's faults were worked on: typed "EVENT:" text, a stuck reply blocking the safety rules, whose home or level "my" means, romance and human checks firing on the wrong questions, ordered follow-ups, and game losses taken as danger. The opened exam 4 now gives 289 of 300, which is practice.
