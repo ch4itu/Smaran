@@ -680,8 +680,10 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
   const doorFund = () => new A.PublicKey(DOOR) && A.PublicKey.findProgramAddressSync([C.te.encode('smaran-door')], new A.PublicKey(DOOR))[0].toBytes();
   const fillIx = doors => ({ programId: pubkey(DOOR), data: Uint8Array.of(1), keys: [{ pk: doorFund(), signer: false, writable: true }, { pk: pubkey('Sysvar1nstructions1111111111111111111111111'), signer: false, writable: false }, ...doors.map(d => ({ pk: playerKey(d), signer: false, writable: true }))] });
   const computeIx = units => ({ programId: pubkey('ComputeBudget111111111111111111111111111111'), keys: [], data: Uint8Array.of(2, units & 255, (units >> 8) & 255, (units >> 16) & 255, 0) });
+  let doorSet = null; // only the doors that the program itself has on its list
   async function doorsNow(url) {
-    const doors = await doorKeys(), rent = await rpc(url, 'getMinimumBalanceForRentExemption', [80]);
+    if (!doorSet) { const v = (await rpc(url, 'getAccountInfo', [b58encode(doorFund()), { encoding: 'base64', commitment: 'confirmed' }])).value; if (!v) throw new Error('The sign-up fund was not found on Solana.'); const d = C.base64ToBytes(v.data[0]); doorSet = new Set(Array.from({ length: d[9] }, (_, i) => b58encode(d.slice(64 + 32 * i, 96 + 32 * i)))); }
+    const doors = (await doorKeys()).filter(d => doorSet.has(d.addr)), rent = await rpc(url, 'getMinimumBalanceForRentExemption', [80]);
     const { value } = await rpc(url, 'getMultipleAccounts', [doors.map(d => d.addr), { encoding: 'base64', dataSlice: { offset: 0, length: 0 }, commitment: 'confirmed' }]);
     return doors.map((d, i) => ({ door: d, left: value[i] ? value[i].lamports - rent : -1 }));
   }
@@ -706,10 +708,13 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
       for (let k = 0; ; k++) {
         await sleep(700);
         const status = (await rpc(url, 'getSignatureStatuses', [[sig]]).catch(() => null))?.value?.[0];
-        if (status?.err) throw refuse(status.err, explainTxError(status.err));
+        if (status?.err && own(status.err) !== null) throw refuse(status.err, explainTxError(status.err));
+        if (status?.err) { shut.add(mine.addr); break; } // not the registry's no: another door
         if (status && status.confirmationStatus !== 'processed') return sig;
         if (k % 3 === 2) rpc(url, 'sendTransaction', [wire, { encoding: 'base64', skipPreflight: true }]).catch(() => {}); // Solana may lose it: say it again
-        if (k % 8 === 7 && !status) { const height = await rpc(url, 'getBlockHeight', [{ commitment: 'confirmed' }]).catch(() => 0); if (height > latest.lastValidBlockHeight) break; } // it can never arrive now
+        if (k % 8 === 7 && !status) { const height = await rpc(url, 'getBlockHeight', [{ commitment: 'confirmed' }]).catch(() => 0); if (height > latest.lastValidBlockHeight) { shut.add(mine.addr); break; } } // it can never arrive now
+        // somebody emptied this door meanwhile: do not wait a minute for nothing. Should this one still arrive, createPlayer sees that the name is mine
+        if (k % 4 === 3 && !status) { const now = await doorsNow(url).catch(() => null), x = now && now.find(y => y.door === mine); if (x && x.left < 10000) { shut.add(mine.addr); break; } }
       }
     }
     throw new Error(`${label} did not get through to Solana. Please try again.`);
@@ -805,9 +810,13 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
           signature = await sendToEr(erUrl, human, [registerIx(owner, found.nameHash, proof.nonce, envelope, found.path)], 'Registration');
           break;
         } catch (error) {
+          // an earlier try did arrive after all: the name stands there under this very key
+          const mine = f => DOOR && f.entry && C.equalBytes(f.entry.owner, owner);
+          if (error.code === 7 && DOOR) { const again = await lookup(normalized, { erUrl, baseUrl, requireEr: true }); if (mine(again)) { found = again; signature = null; break; } }
           // the shard got busier while we solved (6): look again and solve at its new size
           if (attempt < 2 && error.code === 6) {
             found = await lookup(normalized, { erUrl, baseUrl, requireEr: true });
+            if (mine(found)) { signature = null; break; }
             if (found.entry) throw new Error('That username is taken. Use Sign in instead.');
             if (found.full) throw new Error(ERRORS[8]);
             const extra = Math.max(rushExtra(found.header), proof.bits - PIECE_BITS + 1);
@@ -818,7 +827,8 @@ onmessage = e => { const { mid, block, piece, bits } = e.data; let n = -1;
           // another sign-up took the last free slot first: look again, the name moves on to the next step
           if (attempt >= 2 || ![8, 14].includes(error.code)) throw error;
           found = await lookup(normalized, { erUrl, baseUrl, requireEr: true });
-          if (found.entry) throw new Error('That username is taken. Use Sign in instead.');
+          if (mine(found)) { signature = null; break; }
+            if (found.entry) throw new Error('That username is taken. Use Sign in instead.');
           if (found.full) throw new Error(ERRORS[8]);
         }
       }

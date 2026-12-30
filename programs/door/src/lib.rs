@@ -9,7 +9,7 @@
 //! A door holds only a few fees. What it can lose is that little. This program fills it up again from one fund that
 //! anyone can send SOL to:
 //!   * in a transaction that also makes a new name in the Smaran registry (that costs the sender the sign-up puzzle), or
-//!   * once an hour, when anybody asks.
+//!   * once an hour for each door, when anybody asks.
 //! There is no withdraw, no admin after the start, and what leaves the fund in a day is limited (NAME_CAP and HOUR_CAP).
 //!
 //! What it cannot stop: somebody who burns the doors' money on fees of their own, again after every fill. As long as they
@@ -48,17 +48,18 @@ const NAME_MAX: u64 = 20_000;
 const HOUR_CAP: u64 = 24 * MAX_DOORS as u64 * FULL;
 
 const FUND_SEED: &[u8] = b"smaran-door";
-const MAX_DOORS: usize = 16;
-const FUND_SIZE: usize = 64 + 32 * MAX_DOORS;
+const MAX_DOORS: usize = 8;
+const FUND_SIZE: usize = 576;
 const MAGIC: &[u8; 8] = b"SMDOOR01";
 const F_BUMP: usize = 8;
 const F_DOORS: usize = 9;
-const F_HOUR: usize = 16; // when somebody last asked without making a name
 const F_DAY: usize = 24;
 const F_PAID_TODAY: usize = 32;
 const F_PAID_TOTAL: usize = 40;
 const F_PAID_HOURLY: usize = 48;
 const F_LIST: usize = 64;
+/// For each door: when it was last filled without a new name. Each has its own hour, so that filling one does not keep the others empty.
+const F_HOURS: usize = F_LIST + 32 * MAX_DOORS;
 
 const MAX_PERMITTED_DATA_INCREASE: usize = 10_240;
 const MAX_ACCOUNTS: usize = 3 + MAX_DOORS;
@@ -72,10 +73,12 @@ const ERR_TAG: u32 = 11;
 const ERR_EXISTS: u32 = 44;
 /// This account is not one of the doors.
 const ERR_DOOR: u32 = 50;
-/// No name was made in this transaction, and somebody asked less than an hour ago.
+/// No name was made in this transaction, and all these doors were filled less than an hour ago.
 const ERR_WAIT: u32 = 51;
 /// All given doors are full, or the fund is empty, or the day's limit is reached.
 const ERR_NOTHING: u32 = 52;
+/// Only once in a transaction, and only as an instruction of its own, not from another program.
+const ERR_ONCE: u32 = 53;
 
 // ---------------------------------------------------------------- runtime
 /// One account as the loader hands it over, or as a host test builds it.
@@ -187,12 +190,16 @@ mod sys {
             signers_seeds: *const SolSignerSeeds,
             signers_seeds_len: u64,
         ) -> u64;
+        fn sol_get_stack_height() -> u64;
         fn sol_get_clock_sysvar(addr: *mut u8) -> u64;
         fn sol_get_rent_sysvar(addr: *mut u8) -> u64;
         pub fn abort() -> !;
     }
     const NULL_BYTES: SolBytes = SolBytes { addr: core::ptr::null(), len: 0 };
 
+    pub fn stack_height() -> u64 {
+        unsafe { sol_get_stack_height() }
+    }
     pub fn log(msg: &str) {
         unsafe { sol_log_(msg.as_ptr(), msg.len() as u64) }
     }
@@ -442,23 +449,29 @@ fn is_door(a: &Acc, fund: &[u8; 32]) -> bool {
 }
 
 /// Did an earlier instruction of this same transaction make a new name? Had it failed, nothing after it would run.
-fn made_a_name(sysvar: &Acc) -> bool {
+/// One name is good for one filling: a second one in the same transaction is refused.
+fn made_a_name(sysvar: &Acc, program_id: &[u8; 32]) -> Result<bool, u32> {
     let d = sysvar.data();
     let r16 = |o: usize| u16::from_le_bytes([d[o], d[o + 1]]) as usize;
     let here = r16(d.len() - 2);
+    let mut named = false;
     for i in 0..here {
         let mut o = r16(2 + 2 * i);
         o += 2 + 33 * r16(o);
         let len = r16(o + 32);
-        if eq32(&d[o..o + 32], &REGISTRY) && len > 0 && d[o + 34] == REGISTER {
-            return true;
+        if eq32(&d[o..o + 32], program_id) {
+            return Err(ERR_ONCE);
         }
+        named |= eq32(&d[o..o + 32], &REGISTRY) && len > 0 && d[o + 34] == REGISTER;
     }
-    false
+    Ok(named)
 }
 
 fn ix_refill(c: &Ctx) -> Result<(), u32> {
     let (accs, program_id) = (c.accs, c.program_id);
+    if sys::stack_height() != 1 {
+        return Err(ERR_ONCE);
+    }
     if c.n < 3 || c.n > 2 + MAX_DOORS || c.ix.len() != 1 {
         return Err(ERR_ACCOUNTS);
     }
@@ -471,10 +484,7 @@ fn ix_refill(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_ACCOUNTS);
     }
     let now = clock().1.max(0);
-    let named = made_a_name(sysvar);
-    if !named && now - (rd64(d, F_HOUR) as i64) < HOUR {
-        return Err(ERR_WAIT);
-    }
+    let named = made_a_name(sysvar, program_id)?;
     let today = now as u64 / DAY as u64;
     let same = rd64(d, F_DAY) == today;
     let (mine, other, cap) = if named { (F_PAID_TODAY, F_PAID_HOURLY, NAME_CAP) } else { (F_PAID_HOURLY, F_PAID_TODAY, HOUR_CAP) };
@@ -482,10 +492,15 @@ fn ix_refill(c: &Ctx) -> Result<(), u32> {
     let most = if named { NAME_MAX } else { u64::MAX };
     let mut can = cap.saturating_sub(paid_today).min(most).min(fund.lamports().saturating_sub(rent_minimum(FUND_SIZE)));
     let (full, count) = (rent_minimum(NONCE_SIZE) + FULL, d[F_DOORS] as usize);
-    let mut paid = 0u64;
+    let (mut paid, mut waits) = (0u64, 0usize);
     for door in &accs[2..c.n] {
-        if !door.is_writable || !(0..count).any(|i| eq32(&d[F_LIST + 32 * i..F_LIST + 32 * i + 32], door.key())) || !is_door(door, fund.key()) {
+        let i = (0..count).find(|&i| eq32(&d[F_LIST + 32 * i..F_LIST + 32 * i + 32], door.key())).ok_or(ERR_DOOR)?;
+        if !door.is_writable || !is_door(door, fund.key()) {
             return Err(ERR_DOOR);
+        }
+        if !named && now - (rd64(d, F_HOURS + 8 * i) as i64) < HOUR {
+            waits += 1;
+            continue;
         }
         let give = full.saturating_sub(door.lamports()).min(can);
         unsafe {
@@ -494,13 +509,13 @@ fn ix_refill(c: &Ctx) -> Result<(), u32> {
         }
         can -= give;
         paid += give;
+        if !named && give > 0 {
+            wr64(d, F_HOURS + 8 * i, now as u64);
+        }
     }
     if paid == 0 {
         // a new name must never fail because the fund is empty
-        return if named { Ok(()) } else { Err(ERR_NOTHING) };
-    }
-    if !named {
-        wr64(d, F_HOUR, now as u64);
+        return if named { Ok(()) } else if waits > 0 { Err(ERR_WAIT) } else { Err(ERR_NOTHING) };
     }
     if !same {
         wr64(d, F_DAY, today);
