@@ -74,6 +74,11 @@ tours by van, sky and yacht. Here it runs on Smaran.
   table lists the five players with the most wins. The rules, bots, online tables and relics are the game page's own:
   `../ludo-freeflow/?in=svarga` runs unseen in a small frame as the engine (`LUDO_TABLE`), and Svarga hands it the
   signed-in player in memory only. A first relic won there shows the new home as soon as it is recorded.
+- **They look back on their day.** From 2 January 2027, on the way home, each resident thinks about the evening, and what
+  they make of it changes what they do next. After a quarrel one means to say sorry first, and another is sure the friend
+  was wrong, until some days later they see it the other way. They look for a friend they have missed, give up a trade after
+  bad days, or stop chasing the next level. Whoever walks close by sees the thought; in a talk a player can ask "What is on
+  your mind?" and "Have you changed your mind lately?". Same shared rules as the rest of their lives: no server, no model.
 - **The residents play.** Instead of nameless bots, three AI residents who are awake sit down at the Ludo table with the
   player, and at the Carroms table one of three residents (a learner, a good player, a master) is the opponent. The moves
   come from each game's own computer player, so the rules hold for everyone; a resident's trait decides which legal move
