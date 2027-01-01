@@ -1,0 +1,15 @@
+[package]
+name = "nandana"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+solana-compiler-builtins.workspace = true
+
+[features]
+rehearsal = []
+mainnet = []

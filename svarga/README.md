@@ -89,6 +89,10 @@ tours by van, sky and yacht. Here it runs on Smaran.
   they prefer in Ludo, and what they say. They remember the games in the player's own browser and talk about them later.
   A resident can also be asked to play, in a talk. A player's table is their own: other players do not see these games.
   (`svarga/residents/play.js`; the engine takes `company` in `LUDO_TABLE.start` and `rival` in `CARROMS_TABLE.start`.)
+- **Nandana and Naraka.** A garden quarter in Sunward with 21 plots (button Nandana, top left), and below its old well a dark place to lead trapped
+  souls out of, alone or with up to three friends. Alone needs no sign-in. Svarga's own walking, views and avatars go on working below. Code in
+  `svarga/nandana/` (`build.mjs` makes `quarter.js`, `login/build.py` puts it in the page), program in `programs/nandana`. Shown only where the network has
+  that program (`nandanaProgram` in the config; Devnet has it by default).
 - **The city passport.** Places visited, City Post deliveries and flying companions are kept with the player's account
   (`programs/city`, `SetPassport`, in the spare bytes of their character's record), so they follow the player to any
   device. What was earned before signing in is added on sign-in.

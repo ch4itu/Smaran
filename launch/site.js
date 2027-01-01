@@ -69,6 +69,7 @@ if (WORLD) Object.assign(cfg, { playProgram: net.PLAY, playPublic: true, cityPro
 const ADS = net.ADS && net.ADS !== 'none';
 if (ADS) cfg.adsProgram = net.ADS;
 if (CARROM) cfg.carromProgram = net.CARROM;
+if (net.NANDANA && net.NANDANA !== 'none') cfg.nandanaProgram = net.NANDANA; // the garden quarter of Svarga and Naraka below it
 if (net.ADS_AUTHORITY && net.ADS_AUTHORITY !== 'none') cfg.siteOwner = net.ADS_AUTHORITY; // gives Svarga's offices
 for (const [k, v] of Object.entries(cfg)) if (k !== 'vegamRelay' && v !== true && (!v || v === 'none')) { console.error(`network file has no ${k}`); process.exit(2); }
 // The two addresses can be replaced in a browser through network/ (for developers, e.g. a node of their own): a saved

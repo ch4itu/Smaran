@@ -476,12 +476,12 @@
       return hash;
     }
     // the key pair is a copy taken before any await: signing out wipes the player's key right after
-    function send(who, account, data, more = [], units = 0) {
+    function send(who, account, data, more = [], units = 0, programId = PROGRAM) {
       const sk = Uint8Array.from(who.secretKey), kp = W.Keypair.fromSecretKey(sk);
       return blockhash().then((recentBlockhash) => {
         const tx = new W.Transaction({ feePayer: kp.publicKey, recentBlockhash });
         if (units) tx.add(W.ComputeBudgetProgram.setComputeUnitLimit({ units }));
-        tx.add(new W.TransactionInstruction({ programId: PROGRAM, data,
+        tx.add(new W.TransactionInstruction({ programId, data,
           keys: [{ pubkey: kp.publicKey, isSigner: true, isWritable: false }, { pubkey: account, isSigner: false, isWritable: true },
             ...more.map((m) => (m instanceof W.PublicKey ? { pubkey: m, isSigner: false, isWritable: false } : { isSigner: false, ...m }))] }));
         tx.sign(kp);
@@ -505,7 +505,7 @@
     }
     // inside a building or on a trip to another place the camera is in that place's own scene, so its position means
     // nothing in the city: the player leaves the room there and comes back on return
-    const inCity = () => { const c = api.current?.(); return !c || c === api.world; };
+    const inCity = () => { if (globalThis.NARAKA?.inside) return false; /* below the garden */ const c = api.current?.(); return !c || c === api.world; };
     // a step goes out every tenth of a second without waiting for the one before to be answered. A browser keeps at most
     // 6 requests to one server going and queues the rest, so on a slow line the steps are spaced to keep about 4 on the way.
     let away = false, onWay = 0, trip = 300;
@@ -779,8 +779,8 @@
       throw new Error("That picture could not be made small enough. Try another one.");
     }
     // sent, and answered by the rollup: says so if it was refused
-    async function sure(who, account, data, more, units) {
-      const sig = await send(who, account, data, more, units);
+    async function sure(who, account, data, more, units, programId) {
+      const sig = await send(who, account, data, more, units, programId);
       for (let i = 0; i < 40; i++) {
         const st = (await conn.getSignatureStatuses([sig])).value[0];
         if (st && st.err) { const e = st.err.InstructionError; throw Object.assign(new Error("refused"), { code: e && e[1] && e[1].Custom }); }
@@ -1894,7 +1894,11 @@
     // the villa editor opens only for the signed-in keeper of that villa (as a SmaranWorld village is built only by its keeper)
     Object.defineProperty(globalThis, "SVARGA_OFFICE_EDIT", { value: (code) => !!me && given.get(code)?.owner === me.publicKey });
     Object.defineProperty(globalThis, "SVARGA_CAN_EDIT", { value: (code) => !!me && !!code && api.registry.mine()?.code === code });
-    globalThis.SVARGA_SMARAN = Object.freeze({ room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length,
+    globalThis.SVARGA_SMARAN = Object.freeze({
+      // for the garden quarter and what lies below it (svarga/nandana): only where the network has their program
+      quarter: { W, conn, send, sure, verify, nameOf, now: chainNow, me: () => me, signIn: () => open.click(), validator: CFG.publicRollup || "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57",
+        program: CFG.nandanaProgram || (CFG.network && CFG.network !== "devnet" ? null : "FAs9E1QcPzTtdRKVNMfT6dFEc4EcHjwndn7ptBGpvbEA") },
+      room: ROOM.toBase58(), chat: CHAT.toBase58(), remotes: () => remotes.size, homes: () => order.length,
       // what the residents may know of the players: only what the chain already shows everyone, and only names the registry confirms
       people: () => {
         const p = desk ? desk.get() : null, home = me && api.registry.mine();

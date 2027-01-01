@@ -342,12 +342,26 @@ def inline_svarga_js(html: str) -> str:
     raise SystemExit('could not find svarga-smaran.js script tag or inline block')
 
 
+quarter_src = (ROOT / 'svarga' / 'nandana' / 'quarter.js').read_text(encoding='utf-8').strip() + '\n'
+
+
+def inline_quarter_js(html: str) -> str:
+    """Nandana and Naraka (svarga/nandana): one script, right after svarga-smaran.js."""
+    tag = f'<script data-source="quarter.js">\n{quarter_src}</script>'
+    rx = re.compile(r'<script data-source="quarter\.js">.*?</script>', flags=re.S)
+    if rx.search(html):
+        return rx.sub(lambda _: tag, html, count=1)
+    at = html.index('</script>', html.index('<script data-source="svarga-smaran.js">')) + len('</script>')
+    return html[:at] + '\n' + tag + html[at:]
+
+
 # Svarga (the 3D city) is made by svarga/patch.py from a Svarga export; it carries sign-in, relics, ads and its own glue
 transform_html(ROOT / 'svarga' / 'index.html', 'svarga/index.html', [
     ('smaran.js', inline_smaran_js),
     ('relics.js', inline_relics_js),
     ('ads.js', inline_ads_js),
     ('svarga-smaran.js', inline_svarga_js),
+    ('quarter.js', inline_quarter_js),
 ])
 transform_html(ROOT / 'network' / 'index.html', 'network/index.html', [
     ('arcade.css', inline_arcade_css),
