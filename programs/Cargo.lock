@@ -24,6 +24,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nandana"
+version = "0.1.0"
+dependencies = [
+ "solana-compiler-builtins",
+]
+
+[[package]]
 name = "sabha_superover"
 version = "0.1.0"
 dependencies = [
