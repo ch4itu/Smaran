@@ -56,8 +56,8 @@ programs/carrom/setup.js <network.json> <key>` makes these tables on a network t
 
 They are won, never bought, and kept in the browser. A striker has force (the top speed of a stroke) and aim (how far the
 guide shows the coin going). They count against the computer and for two players on one phone. In online matches and the
-daily puzzle every striker is the same. The guide has four settings: off, line, full (first hit and which way the coin and the
-striker part) and all paths (every rebound). Online matches go up to full, the same for both players.
+daily puzzle every striker is the same. The guide has four settings: off, line, coin direction (first hit and which way the coin and the
+striker part) and every bounce (every path, until all stop). Online matches go up to coin direction, the same for both players.
 
 ## Checks
 
