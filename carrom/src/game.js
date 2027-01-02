@@ -2,7 +2,8 @@
 const CR=(()=>{'use strict';
 const C=Carrom,{N,CM,RC,RS,HALF,PC,LINE_Y,LINE_X,S_MIN,S_MAX,WHITE,BLACK,R}=C,$=id=>document.getElementById(id),TICK=1/1920,{SPAN,PAD,BOARDS,COINS,STRIKERS,disc,ring,rng,paintBoard,paintCoin,paintStriker,paintRoom}=Art,{snd}=Sound;
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('smaran.carrom.'+k));localStorage.setItem('smaran.carrom.'+k,JSON.stringify(v))}catch(e){return null}};
-const set=Object.assign({rule:'classic',people:4,level:1,target:1,board:0,coins:0,aim:2,look:0,sound:1,evening:0,buzz:1,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',striker:0},store('set')||{});const aimLevel=()=>G.mode==='online'?Math.min(2,set.aim):set.aim;Sound.when(()=>!!set.sound);const audio=Sound.ready;
+const set=Object.assign({rule:'classic',people:4,level:1,target:1,board:0,coins:0,aim:2,look:0,sound:1,evening:0,buzz:1,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',striker:0},store('set')||{});// the lines tell what will happen only for a stroke that is being aimed here, not for the other player's as it is shown
+const aimLevel=()=>G.mode==='online'&&!human()?Math.min(2,set.aim):set.aim;Sound.when(()=>!!set.sound);const audio=Sound.ready;
 const mix=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),sleep=ms=>new Promise(r=>setTimeout(r,ms)),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz=p=>{if(set.buzz&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}};
