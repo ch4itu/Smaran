@@ -1,0 +1,12 @@
+// More than one garden (svarga/nandana/chain.js): who has a plot sees their own garden, others one with a plot for them. Pretend accounts.
+// SVARGA needs nothing else: node svarga/tests/nandana-gardens.mjs
+import { createRequire } from "node:module"; const W = createRequire(new URL("../../programs/save-fund/refill/", import.meta.url))("@solana/web3.js");
+globalThis.document = { hidden: false, getElementById: () => null }; const { quarter } = await import("../nandana/chain.js"); let bad = 0; const ok = (n, p, d = "") => { if (!p) bad++; console.log(p ? "PASS" : "FAIL", n, d); }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const P = W.Keypair.generate().publicKey, at = (i) => W.PublicKey.findProgramAddressSync([Buffer.from("quarter"), Uint8Array.of(i)], P)[0].toBase58(), data = {}, who = () => W.Keypair.generate().publicKey, sent = [];
+const garden = (i) => (data[at(i)] = new Uint8Array(10212)), take = (i, plot, key, row = plot) => { const d = data[at(i)], o = 64 + 21 * 148 + row * 88; d.set(key.toBytes(), o); d[o + 32] = plot + 1; new DataView(d.buffer).setUint32(o + 36, Date.now() / 1000, true); d[64 + plot * 148] = row + 1; };
+garden(255); garden(240); data[at(254)] = new Uint8Array(5552); const old = who(); for (let i = 0; i < 21; i++) take(255, i, i === 4 ? old : who()); let me = null;
+const conn = { getMultipleAccountsInfo: async (l) => l.map((k) => (data[k.toBase58()] ? { data: data[k.toBase58()] } : null)), onAccountChange: () => 1, removeAccountChangeListener: async () => {} };
+const Q = { W, conn, me: () => me, nameOf: () => "", verify() {}, now: () => Date.now() / 1000, validator: P.toBase58(), sure: async (_, a, d) => { sent.push([a.toBase58(), d[1]]); } };
+const g = quarter(Q, P.toBase58()).garden(() => {}), free = () => g.state.g.plots.filter((p) => !p).length; await wait(50); ok("the first garden is full: a visitor sees the next", free() === 21);
+me = { publicKey: old.toBase58(), name: "asha" }; await g.do({ do: "harvest" }); ok("who has a plot in the first one works there", sent.at(-1)[0] === at(255) && sent.at(-1)[1] === 255); ok("and sees it", free() === 0 && g.state.g.farmers[me.publicKey].plot === 4);
+me = { publicKey: who().toBase58(), name: "ravi" }; await g.do({ do: "take", plot: 3 }); ok("somebody new takes a plot in the second", sent.at(-1)[0] === at(240) && sent.at(-1)[1] === 240); console.log(bad ? `${bad} FAILED` : "ALL PASS"); process.exit(bad ? 1 : 0);

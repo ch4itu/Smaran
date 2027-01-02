@@ -11,16 +11,17 @@ const [file, keyFile] = process.argv.slice(2), DRY = process.argv.includes('--dr
 const net = JSON.parse(fs.readFileSync(file, 'utf8')), payer = W.Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, 'utf8'))));
 const PROGRAM = new W.PublicKey(net.NANDANA), DLP = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'), SYS = W.SystemProgram.programId;
 const base = new W.Connection(net.baseUrl || 'https://api.devnet.solana.com', 'confirmed'), er = new W.Connection(net.erUrl || 'https://devnet-as.magicblock.app', 'confirmed');
-const SIZE = { 255: 10212, 254: 5552 }, PARTY = 640, RESERVE = 30_000_000;
+const MORE = Number((process.argv.find(a => a.startsWith('--gardens=')) || '=1').split('=')[1]) - 1, GARDENS = Array.from({ length: MORE }, (_, i) => 240 + i); // --gardens=4: the first and three more, 21 plots each
+const SIZE = { 255: 10212, 254: 5552, ...Object.fromEntries(GARDENS.map(i => [i, 10212])) }, PARTY = 640, RESERVE = 30_000_000;
 const pda = (s, p) => W.PublicKey.findProgramAddressSync(s.map(x => typeof x === 'string' ? Buffer.from(x) : x), p)[0], k = (pubkey, isSigner, isWritable) => ({ pubkey, isSigner, isWritable }), sleep = ms => new Promise(r => setTimeout(r, ms));
 const send = async (label, keys, data) => { if (DRY) return console.log('would send', label); for (let n = 1; ; n++) try { return console.log(label, await W.sendAndConfirmTransaction(base, new W.Transaction().add(new W.TransactionInstruction({ programId: PROGRAM, keys, data: Buffer.from(data) })), [payer], { commitment: 'confirmed' })); } catch (e) { if (n >= 4) throw e; await sleep(2500 * n); } };
 (async () => {
   const before = await base.getBalance(payer.publicKey); let cost = 0;
-  for (const idx of [255, 254, 0, 1, 2, 3, 4, 5, 6, 7]) {
-    const acc = pda(['quarter', Buffer.of(idx)], PROGRAM), name = { 255: 'garden', 254: 'words' }[idx] || 'party ' + idx;
+  for (const idx of [255, 254, ...GARDENS, 0, 1, 2, 3, 4, 5, 6, 7]) {
+    const acc = pda(['quarter', Buffer.of(idx)], PROGRAM), name = { 255: 'garden', 254: 'words' }[idx] || (idx >= 240 ? 'garden ' + idx : 'party ' + idx);
     let info = await base.getAccountInfo(acc);
     if (!info || info.owner.equals(SYS)) {
-      cost += await base.getMinimumBalanceForRentExemption(SIZE[idx] || PARTY) + (idx === 255 ? RESERVE : 0);
+      cost += await base.getMinimumBalanceForRentExemption(SIZE[idx] || PARTY) + (SIZE[idx] === 10212 ? RESERVE : 0);
       await send(name + ' made', [k(payer.publicKey, true, true), k(acc, false, true), k(SYS, false, false)], [0, idx]);
       info = DRY ? { owner: PROGRAM } : await base.getAccountInfo(acc);
     }

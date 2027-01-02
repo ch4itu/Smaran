@@ -13,6 +13,7 @@ instruction. The page is `svarga/nandana/`: `chain.js` reads the accounts and si
 | Account | Size | Saved to Solana |
 |---|---|---|
 | the garden (255) | 10,212 | at most once a UTC day, from its own reserve of 0.03 SOL (30 saves at MagicBlock's announced 0.001) |
+| more gardens (240 to 253) | 10,212 each | as the garden. Made when they are needed: `setup.js --gardens=4` |
 | words and news (254) | 5,552 | never, and wiped before the account could go back |
 | eight parties (0 to 7) | 640 each | never |
 
@@ -20,7 +21,7 @@ instruction. The page is `svarga/nandana/`: `chain.js` reads the accounts and si
   These two are taken over from there and were not tried again with this program.
 - **Names.** Players say their Smaran name; only letters a Smaran name can have are accepted, and pages show it only once the registry confirms it.
 - **What is not checked:** where somebody stands in Naraka. Who lies about their own steps cheats only their own party. Lamps and coins are worth nothing outside the game.
-- **Limits:** 21 plots, 80 farmers remembered (then the one without a plot who has been away longest is forgotten), eight parties at once.
+- **Limits:** in each garden 21 plots and 80 farmers remembered (then the one without a plot who has been away longest is forgotten), eight parties at once.
 - **When the reserve runs low** (fewer than 10 saves), anybody may hand the garden back to Solana (instruction 3) and lend it again with a filled reserve (instruction 1).
 
 Build: `cargo build-bpf` in this folder. Tests: `cd /tmp && cargo test --manifest-path <repo>/programs/nandana/Cargo.toml` (12 tests, one with 200,000 random moves).
