@@ -68,7 +68,7 @@ const power10=()=>G.mode==='online'||G.mode==='daily'?10:strikerForce(),sightOf=
 // The other look: a glass arrow whose colour is the power. It leaves the striker peacock green; a middling pull ends in
 // sapphire and only a hard one in ruby. Diamonds, like
 // the ones inlaid in the frame, run ahead in the colour of the tip and show the direction only. A string goes back to
-// the finger, as on a bow. With "all paths" chosen the paths are drawn too.
+// the finger, as on a bow. With "every bounce" chosen the paths are drawn too.
 const JEWEL=[[0,18,138,92],[.3,14,124,120],[.55,30,78,168],[.75,112,44,130],[1,196,28,40]];
 const jewel=(t,a=1,w=0)=>{t=clamp(t,0,1);let k=1;while(k<JEWEL.length-1&&JEWEL[k][0]<t)k++;const A=JEWEL[k-1],B=JEWEL[k],u=(t-A[0])/(B[0]-A[0]);return`rgba(${[1,2,3].map(i=>Math.round(mix(mix(A[i],B[i],u),255,w))).join()},${a})`};
 function arrow(sx,sy,dx,dy,p,rs,u){const lv=aimLevel(),A0=rs*1.05,L=rs*(2.1+4.9*p),w=rs*(.27+.1*p),h=rs*(.78+.16*p),at=(d,s)=>[sx+dx*d-dy*s,sy+dy*d+dx*s],far=px*(.09+.03*sightOf())*(.45+.55*p),tip=clamp(p/.88,0,1);
