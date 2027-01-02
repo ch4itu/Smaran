@@ -124,6 +124,19 @@ All commands run on your computer, from the repository folder. Claude can prepar
 An upgrade that makes a program bigger must first extend it by at least 10,240 bytes (the loader refuses less):
 `EXTEND_TO=<new size> node tools/deploy.js ... --upgrade` in the rehearsals. That costs rent on the extra bytes.
 
+## The owner's launch page (January 2027)
+
+For later launches nobody needs a computer with the keys on it. `launch/move-page.js` makes one page that holds the
+built programs and, sealed to the owner's Smaran account, the keys of new program addresses. The owner opens it on the
+site (`/launch/`), signs in, picks the admin key file and presses one button. The page (`launch/mover.js`) uploads the
+programs, switches them on, opens the accounts and hands them to MagicBlock, and reads every result back. It reads
+first what is already there, so it can be stopped at any point and started again. The operator key never leaves the
+browser. It is taken off the site when the launch is done.
+
+Rehearsed on Devnet on 2 January 2027 with the mainnet city as the first version and fresh addresses: an upgrade that
+needs more room, two new programs and 27 accounts, about 0.79 SOL, in 3 to 7 minutes; once from Node, stopped halfway
+and started again, and once from the page at phone size with a Smaran sign-in and a sealed key file.
+
 ## Not covered yet
 
 - Magic Over (private rollup, its game, leaderboard and relics programs) and its mainnet pricing, which MagicBlock has
