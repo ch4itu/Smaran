@@ -109,11 +109,11 @@ function themed(rel, s) {
   return s.slice(0, end) + '<style data-source="site-theme.css">\n' + THEME + '</style>\n' + s.slice(end);
 }
 // the front page's menu, fixed at the top of every page of the site (games keep their own screens)
-const MENU_PAGES = new Set(['status/index.html', 'user/index.html', 'blog/index.html', 'privacy/index.html', 'network/index.html', 'ads/index.html', 'whitepaper/index.html']);
+const MENU_PAGES = new Set(['status/index.html', 'user/index.html', 'blog/index.html', 'privacy/index.html', 'network/index.html', 'ads/index.html', 'whitepaper/index.html', 'leaderboard/index.html']);
 function menu(rel, s) {
   if (!MENU_PAGES.has(rel)) return s;
   const here = rel.split('/')[0] + '/';
-  const links = [['../#play', 'Play'], ['../whitepaper/', 'Paper'], ...(WORLD ? [['../svarga/', 'Svarga'], ['../blog/', 'Blog']] : []), ['../status/', 'Fuel'], ['../user/', 'My profile'], ['../privacy/', 'Privacy']];
+  const links = [['../#play', 'Play'], ...(CARROM ? [['../leaderboard/', 'Leaderboard']] : []), ['../whitepaper/', 'Paper'], ...(WORLD ? [['../svarga/', 'Svarga'], ['../blog/', 'Blog']] : []), ['../status/', 'Fuel'], ['../user/', 'My profile'], ['../privacy/', 'Privacy']];
   const css = `<style data-source="site-menu">
 .fa-bar{position:sticky;top:0;z-index:50;background:#f4ecdd;border-bottom:2px solid #ebdfc8;padding:6px max(14px,env(safe-area-inset-left)) 0;margin:0 0 12px;font:700 15px/1.2 ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',sans-serif;color:#2a2420}
 .fa-bar .fa-in{max-width:720px;margin:0 auto}
@@ -152,6 +152,12 @@ const files = [
   ...(WORLD ? [page('smaranworld/index.html', [...words, ...explorer])] : []),
   ...(WORLD ? [page('svarga/index.html', [...words, ...explorer])] : []),
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
+  // one leaderboard for all the games, from the addresses of each game's own
+  ...(CARROM ? [(() => {
+    const at = (seed, program) => W.PublicKey.findProgramAddressSync([Buffer.from(seed), Buffer.of(255)], new W.PublicKey(program))[0].toBase58();
+    const [rel, html] = page('leaderboard/index.html');
+    return [rel, html.replace('<head>', '<head>\n<script data-source="boards">globalThis.FA_BOARDS = ' + JSON.stringify({ ludo: at('lf-table', net.LUDO), carroms: at('cr-table', net.CARROM) }) + ';</script>')];
+  })()] : []),
   page('network/index.html'),
   // the player page keeps its Market Ludo panel only where the network has Market Ludo
   page('user/index.html', [...words, ...explorer, ...(MARKET ? [] : [['<section class="px-panel card"><h2>Market Ludo</h2>', '<section class="px-panel card" hidden><h2>Market Ludo</h2>']])]),

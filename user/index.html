@@ -150,6 +150,7 @@ dialog.px-panel::backdrop { background: rgba(30, 30, 30, .6); }
     <section class="px-panel card"><h2>Relics</h2><div id="relics" class="relics"></div></section>
     <section class="places" aria-label="Places that are theirs"><a class="place p-village locked" id="villageCard" href="../smaranworld/"><span class="ptag">SmaranWorld</span><b id="villageName">Village</b><span id="villageNote">Comes with their first relic.</span></a><a class="place p-home locked" id="homeCard" href="../svarga/"><span class="ptag">Svarga</span><b id="homeName">Home</b><span id="homeNote">Comes with their first relic.</span></a></section>
     <section class="px-panel card"><h2>Ludo Freeflow</h2><div id="ludo" class="stats"></div></section>
+    <section class="px-panel card" id="carromsCard" hidden><h2>Carroms</h2><div id="carroms" class="stats"></div></section>
     <section class="px-panel card"><h2>Market Ludo</h2><div id="market" class="stats"></div></section>
     <p class="note">Account <code id="key"></code>. Read just now from Solana and MagicBlock's rollup, with no server in between.</p>
   </div>
@@ -5066,6 +5067,25 @@ globalThis.Smaran = (() => {
       } catch (e) { $('market').innerHTML = '<p class="note bad">Market Ludo could not be read just now.</p>'; }
     }
 
+    // Carroms: the player's row on its leaderboard
+    let carromsWins = 0;
+    if (CFG.carromProgram) {
+      $('carromsCard').hidden = false;
+      try {
+        const [a] = await readMany([pda([enc('cr-table'), Uint8Array.of(255)], CFG.carromProgram)]);
+        let row = null;
+        if (a && new TextDecoder().decode(a.data.slice(0, 8)) === 'CRBOARD1') {
+          const d = a.data, v = new DataView(d.buffer, d.byteOffset, d.byteLength), n = v.getUint16(8, true);
+          for (let r = 0; r < n; r++) {
+            const o = 16 + r * 56;
+            if (new W.PublicKey(d.slice(o, o + 32)).toBase58() === who.publicKey) row = { wins: v.getUint16(o + 48, true), games: v.getUint16(o + 50, true), coins: v.getUint16(o + 52, true), queens: v.getUint16(o + 54, true) };
+          }
+        }
+        if (row) carromsWins = row.wins;
+        $('carroms').innerHTML = row ? stat(row.wins, 'wins') + stat(row.games, 'games') + stat(row.coins, 'coins') + stat(row.queens, 'queens') : `<p class="note">${esc(who.name)} has not played an online game yet.</p>`;
+      } catch (e) { $('carroms').innerHTML = '<p class="note bad">Carroms could not be read just now.</p>'; }
+    }
+
     // Ludo Freeflow: the player's row on the leaderboard
     if (CFG.ludoProgram) {
       try {
@@ -5083,7 +5103,7 @@ globalThis.Smaran = (() => {
         // points: one balance for Svarga and the games, worked out from what is on chain (programs/city, SetPassport)
         if (CFG.cityProgram) {
           const kb = new W.PublicKey(who.publicKey).toBytes(), [c] = await readMany([pda([enc('svarga-avatars'), Uint8Array.of(kb[0] % 4)], CFG.cityProgram)]).catch(() => []);
-          let pts = 30 * (row ? row.wins : 0), pass = false;
+          let pts = 30 * ((row ? row.wins : 0) + carromsWins), pass = false;
           if (c && new TextDecoder().decode(c.data.slice(0, 8)) === 'SVAVATR1') {
             const t = c.data, v = new DataView(t.buffer, t.byteOffset, t.byteLength);
             for (let o = 32; o + 48 <= t.length; o += 48) {
@@ -5094,7 +5114,8 @@ globalThis.Smaran = (() => {
           }
           if (pass || pts) { chips.unshift([pts + 25 + ' points', 'g']); showChips(); }
         }
-        if (row && row.wins) { chips.unshift([row.wins + (row.wins === 1 ? ' win' : ' wins'), '']); showChips(); }
+        const wins = (row ? row.wins : 0) + carromsWins;
+        if (wins) { chips.unshift([wins + (wins === 1 ? ' win' : ' wins'), '']); showChips(); }
       } catch (e) { $('ludo').innerHTML = '<p class="note bad">Ludo Freeflow could not be read just now.</p>'; }
     }
     $('msg').textContent = ''; $('out').hidden = false;
