@@ -1082,9 +1082,14 @@
     // Districts visited, parcels delivered and flying companions, kept beside the character above (SetPassport). On
     // sign-in what the chain has and what this browser has are put together, so nothing earned before signing in, or on
     // another device, is lost. What another player left in this browser is never taken. Points are one balance for the
-    // city and the games: online Ludo wins are read from Ludo Freeflow's leaderboard, by this page and by the program.
+    // city and the games: online wins are read from the leaderboards of Ludo Freeflow and Carroms, by this page and by the
+    // program. The program counts places and deliveries one at a time, by its own clock, so they go there step by step.
     const desk = globalThis.SVARGA_PASSPORT;
-    const LUDO_POINTS = 30, ludoWins = new Map();
+    const WIN_POINTS = 30, ludoWins = new Map(), carromWins = new Map(), PLACE_GAP = 11500, PARCEL_GAP = 21500;
+    const CARROM_ID = CFG.carromProgram || (CFG.network && CFG.network !== "devnet" ? null : "Fr5Yk7anvb8uk44YuKYqUg21c9yNhTKtsWKepNiqwHX");
+    const carromHere = !!CARROM_ID;
+    let carromRead = false, ludoPages = [], carromPages = [], passAt = 0;
+    const winsRead = () => ludoRead && (carromRead || !carromHere), winsOf = (key) => (ludoWins.get(key) || 0) + (carromWins.get(key) || 0);
     let passFor = "", passKept = "", passBusy = false, passNext = 0;
     const packed = (p) => ({ stamps: p.stamps.reduce((a, i) => (i >= 0 && i < 32 ? a | (1 << i) : a), 0) >>> 0, done: Math.min(65535, p.done), pets: p.pets.reduce((a, i) => a | (1 << i), 0), pet: p.pet + 1 });
     const bitsOf = (v) => Array.from({ length: 32 }, (_, i) => i).filter((i) => (v >>> i) & 1);
@@ -1094,30 +1099,42 @@
       const k = kept || { stamps: 0, done: 0, pets: 0, pet: 0 };
       const both = { stamps: (use.stamps | k.stamps) >>> 0, done: Math.max(use.done, k.done), pets: use.pets | k.pets, pet: mine || !kept ? use.pet : k.pet };
       const spent = (pets) => desk.cost.reduce((a, c, i) => a + ((pets >> i) & 1 ? c : 0), 0);
-      const won = ludoRead ? ludoWins.get(key) || 0 : mine ? here.won : 0;
-      if (spent(both.pets) > 25 + 5 * bitsOf(both.stamps).length + 20 * both.done + LUDO_POINTS * won) both.pets = k.pets; // two first gifts can't both be spent
+      const won = winsRead() ? winsOf(key) : mine ? here.won : 0;
+      if (spent(both.pets) > 25 + 5 * bitsOf(both.stamps).length + 20 * both.done + WIN_POINTS * won) both.pets = k.pets; // two first gifts can't both be spent
       if (both.pet && !((both.pets >> (both.pet - 1)) & 1)) both.pet = 0;
       desk.set({ stamps: bitsOf(both.stamps), done: both.done, pets: bitsOf(both.pets), pet: both.pet - 1, won }, key);
       passFor = key; passKept = kept ? JSON.stringify(kept) : ""; passNext = 0;
     }
-    /** The player's Ludo wins, as the leaderboard has them now: a new win adds its points at once, and says so. */
-    function countLudo() {
-      if (!desk || !me || passFor !== me.publicKey) return;
-      const p = desk.get(), won = ludoWins.get(passFor) || 0;
+    /** The player's online wins, as the leaderboards have them now: a new win adds its points at once, and says so. */
+    let winsWere = null;
+    function countWins() {
+      if (!desk || !me || passFor !== me.publicKey || !winsRead()) return;
+      const p = desk.get(), won = winsOf(passFor), c = carromWins.get(passFor) || 0, was = winsWere && winsWere.key === passFor ? winsWere.c : null;
+      winsWere = { key: passFor, c };
       if (won === p.won) return;
       desk.set({ stamps: p.stamps, done: p.done, pets: p.pets, pet: p.pet, won }, passFor);
-      if (won > p.won) api.notify((won - p.won === 1 ? "Ludo win" : won - p.won + " Ludo wins") + " \u00b7 +" + LUDO_POINTS * (won - p.won) + " points");
+      const n = won - p.won, game = was === null ? "Online" : c - was === n ? "Carroms" : c === was ? "Ludo" : "Online";
+      if (n > 0) api.notify((n === 1 ? game + " win" : n + " " + (game === "Online" ? "online" : game) + " wins") + " \u00b7 +" + WIN_POINTS * n + " points");
+    }
+    /** What to ask the program for next: one new place, else one delivery, else the companions; and how long to wait for it. */
+    function passStep(k, p) {
+      const places = (p.stamps & ~k.stamps) >>> 0, kept = (o) => ({ stamps: k.stamps, done: k.done, pets: k.pets, pet: p.pet && (k.pets >> (p.pet - 1)) & 1 ? p.pet : k.pet, ...o });
+      if (places) return [kept({ stamps: (k.stamps | (places & -places)) >>> 0 }), PLACE_GAP];
+      if (p.done > k.done) return [kept({ done: k.done + 1 }), PARCEL_GAP];
+      return [p, 0];
     }
     setInterval(() => {
       if (!desk || !me || passFor !== me.publicKey || avatarFor !== me.publicKey || avatarAcct < 0 || passBusy || doc.hidden || Date.now() < passNext) return;
-      const p = packed(desk.get()), now = JSON.stringify(p);
-      if (now === passKept || (!passKept && !p.stamps && !p.done && !p.pets)) return;
+      const p = packed(desk.get());
+      if (JSON.stringify(p) === passKept || (!passKept && !p.stamps && !p.done && !p.pets)) return;
+      const [step, gap] = passStep(passKept ? JSON.parse(passKept) : { stamps: 0, done: 0, pets: 0, pet: 0 }, p);
+      if (Date.now() - passAt < gap) return;
       const n = avatarAcct, ix = new Uint8Array(11), v = new DataView(ix.buffer), av = api.avatar();
-      ix[0] = 22; ix[1] = n; ix[2] = av >= 0 && av < 32 ? av : 0; v.setUint32(3, p.stamps, true); v.setUint16(7, p.done, true); ix[9] = p.pets; ix[10] = p.pet;
+      ix[0] = 22; ix[1] = n; ix[2] = av >= 0 && av < 32 ? av : 0; v.setUint32(3, step.stamps, true); v.setUint16(7, step.done, true); ix[9] = step.pets; ix[10] = step.pet;
       passBusy = true;
-      send(me, AV_ACCTS[n], ix, [LUDO_KEYS[8]])
-        .then(() => { passKept = now; passNext = Date.now() + 5000; if (!avatarUnsaved.has(n)) avatarUnsaved.set(n, chainNow()); })
-        .catch(() => { hash = null; passNext = Date.now() + 60000; }) // it stays in this browser and is tried again
+      sure(me, AV_ACCTS[n], ix, [...ludoPages, ...carromPages], 600000) // waited for: a step taken too early is refused, and asked for again
+        .then(() => { passKept = JSON.stringify(step); passAt = Date.now(); if (!avatarUnsaved.has(n)) avatarUnsaved.set(n, chainNow()); })
+        .catch(() => { hash = null; passNext = Date.now() + (gap ? 25000 : 60000); }) // it stays in this browser and is tried again
         .finally(() => { passBusy = false; });
     }, 2500);
 
@@ -1128,7 +1145,7 @@
     // people and the cameras. Everyone in the plaza sees the match that is on, read from MagicBlock's rollup.
     const LUDO = new W.PublicKey(CFG.ludoProgram || "2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp");
     const ludoKey = (i) => W.PublicKey.findProgramAddressSync([enc.encode("lf-table"), Uint8Array.of(i)], LUDO)[0];
-    const LUDO_KEYS = [0, 1, 2, 3, 4, 5, 6, 7, 255].map(ludoKey), SPOT = { x: 2.9, z: 11.5 }, TURN = -0.22;
+    const LUDO_KEYS = [0, 1, 2, 3, 4, 5, 6, 7, 255, 254, 253].map(ludoKey), SPOT = { x: 2.9, z: 11.5 }, TURN = -0.22;
     const TEAMS = ["Coral", "Azure", "Lagoon", "Amber"], TINT = ["#ff6b7d", "#5aa9ff", "#4fe0b0", "#ffc861"];
     let tables = [], winners = [], ludoRead = false, table3 = null, seatAfter = null, waitingSeen = null, game = null, autoRoll = false;
     const seatName = (key) => (key ? nameOf(key) || "A player" : "");
@@ -1144,22 +1161,35 @@
       const keys = seats.filter((x) => x.on).map((x) => x.key);
       return keys.length ? { idx, playing: d[9] === 2, code: idx + "-" + v.getUint32(12, true), seats, keys } : null;
     }
+    /** The winners on one page of a game's leaderboard; `wins` learns each one's count. */
+    function boardRows(b, wins) {
+      const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = [];
+      for (let i = 0, n = v.getUint16(8, true); i < n && 72 + i * 56 <= b.length; i++) {
+        const o = 16 + i * 56, won = v.getUint16(o + 48, true);
+        if (!won) continue;
+        const key = new W.PublicKey(b.slice(o, o + 32)).toBase58();
+        wins.set(key, won);
+        rows.push({ key, said: dec.decode(b.slice(o + 33, o + 33 + Math.min(15, b[o + 32]))), wins: won, games: v.getUint16(o + 50, true) });
+      }
+      return rows;
+    }
     async function readLudo() {
       const r = await conn.getMultipleAccountsInfo(LUDO_KEYS);
       tables = r.slice(0, 8).map((a, i) => parseTable(a && a.data, i)).filter(Boolean);
-      const b = r[8] && r[8].data;
-      if (b && dec.decode(b.slice(0, 8)) === "LFBOARD1") {
-        const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = [];
-        for (let i = 0, n = v.getUint16(8, true); i < n && 72 + i * 56 <= b.length; i++) {
-          const o = 16 + i * 56, wins = v.getUint16(o + 48, true);
-          if (wins) ludoWins.set(new W.PublicKey(b.slice(o, o + 32)).toBase58(), wins);
-          if (wins) rows.push({ key: new W.PublicKey(b.slice(o, o + 32)).toBase58(), said: dec.decode(b.slice(o + 33, o + 33 + Math.min(15, b[o + 32]))), wins, games: v.getUint16(o + 50, true) });
-        }
+      const rows = [], pages = [];
+      for (let p = 8; p < r.length; p++) {
+        const b = r[p] && r[p].data;
+        if (!b || dec.decode(b.slice(0, 8)) !== "LFBOARD1") continue;
+        pages.push(LUDO_KEYS[p]);
+        rows.push(...boardRows(b, ludoWins));
+      }
+      if (pages.length) {
+        ludoPages = pages;
         winners = rows.sort((x, y) => y.wins - x.wins || x.games - y.games).slice(0, 5);
         for (const w of winners) verify(w.said, w.key);
       }
       ludoRead = true;
-      countLudo();
+      countWins();
       // someone new is waiting for an opponent: tell the city once
       const open = tables.filter((t) => !t.playing && t.keys.length < 4 && !(me && t.keys.includes(me.publicKey)));
       if (waitingSeen && !game) { const t = open.find((x) => !waitingSeen.has(x.code)); if (t && api.panel?.() !== "ludoPanel") api.notify(seatName(t.keys[0]) + " is waiting for a game at the Ludo table in Solstice Plaza."); }
@@ -1621,10 +1651,9 @@
     // A carrom board on a wooden table. People at its online tables sit on the stools as their own avatars, and the coins
     // lie as they lie in the match, read from MagicBlock's rollup. Sitting down opens the game itself (carrom/) over the
     // city, signed in as here. Only where the network has the Carrom program.
-    const CARROM_ID = CFG.carromProgram || (CFG.network && CFG.network !== "devnet" ? null : "Fr5Yk7anvb8uk44YuKYqUg21c9yNhTKtsWKepNiqwHX");
     const carroms = CARROM_ID ? (() => {
       const PROGRAM = new W.PublicKey(CARROM_ID), TABLES = 12, AT = { x: -3.6, z: 10.4 }, FACE = 0.3, CM = 65536;
-      const KEYS = [...Array(TABLES).keys(), 255].map((i) => W.PublicKey.findProgramAddressSync([enc.encode("cr-table"), Uint8Array.of(i)], PROGRAM)[0]);
+      const KEYS = [...Array(TABLES).keys(), 255, 254, 253].map((i) => W.PublicKey.findProgramAddressSync([enc.encode("cr-table"), Uint8Array.of(i)], PROGRAM)[0]);
       let list = [], best = [], read = false, model = null, over = null, after = null, going = null;
       function parse(d, idx) {
         const four = idx >= 8;
@@ -1648,13 +1677,15 @@
       async function look() {
         const r = await conn.getMultipleAccountsInfo(KEYS);
         list = r.slice(0, TABLES).map((a, i) => parse(a && a.data, i)).filter(Boolean);
-        const b = r[TABLES] && r[TABLES].data;
-        if (b && dec.decode(b.slice(0, 8)) === "CRBOARD1") {
-          const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = [];
-          for (let i = 0, n = v.getUint16(8, true); i < n && 72 + i * 56 <= b.length; i++) { const o = 16 + i * 56, wins = v.getUint16(o + 48, true); if (wins) rows.push({ key: new W.PublicKey(b.slice(o, o + 32)).toBase58(), said: dec.decode(b.slice(o + 33, o + 33 + Math.min(15, b[o + 32]))), wins, games: v.getUint16(o + 50, true) }); }
-          best = rows.sort((x, y) => y.wins - x.wins || x.games - y.games).slice(0, 5);
-          for (const w of best) verify(w.said, w.key);
+        const rows = [], pages = [];
+        for (let p = TABLES; p < r.length; p++) {
+          const b = r[p] && r[p].data;
+          if (!b || dec.decode(b.slice(0, 8)) !== "CRBOARD1") continue;
+          pages.push(KEYS[p]);
+          rows.push(...boardRows(b, carromWins));
         }
+        if (pages.length) { carromPages = pages; best = rows.sort((x, y) => y.wins - x.wins || x.games - y.games).slice(0, 5); for (const w of best) verify(w.said, w.key); }
+        carromRead = true; countWins();
         read = true;
         if (model) model.paint();
         if (!panel.hidden && !veil.hidden) render();
@@ -1902,7 +1933,7 @@
       // what the residents may know of the players: only what the chain already shows everyone, and only names the registry confirms
       people: () => {
         const p = desk ? desk.get() : null, home = me && api.registry.mine();
-        return { me: { name: me ? me.name : "", home: home ? home.label : "", places: p ? p.stamps.length : 0, parcels: p ? p.done : 0, companions: p ? p.pets.length : 0, wins: me ? ludoWins.get(me.publicKey) || 0 : 0 },
+        return { me: { name: me ? me.name : "", home: home ? home.label : "", places: p ? p.stamps.length : 0, parcels: p ? p.done : 0, companions: p ? p.pets.length : 0, wins: me ? winsOf(me.publicKey) : 0 },
           here: [...remotes.keys()].map((k) => names.get(k)).filter(Boolean), best: winners.map((x) => ({ name: nameOf(x.key), wins: x.wins, me: !!me && x.key === me.publicKey })).filter((x) => x.name), carriers: { ...carriers } };
       },
       carryWord, wordsOpen: () => wordsOpen, readWords: () => readWords().catch(() => {}), signedIn: () => !!me,

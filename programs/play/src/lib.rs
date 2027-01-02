@@ -179,6 +179,7 @@ const GAME_LUDO: [u8; 16] = *b"ludo-freeflow\0\0\0";
 const ACH_LUDO_BOARD: u16 = 6;
 const LB_SEED: &[u8] = b"lf-table";
 const LB_IDX: u8 = 255;
+const LB_PAGES: u8 = 3; // the board's pages: accounts 255, 254 and 253
 const LB_MAGIC: &[u8; 8] = b"LFBOARD1";
 const LB_ROWS: usize = 160;
 const LB_ROW: usize = 56;
@@ -1244,10 +1245,7 @@ fn ix_claim_board(c: &Ctx) -> Result<(), u32> {
     if !eq32(board.owner(), &prog) {
         return Err(ERR_OWNER);
     }
-    let (bkey, _) = find_pda(&[LB_SEED, &[LB_IDX]], &prog);
-    if !eq32(&bkey, board.key()) {
-        return Err(ERR_PDA);
-    }
+    let page = (0..LB_PAGES).find(|p| eq32(&find_pda(&[LB_SEED, &[LB_IDX - p]], &prog).0, board.key())).ok_or(ERR_PDA)?;
     let b = board.data();
     if b.len() != LB_SIZE || &b[..8] != LB_MAGIC {
         return Err(ERR_TABLE);
@@ -1280,9 +1278,10 @@ fn ix_claim_board(c: &Ctx) -> Result<(), u32> {
     wr16(d, o + A_ID, ACH_LUDO_BOARD);
     d[o + A_GAME..o + A_GAME + 16].copy_from_slice(&GAME_LUDO);
     d[o + A_PLAYER..o + A_PLAYER + 32].copy_from_slice(&who);
-    // event_ref: the wins the board showed, then the row
+    // event_ref: the wins the board showed, then the row and its page
     wr32(d, o + A_EVENT, rd16(b, r + 48) as u32);
     d[o + A_EVENT + 5] = row as u8;
+    d[o + A_EVENT + 6] = page;
     wr64(d, o + A_ISSUED, now as u64);
     log("play: achievement recorded");
     mark_and_save(c, 2 + si, 8, 9)

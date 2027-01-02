@@ -786,7 +786,7 @@
       ...(city ? [...accounts(city, "city-room", 1), ...accounts(city, "city-sign", 5)] : []),
       ...(streaks ? accounts(streaks, "smaran-streaks", 4) : []),
       ...(eternal ? accounts(eternal, "eb-book", 4) : []),
-      ...(CFG.ludoProgram ? [PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(255)], new PK(CFG.ludoProgram))[0].toBase58()] : [])
+      ...(CFG.ludoProgram ? [255, 254, 253].map((i) => PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(i)], new PK(CFG.ludoProgram))[0].toBase58()) : []) // the leaderboard's pages
     ];
     const cricket = magicOver && board ? [board, ...accounts(magicOver, "so-table", 8)] : [];
     async function read(url, keys) {

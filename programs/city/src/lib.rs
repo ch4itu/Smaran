@@ -50,12 +50,15 @@
 //!                      pages; the office stays its owner's
 //!  21 SaveOffices  ER   [anyone s, account w, magic program, magic context w, fee vault w]      idx, kind (7 or 8)
 //!                      as SaveVillas
-//!  22 SetPassport  ER   [player s, avatars w (, Ludo leaderboard)]     idx, avatar, stamps u32, deliveries u16, companions u8, beside u8
+//!  22 SetPassport  ER   [player s, avatars w (, leaderboard pages)]    idx, avatar, stamps u32, deliveries u16, companions u8, beside u8
 //!                      the player's city passport, in the spare bytes of their avatar entry: districts visited, parcels
 //!                      delivered, companions owned, and which one is beside them (0 none, else 1-3). Nothing is ever
 //!                      lost by it: stamps and companions add to what is there and deliveries keep the higher count, so
 //!                      two devices agree. City points are not stored but worked out, and companions must be within
-//!                      them. The visits themselves are the page's word: points have no money value and can't be moved
+//!                      them: 30 for each online win on the leaderboards of Ludo Freeflow and Carroms, as given (their
+//!                      pages 255, 254, 253, Ludo's first), 5 a place and 20 a delivery. Those two are counted one at a
+//!                      time by this program's clock: a place 10 seconds after the entry's last change, a delivery 20.
+//!                      No program can see that somebody really walked there, so points have no money value
 //! Words between residents: kind 9, ["svarga-words", 0..15], 650 days each from 29 December 2026.
 //!  23 CarryWord    ER   [player s, words w, avatars w]           idx, couple (0-83)
 //!                      a player carries a word between two of Svarga's residents today. The program keeps one bit for
@@ -289,12 +292,16 @@ const A_PET: usize = 44; // u8, the companion beside the player: 0 none, else it
 const A_PASS: usize = 45; // u8, 1 once the player has a passport; 2 bytes left after it
 const POINTS_START: u32 = 25; // city points: a gift to begin with, then 5 a stamp and 20 a delivery
 const PET_COST: [u32; 3] = [25, 45, 65];
-const POINTS_LUDO_WIN: u32 = 30; // points are one balance: each online Ludo Freeflow win on its leaderboard adds these
-// the Ludo Freeflow leaderboard (programs/ludo): 16-byte header with rows used at 8, then rows of key 32 .. wins u16 at 48
-const LUDO_BOARD_SEED: &[u8] = b"lf-table";
-const LUDO_BOARD_IDX: u8 = 255;
-const LUDO_BOARD_MAGIC: &[u8; 8] = b"LFBOARD1";
-const LUDO_ROW: usize = 56;
+const POINTS_WIN: u32 = 30; // points are one balance: each online win on a game's leaderboard adds these
+const PLACE_GAP: u32 = 10; // seconds from the entry's last change to a new place
+const PARCEL_GAP: u32 = 20; // and to a new delivery
+const PLACES: u32 = 30; // Svarga's places, Nandana and Naraka the last two
+// the games' leaderboards (programs/ludo, programs/carrom): three pages each, accounts 255, 254 and 253 of the game's
+// table seed. 16-byte header with rows used at 8, then rows of key 32 .. wins u16 at 48. A player has one row in a game.
+const BOARD_GAMES: [(&[u8; 32], &[u8], &[u8; 8]); 2] = [(&NET_LUDO, b"lf-table", b"LFBOARD1"), (&NET_CARROM, b"cr-table", b"CRBOARD1")];
+const BOARD_IDX: u8 = 255;
+const BOARD_PAGES: u8 = 3;
+const ROW: usize = 56;
 const _: () = assert!(A_PASS + 1 <= AVATAR);
 const AVATARS_PER: usize = 212;
 const AVATAR_KINDS: u8 = 32; // the room slot keeps the avatar in 5 bits
@@ -1175,14 +1182,14 @@ fn ix_set_avatar(c: &Ctx) -> Result<(), u32> {
 }
 
 /// Pure (tested on the host): the passport after an update: (stamps, deliveries, companions), or why it is refused.
-fn passport_next(old: (u32, u16, u8), new: (u32, u16, u8), beside: u8, ludo_wins: u16) -> Result<(u32, u16, u8), u32> {
+fn passport_next(old: (u32, u16, u8), new: (u32, u16, u8), beside: u8, wins: u16) -> Result<(u32, u16, u8), u32> {
     let stamps = old.0 | new.0;
     let done = if new.1 > old.1 { new.1 } else { old.1 };
     let pets = old.2 | new.2;
     if pets >> PET_COST.len() != 0 || beside as usize > PET_COST.len() || (beside > 0 && pets >> (beside - 1) & 1 == 0) {
         return Err(ERR_RANGE);
     }
-    let points = POINTS_START + 5 * stamps.count_ones() + 20 * done as u32 + POINTS_LUDO_WIN * ludo_wins as u32;
+    let points = POINTS_START + 5 * stamps.count_ones() + 20 * done as u32 + POINTS_WIN * wins as u32;
     let mut cost = 0;
     for (i, c) in PET_COST.iter().enumerate() {
         if pets >> i & 1 == 1 {
@@ -1196,35 +1203,60 @@ fn passport_next(old: (u32, u16, u8), new: (u32, u16, u8), beside: u8, ludo_wins
     Ok((stamps, done, pets))
 }
 
-/// A player's wins on Ludo Freeflow's leaderboard (0 when they have no row). Pure, tested on the host.
-fn ludo_wins(b: &[u8], who: &[u8]) -> u16 {
-    if b.len() < 16 || &b[0..8] != LUDO_BOARD_MAGIC {
-        return 0;
+/// Pure (tested on the host): places and deliveries come one at a time, each after its own wait since the entry last
+/// changed, so a page can't claim many at once or jump ahead. A new entry may begin with one.
+fn paced(old: (u32, u16, u8), next: (u32, u16, u8), waited: u32) -> Result<(), u32> {
+    let places = (next.0 & !old.0).count_ones();
+    let parcels = (next.1 - old.1) as u32;
+    if (next.0 & !old.0) >> PLACES != 0 {
+        return Err(ERR_RANGE);
     }
-    let rows = (rd16(b, 8) as usize).min((b.len() - 16) / LUDO_ROW);
-    (0..rows).map(|r| 16 + r * LUDO_ROW).find(|&o| eq32(&b[o..o + 32], who)).map_or(0, |o| rd16(b, o + 48))
+    if places + parcels > 1 || (places == 1 && waited < PLACE_GAP) || (parcels == 1 && waited < PARCEL_GAP) {
+        return Err(ERR_TOO_SOON);
+    }
+    Ok(())
 }
 
-/// The wins to count for the signer: read from accs[2] when it is given, which must be the Ludo program's leaderboard.
+/// A player's wins on one page of a game's leaderboard (0 when they have no row). Pure, tested on the host.
+fn wins_on(b: &[u8], magic: &[u8; 8], who: &[u8]) -> u16 {
+    if b.len() < 16 || &b[0..8] != magic {
+        return 0;
+    }
+    let rows = (rd16(b, 8) as usize).min((b.len() - 16) / ROW);
+    (0..rows).map(|r| 16 + r * ROW).find(|&o| eq32(&b[o..o + 32], who)).map_or(0, |o| rd16(b, o + 48))
+}
+
+/// The wins to count for the signer, over the leaderboard pages given from accs[2] on. They come in one order (Ludo's
+/// pages, then Carroms'), any may be left out, and none counts twice.
 #[inline(never)]
-fn signer_ludo_wins(c: &Ctx) -> Result<u16, u32> {
-    if c.n < 3 {
-        return Ok(0);
+fn signer_wins(c: &Ctx) -> Result<u16, u32> {
+    let (mut at, mut wins) = (2, 0u16);
+    for (program, seed, magic) in BOARD_GAMES {
+        if program.iter().all(|&b| b == 0) {
+            continue; // not on this network
+        }
+        for page in 0..BOARD_PAGES {
+            if at >= c.n {
+                return Ok(wins);
+            }
+            let a = &c.accs[at];
+            let (key, _) = find_pda(&[seed, &[BOARD_IDX - page]], program);
+            if !eq32(&key, a.key()) {
+                continue;
+            }
+            if !eq32(a.owner(), program) && !eq32(a.owner(), &DELEGATION_PROGRAM) {
+                return Err(ERR_OWNER);
+            }
+            wins = wins.saturating_add(wins_on(unsafe { core::slice::from_raw_parts(a.data, a.len()) }, magic, c.accs[0].key()));
+            at += 1;
+        }
     }
-    let a = &c.accs[2];
-    let (key, _) = find_pda(&[LUDO_BOARD_SEED, &[LUDO_BOARD_IDX]], &NET_LUDO);
-    if !eq32(&key, a.key()) {
-        return Err(ERR_PDA);
-    }
-    if !eq32(a.owner(), &NET_LUDO) && !eq32(a.owner(), &DELEGATION_PROGRAM) {
-        return Err(ERR_OWNER);
-    }
-    Ok(ludo_wins(unsafe { core::slice::from_raw_parts(a.data, a.len()) }, c.accs[0].key()))
+    if at < c.n { Err(ERR_PDA) } else { Ok(wins) } // an account that is none of them
 }
 
 #[inline(never)]
 fn ix_set_passport(c: &Ctx) -> Result<(), u32> {
-    // [player s, avatars w (, Ludo leaderboard)]; data: tag, idx, avatar (used only for a first entry), stamps, deliveries, companions, beside
+    // [player s, avatars w (, leaderboard pages)]; data: tag, idx, avatar (used only for a first entry), stamps, deliveries, companions, beside
     if c.ix.len() != 11 {
         return Err(ERR_DATA);
     }
@@ -1242,7 +1274,9 @@ fn ix_set_passport(c: &Ctx) -> Result<(), u32> {
     let known = eq32(&t[o..o + 32], who);
     let old = if known { (rd32(t, o + A_STAMPS), rd16(t, o + A_DONE), t[o + A_PETS]) } else { (0, 0, 0) };
     let new = (rd32(c.ix, 3), rd16(c.ix, 7), c.ix[9]);
-    let next = passport_next(old, new, c.ix[10], signer_ludo_wins(c)?)?;
+    let next = passport_next(old, new, c.ix[10], signer_wins(c)?)?;
+    let now = now_unix() as u32;
+    paced(old, next, if known { now.saturating_sub(rd32(t, o + A_TS)) } else { u32::MAX })?;
     if known && next == old && t[o + A_PET] == c.ix[10] && t[o + A_PASS] == 1 {
         return Ok(()); // nothing changed
     }
@@ -1250,7 +1284,7 @@ fn ix_set_passport(c: &Ctx) -> Result<(), u32> {
         t[o..o + 32].copy_from_slice(who);
         t[o + A_AVATAR] = avatar;
     }
-    wr32(t, o + A_TS, now_unix() as u32);
+    wr32(t, o + A_TS, now);
     wr32(t, o + A_STAMPS, next.0);
     wr16(t, o + A_DONE, next.1);
     t[o + A_PETS] = next.2;
@@ -1802,6 +1836,21 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8) -> u64 {
 mod tests {
     use super::*;
     #[test]
+    fn places_and_deliveries_come_one_at_a_time_by_the_programs_clock() {
+        let old = (0b0011, 2, 0);
+        assert_eq!(paced(old, old, 0), Ok(())); // a companion, or nothing new: no wait
+        assert_eq!(paced(old, (0b0111, 2, 0), 10), Ok(()));
+        assert_eq!(paced(old, (0b0111, 2, 0), 9), Err(ERR_TOO_SOON));
+        assert_eq!(paced(old, (0b0011, 3, 0), 20), Ok(()));
+        assert_eq!(paced(old, (0b0011, 3, 0), 19), Err(ERR_TOO_SOON));
+        assert_eq!(paced(old, (0b1111, 2, 0), 99_999), Err(ERR_TOO_SOON)); // two places at once
+        assert_eq!(paced(old, (0b0111, 3, 0), 99_999), Err(ERR_TOO_SOON)); // or one of each
+        assert_eq!(paced(old, (0b0011, 60_000, 0), 99_999), Err(ERR_TOO_SOON)); // a made-up number
+        assert_eq!(paced(old, (0b0011 | 1 << 29, 2, 0), 99), Ok(()));
+        assert_eq!(paced(old, (0b0011 | 1 << 30, 2, 0), 99), Err(ERR_RANGE)); // no such place
+        assert_eq!(paced((1 << 30, 0, 0), (1 | 1 << 30, 0, 0), 99), Ok(())); // what an entry had stays
+    }
+    #[test]
     fn a_plan_has_at_most_30_edits_inside_the_plot() {
         assert!(plan_ok(&[]));
         assert!(plan_ok(&[0, 24, 63, 12, 12, 0]));
@@ -2016,19 +2065,19 @@ mod tests {
         assert_eq!(passport_next((0, 0, 0), (0, 0, 0b111), 3, 4), Ok((0, 0, 0b111)));
         assert_eq!(passport_next((0, 0, 0b010), (1, 0, 0b010), 2, 0), Ok((1, 0, 0b010))); // owned: stays, and the rest is kept
         assert_eq!(passport_next((0, 0, 0b010), (0, 0, 0b011), 1, 0), Err(ERR_RANGE));
-        let mut b = [0u8; 16 + 3 * LUDO_ROW];
-        b[0..8].copy_from_slice(LUDO_BOARD_MAGIC);
+        let mut b = [0u8; 16 + 3 * ROW];
+        b[0..8].copy_from_slice(b"LFBOARD1");
         b[8] = 2;
         for (r, w) in [(0usize, 7u8), (1, 9), (2, 5)] {
-            b[16 + r * LUDO_ROW] = r as u8 + 1;
-            b[16 + r * LUDO_ROW + 48] = w;
+            b[16 + r * ROW] = r as u8 + 1;
+            b[16 + r * ROW + 48] = w;
         }
         let who = |k: u8| { let mut x = [0u8; 32]; x[0] = k; x };
-        assert_eq!((ludo_wins(&b, &who(1)), ludo_wins(&b, &who(2)), ludo_wins(&b, &who(3)), ludo_wins(&b, &who(9))), (7, 9, 0, 0));
+        assert_eq!((wins_on(&b, b"LFBOARD1", &who(1)), wins_on(&b, b"LFBOARD1", &who(2)), wins_on(&b, b"LFBOARD1", &who(3)), wins_on(&b, b"LFBOARD1", &who(9))), (7, 9, 0, 0));
         b[8] = 255; // more rows than the account holds: only those there are read
-        assert_eq!((ludo_wins(&b, &who(3)), ludo_wins(&b, &who(9))), (5, 0));
+        assert_eq!((wins_on(&b, b"LFBOARD1", &who(3)), wins_on(&b, b"LFBOARD1", &who(9))), (5, 0));
         b[0] = 0;
-        assert_eq!(ludo_wins(&b, &who(1)), 0);
+        assert_eq!(wins_on(&b, b"LFBOARD1", &who(1)), 0);
     }
     #[test]
     fn a_player_carries_one_word_a_day_and_the_record_never_grows() {

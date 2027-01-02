@@ -10,6 +10,8 @@ pub const NET_ADMIN: [u8; 32] = [240, 245, 33, 212, 39, 39, 71, 159, 130, 37, 24
 pub const NET_REGISTRY: [u8; 32] = [170, 231, 160, 244, 115, 185, 145, 46, 33, 18, 198, 117, 183, 167, 8, 38, 234, 143, 9, 10, 45, 116, 91, 253, 130, 232, 127, 183, 140, 34, 0, 106];
 // LUDO: 2i2REZWzDeAqKuJBEypH9fBtVZB6jmZbBRX7YH4fiETp (Ludo Freeflow program)
 pub const NET_LUDO: [u8; 32] = [25, 94, 26, 109, 195, 179, 152, 181, 111, 44, 245, 132, 183, 239, 198, 29, 240, 80, 118, 83, 190, 34, 201, 5, 225, 213, 53, 204, 1, 91, 62, 15];
+// CARROM: Fr5Yk7anvb8uk44YuKYqUg21c9yNhTKtsWKepNiqwHX (Carroms program)
+pub const NET_CARROM: [u8; 32] = [3, 205, 159, 220, 35, 16, 81, 240, 132, 13, 35, 34, 20, 186, 218, 58, 1, 11, 81, 81, 53, 81, 122, 193, 156, 20, 184, 35, 27, 82, 124, 198];
 // PLAY: HUS4FPeXKqybWdZh4MGb6bjhH87A1oRCoSNQQck2SN5B (relics and achievements program)
 pub const NET_PLAY: [u8; 32] = [244, 194, 0, 234, 130, 224, 7, 68, 147, 99, 27, 17, 179, 124, 95, 142, 200, 3, 116, 94, 19, 166, 91, 92, 146, 238, 128, 200, 144, 248, 154, 254];
 // STREAKS: A98As1brXWi2DuJFChgat6bL9XbmaRRiF5vMFZswALoi (Smaran Streaks program)

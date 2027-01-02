@@ -2221,6 +2221,20 @@ fn board_winner_is_claimed_from_the_ludo_board_and_draws_a_relic() {
 }
 
 #[test]
+fn a_winner_on_the_boards_next_page_claims_too() {
+    let mut fx = Fx::ready();
+    assert_eq!(fx.register(&GAME_LUDO, &LUDO_PROG, 1), 0);
+    let first = board(&mut fx, 160, 3, 70, 2);
+    let mut data = fx.w[first].data.clone();
+    data[16 + 3 * LB_ROW..16 + 3 * LB_ROW + 32].copy_from_slice(&pk(74));
+    for (page, want) in [(254, 0), (253, ERR_ALREADY_CLAIMED), (252, ERR_PDA)] {
+        let b = fx.add(find_pda(&[LB_SEED, &[page]], &LUDO_PROG).0, LUDO_PROG, 1_000_000, data.clone(), false);
+        let pl = fx.player(74);
+        assert_eq!(board_claim(&mut fx, pl, b, 3), want, "page {page}");
+    }
+}
+
+#[test]
 fn board_claims_need_a_win_on_the_players_own_row_and_the_real_board() {
     let mut fx = Fx::ready();
     let b = board(&mut fx, 5, 1, 71, 1);
