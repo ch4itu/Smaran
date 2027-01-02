@@ -389,17 +389,38 @@ fn profile_results_win_loss_and_walkover() {
 }
 
 #[test]
-fn the_leaderboard_saves_once_a_day_and_only_with_news() {
-    // 100 seconds into a UTC day
-    let t = 1_766_000_000i64 - 1_766_000_000i64 % 86_400 + 100;
-    // nothing recorded since the last save
-    assert_eq!(board_save_due(save_hour(t - 86_400), t), Err(ERR_UNCHANGED));
-    // a match was recorded, last save yesterday: due, stamped with today
-    assert_eq!(board_save_due(B_UNSAVED | save_hour(t - 86_400), t), Ok(save_hour(t)));
-    // already saved today: refused, even 23 hours later
-    assert_eq!(board_save_due(B_UNSAVED | save_hour(t), t + 23 * 3_600), Err(ERR_TOO_SOON));
-    // the next day it is due again
-    assert_eq!(board_save_due(B_UNSAVED | save_hour(t), t + 86_400), Ok(save_hour(t + 86_400)));
-    // the header's save state sits in bytes left free (rows at 8, matches at 12)
-    assert!(B_SAVE + 2 <= 12 && B_SAVE >= 10);
+fn the_leaderboard_is_saved_every_ten_minutes_and_daily_when_its_reserve_is_low() {
+    let t = 1_798_900_000i64;
+    for low in [false, true] {
+        assert_eq!(board_save_due(save_slot(t - 86_400), t, low), Err(ERR_UNCHANGED));
+        assert_eq!(board_save_due(B_UNSAVED | save_slot(t), t, low), Err(ERR_TOO_SOON));
+        assert_eq!(board_save_due(B_UNSAVED | save_slot(t), t + 86_400, low), Ok(save_slot(t + 86_400)));
+    }
+    assert_eq!(board_save_due(B_UNSAVED | save_slot(t), t + 600, false), Ok(save_slot(t + 600)));
+    assert_eq!(board_save_due(B_UNSAVED | save_slot(t), t + 3_600, true), Err(ERR_TOO_SOON));
 }
+
+#[test]
+fn every_player_keeps_one_row_however_many_pages_there_are() {
+    let who = |n: u16| { let mut k = [7u8; 32]; k[0..2].copy_from_slice(&n.to_le_bytes()); k };
+    let (mut a, mut b, mut c) = ([0u8; BOARD_SIZE], [0u8; BOARD_SIZE], [0u8; BOARD_SIZE]);
+    for n in 0..160 {
+        assert_eq!(board_row(&mut [&mut a], &who(n), n % 2 == 0), Ok(Some((0, n as usize))));
+    }
+    assert_eq!(board_row(&mut [&mut a], &who(5), true), Ok(Some((0, 5)))); // known: their own row
+    assert_eq!(board_row(&mut [&mut a], &who(160), true), Err(ERR_MORE_PAGES)); // never dropped, never a second row
+    for n in 160..480 {
+        let want = (n as usize / 160, n as usize % 160);
+        assert_eq!(board_row(&mut [&mut a, &mut b, &mut c], &who(n), false), Ok(Some(want)));
+        assert_eq!(board_row(&mut [&mut a, &mut b, &mut c], &who(n), true), Ok(Some(want)));
+    }
+    assert_eq!(board_row(&mut [&mut a, &mut b], &who(470), true), Err(ERR_MORE_PAGES)); // their page was left out
+    for (p, x) in [&mut a, &mut b, &mut c].into_iter().enumerate() {
+        for r in 0..160 {
+            wr16(x, 16 + r * ROW + 48, if (p, r) == (1, 9) { 0 } else { 1 });
+        }
+    }
+    assert_eq!(board_row(&mut [&mut a, &mut b, &mut c], &who(900), false), Ok(None)); // every page full: a game without a win
+    assert_eq!(board_row(&mut [&mut a, &mut b, &mut c], &who(900), true), Ok(Some((1, 9)))); // a winner takes a row with no wins
+}
+

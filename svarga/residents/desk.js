@@ -25,7 +25,7 @@ const RECEPTION = (() => {
     [/\b(home|homes|house|villa|villas|apartment|residence)\b/, () => "Homes are earned. Win an online Ludo Freeflow match and you can claim a relic. The first 288 players with a relic each keep a home here, for good.", [["Play Ludo", { game: "ludo" }]]],
     [/\bludo\b/, () => "The Ludo table is in Solstice Plaza. You can play against bots or other people.", [["Play Ludo", { game: "ludo" }]]],
     [/\bcarr?om/, () => "The Carroms table is in Solstice Plaza, beside the Ludo table.", [["Go to the plaza", { place: "enter" }]]],
-    [/\b(point|points|coins|credits)\b/, () => "You begin with 25 points. A new place gives 5, a delivery 20, and an online Ludo win 30. Points have no money value."],
+    [/\b(point|points|coins|credits)\b/, () => "You begin with 25 points. A new place gives 5, a delivery 20, and an online win at Ludo or Carroms 30. Points have no money value."],
     [/\b(relic|relics)\b/, () => "A relic is won in an online Ludo Freeflow match. The first one also brings a home in Svarga while they last."],
     [/\b(sign|signin|login|log|account|password)\b/, () => "Tap Sign in at the top left. You need a username and a password, nothing else. Please keep the password safe. I can't see it, and nobody at this desk will ask for it."],
     [/\b(roof|top)\b/, (b) => `Take the lift and choose R for the roof of ${b.name}.`],

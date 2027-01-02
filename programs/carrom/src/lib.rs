@@ -234,20 +234,24 @@ const ERR_TOO_EARLY: u32 = 25;
 const ERR_RECORDED: u32 = 26;
 const ERR_BOARD: u32 = 27;
 const ERR_UNCHANGED: u32 = 28;
-const ERR_TOO_SOON: u32 = 29;
+const ERR_TOO_SOON: u32 = 29; // saved less than ten minutes ago, or already today when the reserve is low
+const ERR_MORE_PAGES: u32 = 30; // the leaderboard's next page must be given too: the ones given are full
 
 // ---------------------------------------------------------------- leaderboard
 // One account, PDA ["cr-table", 255]. Header: magic, rows used (u16 at 8), save state (u16 at 10: top bit unsaved
 // changes, low 15 bits the UTC day of the last save), matches (u32 at 12).
 // Row: key 32, name (len + 15), wins, games, coins pocketed, queens covered (u16 each).
 const BOARD_IDX: u8 = 255;
+/// The leaderboard's pages, accounts 255, 254 and 253: 480 players, more than there are names (420, programs/registry).
+const BOARD_PAGES: usize = 3;
 const BOARD_MAGIC: &[u8; 8] = b"CRBOARD1";
 const BOARD_ROWS: usize = 160;
 const ROW: usize = 56;
 const BOARD_SIZE: usize = 16 + BOARD_ROWS * ROW;
 const B_SAVE: usize = 10;
 const B_UNSAVED: u16 = 0x8000;
-const SAVE_SECONDS: u64 = 86_400; // the leaderboard is saved to Solana at most once per UTC day
+const SAVE_SECONDS: u64 = 600; // a page is saved to Solana at most once in ten minutes...
+const SAVES_A_DAY: u16 = 144; // ...and once a day while its reserve is low
 /// 0.001 SOL: MagicBlock's announced higher charge per save (0.0001 SOL today), as the registry and the save fund use.
 const SAVE_FEE: u64 = 1_000_000;
 /// Below rent plus this (fewer than 10 paid saves), anyone may hand the leaderboard back to Solana for a refill.
@@ -692,7 +696,7 @@ fn ix_init_table(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_SIGNER);
     }
     let idx = ix[1];
-    if idx >= NTABLES && idx != BOARD_IDX {
+    if idx >= NTABLES && !is_board(idx) {
         return Err(ERR_RANGE);
     }
     let idx_b = [idx];
@@ -701,14 +705,14 @@ fn ix_init_table(c: &Ctx) -> Result<(), u32> {
         return Err(ERR_PDA);
     }
     let bump_b = [bump];
-    let size = if idx == BOARD_IDX { BOARD_SIZE } else { table_size(idx) };
+    let size = if is_board(idx) { BOARD_SIZE } else { table_size(idx) };
     let mut data = [0u8; 52];
     data[4..12].copy_from_slice(&ix[2..10]);
     data[12..20].copy_from_slice(&(size as u64).to_le_bytes());
     data[20..52].copy_from_slice(program_id);
     invoke(accs, &Cpi { program: &SYSTEM_PROGRAM, metas: &[(0, true, true), (1, true, true)], data: &data, seeds: &[&[TABLE_SEED, &idx_b, &bump_b]] })?;
     let t = accs[1].data();
-    if idx == BOARD_IDX {
+    if is_board(idx) {
         t[0..8].copy_from_slice(BOARD_MAGIC);
         log("carrom: leaderboard ready");
         return Ok(());
@@ -1200,7 +1204,7 @@ fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
     // can be refilled there (by the save fund or anyone) and put back with Delegate, with no key of ours.
     if !eq32(accs[0].key(), &OPERATOR) {
         let low = unsafe { *accs[1].lamports } < rent_minimum(BOARD_SIZE) + LOW_RESERVE;
-        if c.ix[1] != BOARD_IDX || !low {
+        if !is_board(c.ix[1]) || !low {
             return Err(ERR_OPERATOR);
         }
     }
@@ -1249,12 +1253,79 @@ fn ix_undelegate_callback(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
+/// The leaderboard's pages: this account index is one of them (255 first, then 254, 253).
+fn is_board(idx: u8) -> bool {
+    idx > BOARD_IDX - BOARD_PAGES as u8
+}
+
+/// The pages given from account `from` on, in their order with none left out: the first, then the next ones as far as
+/// the sender has them. Unused places stay empty.
+#[inline(never)]
+fn board_pages(c: &Ctx, from: usize) -> Result<([&'static mut [u8]; BOARD_PAGES], usize), u32> {
+    let mut pages: [&'static mut [u8]; BOARD_PAGES] = [&mut [], &mut [], &mut []];
+    let n = (c.n - from).min(BOARD_PAGES);
+    for (i, page) in pages.iter_mut().enumerate().take(n) {
+        let ba = &c.accs[from + i];
+        let (key, _) = find_pda(&[TABLE_SEED, &[BOARD_IDX - i as u8]], c.program_id);
+        if !eq32(&key, ba.key()) || !eq32(ba.owner(), c.program_id) || !ba.is_writable {
+            return Err(ERR_BOARD);
+        }
+        let b = unsafe { core::slice::from_raw_parts_mut(ba.data, ba.len()) };
+        if b.len() != BOARD_SIZE || &b[0..8] != BOARD_MAGIC {
+            return Err(ERR_BOARD);
+        }
+        *page = b;
+    }
+    Ok((pages, n))
+}
+
+/// Pure (tested on the host): the player's row, (page, row), made when they have none: on the first page with a free
+/// row. A page that might hold the player must be looked at, so when the pages given are full and there are more, the
+/// sender is asked for them. Only when every page is full does a winner replace a row with no wins (fewest games first).
+fn board_row(pages: &mut [&mut [u8]], who: &[u8], won: bool) -> Result<Option<(usize, usize)>, u32> {
+    for (p, b) in pages.iter().enumerate() {
+        let used = (rd16(b, 8) as usize).min(BOARD_ROWS);
+        if let Some(r) = (0..used).find(|&r| eq32(&b[16 + r * ROW..16 + r * ROW + 32], who)) {
+            return Ok(Some((p, r)));
+        }
+    }
+    let mut at = None;
+    for (p, b) in pages.iter_mut().enumerate() {
+        let used = rd16(b, 8) as usize;
+        if used < BOARD_ROWS {
+            wr16(b, 8, used as u16 + 1);
+            at = Some((p, used));
+            break;
+        }
+    }
+    if at.is_none() && pages.len() < BOARD_PAGES {
+        return Err(ERR_MORE_PAGES);
+    }
+    if at.is_none() && won {
+        for (p, b) in pages.iter().enumerate() {
+            let worst = (0..BOARD_ROWS).min_by_key(|&r| (rd16(b, 16 + r * ROW + 48), rd16(b, 16 + r * ROW + 50))).unwrap_or(0);
+            if rd16(b, 16 + worst * ROW + 48) == 0 {
+                at = Some((p, worst));
+                break;
+            }
+        }
+    }
+    if let Some((p, r)) = at {
+        let ro = 16 + r * ROW;
+        for x in pages[p][ro..ro + ROW].iter_mut() {
+            *x = 0;
+        }
+        pages[p][ro..ro + 32].copy_from_slice(who);
+    }
+    Ok(at)
+}
+
 /// Record a finished match on the leaderboard, once. Anyone may send it: every seated player gets a game, the
-/// winner a win, and each the coins and queens they pocketed. A new player is added while rows are free; when the
-/// board is full, a winner replaces the row with the fewest wins (then fewest games) if that row has no wins.
+/// winner a win, and each the coins and queens they pocketed. Where a new player's row
+/// goes: board_row.
 #[inline(never)]
 fn ix_record(c: &Ctx) -> Result<(), u32> {
-    // [anyone s, table w, board w]; idx, match u32
+    // [anyone s, table w, board w (, its page 254 w (, 253 w))]; idx, match u32
     if c.n < 3 || c.ix.len() != 6 {
         return Err(ERR_DATA);
     }
@@ -1272,15 +1343,8 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     if t[seat_at(w) + K_FLAGS] & F_COUNTED != 0 {
         return Err(ERR_RECORDED);
     }
-    let (bkey, _) = find_pda(&[TABLE_SEED, &[BOARD_IDX]], c.program_id);
-    let ba = &c.accs[2];
-    if !eq32(&bkey, ba.key()) || !eq32(ba.owner(), c.program_id) || !ba.is_writable {
-        return Err(ERR_BOARD);
-    }
-    let b = unsafe { core::slice::from_raw_parts_mut(ba.data, ba.len()) };
-    if b.len() != BOARD_SIZE || &b[0..8] != BOARD_MAGIC {
-        return Err(ERR_BOARD);
-    }
+    let (mut pages, given) = board_pages(c, 2)?;
+    let pages = &mut pages[..given];
     let alive = sim(t).alive;
     for s in 0..chairs(t) {
         let o = seat_at(s);
@@ -1290,27 +1354,8 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
         let won = s & 1 == w && !gone(t, s);
         let mask = if s & 1 == t[T_FIRST] as usize & 1 { WHITE } else { BLACK };
         let coins = 9 - (alive & mask).count_ones() as u16;
-        let used = rd16(b, 8) as usize;
-        let mut row = (0..used).find(|&r| eq32(&b[16 + r * ROW..16 + r * ROW + 32], &t[o + K_KEY..o + K_KEY + 32]));
-        if row.is_none() {
-            if used < BOARD_ROWS {
-                wr16(b, 8, used as u16 + 1);
-                row = Some(used);
-            } else if won {
-                let worst = (0..BOARD_ROWS).min_by_key(|&r| (rd16(b, 16 + r * ROW + 48), rd16(b, 16 + r * ROW + 50))).unwrap_or(0);
-                if rd16(b, 16 + worst * ROW + 48) == 0 {
-                    row = Some(worst);
-                }
-            }
-            if let Some(r) = row {
-                let ro = 16 + r * ROW;
-                for x in b[ro..ro + ROW].iter_mut() {
-                    *x = 0;
-                }
-                b[ro..ro + 32].copy_from_slice(&t[o + K_KEY..o + K_KEY + 32]);
-            }
-        }
-        if let Some(r) = row {
+        if let Some((p, r)) = board_row(pages, &t[o + K_KEY..o + K_KEY + 32], won)? {
+            let b = &mut *pages[p];
             let ro = 16 + r * ROW;
             b[ro + 32..ro + 48].copy_from_slice(&t[o + K_NAME..o + K_NAME + 16]);
             if won {
@@ -1319,8 +1364,10 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
             wr16(b, ro + 50, rd16(b, ro + 50).saturating_add(1));
             wr16(b, ro + 52, rd16(b, ro + 52).saturating_add(coins));
             wr16(b, ro + 54, rd16(b, ro + 54).saturating_add((t[T_QUEEN] as usize == s & 1) as u16));
+            wr16(b, B_SAVE, rd16(b, B_SAVE) | B_UNSAVED);
         }
     }
+    let b = &mut *pages[0]; // the first page also counts the matches
     wr32(b, 12, rd32(b, 12).wrapping_add(1));
     wr16(b, B_SAVE, rd16(b, B_SAVE) | B_UNSAVED);
     t[seat_at(w) + K_FLAGS] |= F_COUNTED;
@@ -1328,32 +1375,33 @@ fn ix_record(c: &Ctx) -> Result<(), u32> {
     Ok(())
 }
 
-/// The UTC day a save is stamped with (15 bits; only compared for equality).
-pub fn save_hour(now: i64) -> u16 {
+/// The ten minutes a save is stamped with (15 bits; only differences are read, and 15 bits are 227 days).
+pub fn save_slot(now: i64) -> u16 {
     ((now.max(0) as u64 / SAVE_SECONDS) & 0x7fff) as u16
 }
 
-/// Whether the leaderboard may be saved now: it has unsaved changes and was not saved today (UTC).
-pub fn board_save_due(state: u16, now: i64) -> Result<u16, u32> {
+/// Whether a leaderboard page may be saved now: it has unsaved changes, and its last save is at least ten minutes
+/// old, or a day when its reserve is low.
+pub fn board_save_due(state: u16, now: i64, low: bool) -> Result<u16, u32> {
     if state & B_UNSAVED == 0 {
         return Err(ERR_UNCHANGED);
     }
-    let hour = save_hour(now);
-    if state & 0x7fff == hour {
+    let slot = save_slot(now);
+    if slot.wrapping_sub(state & 0x7fff) & 0x7fff < if low { SAVES_A_DAY } else { 1 } {
         return Err(ERR_TOO_SOON);
     }
-    Ok(hour)
+    Ok(slot)
 }
 
 /// Save the leaderboard to Solana, so Solana keeps a copy anyone can read without the rollup. Anyone may send it, at
-/// most once per UTC day and only when a match was recorded since the last save. With the rollup's fee vault and a
+/// most once in ten minutes (once a day while its reserve is low) and only when a match was recorded since the last save. With the rollup's fee vault and a
 /// save reserve, the leaderboard pays MagicBlock's fee from its own reserve; otherwise the caller signs a sponsored save
 /// (MagicBlock allows 10 per delegation).
 #[inline(never)]
 fn ix_save_board(c: &Ctx) -> Result<(), u32> {
-    // [anyone s, board w, magic program, magic context w (, ER fee vault w)]
+    // [anyone s, board w, magic program, magic context w (, ER fee vault w)]; (page, 255 when left out)
     let accs = c.accs;
-    if c.n < 4 || c.ix.len() != 1 {
+    if c.n < 4 || c.ix.is_empty() || c.ix.len() > 2 {
         return Err(ERR_DATA);
     }
     if !accs[0].is_signer {
@@ -1362,7 +1410,11 @@ fn ix_save_board(c: &Ctx) -> Result<(), u32> {
     if !eq32(accs[2].key(), &MAGIC_PROGRAM) || !eq32(accs[3].key(), &MAGIC_CONTEXT) {
         return Err(ERR_ACCOUNTS);
     }
-    let (bkey, bump) = find_pda(&[TABLE_SEED, &[BOARD_IDX]], c.program_id);
+    let page = if c.ix.len() == 2 { c.ix[1] } else { BOARD_IDX };
+    if !is_board(page) {
+        return Err(ERR_RANGE);
+    }
+    let (bkey, bump) = find_pda(&[TABLE_SEED, &[page]], c.program_id);
     let ba = &accs[1];
     if !eq32(&bkey, ba.key()) || !eq32(ba.owner(), c.program_id) || !ba.is_writable {
         return Err(ERR_BOARD);
@@ -1371,12 +1423,12 @@ fn ix_save_board(c: &Ctx) -> Result<(), u32> {
     if b.len() != BOARD_SIZE || &b[0..8] != BOARD_MAGIC {
         return Err(ERR_BOARD);
     }
-    let hour = board_save_due(rd16(b, B_SAVE), now_unix())?;
-    wr16(b, B_SAVE, hour);
     let lamports = unsafe { *ba.lamports };
+    let slot = board_save_due(rd16(b, B_SAVE), now_unix(), lamports < rent_minimum(BOARD_SIZE) + LOW_RESERVE)?;
+    wr16(b, B_SAVE, slot);
     let (vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
     if c.n >= 5 && eq32(accs[4].key(), &vault) && lamports >= rent_minimum(BOARD_SIZE) + SAVE_FEE {
-        let (idx_b, bump_b) = ([BOARD_IDX], [bump]);
+        let (idx_b, bump_b) = ([page], [bump]);
         let seeds: [&[u8]; 3] = [TABLE_SEED, &idx_b, &bump_b];
         invoke(
             accs,

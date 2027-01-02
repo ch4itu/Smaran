@@ -37,14 +37,16 @@
 (() => {
   'use strict';
   // the two games' own leaderboards, kept by their programs: nothing here is a page's word
-  const CFG = globalThis.SMARAN_CONFIG || {}, B = globalThis.FA_BOARDS || { ludo: 'HuMrtVFwX3Zcs6koon59vbjDmC41Lzvo1nsXjDtA3T2B', carroms: 'BEP3bB7LxzxYa6EjjpnZVmqXvzH7vdNxuZWvyo9mTTM1' }, WIN = 30;
+  const CFG = globalThis.SMARAN_CONFIG || {}, B = globalThis.FA_BOARDS || { ludo: ["HuMrtVFwX3Zcs6koon59vbjDmC41Lzvo1nsXjDtA3T2B","F2jTiWV21VVghp1v1aGhTUgGnjnvj4TZZRMtEQ59AK14","Gdnuq59P4cfY8ntNicTHsXwyg1Kxn59Bk8QChRC2MEWX"], carroms: ["BEP3bB7LxzxYa6EjjpnZVmqXvzH7vdNxuZWvyo9mTTM1","BJJDBXkU4RFGRBPz9Kh53yFq13iaPrPtZfdY9zvuiMPg","7EwBgSg1kEYCMaJt15WzCtDzTJvebZDzdHF3yoPAqBW2"] }, WIN = 30;
   const er = CFG.erUrl || 'https://devnet-as.magicblock.app', base = CFG.baseUrl || 'https://api.devnet.solana.com', dec = new TextDecoder(), $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   async function read(url) {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [[B.ludo, B.carroms], { encoding: 'base64', commitment: 'confirmed' }] }) });
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [[...B.ludo, ...B.carroms], { encoding: 'base64', commitment: 'confirmed' }] }) });
     const j = await r.json(); if (!j.result) throw new Error('no answer');
     return j.result.value.map((a) => a && Uint8Array.from(atob(a.data[0]), (c) => c.charCodeAt(0)));
   }
+  // a game's leaderboard has up to three pages; a player has one row on one of them
+  const pages = (list, magic) => { const got = list.map((d) => rows(d, magic)).filter(Boolean); return got.length ? got.flat() : null; }, games = (a) => ({ ludo: pages(a.slice(0, B.ludo.length), 'LFBOARD1'), carroms: pages(a.slice(B.ludo.length), 'CRBOARD1') });
   function rows(d, magic) {
     if (!d || dec.decode(d.subarray(0, 8)) !== magic) return null;
     const v = new DataView(d.buffer), out = [];
@@ -64,8 +66,8 @@
   }
   $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; draw(); } };
   async function load() {
-    try { const a = await read(er), now = { ludo: rows(a[0], 'LFBOARD1'), carroms: rows(a[1], 'CRBOARD1') }; if (!now.ludo && !now.carroms) throw new Error('empty'); boards = now; }
-    catch (e) { try { const a = await read(base), now = { ludo: rows(a[0], 'LFBOARD1'), carroms: rows(a[1], 'CRBOARD1') }; if (!now.ludo && !now.carroms) throw e; boards = now; } catch (x) { failed = true; } }
+    try { const now = games(await read(er)); if (!now.ludo && !now.carroms) throw new Error('empty'); boards = now; }
+    catch (e) { try { const now = games(await read(base)); if (!now.ludo && !now.carroms) throw e; boards = now; } catch (x) { failed = true; } }
     draw();
   }
   load(); setInterval(() => { if (!document.hidden) load(); }, 30000);

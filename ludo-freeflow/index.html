@@ -2541,7 +2541,7 @@ globalThis.Smaran = (() => {
       ...(city ? [...accounts(city, "city-room", 1), ...accounts(city, "city-sign", 5)] : []),
       ...(streaks ? accounts(streaks, "smaran-streaks", 4) : []),
       ...(eternal ? accounts(eternal, "eb-book", 4) : []),
-      ...(CFG.ludoProgram ? [PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(255)], new PK(CFG.ludoProgram))[0].toBase58()] : [])
+      ...(CFG.ludoProgram ? [255, 254, 253].map((i) => PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(i)], new PK(CFG.ludoProgram))[0].toBase58()) : []) // the leaderboard's pages
     ];
     const cricket = magicOver && board ? [board, ...accounts(magicOver, "so-table", 8)] : [];
     async function read(url, keys) {
@@ -5208,8 +5208,11 @@ globalThis.Smaran = (() => {
   const enc = new TextEncoder(), dec = new TextDecoder();
   const conn = new W.Connection(ER, { commitment: 'confirmed', wsEndpoint: ER_WS });
   const tableKey = i => W.PublicKey.findProgramAddressSync([enc.encode('lf-table'), Uint8Array.of(i)], PROGRAM)[0];
+  // the leaderboard's pages: 255 first, then 254 and 253 where the network has them (filled in by readBoard)
+  const BOARDS = [255, 254, 253];
+  let boardPages = [255];
   const IDENTITY = W.PublicKey.findProgramAddressSync([enc.encode('identity')], PROGRAM)[0];
-  // The leaderboard is also saved to Solana (at most once a day), so it can be read there if the rollup is down.
+  // The leaderboard is also saved to Solana (every ten minutes while there is news), so it can be read there if the rollup is down.
   const BASE_URL = (globalThis.SabhaSol && globalThis.SabhaSol.DEFAULT_BASE) || CFG.baseUrl || 'https://api.devnet.solana.com';
   const baseRpc = new W.Connection(BASE_URL, 'confirmed');
   const DLP = new W.PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
@@ -5230,9 +5233,9 @@ globalThis.Smaran = (() => {
     roll: (p, i, m, seat, seq) => ix([k(p, true, true), k(tableKey(i), false, true), k(IDENTITY, false, false), k(VRF, false, false), k(QUEUE, false, true), k(W.SystemProgram.programId, false, false), k(SLOT_HASHES, false, false)], cat(Uint8Array.of(5, i), u32(m), Uint8Array.of(seat), u32(seq))),
     move: (p, i, m, seat, seq, token, from) => ix([k(p, true, true), k(tableKey(i), false, true)], cat(Uint8Array.of(6, i), u32(m), Uint8Array.of(seat), u32(seq), Uint8Array.of(token, from))),
     leave: (p, i, m, seat) => ix([k(p, true, true), k(tableKey(i), false, true)], cat(Uint8Array.of(7, i), u32(m), Uint8Array.of(seat))),
-    record: (p, i, m) => ix([k(p, true, true), k(tableKey(i), false, true), k(tableKey(255), false, true)], cat(Uint8Array.of(10, i), u32(m))),
+    record: (p, i, m) => ix([k(p, true, true), k(tableKey(i), false, true), ...boardPages.map(b => k(tableKey(b), false, true))], cat(Uint8Array.of(10, i), u32(m))),
     // save the leaderboard to Solana; it pays from its own reserve (the fee vault lets it)
-    saveBoard: p => ix([k(p, true, true), k(tableKey(255), false, true), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)], Uint8Array.of(12)),
+    saveBoard: (p, b) => ix([k(p, true, true), k(tableKey(b), false, true), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(FEE_VAULT, false, true)], b === 255 ? Uint8Array.of(12) : Uint8Array.of(12, b)),
     // the finished match to the players' Smaran profiles; extra: [profile program, writer, groups and pages ...],
     // entries: [group account, page account, record, seat] (account indices in this instruction)
     profiles: (p, i, m, extra, entries) => ix([k(p, true, true), k(tableKey(i), false, true), ...extra], cat(Uint8Array.of(11, i), u32(m), Uint8Array.of(entries.length), ...entries.map(e => Uint8Array.of(...e)))),
@@ -5259,21 +5262,29 @@ globalThis.Smaran = (() => {
     return r.map((a, i) => (a ? parse(a.data, i) : null));
   }
   // the leaderboard: one account on the same rollup, rows of key, name, wins, games, captures, tokens home
-  // The rollup's copy is the newest; if the rollup cannot be reached, Solana's saved copy (up to an hour old).
-  let boardState = 0;
+  // The rollup's copy is the newest; if the rollup cannot be reached, Solana's saved copy (ten minutes old at most while people play).
+  let boardState = [];
+  const isBoard = a => !!a && dec.decode(a.data.slice(0, 8)) === 'LFBOARD1';
   async function readBoard() {
-    let a = null, source = 'rollup';
-    try { a = await conn.getAccountInfo(tableKey(255)); } catch (e) { a = null; }
-    if (!a || dec.decode(a.data.slice(0, 8)) !== 'LFBOARD1') {
-      const b = await baseRpc.getAccountInfo(tableKey(255)).catch(() => null);
-      if (!b || ![PROGRAM.toBase58(), DLP.toBase58()].includes(b.owner.toBase58())) return null;
-      a = b; source = 'solana';
+    let all = null, source = 'rollup';
+    try { all = await conn.getMultipleAccountsInfo(BOARDS.map(tableKey)); } catch (e) { all = null; }
+    if (!all || !isBoard(all[0])) {
+      all = await baseRpc.getMultipleAccountsInfo(BOARDS.map(tableKey)).catch(() => [null]);
+      all = all.map(a => (a && [PROGRAM.toBase58(), DLP.toBase58()].includes(a.owner.toBase58()) ? a : null));
+      source = 'solana';
     }
-    if (dec.decode(a.data.slice(0, 8)) !== 'LFBOARD1') return null;
-    if (source === 'rollup') boardState = new DataView(a.data.buffer, a.data.byteOffset, a.data.byteLength).getUint16(10, true);
-    const d = a.data, v = new DataView(d.buffer, d.byteOffset, d.byteLength), n = v.getUint16(8, true), rows = [];
-    for (let r = 0; r < n; r++) { const o = 16 + r * 56; rows.push({ key: new W.PublicKey(d.slice(o, o + 32)).toBase58(), name: dec.decode(d.slice(o + 33, o + 33 + Math.min(15, d[o + 32]))), wins: v.getUint16(o + 48, true), games: v.getUint16(o + 50, true), captures: v.getUint16(o + 52, true), home: v.getUint16(o + 54, true) }); }
-    return { source, matches: v.getUint32(12, true), rows: rows.sort((a, b) => b.wins - a.wins || a.games - b.games || b.captures - a.captures) };
+    if (!isBoard(all[0])) return null;
+    if (source === 'rollup') { boardPages = BOARDS.filter((b, i) => isBoard(all[i])); boardState = []; }
+    const rows = [];
+    let matches = 0;
+    all.forEach((a, i) => {
+      if (!isBoard(a)) return;
+      const d = a.data, v = new DataView(d.buffer, d.byteOffset, d.byteLength), n = v.getUint16(8, true);
+      if (i === 0) matches = v.getUint32(12, true);
+      if (source === 'rollup') boardState.push([BOARDS[i], v.getUint16(10, true)]);
+      for (let r = 0; r < n; r++) { const o = 16 + r * 56; rows.push({ key: new W.PublicKey(d.slice(o, o + 32)).toBase58(), name: dec.decode(d.slice(o + 33, o + 33 + Math.min(15, d[o + 32]))), wins: v.getUint16(o + 48, true), games: v.getUint16(o + 50, true), captures: v.getUint16(o + 52, true), home: v.getUint16(o + 54, true) }); }
+    });
+    return { source, matches, rows: rows.sort((a, b) => b.wins - a.wins || a.games - b.games || b.captures - a.captures) };
   }
   // the board's HTML: the top `top` rows, the signed-in player in bold
   // the board as a table: the top `top` rows, the signed-in player highlighted
@@ -5291,22 +5302,28 @@ globalThis.Smaran = (() => {
       const b = await readBoard();
       if (!b) { $('olBoard').innerHTML = ''; if (dlg.open) { $('lfBoardSub').textContent = 'Wins in online matches.'; $('lfBoardBody').innerHTML = '<p class="lfb-empty">The leaderboard could not be read right now. Try again in a moment.</p>'; } return; }
       $('olBoard').innerHTML = '<h2>Leaderboard</h2>' + boardTable(b, 10); relicPanel(b);
-      const note = b.source === 'solana' ? ' Read from Solana: the game server is not answering, so matches from today may be missing.' : '';
+      const note = b.source === 'solana' ? ' Read from Solana: the game server is not answering, so the newest matches may be missing.' : '';
       if (dlg.open) { $('lfBoardSub').textContent = played(b.matches) + '. Most wins first.' + note; $('lfBoardBody').innerHTML = boardTable(b, 20); }
       saveBoardIfDue();
     } catch (e) { if (dlg.open) $('lfBoardBody').innerHTML = '<p class="lfb-empty">The leaderboard could not be read right now. Try again in a moment.</p>'; }
   }
-  // Any page may save the leaderboard to Solana once it has news and was not saved today (UTC). The save needs no
-  // player: a throwaway key signs it on the rollup, where it costs nothing, and the leaderboard pays MagicBlock's fee
-  // from its own reserve. The program checks the same rule; a refusal (nothing new, already saved) is quiet.
-  let saveTried = -1;
+  // Any page may save the leaderboard to Solana once it has news and its last save is ten minutes old (a day, when its
+  // reserve is low). The save needs no player: a throwaway key signs it on the rollup, where it costs nothing, and the
+  // leaderboard pays MagicBlock's fee from its own reserve. The program checks the same rule; a refusal is quiet.
+  let saveTried = -1, saveAgain = 0;
   async function saveBoardIfDue() {
-    const day = Math.floor(Date.now() / 86400e3) & 0x7fff; // the program's UTC days
-    if (!(boardState & 0x8000) || (boardState & 0x7fff) === day || saveTried === day) return;
-    saveTried = day;
-    try {
+    const slot = Math.floor(Date.now() / 600e3) & 0x7fff; // the program's ten minutes
+    const news = boardState.filter(([, st]) => st & 0x8000);
+    if (!news.length) return;
+    // won just after a save: this page looks again when the ten minutes are over
+    if (!saveAgain) saveAgain = setTimeout(() => { saveAgain = 0; readBoard().then(saveBoardIfDue).catch(() => {}); }, 600e3 - Date.now() % 600e3 + 3000);
+    if (saveTried === slot) return;
+    const due = news.filter(([, st]) => (st & 0x7fff) !== slot);
+    if (!due.length) return;
+    saveTried = slot;
+    for (const [page] of due) try {
       const kp = W.Keypair.generate();
-      const tx = new W.Transaction().add(I.saveBoard(kp.publicKey));
+      const tx = new W.Transaction().add(I.saveBoard(kp.publicKey, page));
       tx.feePayer = kp.publicKey;
       tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
       tx.sign(kp);
@@ -5410,14 +5427,15 @@ globalThis.Smaran = (() => {
     const base = CFG.smaranWorldUrl || 'https://ch4itu.github.io/Smaran/smaranworld/';
     return base + (base.includes('?') ? '&' : '?') + 'keeper=' + encodeURIComponent(O.player.publicKey);
   }
-  async function relicClaim(row, say) {
+  async function relicClaim(at, say) {
+    const [board, row] = at;
     const R = RELIC, who = new W.PublicKey(O.player.publicKey), k = R.k;
     const ix = (keys, data) => new W.TransactionInstruction({ programId: R.PLAY, keys, data });
     const quiet = async (ixs, codes) => { try { await send(ixs, { smaran: true }); } catch (e) { if (!codes.includes(e.code)) throw e; } };
     let st = await relicState();
     if (!st.rec) {
       say('Recording your win…');
-      await quiet([ix([k(who, true, false), k(R.REG, false, false), ...R.ACH.map(a => k(a, false, true)), k(tableKey(255), false, false), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(R.VAULT, false, true)],
+      await quiet([ix([k(who, true, false), k(R.REG, false, false), ...R.ACH.map(a => k(a, false, true)), k(tableKey(board), false, false), k(MAGIC_PROGRAM, false, false), k(MAGIC_CONTEXT, false, true), k(R.VAULT, false, true)],
         Uint8Array.of(7, RELIC_ACH & 255, RELIC_ACH >> 8, 0, row))], [14]);
       for (let i = 0; i < 10 && !st.rec; i++) { st = await relicState(); if (!st.rec) await sleep(600); }
       if (!st.rec) throw new Error('Recorded, but it could not be read back. Try again.');
@@ -5491,8 +5509,8 @@ globalThis.Smaran = (() => {
       btn.disabled = true;
       const say = t => { msg.textContent = t; };
       try {
-        const idx = await relicBoardRow(myKey);
-        const relic = await relicClaim(idx, say);
+        const at = await relicBoardRow(myKey);
+        const relic = await relicClaim(at, say);
         relicBusy = false;
         relicPanel(b);
         if (relic) relicMoment(relic);
@@ -5505,10 +5523,13 @@ globalThis.Smaran = (() => {
   }
   // the player's own row number on the board, as the program counts it (the board shown to people is sorted)
   async function relicBoardRow(key) {
-    const a = await conn.getAccountInfo(tableKey(255));
-    if (!a) throw new Error('The leaderboard could not be found.');
-    const d = a.data, n = new DataView(d.buffer, d.byteOffset).getUint16(8, true), me = new W.PublicKey(key).toBytes();
-    for (let r = 0; r < n; r++) if (sameBytes(d.subarray(16 + r * 56, 16 + r * 56 + 32), me)) return r;
+    const all = await conn.getMultipleAccountsInfo(BOARDS.map(tableKey)), me = new W.PublicKey(key).toBytes();
+    if (!isBoard(all[0])) throw new Error('The leaderboard could not be found.');
+    for (let i = 0; i < all.length; i++) {
+      if (!isBoard(all[i])) continue;
+      const d = all[i].data, n = new DataView(d.buffer, d.byteOffset).getUint16(8, true);
+      for (let r = 0; r < n; r++) if (sameBytes(d.subarray(16 + r * 56, 16 + r * 56 + 32), me)) return [BOARDS[i], r]; // the page, and the row on it
+    }
     throw new Error('Your win is not on the leaderboard yet.');
   }
   async function readOne(i) { const r = await conn.getAccountInfoAndContext(tableKey(i)); const t = r.value ? parse(r.value.data, i) : null; if (t) t.slot = r.context.slot; return t; }
@@ -5755,7 +5776,7 @@ globalThis.Smaran = (() => {
   function autoRecord(t) {
     if (t.winner === null || t.seats[t.winner].counted || !O.session || O.seat === null || recordedMatch === t.idx * 1e6 + t.match) return;
     recordedMatch = t.idx * 1e6 + t.match;
-    send([I.record(O.session.publicKey, O.idx, O.match)]).then(() => sleep(1500)).then(showBoard).catch(e => { if (e.code !== 26) recordedMatch = -1; });
+    send([W.ComputeBudgetProgram.setComputeUnitLimit({ units: 1000000 }), I.record(O.session.publicKey, O.idx, O.match)]).then(() => sleep(1500)).then(showBoard).catch(e => { if (e.code !== 26) recordedMatch = -1; });
   }
   async function act(fn, onError) {
     O.busy = true; update(); say('');
@@ -6145,10 +6166,10 @@ globalThis.Smaran = (() => {
       link: () => (O.idx === null ? '' : tableLink()),
       // the relic for a win with all four home; the match reaches the leaderboard a moment after it ends
       async claim(say) {
-        let row = -1;
-        for (let i = 0; i < 12 && row < 0; i++) { try { row = await relicBoardRow(O.player.publicKey); } catch (e) { await sleep(1000); } }
-        if (row < 0) throw new Error('Your win is still being recorded. Try again in a moment.');
-        const r = await relicClaim(row, say);
+        let at = null;
+        for (let i = 0; i < 12 && !at; i++) { try { at = await relicBoardRow(O.player.publicKey); } catch (e) { await sleep(1000); } }
+        if (!at) throw new Error('Your win is still being recorded. Try again in a moment.');
+        const r = await relicClaim(at, say);
         canClaim = false; relic = r ? relicName(r) : '';
         return relic;
       },

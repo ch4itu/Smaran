@@ -17,6 +17,7 @@ ORDER = [
   ('ADMIN', 'operator key: registry admin, creates and delegates Ludo tables'),
   ('REGISTRY', 'Smaran registry program'),
   ('LUDO', 'Ludo Freeflow program'),
+  ('CARROM', 'Carroms program'),
   ('PLAY', 'relics and achievements program'),
   ('STREAKS', 'Smaran Streaks program'),
   ('BOARD', "Magic Over's leaderboard program"),

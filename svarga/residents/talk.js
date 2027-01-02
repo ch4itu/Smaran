@@ -49,7 +49,7 @@ const RESIDENT_TALK = (L, map, PLAY) => {
     }[s.trait]; return `${said} ${but}`; };
   const nobody = { me: { name: "", home: "", places: 0, parcels: 0, companions: 0, wins: 0 }, here: [], best: [] }, folk = (c) => c.people || nobody; // the players, as the chain shows them to everyone
   function about(m) {
-    const did = [...(m.places > 1 ? [`visited ${m.places} places in the city`] : []), ...(m.parcels ? [`carried ${many(m.parcels, "parcel")}`] : []), ...(m.wins ? [`won ${many(m.wins, "online Ludo match", "online Ludo matches")}`] : [])], own = [...(m.home ? [`keep a home at ${m.home}`] : []), ...(m.companions ? [`walk about with ${many(m.companions, "flying companion")}`] : [])];
+    const did = [...(m.places > 1 ? [`visited ${m.places} places in the city`] : []), ...(m.parcels ? [`carried ${many(m.parcels, "parcel")}`] : []), ...(m.wins ? [`won ${many(m.wins, "online match", "online matches")}`] : [])], own = [...(m.home ? [`keep a home at ${m.home}`] : []), ...(m.companions ? [`walk about with ${many(m.companions, "flying companion")}`] : [])];
     return { did, own, count: did.length + own.length };
   }
   // whom a word would go to: the one the player came about, else the friend, else someone they are not talking to

@@ -154,7 +154,7 @@ const files = [
   ...(ADS ? [page('ads/index.html', [...words, ...explorer])] : []),
   // one leaderboard for all the games, from the addresses of each game's own
   ...(CARROM ? [(() => {
-    const at = (seed, program) => W.PublicKey.findProgramAddressSync([Buffer.from(seed), Buffer.of(255)], new W.PublicKey(program))[0].toBase58();
+    const at = (seed, program) => [255, 254, 253].map((i) => W.PublicKey.findProgramAddressSync([Buffer.from(seed), Buffer.of(i)], new W.PublicKey(program))[0].toBase58()); // a leaderboard's pages
     const [rel, html] = page('leaderboard/index.html');
     return [rel, html.replace('<head>', '<head>\n<script data-source="boards">globalThis.FA_BOARDS = ' + JSON.stringify({ ludo: at('lf-table', net.LUDO), carroms: at('cr-table', net.CARROM) }) + ';</script>')];
   })()] : []),

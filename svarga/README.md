@@ -54,7 +54,7 @@ tours by van, sky and yacht. Here it runs on Smaran.
   `life.js` works out the next day what comes of it, the same for every player. The account is opened by
   `launch/setup.js --svarga`; until then a word stays between the player and the two residents. They remember a player's last talk (in that browser only) and can be sent to a friend with a message. They
   know the players too, from what the chain already shows everyone (`SVARGA_SMARAN.people()`): their name, home, places,
-  parcels and online Ludo wins, who is in the city now and who leads at Ludo. No language
+  parcels and online wins, who is in the city now and who leads at Ludo. No language
   model runs here; typing to them is not ready (PR 203). `residents/map.js` holds their 633 walking routes, made by
   `residents/make-map.py` from the city's own ground: make it again if an export moves buildings. The unnamed people in
   the streets are Svarga's own, as before.
@@ -97,9 +97,11 @@ tours by van, sky and yacht. Here it runs on Smaran.
   (`programs/city`, `SetPassport`, in the spare bytes of their character's record), so they follow the player to any
   device. What was earned before signing in is added on sign-in.
 - **Points.** One balance for the city and the games: 25 to begin with, 5 for each new place, 20 for each delivery and
-  30 for each online Ludo Freeflow win, less what companions cost. The balance is worked out, never stored. Ludo wins
-  are read from Ludo's own leaderboard, by the page and by the program when a companion is bought. Places and deliveries
-  are reported by the player's browser. Points have no money value and can't be bought, sold or sent.
+  30 for each online win at Ludo Freeflow or Carroms, less what companions cost. The balance is worked out, never stored.
+  Wins are read from the games' own leaderboards, by the page and by the program when a companion is bought. Places and
+  deliveries are counted by the program one at a time, by its own clock (10 seconds for a place, 20 for a delivery), so
+  a page can't claim many at once. No program can see that somebody really walked there, so the leaderboard leaves
+  them out. Points have no money value and can't be bought, sold or sent.
 - **Festivals.** Each festival shows in Solstice Plaza by itself on its days. A player can turn them off in the Menu.
 - **Other players.** Signed-in players see each other walk (as Svarga's own avatars, with their names) and can talk.
   Positions and chat lines live in room 1 and chat 1 of SmaranWorld's program (`programs/city`) on MagicBlock's public

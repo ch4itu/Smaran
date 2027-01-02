@@ -2020,7 +2020,7 @@ globalThis.Smaran = (() => {
       ...(city ? [...accounts(city, "city-room", 1), ...accounts(city, "city-sign", 5)] : []),
       ...(streaks ? accounts(streaks, "smaran-streaks", 4) : []),
       ...(eternal ? accounts(eternal, "eb-book", 4) : []),
-      ...(CFG.ludoProgram ? [PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(255)], new PK(CFG.ludoProgram))[0].toBase58()] : [])
+      ...(CFG.ludoProgram ? [255, 254, 253].map((i) => PK.findProgramAddressSync([new TextEncoder().encode("lf-table"), Uint8Array.of(i)], new PK(CFG.ludoProgram))[0].toBase58()) : []) // the leaderboard's pages
     ];
     const cricket = magicOver && board ? [board, ...accounts(magicOver, "so-table", 8)] : [];
     async function read(url, keys) {
@@ -5072,9 +5072,9 @@ globalThis.Smaran = (() => {
     if (CFG.carromProgram) {
       $('carromsCard').hidden = false;
       try {
-        const [a] = await readMany([pda([enc('cr-table'), Uint8Array.of(255)], CFG.carromProgram)]);
+        const pages = await readMany([255, 254, 253].map(i => pda([enc('cr-table'), Uint8Array.of(i)], CFG.carromProgram))); // one row a player, on one of the leaderboard's pages
         let row = null;
-        if (a && new TextDecoder().decode(a.data.slice(0, 8)) === 'CRBOARD1') {
+        for (const a of pages) if (a && new TextDecoder().decode(a.data.slice(0, 8)) === 'CRBOARD1') {
           const d = a.data, v = new DataView(d.buffer, d.byteOffset, d.byteLength), n = v.getUint16(8, true);
           for (let r = 0; r < n; r++) {
             const o = 16 + r * 56;
@@ -5089,9 +5089,9 @@ globalThis.Smaran = (() => {
     // Ludo Freeflow: the player's row on the leaderboard
     if (CFG.ludoProgram) {
       try {
-        const [a] = await readMany([pda([enc('lf-table'), Uint8Array.of(255)], CFG.ludoProgram)]);
+        const pages = await readMany([255, 254, 253].map(i => pda([enc('lf-table'), Uint8Array.of(i)], CFG.ludoProgram))); // one row a player, on one of the leaderboard's pages
         let row = null;
-        if (a && new TextDecoder().decode(a.data.slice(0, 8)) === 'LFBOARD1') {
+        for (const a of pages) if (a && new TextDecoder().decode(a.data.slice(0, 8)) === 'LFBOARD1') {
           const d = a.data, v = new DataView(d.buffer, d.byteOffset, d.byteLength), n = v.getUint16(8, true);
           for (let r = 0; r < n; r++) {
             const o = 16 + r * 56;

@@ -223,7 +223,7 @@ for old, new in [('+" credits"):', '+" points"):'), (' stamped \\xB7 +5 credits"
                  ('earn credits with City Post', 'earn points with City Post'), ('Your passport lives in this browser when local storage is available.', 'Your passport is kept with your Smaran account, or in this browser until you sign in.')]:
     once(old, new, 'passport: words')
 mw = find(rf'({I})\("District stamps   \\xB7   "\+({I})\.stamps\.length\+" / "\+({I})\.length\),({I})\("', 'passport: places')
-once(mw.group(0), f'{mw.group(1)}("Points   \\xB7   "+{mw.group(2)}.credit),{mw.group(4)}("One balance for the city and the games. 5 for each new place, 20 for each delivery, 30 for each online Ludo win."+({mw.group(2)}.won?" Your Ludo wins: "+{mw.group(2)}.won+".":"")),'
+once(mw.group(0), f'{mw.group(1)}("Points   \\xB7   "+{mw.group(2)}.credit),{mw.group(4)}("One balance for the city and the games. 5 for each new place, 20 for each delivery, 30 for each online win at Ludo or Carroms."+({mw.group(2)}.won?" Your online wins: "+{mw.group(2)}.won+".":"")),'
      f'{mw.group(1)}("Places visited   \\xB7   "+{mw.group(2)}.stamps.length+" / "+{mw.group(3)}.length),{mw.group(4)}("', 'passport: places')
 
 # two more places, Nandana and Naraka, told by svarga/nandana where the network has them

@@ -137,6 +137,11 @@ Rehearsed on Devnet on 2 January 2027 with the mainnet city as the first version
 needs more room, two new programs and 27 accounts, about 0.79 SOL, in 3 to 7 minutes; once from Node, stopped halfway
 and started again, and once from the page at phone size with a Smaran sign-in and a sealed key file.
 
+**2 January 2027, done:** the city upgrade, Nandana, Carroms and 27 accounts went to mainnet from the owner's phone; every
+program and account was read back and equals what was built. **Next on the page:** points complete. Ludo, Carroms, the
+city and the relic program upgraded, and two more leaderboard pages for each game. Done on Devnet with the real devnet
+programs the same day (0.228 SOL).
+
 ## Not covered yet
 
 - Magic Over (private rollup, its game, leaderboard and relics programs) and its mainnet pricing, which MagicBlock has
