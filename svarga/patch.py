@@ -226,6 +226,12 @@ mw = find(rf'({I})\("District stamps   \\xB7   "\+({I})\.stamps\.length\+" / "\+
 once(mw.group(0), f'{mw.group(1)}("Points   \\xB7   "+{mw.group(2)}.credit),{mw.group(4)}("One balance for the city and the games. 5 for each new place, 20 for each delivery, 30 for each online Ludo win."+({mw.group(2)}.won?" Your Ludo wins: "+{mw.group(2)}.won+".":"")),'
      f'{mw.group(1)}("Places visited   \\xB7   "+{mw.group(2)}.stamps.length+" / "+{mw.group(3)}.length),{mw.group(4)}("', 'passport: places')
 
+# two more places, Nandana and Naraka, told by svarga/nandana where the network has them
+mp2 = find(rf'=\[\.\.\.{I},{I}\.surreal\.d,\.\.\.{I}\];', 'passport: list of places')
+once(mp2.group(0), mp2.group(0)[:-2] + ',...(globalThis.SVARGA_BELOW||[])];', 'passport: list of places')
+mg = find(rf'({I})\.name,\(\)=>({I}\({I}\[\1\.id\]\)),', 'passport: go to a place')
+once(mg.group(0), f'{mg.group(1)}.name,()=>{mg.group(1)}.go?{mg.group(1)}.go():{mg.group(2)},', 'passport: go to a place')
+
 # ---------------------------------------------------------------- words on the page
 once('title="Residences and gifts (G)"', 'title="Residences (G)"', 'residences button')
 once('aria-label="Residences and gifts"', 'aria-label="Residences"', 'residences panel')

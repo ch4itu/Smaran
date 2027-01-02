@@ -2,7 +2,7 @@
 // something signs it with their Smaran key. Q is what svarga-smaran.js lends: { W, conn, send, sure, me, nameOf, verify, now, signIn }.
 import { AWAY, BEDS, PLOTS, STEP, WET } from "./crops.js";
 import { FLOORS } from "./maps.js"; import { ALL } from "./rules.js";
-const GARDEN = 255, WORDS = 254, PARTIES = 8, QUIET = 30, LAG = 160, SAY = { 40: "Take a plot first", 41: "You have a plot already", 42: "Somebody has this plot", 43: "It is full at the moment", 44: "It has water enough", 45: "There is nothing of that in your basket", 46: "Not enough coins for a seed", 47: "You have brought it today. Come back tomorrow", 48: "Not everything is in your basket yet", 49: "Nothing is ripe yet", 50: "Every bed is full", 60: "Somebody else took that table. Try again", 61: "That party has gone down already", 62: "You are not in this party any more", 63: "That party has gone down already" };
+const GARDEN = 255, MORE = Array.from({ length: 14 }, (_, i) => 240 + i), WORDS = 254, PARTIES = 8, QUIET = 30, LAG = 160, SAY = { 40: "Take a plot first", 41: "You have a plot already", 42: "Somebody has this plot", 43: "It is full at the moment", 44: "It has water enough", 45: "There is nothing of that in your basket", 46: "Not enough coins for a seed", 47: "You have brought it today. Come back tomorrow", 48: "Not everything is in your basket yet", 49: "Nothing is ripe yet", 50: "Every bed is full", 60: "Somebody else took that table. Try again", 61: "That party has gone down already", 62: "You are not in this party any more", 63: "That party has gone down already" };
 const text = new TextDecoder(), bytes = new TextEncoder(), view = (d) => new DataView(d.buffer, d.byteOffset, d.byteLength), said = (d, o) => { let n = 0; while (n < 32 && d[o + n]) n++; return text.decode(d.subarray(o, o + n)); };
 export function quarter(Q, program) {
   const { W, conn } = Q, P = new W.PublicKey(program), at = (i) => W.PublicKey.findProgramAddressSync([bytes.encode("quarter"), Uint8Array.of(i)], P)[0], A = { garden: at(GARDEN), words: at(WORDS), party: Array.from({ length: PARTIES }, (_, i) => at(i)) }, key = (d, o) => new W.PublicKey(d.slice(o, o + 32)).toBase58();
@@ -11,7 +11,7 @@ export function quarter(Q, program) {
   const head = (tag, idx, ...rest) => Uint8Array.from([tag, idx, ...rest]), u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255], own = () => bytes.encode(who().name);
   // ---------------------------------------------------------------- the garden
   function garden(onChange) {
-    let G = null, N = null, heard = 0, saving = 0;
+    let G = null, N = null, heard = 0, saving = 0, here = GARDEN, off = null, mine = "", looked = 0;
     /** A bed as it is now: what grew with water, and what grew since the gardener took over. Minutes. */
     const bed = (v, o, seen, now) => { const k = v.getUint8(o); if (!k) return null; const t = v.getUint32(o + 4, true), had = v.getUint32(o + 8, true), water = v.getUint32(o + 12, true), e = Math.max(0, now - t), help = Math.max(0, now - Math.max(t + water, seen + AWAY * 60)); return { k: k - 1, a: Math.floor((had + Math.min(e, water) + (e ? help : 0)) / 60), w: e && help ? WET : Math.ceil(Math.max(0, water - e) / 60) }; };
     function state() {
@@ -23,16 +23,29 @@ export function quarter(Q, program) {
       return { n: step(now), t0: 0, g: { n: step(now), plots, farmers, words, diary, tender: null } };
     }
     let kept = null, keptAt = 0; const fresh = () => { kept = null; onChange(); }, take = (a, b) => { if (a && a.length === 10212) G = a; if (b && b.length === 5552) N = b; if (G && N) heard = Date.now(); fresh(); };
-    const read = () => conn.getMultipleAccountsInfo([A.garden, A.words]).then(([a, b]) => take(raw(a), raw(b))).catch(() => {});
-    read(); setInterval(() => { if (!document.hidden) read(); }, 12000); try { conn.onAccountChange(A.garden, (a) => take(raw(a), null), "confirmed"); conn.onAccountChange(A.words, (a) => take(null, raw(a)), "confirmed"); } catch { /* reading goes on */ }
+    // There can be more than one garden, all alike. I see the one with my plot, else one with a plot for me.
+    const spot = (d) => { for (let i = 0; i < PLOTS; i++) if (!d[64 + i * 148]) return true; return false; }, has = (d, me) => { for (let r = 0; r < 80; r++) { const o = 64 + PLOTS * 148 + r * 88; if (d[o + 32] && key(d, o) === me) return true; } return false; };
+    function follow() { if (off !== null) conn.removeAccountChangeListener(off).catch(() => {}); off = null; const a = A.garden; try { off = conn.onAccountChange(a, (x) => { if (A.garden === a) take(raw(x), null); }, "confirmed"); } catch { /* reading goes on */ } }
+    async function look() {
+      const me = Q.me()?.publicKey || ""; looked = Date.now(); const ids = [GARDEN, ...MORE], l = (await conn.getMultipleAccountsInfo(ids.map(at))).map(raw).map((d, i) => [ids[i], d]).filter(([, d]) => d?.length === 10212); mine = me;
+      const to = (me && l.find(([, d]) => has(d, me))) || l.find(([i, d]) => i === here && spot(d)) || l.find(([, d]) => spot(d)) || l.find(([i]) => i === here); if (to && to[0] !== here) { here = to[0]; A.garden = at(here); follow(); } if (to) take(to[1], null);
+    }
+    const read = async () => {
+      try {
+        const me = Q.me()?.publicKey || ""; if (me !== mine || !looked || (G && Date.now() - looked > 60000 && !spot(G) && !has(G, me))) await look();
+        const a = A.garden, [x, y] = await conn.getMultipleAccountsInfo([a, A.words]); if (a === A.garden) take(raw(x), raw(y));
+      } catch { /* the next time */ }
+    };
+    read(); setInterval(() => { if (!document.hidden) read(); }, 12000); follow(); try { conn.onAccountChange(A.words, (a) => take(null, raw(a)), "confirmed"); } catch { /* reading goes on */ }
     /** Once a day somebody's page asks the garden to save itself to Solana. It pays from its own reserve. */
     const MAGIC = new W.PublicKey("Magic11111111111111111111111111111111111111"), CONTEXT = new W.PublicKey("MagicContext1111111111111111111111111111111"), VAULT = W.PublicKey.findProgramAddressSync([bytes.encode("magic-fee-vault"), new W.PublicKey(Q.validator).toBytes()], new W.PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"))[0];
-    setInterval(() => { if (!G || !Q.me() || Date.now() - saving < 600000) return; const s = view(G).getUint16(10, true); if (!(s & 0x8000) || (s & 0x7fff) === (Math.floor(Q.now() / 86400) & 0x7fff)) return; saving = Date.now(); Q.sure(who(), A.garden, head(2, GARDEN), [MAGIC, { pubkey: CONTEXT, isWritable: true }, { pubkey: VAULT, isWritable: true }], 0, P).catch((e) => console.debug("garden save", e.code || e.message)); }, 15000);
+    setInterval(() => { if (!G || !Q.me() || Date.now() - saving < 600000) return; const s = view(G).getUint16(10, true); if (!(s & 0x8000) || (s & 0x7fff) === (Math.floor(Q.now() / 86400) & 0x7fff)) return; saving = Date.now(); Q.sure(who(), A.garden, head(2, here), [MAGIC, { pubkey: CONTEXT, isWritable: true }, { pubkey: VAULT, isWritable: true }], 0, P).catch((e) => console.debug("garden save", e.code || e.message)); }, 15000);
     const DO = { take: [10, "plot"], water: [11, "plot"], sow: [12, "crop"], harvest: [13], sell: [14, "crop"], bring: [15] };
     return {
       get state() { if (!kept || Date.now() - keptAt > 5000) { kept = state(); keptAt = Date.now(); } return kept; }, get gone() { return Date.now() - heard > 60000; },
       async do(a) {
-        if (a.do === "word") { let t = a.text; while (bytes.encode(t).length > 80) t = [...t].slice(0, -1).join(""); const n = own(); await tell(A.words, head(16, WORDS, n.length, ...n, ...bytes.encode(t))); } else { const [tag, arg] = DO[a.do]; await tell(A.garden, head(tag, GARDEN, arg ? a[arg] : 0, ...own()), [{ pubkey: A.words, isWritable: true }]); } await read();
+        if ((Q.me()?.publicKey || "") !== mine) await look(); // just signed in: perhaps my plot is in another garden
+        if (a.do === "word") { let t = a.text; while (bytes.encode(t).length > 80) t = [...t].slice(0, -1).join(""); const n = own(); await tell(A.words, head(16, WORDS, n.length, ...n, ...bytes.encode(t))); } else { const [tag, arg] = DO[a.do]; await tell(A.garden, head(tag, here, arg ? a[arg] : 0, ...own()), [{ pubkey: A.words, isWritable: true }]); } await read();
       },
     };
   }

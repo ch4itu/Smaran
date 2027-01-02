@@ -21,7 +21,7 @@ fn a_day_in_the_garden() {
     water(&mut g, &A, T + 3600, 3).unwrap();
     assert_eq!(water(&mut g, &A, T + 3700, 3), Err(ERR_WET));
     assert_eq!(harvest(&mut g, &A, T + 3600 + 1799), Err(ERR_UNRIPE));
-    harvest(&mut g, &A, T + 3600 + 1800).unwrap();
+    harvest(&mut g, &A, T + 3600 + 1800).unwrap(); { let r = (0..FARMERS).find(|&r| farmer_key(&g, r) == A).unwrap(); assert_eq!(g[GARDEN_SIZE - (FARMERS - r) * FARMER + 33], 1) } // one harvest is remembered
     assert_eq!(count(&g, 3), 0);
     sell(&mut g, &A, T + 6000, 0).unwrap();
     assert_eq!(sell(&mut g, &A, T + 6000, 0), Err(ERR_NOTHING));

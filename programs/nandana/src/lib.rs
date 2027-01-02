@@ -4,7 +4,8 @@
 //! without SOL, signed by their Smaran keys. The rules are in rules.rs. Nothing has to run while nobody is there: what has grown is worked out
 //! from the clock when somebody comes.
 //!
-//! PDA ["quarter", idx]:  0..7 parties (trips into Naraka)   254 words and news   255 the garden
+//! PDA ["quarter", idx]:  0..7 parties (trips into Naraka)   254 words and news   255 the garden,
+//! 240..253 more gardens, made when they are needed
 //! Only the garden is saved to Solana, at most once a UTC day, paid from its own reserve. Words people leave are never saved there, and are wiped
 //! before their account could go back. A player's own Smaran name is kept beside the key; pages show it only once the registry confirms it.
 //!
@@ -16,7 +17,7 @@
 //!   4 RequestHome      base [anyone s w, account, this program, request w, record, metadata w, delegation, system, home payer w]
 //!   5 ReturnHome       base [anyone s w, account w, this program, request w, record w, metadata w, home payer w, commit state w, commit record w,
 //!                            reimbursement w, delegation, system, home buffer w]      if MagicBlock is gone: no key is needed, see programs/play
-//!  10 Take plot  11 Water plot  12 Sow crop  13 Harvest  14 Sell crop  15 Bring     ER [player s, garden w, words w] idx 255, number, name
+//!  10 Take plot  11 Water plot  12 Sow crop  13 Harvest  14 Sell crop  15 Bring     ER [player s, garden w, words w] idx of the garden, number, name
 //!  16 Word name length, name, text                                                  ER [player s, words w] idx 254
 //!  20 Open name  21 Join match u32, name  22 Start match  23 Put match, up to 56 bytes  24 Act match, floor, what, number  25 Leave match
 //!  26 Gone match, seat  27 Again match                                              ER [player s, party w] idx 0..7
@@ -64,6 +65,9 @@ const HOME_BUFFER_SEED: &[u8] = b"nandana-home-buffer";
 const HOME_FLOAT: u64 = 10_000_000;
 const MAGIC: &[u8; 8] = b"NANDANA1";
 const GARDEN: u8 = 255;
+/// More gardens, each like the first, for when it is full: 21 plots each. They cost nothing until somebody pays to make them
+const MORE: core::ops::RangeInclusive<u8> = 240..=253;
+fn is_garden(idx: u8) -> bool { idx == GARDEN || MORE.contains(&idx) }
 const WORDS_IDX: u8 = 254;
 const PARTIES: u8 = 8;
 /// one save costs at most 0.001 SOL (MagicBlock's announced fee). The garden starts with enough for 30 and may be refilled below 10
@@ -382,7 +386,7 @@ struct Ctx<'a> {
 // ---------------------------------------------------------------- accounts
 fn size_of_idx(idx: u8) -> Result<usize, u32> {
     match idx {
-        GARDEN => Ok(GARDEN_SIZE),
+        i if is_garden(i) => Ok(GARDEN_SIZE),
         WORDS_IDX => Ok(BOARD_SIZE),
         i if i < PARTIES => Ok(PARTY_SIZE),
         _ => Err(ERR_RANGE),
@@ -417,9 +421,9 @@ fn now() -> (u64, u32) { let (slot, t) = clock(); (slot, t.clamp(1, u32::MAX as 
 #[inline(never)]
 fn ix_garden(c: &Ctx) -> Result<(), u32> {
     let who = player(c)?;
-    if c.ix.len() < 3 || c.ix[1] != GARDEN || !name_ok(&c.ix[3..]) { return Err(ERR_DATA) }
+    if c.ix.len() < 3 || !is_garden(c.ix[1]) || !name_ok(&c.ix[3..]) { return Err(ERR_DATA) }
     let name = &c.ix[3..];
-    let g = open_account(c, 1, GARDEN)?;
+    let g = open_account(c, 1, c.ix[1])?;
     let w = open_account(c, 2, WORDS_IDX)?;
     let ((_, t), a) = (now(), c.ix[2] as usize);
     const NOBODY: [u8; 32] = [0; 32];
@@ -473,7 +477,7 @@ fn ix_init(c: &Ctx) -> Result<(), u32> {
     if !eq32(accs[2].key(), &SYSTEM_PROGRAM) { return Err(ERR_PDA) }
     let (size, idx_b, bump_b) = (size_of_idx(idx)?, [idx], [bump]);
     let seeds: &[&[u8]] = &[SEED, &idx_b, &bump_b];
-    let want = rent_minimum(size) + if idx == GARDEN { RESERVE } else { 0 };
+    let want = rent_minimum(size) + if is_garden(idx) { RESERVE } else { 0 };
     // transfer, allocate, assign: a few lamports sent there by somebody beforehand cannot stop it
     if accs[1].lamports() < want { transfer(accs, 0, 1, want - accs[1].lamports(), &[])? }
     let mut d = [0u8; 12];
@@ -528,7 +532,7 @@ fn ix_delegate(c: &Ctx) -> Result<(), u32> {
     if !eq32(accs[2].key(), program_id) || !eq32(accs[6].key(), &DELEGATION_PROGRAM) || !eq32(accs[7].key(), &SYSTEM_PROGRAM) { return Err(ERR_ACCOUNTS) }
     if !eq32(pda.owner(), program_id) { return Err(ERR_OWNER) }
     // whoever lends the garden fills its reserve first
-    let want = rent_minimum(pda.len()) + if idx == GARDEN { RESERVE } else { 0 };
+    let want = rent_minimum(pda.len()) + if is_garden(idx) { RESERVE } else { 0 };
     if pda.lamports() < want { transfer(accs, 0, 1, want - pda.lamports(), &[])? }
     let home_bump = home_payer_ready(c, 0, 8)?;
     let (idx_b, bump_b, home_b) = ([idx], [bump], [home_bump]);
@@ -581,10 +585,10 @@ fn magic_accounts(c: &Ctx) -> Result<(), u32> {
 fn ix_save(c: &Ctx) -> Result<(), u32> {
     magic_accounts(c)?;
     let (idx, bump) = numbered(c, 1)?;
-    if c.n < 5 || idx != GARDEN { return Err(ERR_ACCOUNTS) }
+    if c.n < 5 || !is_garden(idx) { return Err(ERR_ACCOUNTS) }
     let (vault, _) = find_pda(&[b"magic-fee-vault", &VALIDATOR], &DELEGATION_PROGRAM);
     if !eq32(c.accs[4].key(), &vault) { return Err(ERR_ACCOUNTS) }
-    let g = open_account(c, 1, GARDEN)?;
+    let g = open_account(c, 1, idx)?;
     let (s, day) = (rd16(g, G_SAVE), ((now().1 / DAY) & 0x7fff) as u16);
     if s & 0x8000 == 0 || s & 0x7fff == day { return Err(ERR_TOO_SOON) }
     if c.accs[1].lamports() < rent_minimum(GARDEN_SIZE) + SAVE_FEE { return Err(ERR_COINS) }
@@ -595,9 +599,9 @@ fn ix_save(c: &Ctx) -> Result<(), u32> {
 fn ix_commit_undelegate(c: &Ctx) -> Result<(), u32> {
     magic_accounts(c)?;
     let (idx, _) = numbered(c, 1)?;
-    if !eq32(c.accs[0].key(), &OPERATOR) && (idx != GARDEN || c.accs[1].lamports() >= rent_minimum(GARDEN_SIZE) + LOW_RESERVE) { return Err(ERR_OPERATOR) }
+    if !eq32(c.accs[0].key(), &OPERATOR) && (!is_garden(idx) || c.accs[1].lamports() >= rent_minimum(GARDEN_SIZE) + LOW_RESERVE) { return Err(ERR_OPERATOR) }
     // what people wrote, and where they stood, never goes to Solana
-    if idx != GARDEN { for x in open_account(c, 1, idx)?[if idx == WORDS_IDX { 8 } else { P_PHASE }..].iter_mut() { *x = 0 } }
+    if !is_garden(idx) { for x in open_account(c, 1, idx)?[if idx == WORDS_IDX { 8 } else { P_PHASE }..].iter_mut() { *x = 0 } }
     invoke(c.accs, &Cpi { program: &MAGIC_PROGRAM, metas: &[(0, c.accs[0].is_writable, true), (3, true, false), (1, true, false)], data: &[2, 0, 0, 0], seeds: &[] })
 }
 

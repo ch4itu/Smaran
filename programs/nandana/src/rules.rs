@@ -49,11 +49,12 @@ const G_PLOTS: usize = 64;
 const BED: usize = 16;
 const PLOT: usize = 4 + BEDS * BED;
 const G_FARMERS: usize = G_PLOTS + PLOTS * PLOT;
-/// farmer: key 32, plot + 1, spare, lamps u16, seen u32, coins u32, day u16 (+1), basket 5 x u16, name 32 (said by
+/// farmer: key 32, plot + 1, harvests (up to 255), lamps u16, seen u32, coins u32, day u16 (+1), basket 5 x u16, name 32 (said by
 /// the player: pages show it only once the Smaran registry confirms that it belongs to the key)
 pub const FARMER: usize = 88;
 pub const GARDEN_SIZE: usize = G_FARMERS + FARMERS * FARMER;
 const F_PLOT: usize = 32;
+const F_HARVESTS: usize = 33;
 const F_LAMPS: usize = 34;
 const F_SEEN: usize = 36;
 const F_COINS: usize = 40;
@@ -228,6 +229,8 @@ pub fn harvest(g: &mut [u8], who: &[u8], now: u32) -> Result<(), u32> {
         n += 1;
     }
     if n == 0 { return Err(ERR_UNRIPE) }
+    let h = farmer_at(r) + F_HARVESTS;
+    g[h] = g[h].saturating_add(1);
     mark(g);
     Ok(())
 }
